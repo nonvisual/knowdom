@@ -16,3 +16,8 @@ original curriculum and version.
 
 This package contains specifications and synthetic data. Runtime proof and the
 live synthetic OpenAI smoke test belong to the downstream issues.
+
+The existing `knowdom test` suite runs the worksheet checks. The test-only
+JSON Schema validator checks the published Draft 2020-12 schema directly;
+hand-written assertions alone would check individual examples without checking
+that they satisfy the schema downstream implementations will receive.

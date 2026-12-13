@@ -22,9 +22,11 @@ knowdom = "app.cli:main"
 dev = [
     "hypothesis>=6,<7",
     "import-linter>=2.17,<3",
+    "jsonschema>=4.26,<5",
     "mypy>=1.19,<3",
     "pytest>=9,<10",
     "ruff>=0.15,<1",
+    "types-jsonschema>=4.26,<5",
 ]
 
 [tool.setuptools.packages.find]

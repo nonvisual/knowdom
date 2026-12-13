@@ -115,7 +115,7 @@ def expect_failure(directory: Path, command: str, expected: str, also: str = "")
 
 
 def fast_fixtures(root: Path, fixture: Path) -> None:
-    for folder in ("backend", "frontend", "tools"):
+    for folder in ("backend", "docs/fixtures", "frontend", "tools"):
         if (root / folder).is_dir():
             shutil.copytree(
                 root / folder, fixture / folder,
