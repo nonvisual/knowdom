@@ -15,15 +15,17 @@ and let the kid build a kingdom that grows with how they practice.
    lands on the kitchen table. The parent photographs it (tests, homework, class work).
 2. **Extraction.** The system extracts what the kid got right and wrong, mapped onto the
    frozen curriculum taxonomy ([docs/07](07-curriculum-taxonomy.md)). The parent reviews
-   and confirms — nothing enters the kid's record unconfirmed.
+    and confirms accepted drafts in one action, correcting individual items only
+    when needed — nothing enters the kid's record unconfirmed.
 3. **Diagnosis.** Confirmed failures are attributed to taxonomy topics; prerequisite
    analysis checks whether a *basic* underneath the failed topic is missing, and an LLM
    reflects on the kid's full history to propose the next practice plan —
    division-with-remainder failing may mean recapping division, or multiplication even
    earlier. Proposals are validated against the taxonomy and workload caps before they
    shape missions (F-031).
-4. **Training.** The kid does a bounded daily mission in-app (~10 min): warm-up on rusty
-   topics plus practice on current gaps. Exercises are generated from a hybrid pipeline
+4. **Training.** The kid does a bounded default daily mission in-app (~10 min), with
+    optional additional bounded missions on the same day: warm-up on rusty topics
+    plus practice on current gaps. Exercises are generated from a hybrid pipeline
    (parameterized templates + LLM drafts), and **every answer key is SymPy-verified
    before a kid ever sees the exercise**. Word problems are slot-templates in v1: the
    template owns the problem-to-plan mapping and the LLM fills variety slots — SymPy
@@ -33,8 +35,9 @@ and let the kid build a kingdom that grows with how they practice.
    one retry with a hint, then a step-by-step reveal. A **report button** lets the kid
    dispute any verdict. Disputes are re-adjudicated deterministically first (exact
    symbolic equivalence against the verified answer key — most cases resolve
-   instantly); unresolved cases flow to an LLM-assisted maintainer queue — **never to
-   the parent**, who has no triage duties. Every overturned verdict becomes a
+    instantly); unresolved cases go to a maintainer in v1, with LLM-assisted
+    classification deferred — **never to the parent**, who has no triage duties.
+    Every overturned verdict becomes a
    regression test (see KPIs).
 6. **Memory.** Mastery per topic updates on an FSRS spaced-repetition schedule; weak
    topics resurface automatically until they stay warm.
@@ -42,9 +45,8 @@ and let the kid build a kingdom that grows with how they practice.
    verified performance (exercise results, parent-confirmed test outcomes, improvement
    deltas), and revisiting rusty topics; v1 ships the default policy (adaptive tuning
    deferred). Earning, ledger, and treasury are real; **spending and decoration are
-   stubbed** — the kingdom shows the starter scene, treasury, and streak, styled to be
-   screenshot-worthy for showing friends (the export pipeline is v2). No social
-   backend in v1 — the pride without the network.
+    stubbed** — the v1 home shows treasury, basic stats, and a mission CTA without
+    a visual or customizable kingdom. No social backend in v1.
 
 ## The core insight
 
@@ -146,8 +148,8 @@ preferred. Written parental consent before onboarding.
 ## Non-goals for v1 (explicit)
 
 - No social features at all in v1: no friend codes, no visits, no chat — and no
-  share-card export pipeline either (the kingdom is styled to be screenshot-worthy;
-  export is v2 together with the unstubbed economy).
+  share-card export pipeline either (visual kingdom presentation and export are
+  deferred together with the unstubbed economy).
 - No coin spending in v1: earning, ledger, and treasury are real; DecorationShop and
   KingdomEditor are flagged stubs (the reward system is deliberately de-emphasized in
   MVP — see docs/06).

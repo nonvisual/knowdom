@@ -51,3 +51,20 @@ Each entry must include:
   [docs/10-pr-review-agent.md](10-pr-review-agent.md).
 - **References:** [PR #3](https://github.com/nonvisual/knowdom/pull/3), this review-policy
   change.
+
+### DEC-002 — Simplify MVP scope and allow extra missions
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner)
+- **Context:** Parent review is too slow; insights, triage, and kingdom visuals overburden
+  MVP; one mission per day limits voluntary practice.
+- **Options considered:** Keep the original scope or simplify MVP and defer advanced features.
+- **Decision:** F-002 gets one-action confirmation with optional corrections; F-003
+  and F-006 move to Later. F-014/F-028 retain deterministic dispute resolution and
+  maintainer review. F-011 shows treasury and basic stats, no kingdom visuals or
+  customization. F-012 permits optional extra bounded missions.
+- **Rationale:** Cut friction and complexity without losing verdict safeguards.
+- **Consequences:** Extra missions require distinct IDs and share the daily earn cap;
+  unresolved disputes go to maintainers. Supersedes D-20's v1 visual-kingdom assumption.
+- **References:** [Feature map](02-feature-map.md), [statecharts](04-statecharts.md),
+  [MVP scope](06-mvp-scope.md), [PR #6](https://github.com/nonvisual/knowdom/pull/6).
