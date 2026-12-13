@@ -380,3 +380,25 @@ Each entry must include:
   reviewer check that they open and show the changed feature using synthetic data.
 - **References:** [PR #51](https://github.com/nonvisual/knowdom/pull/51),
   [verification charter](05-verification-charter.md#independent-ui-recording).
+
+### DEC-013 — Brandenburg for MVP, with future parent curriculum selection
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project maintainer).
+- **Context:** The first photographed worksheet needs one state curriculum and
+  one stable topic mapping. Later families may follow a different Bundesland.
+- **Options considered:** Hardcode Brandenburg permanently, let parents choose
+  during the MVP, or use Brandenburg for the MVP and allow future selection.
+- **Decision:** Use Brandenburg for the MVP and reuse the worksheet from PR
+  #17. Preserve the ability for a parent to select a different supported
+  curriculum in a future release.
+- **Rationale:** One curriculum makes the MVP handoff reproducible without
+  making the choice permanent for every family.
+- **Consequences:** Configure Brandenburg for the MVP. Keep the curriculum and
+  version with topic-bearing records so a later selection applies to new work
+  without rewriting existing records. M1 uses only written addition (`A4`) and
+  its prerequisites from the broader Brandenburg crosswalk. The exact data and
+  fixture revision require maintainer review before dependent work uses them.
+- **References:** [#18](https://github.com/nonvisual/knowdom/issues/18),
+  [PR #17](https://github.com/nonvisual/knowdom/pull/17),
+  [M1 contracts](14-m1-first-photo-contracts.md).

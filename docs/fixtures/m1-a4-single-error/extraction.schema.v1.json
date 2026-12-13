@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "curriculum_id", "taxonomy_version", "coverage", "items", "issues"],
+  "properties": {
+    "schema_version": {"const": "vision-extraction.v1"},
+    "curriculum_id": {"type": "string", "minLength": 1, "maxLength": 32},
+    "taxonomy_version": {"type": "string", "pattern": "^taxonomy/v[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$"},
+    "coverage": {"enum": ["complete", "incomplete"]},
+    "items": {
+      "type": "array",
+      "maxItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ordinal", "page", "layout", "operation", "operands", "observed_answer", "observed_mark", "topic_id", "legibility"],
+        "properties": {
+          "ordinal": {"const": 1},
+          "page": {"const": 1},
+          "layout": {"const": "column"},
+          "operation": {"const": "addition"},
+          "operands": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "integer", "minimum": 10, "maximum": 99999}},
+          "observed_answer": {"type": ["string", "null"], "pattern": "^[0-9]{1,6}$"},
+          "observed_mark": {"enum": ["correct", "incorrect", "unmarked", "uncertain"]},
+          "topic_id": {"type": ["string", "null"], "pattern": "^[A-Z][1-9][0-9]*$"},
+          "legibility": {"enum": ["clear", "uncertain"]}
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["missing_item", "illegible_item", "uncertain_mark", "unmapped_item", "unsupported_layout"]}
+    }
+  },
+  "if": {"properties": {"coverage": {"const": "complete"}}},
+  "then": {
+    "properties": {
+      "issues": {"maxItems": 0},
+      "items": {
+        "minItems": 1,
+        "items": {
+          "properties": {
+            "observed_answer": {"type": "string"},
+            "observed_mark": {"enum": ["correct", "incorrect"]},
+            "topic_id": {"type": "string"},
+            "legibility": {"const": "clear"}
+          }
+        }
+      }
+    }
+  },
+  "else": {"properties": {"issues": {"minItems": 1}}}
+}
