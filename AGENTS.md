@@ -29,6 +29,16 @@ date, decision owner, context, options considered, decision and rationale, conse
 and relevant issue/PR links. Reversals or material changes get a new entry that
 supersedes the earlier one; do not rewrite history. Routine implementation choices
 within an already recorded decision do not need an entry.
+Any PR that adds or materially changes a decision-log entry requires human review before
+merge.
+
+## Pull request review
+
+Use the read-only reviewer defined in
+[`.opencode/agents/reviewer.md`](.opencode/agents/reviewer.md) and follow
+[docs/10-pr-review-agent.md](docs/10-pr-review-agent.md). Reviewers may inspect code,
+run approved verification commands, and post their report as a PR comment; they must
+never edit source, commit, push, merge, or silently repair findings.
 
 ## What this is
 
@@ -128,7 +138,7 @@ Your PR description must contain the evidence, not claims:
 | --- | --- | --- |
 | 1 (~70%) | Only UI feature modules **outside trust-critical folders** (`features/mission`, `features/exercise`), tests, docs, i18n additions; diff < 300 lines; adds/updates tests; all gates green; independent review agent pass | Auto-merge via merge queue |
 | 2 (~20%) | Shared utilities, API routes, refactors 300–800 lines, trust-critical frontend folders, exercise template data; all gates green | Cooldown + human skim of CI artifacts |
-| 3 (~10%) | `auth/`, account/data-erasure flows, DB migrations, CI/CD, verification gates themselves, economy/grading/verifier code, `specs/`, taxonomy version bumps, any diff > 800 lines | Human approval, no exceptions |
+| 3 (~10%) | `auth/`, account/data-erasure flows, DB migrations, CI/CD, verification gates themselves, economy/grading/verifier code, `specs/`, taxonomy version bumps, `docs/09-decision-log.md`, any diff > 800 lines | Human approval, no exceptions |
 
 Blast-radius notes specific to this product: anything a kid sees a verdict through, and
 anything the economy or the ledger touches, is Tier 3 — a wrong "wrong" in front of a
