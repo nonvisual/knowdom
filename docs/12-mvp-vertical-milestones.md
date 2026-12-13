@@ -41,25 +41,33 @@ raw model text, unverified verdict, or provisional reward path is allowed.
 
 **Demo:** A synthetic parent completes onboarding, pairs a synthetic kid's
 tablet, and sees the starter grant. The kid signs in with a PIN, starts the
-day-one placement mission, answers verified exercises, gets retry/reveal
-feedback, can report a verdict, completes the mission, and returns to a home
-showing the committed coins and basic progress. Refresh/re-entry preserves
-identity, mission, attempts, disputes, and balance.
+day-one placement mission without uploading schoolwork, answers verified
+exercises, gets retry/reveal feedback, can report a verdict, completes the
+mission, and returns to a home showing the committed coins and basic progress.
+Refresh/re-entry preserves identity, mission, attempts, disputes, and balance.
 
 - **Integrated slice:** F-005 (including install guidance), F-010–F-015,
   F-020/F-021, F-022's placement seed, and F-024/F-025/F-029/F-030
   for the demonstrated placement and default mission; F-028's deterministic
   re-adjudication and maintainer path are present wherever F-014 can report.
-  Implement the default-policy ledger and the shared daily cap, not a UI-only
-  coin counter. No photo, model provider, or real family data in this demo.
+  At cold start, when there are no confirmed gaps or FSRS states, F-022
+  assembles a bounded mixed A-domain placement block from the active F-025
+  taxonomy and F-020's parameterized templates; F-021 derives and verifies
+  every answer key before publication. Attempts seed baseline mastery for
+  later missions (see
+  [mission assembly](03-system-design.md#mission-assembly-f-012-f-022-f-023-f-031)).
+  This path does not use a photo or an LLM. Implement the default-policy
+  ledger and the shared daily cap, not a UI-only coin counter.
+  No real family data in this demo.
 - **Exit evidence:** `knowdom check` within its 30-second budget,
   `knowdom verify-exercise --suite all`, `knowdom tlc` for the ledger,
   `knowdom e2e --flow F-005`, `--flow F-014`, and `--flow F-024`, plus
   a separate placement/default-mission browser test against persisted
   synthetic data. The full F-012 golden flow includes extras and exits at M4.
   Exercise-verifier, auth-isolation, idempotent submit/grant, and dispute-corpus
-  tests cover the demonstrated paths. Record the full journey from onboarding
-  through placement to home as required above.
+  tests cover the demonstrated paths, including a no-upload cold start and
+  mastery seeded from placement attempts. Record the full journey from
+  onboarding through placement to home as required above.
 
 ## M2 — Parent input changes the next practice
 
