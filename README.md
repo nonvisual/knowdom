@@ -4,15 +4,61 @@ A learning companion web app for Grundschule families: photograph what happened 
 train the gaps in-app, revisit rusty topics with spaced repetition, and build a kingdom
 worth showing off.
 
-**Status: planning phase.** This repo currently contains product and engineering
-documentation only. Runtime code starts after doc review with
-[docs/06-mvp-scope.md](docs/06-mvp-scope.md) as the plan of record.
+**Status: M1 infrastructure.** The local API, frontend, worker and database can
+start; the photo-to-practice journey is tracked in [the MVP scope](docs/06-mvp-scope.md).
 
 This is a gen-AI-first repository: agents write the code, a deterministic verification
 layer decides what ships. The verification layer (lint-as-law, property-based testing,
 TLA+ model checking, runtime verification with artifact review, tiered auto-merge) is a
 product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
 [docs/05-verification-charter.md](docs/05-verification-charter.md).
+
+## Local development
+
+Install `uv`, Node.js 22.12+ with npm, and Docker with Compose v2. From the repository
+root, install the locked dependencies and start Postgres:
+
+```sh
+uv sync --locked
+npm ci --prefix frontend
+uv run --locked knowdom db start
+uv run --locked knowdom migrate upgrade
+```
+
+In three separate terminals, run one foreground process per terminal:
+
+```sh
+uv run --locked knowdom api
+uv run --locked knowdom worker
+uv run --locked knowdom frontend
+```
+
+Open the frontend at <http://127.0.0.1:5173>. The API listens on
+<http://127.0.0.1:8000>; `/health` confirms the HTTP process is alive and
+`/ready` returns 200 once Postgres and the required migrations are available.
+A 503 reports `database_unavailable`, `migration_required`, or
+`queue_schema_missing`. The worker exits nonzero if its startup preflight fails.
+Local startup requires no OpenAI or external-mail credentials.
+
+The database listens on `127.0.0.1:55432` by default. See
+[`.env.example`](.env.example) for overrides. API and worker both use
+`KNOWDOM_DATABASE_URL`, read independently from their own environments; point both
+at the same database for a local stack. Set `KNOWDOM_POSTGRES_PORT` in the shell
+running Compose and all database clients if you change the default port.
+
+Stop the foreground services with Ctrl+C, then run `uv run --locked knowdom db stop`.
+This removes the database container and keeps its named volume. Running `db start`
+again from the same checkout reuses that data. Migrations run explicitly through
+`knowdom migrate`; `migrate downgrade` rolls back to base and **deletes the queue
+schema and its data**. Use it only on a disposable database. When upgrading
+Procrastinate, preserve the schema used by revision `0002_queue` and add a new
+revision for the upstream schema changes.
+
+Run `uv run --locked knowdom check` for the bootstrap lint, strict type checks, and
+frontend build. Run `uv run --locked knowdom smoke` to exercise credential-free
+startup, migration round trip, failure reporting, graceful shutdown, and persisted
+data after restart. The smoke uses its own Compose project, ports, and volume and
+removes those resources afterward.
 
 ## Documentation index
 
