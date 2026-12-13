@@ -29,6 +29,7 @@ product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
 | [docs/08-open-decisions.md](docs/08-open-decisions.md) | Decision register: every review finding and the decision taken, with veto path. |
 | [docs/09-decision-log.md](docs/09-decision-log.md) | Human-owned, high-impact decisions and their rationale. |
 | [docs/10-pr-review-agent.md](docs/10-pr-review-agent.md) | Read-only PR review process, evidence requirements, verdicts, and escalation triggers. |
+| [docs/11-autonomous-development.md](docs/11-autonomous-development.md) | Issue-to-PR workflow, agent roles, progressive disclosure, and tiered merge prerequisites. |
 | [docs/reviews/](docs/reviews/) | Reviews of record, kept verbatim as the audit trail. |
 
 ## Stack (decided in docs/03)

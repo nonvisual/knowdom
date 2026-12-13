@@ -68,3 +68,38 @@ Each entry must include:
   unresolved disputes go to maintainers. Supersedes D-20's v1 visual-kingdom assumption.
 - **References:** [Feature map](02-feature-map.md), [statecharts](04-statecharts.md),
   [MVP scope](06-mvp-scope.md), [PR #6](https://github.com/nonvisual/knowdom/pull/6).
+
+### DEC-003 — Sequential autonomous issue workflow with risk-gated merging
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner)
+- **Context:** The project wants agents to implement issues with less routine intervention
+  while ensuring the coding agent is not the sole judge of correctness. Existing checks,
+  review guidance, and merge tiers need a clear issue-to-PR procedure and role boundaries.
+- **Options considered:** Keep the existing rules without a per-issue process; delegate
+  planning, implementation, and review to separate agents for every task; or use a
+  read-only planner when scoping, the primary coding agent as implementer, deterministic
+  gates, and an independent read-only reviewer. Begin sequentially or parallelize broadly.
+- **Decision:** Establish a progressive-disclosure issue workflow in
+  [docs/11-autonomous-development.md](11-autonomous-development.md), linked concisely from
+  `AGENTS.md`. Add a read-only issue planner; use the primary coding agent as implementer
+  and the existing reviewer as independent judge. Work sequentially by default; parallel
+  work requires stable interfaces and independently verifiable tasks. Preserve the
+  existing risk tiers: Tier 1 may auto-merge only when deterministic checks, proof, and a
+  current independent reviewer approval are enforced as required merge conditions. Tier
+  2 and Tier 3 remain subject to human review/approval as already specified. A review
+  comment alone is not a required status check; do not represent auto-merge as active
+  until branch protections and CI integration enforce the policy.
+- **Rationale:** Role separation limits self-review without multiplying agents
+  unnecessarily. Sequential work keeps failures attributable while the process and
+  interfaces mature. Progressive disclosure makes the workflow discoverable without
+  loading its full details into unrelated tasks. Deterministic enforcement, not agent
+  assurances, is the safety boundary for automatic merging.
+- **Consequences:** Issue planning, implementation, proof, review, and merge eligibility
+  now have explicit steps and stop conditions. A later infrastructure change is needed
+  to make Tier 1 auto-merge operational; any such enforcement change must itself be
+  reviewed as high-risk. Parallelism may be introduced only when its prerequisites are
+  met. This decision does not authorize agents to make other human-owned product or
+  trust decisions.
+- **References:** [Autonomous development workflow](11-autonomous-development.md),
+  [verification charter](05-verification-charter.md), [PR review contract](10-pr-review-agent.md).
