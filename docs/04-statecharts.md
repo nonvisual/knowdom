@@ -11,7 +11,7 @@ stateDiagram-v2
     [*] --> KidPinEntry
     KidPinEntry --> KingdomHome : PIN ok
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
-    KingdomHome --> MissionBriefing : start default mission or optional extra
+    KingdomHome --> MissionBriefing : idempotent start/resume default or optional extra
     MissionBriefing --> WarmUp : begin with due topics
     MissionBriefing --> Practice : placement or no warm-up due
     WarmUp --> ExercisePrompt
@@ -32,7 +32,8 @@ stateDiagram-v2
     MissionComplete --> RewardMoment : coins granted (ledger entry)
     RewardMoment --> KingdomHome
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
-    ExercisePrompt --> KidPinEntry : app closed mid-mission (mission resumable, stable per day)
+    ExercisePrompt --> KidPinEntry : app closed mid-mission (same-day resume)
+    ExercisePrompt --> KingdomHome : unfinished extra expires at Berlin midnight
 ```
 
 Invariants:
@@ -42,6 +43,12 @@ Invariants:
   (kid, date, sequence) identity and re-entry resumes it without regeneration.
   At most one mission is active per kid at a time; per-mission workload caps and
   daily economy caps apply across the sequence.
+- A concurrent/retried start returns the existing active mission; Postgres enforces
+  unique sequence allocation and at most one active mission. A retried submit returns
+  the persisted verdict for (mission, exercise, phase) without a second attempt or
+  ledger grant. At Europe/Berlin midnight unfinished extras close, reject late
+  submissions, and no longer block the new day's default; their partial attempt
+  history remains. Same-day extra attempts never advance FSRS or due dates.
 - No verdict is ever displayed without a persisted `ExerciseAttempt` and verifier trace.
 - The Report Verdict control is reachable in `VerdictCorrect`, `VerdictIncorrect`,
   `RetryWithHint`, and `Reveal` states (disputing a correct verdict is allowed — a wrong
@@ -61,20 +68,25 @@ stateDiagram-v2
     [*] --> Uploaded : photo received, EXIF stripped, hash recorded
     Uploaded --> ExtractionQueued : dedupe check passed
     Uploaded --> RejectedDuplicate : hash exists, delete received bytes immediately
+    Uploaded --> Discarded : upload+7 days if enqueue stalls
     RejectedDuplicate --> [*]
     ExtractionQueued --> Extracting : job started
+    ExtractionQueued --> Discarded : upload+7 days, no result
     Extracting --> Extracting : repair retry (<= 2)
+    Extracting --> Discarded : upload+7 days, ignore late result
     Extracting --> ExtractionFailed : schema invalid after retries
-    Extracting --> DraftReady : schema-valid draft
+    Extracting --> DraftReady : schema-valid draft (may be incomplete/uncertain)
     DraftReady --> AwaitingParentReview : parent notified
-    AwaitingParentReview --> Confirmed : parent confirms/corrects
-    AwaitingParentReview --> Discarded : parent rejects or review expires after 7 days
+    DraftReady --> Discarded : upload+7 days if notification stalls
+    AwaitingParentReview --> Confirmed : usable draft one-action confirm, or corrected/manual review
+    AwaitingParentReview --> Discarded : parent rejects or 7 days since upload
     Discarded --> Discarded : notify parent on expiry, once
     Confirmed --> GapsComputed : deterministic gap + prereq analysis
     GapsComputed --> MissionPlanUpdated
     ExtractionFailed --> AwaitingRetry : transient failure and retry budget available
     ExtractionFailed --> Discarded : terminal failure, surface manual entry
     AwaitingRetry --> Extracting
+    AwaitingRetry --> Discarded : upload+7 days
     Confirmed --> PhotoDeleted : retention job
     Discarded --> PhotoDeleted
     PhotoDeleted --> [*]
@@ -87,8 +99,18 @@ Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothes
 - Re-ingesting the same content hash creates no second artifact, no second gaps, and
   never re-grants coins (idempotency under retry and crash at every state).
 - Delete photo bytes and raw drafts within 24 hours of confirmation or discard.
-  Delete rejected duplicates immediately and auto-discard reviews at seven days.
+  Delete rejected duplicates immediately and auto-discard reviews at seven days
+  **from upload**. Photo bytes also have an absolute upload+7-day expiry, even
+  while extraction is queued, running, or retrying; reads after expiry fail and
+  the sweep deletes the bytes. Expiry never extends on worker retry.
   PBT-006 checks that every draft item references the active taxonomy.
+- Only a complete, legible, unambiguous draft with closed-set topics offers
+  one-action confirmation. Uncertain/incomplete drafts require correction, manual
+  entry, or discard. Confirmation provides a topic/timing receipt; confirmed
+  topics inform the next unstarted mission and its parent-visible result.
+- Family erasure is terminal for queued/running jobs: a late extraction result
+  cannot recreate deleted rows or objects. Identifiers visible on the sheet must
+  be removed before provider transfer, otherwise use manual entry.
 - `ExtractionFailed` after final retry surfaces to the parent as manual entry, never as
   silent loss.
 
@@ -129,8 +151,8 @@ Event rules (the statechart is deliberately trivial; the *invariants* carry the 
 stateDiagram-v2
     [*] --> Open : Report Verdict pressed (context frozen, reason recorded)
     Open --> ReAdjudicating : immediate, in-process
-    ReAdjudicating --> Overturned : symbolic equivalence says kid was right (escape)
-    ReAdjudicating --> MaintainerReview : unresolved by re-adjudication
+    ReAdjudicating --> Overturned : frozen acceptance rule accepts answer, recorded verdict rejected
+    ReAdjudicating --> MaintainerReview : unresolved or wording/policy defect suspected
     MaintainerReview --> Overturned : maintainer decides verdict was wrong
     MaintainerReview --> ClosedUpheld : maintainer upholds and corpus entry exists
     Overturned --> Remediation
@@ -149,7 +171,9 @@ Invariants:
 - A dispute can only be closed as `ClosedOverturned` if a regression test referencing
   the dispute ID exists in the corpus and passes (CI checks the reference).
 - `Open` freezes the full context (exercise payload, answer key, verifier trace,
-  attempt); later edits to the exercise cannot invalidate the case.
+  acceptance spec, attempt); later edits to the exercise cannot invalidate the
+  case. Equivalent value does not imply acceptance when the frozen rule requires
+  canonical form (e.g. `2/4` on a simplest-form `1/2` exercise).
 - The MVP pipeline executes closure after maintainer review and recording the corpus case.
 - Disputes are rate-limited per kid (cap on open cases and temporary cooldown after three dismissed cases) — cheap to file, impossible
   to farm: overturns are decided by math or a maintainer, never by insistence.
@@ -159,6 +183,9 @@ Invariants:
   the app apologizes to the child in words the child reads.
 
 ## 5. Insights: reflection proposals and weekly digests (F-031, F-032)
+
+The reflection machine is post-pilot (DEC-003); the first pilot runs the
+deterministic planner and digest only.
 
 ```mermaid
 stateDiagram-v2
@@ -178,7 +205,7 @@ Invariants:
   never partially applied.
 - At most one validated proposal (the latest) influences any mission; with no valid
   proposal, the deterministic FSRS+DAG plan runs unchanged.
-- Weekly digests: every figure (points, mastery deltas, counts) renders from
-  deterministic templates over the stored structured snapshot; LLM prose contains no
-  digits, links, or markup; both locales render; the snapshot is kept as the audit
-  trail so the digest is recomputable without the model.
+- Weekly digests: every figure (points, mastery deltas, counts) and all first-pilot
+  text render deterministically over the stored structured snapshot in both
+  locales. LLM prose is deferred; if later enabled, it contains no digits,
+  links, or markup and never changes the figures.
