@@ -11,6 +11,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.config import database_url
 from app.migrations import migrate
+from app.tlc import tlc
 from app.verification import DEFAULT_PROPERTY_SEED, audit, check, e2e, test
 
 
@@ -47,6 +48,8 @@ def main() -> int:
     fixtures.add_argument("group", choices=["fast", "audit", "browser"])
     commands.add_parser("smoke", help="verify local bootstrap in an isolated Compose project")
     commands.add_parser("test-postgres", help="verify isolated Postgres test fixtures")
+    model = commands.add_parser("tlc", help="model-check the bounded artifact lifecycle with TLC")
+    model.add_argument("--negative", action="store_true", help="run the deliberately stale-ticket model")
     args = parser.parse_args()
 
     try:
@@ -92,6 +95,8 @@ def main() -> int:
                 test(args.seed)
             case "e2e":
                 e2e(args.flow)
+            case "tlc":
+                tlc(args.negative)
             case "audit":
                 audit()
             case "api-types":
