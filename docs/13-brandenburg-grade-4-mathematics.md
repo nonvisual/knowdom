@@ -1,8 +1,9 @@
 # Brandenburg fourth-grade mathematics: taxonomy review
 
-Status: proposed coverage for `taxonomy/v0.1`; pending maintainer review for
-[issue #12](https://github.com/nonvisual/knowdom/issues/12). This is a curriculum
-crosswalk for review, not the frozen taxonomy dataset or a generator catalog.
+Status: maintainer approved the full crosswalk in the
+[issue #12](https://github.com/nonvisual/knowdom/issues/12) implementation
+discussion on 2026-12-13. See the [frozen `taxonomy/v0.1` topic data](../backend/app/taxonomy/data/v0.1/topics.json).
+This crosswalk documents curriculum coverage; template coverage is separate.
 
 [DEC-011](09-decision-log.md#dec-011--brandenburg-curriculum-for-the-pilot)
 selects Brandenburg.

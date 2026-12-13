@@ -382,5 +382,27 @@ Each entry must include:
   expands curriculum coverage, not the first-photo journey or the
   exercise types required in M1. DEC-008 still governs the first mission:
   one parent-confirmed fixture topic seeds one verified practice block.
+- **Review:** The owner authorized proceeding with the full Brandenburg
+  crosswalk after reviewing the proposal in the issue #12 implementation
+  discussion on 2026-12-13.
 - **References:** [Issue #12](https://github.com/nonvisual/knowdom/issues/12),
   [Brandenburg curriculum review proposal](13-brandenburg-grade-4-mathematics.md).
+
+### DEC-013 — Leave curriculum selection configurable by parents
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; directed in the issue #12
+  implementation discussion).
+- **Context:** The pilot is aligned to Brandenburg, but future families may
+  need a different supported curriculum.
+- **Options considered:** Hardcode Brandenburg, add a parent setting to M1, or
+  keep the M1 pilot setting configurable and preserve a future parent choice.
+- **Decision:** Preserve the ability for a parent to choose a supported
+  curriculum in a future release. M1 uses the configured Brandenburg default.
+- **Rationale:** Curriculum selection can change without rewriting where
+  earlier work was mapped or how an earlier verdict was reached.
+- **Consequences:** Store curriculum identity and the taxonomy version with
+  topic references. A future selection changes new work only; cross-curriculum
+  migrations and selection UI are outside this handoff.
+- **References:** [Issue #12](https://github.com/nonvisual/knowdom/issues/12),
+  [M1 contracts](14-m1-first-photo-contracts.md#scope-ids-and-versioning).

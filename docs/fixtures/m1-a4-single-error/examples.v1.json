@@ -1,0 +1,110 @@
+{
+  "contract_version": 1,
+  "upload": {
+    "family_id": "family_1",
+    "kid_id": "kid_1",
+    "photo_id": "photo_1",
+    "document_id": "document_1",
+    "status": "extraction_queued",
+    "uploaded_at": "2026-12-14T09:00:00Z",
+    "expires_at": "2026-12-21T09:00:00Z",
+    "received_sha256": "1c8d135511f984feb751c545bd3952fd80356ee5abc85eb9b957fd21b42ef763"
+  },
+  "before_confirmation": {"status": "waiting_for_confirmation"},
+  "document": {
+    "document_id": "document_1",
+    "family_id": "family_1",
+    "kid_id": "kid_1",
+    "photo_ids": ["photo_1"],
+    "curriculum_id": "DE-BB",
+    "taxonomy_version": "taxonomy/v0.1",
+    "status": "confirmed",
+    "draft_id": "draft_1",
+    "receipt_id": "receipt_1"
+  },
+  "draft": {
+    "draft_id": "draft_1",
+    "document_id": "document_1",
+    "revision": 1,
+    "fixture_extraction": "extraction.v1.json"
+  },
+  "confirm_request": {"draft_revision": 1},
+  "receipt": {
+    "receipt_id": "receipt_1",
+    "document_id": "document_1",
+    "kid_id": "kid_1",
+    "confirmed_at": "2026-12-14T09:05:00Z",
+    "confirmed_items": [{"page": 1, "ordinal": 1, "topic_id": "A4", "verdict": "incorrect"}],
+    "next_practice_date": "2026-12-14"
+  },
+  "mission": {
+    "mission_id": "mission_1",
+    "kid_id": "kid_1",
+    "source_receipt_id": "receipt_1",
+    "practice_date": "2026-12-14",
+    "status": "completed",
+    "blocks": [{
+      "topic_id": "A4",
+      "exercise_ids": [
+        "exercise_1", "exercise_2", "exercise_3", "exercise_4", "exercise_5",
+        "exercise_6", "exercise_7", "exercise_8", "exercise_9", "exercise_10",
+        "exercise_11", "exercise_12"
+      ]
+    }],
+    "result_id": "result_1"
+  },
+  "internal_first_exercise": {
+    "exercise_id": "exercise_1",
+    "mission_id": "mission_1",
+    "topic_id": "A4",
+    "operation": "addition",
+    "layout": "column",
+    "operands": [36, 27],
+    "key_id": "key_1",
+    "key": "63",
+    "rule_version": "numeric-integer.v1",
+    "template_version": "a4-column-addition.v1",
+    "verifier_version": "exact-arithmetic.v1"
+  },
+  "representative_attempt": {
+    "attempt_id": "attempt_1",
+    "exercise_id": "exercise_1",
+    "mission_id": "mission_1",
+    "ordinal": 1,
+    "answer": "63",
+    "rule_version": "numeric-integer.v1",
+    "submitted_at": "2026-12-14T09:11:00Z",
+    "verdict": "correct"
+  },
+  "representative_ledger_entry": {
+    "entry_id": "entry_1",
+    "kid_id": "kid_1",
+    "cause_type": "mission_complete",
+    "cause_id": "mission_1",
+    "idempotency_key": "mission_complete:mission_1",
+    "reward_policy_version": "example-policy.v1",
+    "amount": 3,
+    "committed_at": "2026-12-14T09:21:00Z",
+    "balance_after": 15
+  },
+  "parent_result": {
+    "result_id": "result_1",
+    "mission_id": "mission_1",
+    "source_receipt_id": "receipt_1",
+    "document_id": "document_1",
+    "kid_id": "kid_1",
+    "attempt_ids": [
+      "attempt_1", "attempt_2", "attempt_3", "attempt_4", "attempt_5",
+      "attempt_6", "attempt_7", "attempt_8", "attempt_9", "attempt_10",
+      "attempt_11", "attempt_12"
+    ],
+    "committed_reward_summary": {"mission_completion_entry_id": "entry_1", "mission_completion_amount": 3}
+  },
+  "failures": {
+    "incomplete": {"http_status": 409, "body": {"code": "draft_not_confirmable"}},
+    "duplicate": {"http_status": 409, "body": {"code": "duplicate_photo", "document_id": "document_1", "photo_id": "photo_1"}},
+    "different_payload_same_key": {"http_status": 409, "body": {"code": "idempotency_conflict"}},
+    "other_family": {"http_status": 404, "body": {"code": "not_found"}},
+    "late_confirm": {"http_status": 410, "body": {"code": "photo_expired"}}
+  }
+}

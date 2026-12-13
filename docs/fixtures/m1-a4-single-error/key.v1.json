@@ -1,0 +1,11 @@
+{
+  "fixture_id": "m1-a4-single-error",
+  "image_sha256": "1c8d135511f984feb751c545bd3952fd80356ee5abc85eb9b957fd21b42ef763",
+  "curriculum_id": "DE-BB",
+  "taxonomy_version": "taxonomy/v0.1",
+  "page": 1,
+  "ordinal": 1,
+  "topic_id": "A4",
+  "answer": "75",
+  "working": "7 + 8 = 15: write 5 and carry 1. 4 + 2 + 1 = 7 tens."
+}

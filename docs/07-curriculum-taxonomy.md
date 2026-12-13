@@ -51,8 +51,10 @@ invents members of it.
 
 - Semantic versioning per release (`taxonomy/v0.1`, `v1.0`, ...); source of truth is a
   directory in-repo (`backend/app/taxonomy/data/`), loaded and served by F-025.
-- Global active version per deployment; a version bump is a **Tier 3 PR** (it changes
-  what every kid gets scheduled).
+- M1 has one configured pilot curriculum and active taxonomy version. Pin
+  curriculum/version on topic-bearing records so a future parent selection can
+  drive new work without rewriting history ([DEC-013](09-decision-log.md#dec-013--leave-curriculum-selection-configurable-by-parents)).
+  Activating a new version is a **Tier 3 PR**.
 - Bumps ship with a migration mapping: existing `GapRecord`/`MasteryState` rows must
   resolve to topics in the new version (validated in CI; orphaned mastery rows block the
   release).
