@@ -41,8 +41,9 @@ Invariants:
   "right" is also an escape).
 - Coins animate only after the ledger entry is committed (the animation never precedes
   the write).
-- Warm-up block contains only FSRS-due topics; practice contains only open-gap topics;
-  no topic appears twice in one mission.
+- Warm-up block contains only FSRS-due topics; practice contains only open-gap topics
+  plus validated reflection-proposed recaps (closed-set topics, DAG-relevant, within
+  the workload cap — F-031); no topic appears twice in one mission.
 
 ## 2. Artifact pipeline (F-001, F-002, F-020, F-026) — TLA+-specified
 
@@ -146,3 +147,28 @@ Invariants:
   within 48h (maintainer process KPI, docs/06).
 - Kid-visible remediation: the next session opens with a corrected-verdict notice —
   the app apologizes to the child in words the child reads.
+
+## 5. Insights: reflection proposals and weekly digests (F-031, F-032)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Proposed : reflection job runs (LLM, closed-set prompt)
+    Proposed --> Validated : closed-set + DAG-relevance + workload checks all pass
+    Proposed --> Rejected : any check fails
+    Validated --> Consumed : next mission assembly uses it
+    Validated --> Superseded : a newer proposal validated
+    Rejected --> [*]
+    Consumed --> [*]
+    Superseded --> [*]
+```
+
+Invariants:
+
+- Validation is all-or-nothing per proposal: a partially valid proposal is rejected,
+  never partially applied.
+- At most one validated proposal (the latest) influences any mission; with no valid
+  proposal, the deterministic FSRS+DAG plan runs unchanged.
+- Weekly digests: every figure (points, mastery deltas, counts) renders from
+  deterministic templates over the stored structured snapshot; LLM prose contains no
+  digits, links, or markup; both locales render; the snapshot is kept as the audit
+  trail so the digest is recomputable without the model.

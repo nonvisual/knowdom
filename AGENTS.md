@@ -48,7 +48,10 @@ so intent is clear:
    EU inference only; no third-party trackers.
 6. **Kid-facing UI renders only structured, validated payloads.** No raw LLM string ever
    reaches a child. All UI text goes through i18n keys (German default; the UI is
-   locale-ready with `en` as the second locale).
+   locale-ready with `en` as the second locale). The single sanctioned exception class
+   is parent-facing generated content (the F-032 weekly digest): bounded,
+   locale-matched LLM prose around deterministic figures — the model never emits
+   numbers, links, or markup.
 7. **UI state transitions match [docs/04-statecharts.md](docs/04-statecharts.md).** The
    session runner implements the chart as a machine (XState), and PBT asserts reachable
    states stay within it.

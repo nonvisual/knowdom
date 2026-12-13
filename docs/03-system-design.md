@@ -56,13 +56,17 @@ server-driven UI), or a TS-first team joins.
 ### ADR-002 — LLM boundary: one module, provider port, EU inference
 
 **Decision.** All model interaction lives in `backend/app/services/llm/` behind a
-`ModelProvider` port with four tiered implementations: `vision_extractor` (photo ->
+`ModelProvider` port with six tiered implementations: `vision_extractor` (photo ->
 structured draft, cheapest *legal* vision-capable tier), `exercise_drafter` (topic +
 constraints -> batched exercise drafts, budget text tier), `dispute_triage` (upheld
 disputes -> close-vs-escalate classification; classification-only, never
-state-mutating), and `reward_tuner` (kid mastery state -> proposed RewardPolicy
-adjustments; proposals only, applied exclusively through the deterministic bounds
-validator). Every response crosses a
+state-mutating), `practice_reflector` (kid history -> next-plan proposal; validated
+against closed-set topics, DAG relevance, and workload caps before influencing any
+mission), `weekly_digest` (validated structured snapshot -> locale-matched narrative
+prose; figures are templated deterministically, the model never emits numbers), and
+`reward_tuner` (kid mastery state -> proposed RewardPolicy adjustments; proposals
+only, applied exclusively through the deterministic bounds validator; deferred to
+post-pilot — v1 ships the default policy). Every response crosses a
 strict Pydantic schema with bounded field lengths; malformed output triggers a bounded
 repair-retry, then failure. Provider selection criteria, in priority order: (1) EU data
 residency or contractual zero-data-retention, (2) extraction precision at pipeline
@@ -80,8 +84,10 @@ extraction volume.
 ### ADR-003 — Job processing: Postgres-backed queue, single worker
 
 **Decision.** `procrastinate` (Postgres-backed) with one worker process. Jobs: photo
-extraction, exercise generation, share-card rendering, photo retention sweep. All jobs
-are idempotent on a natural key (photo hash, mission id, retention date).
+extraction, exercise generation, practice reflection (after artifact confirmation and
+weekly), weekly digest rendering, share-card rendering, photo retention sweep. All
+jobs are idempotent on a natural key (photo hash, mission id, reflection week,
+digest week, retention date).
 
 **Rationale.** No Redis, no Celery, one moving part — matches the scale of a pilot, and
 the job lifecycle (queued -> running -> retry -> done/failed, crash-recovery, idempotency
@@ -206,6 +212,12 @@ becomes a policy version only after passing the deterministic bounds validator
 version); the ledger executes validated versions. LLM output never reaches the ledger
 unvalidated (AGENTS.md rule 1 unchanged).
 
+**MVP scope (planning review, 2026-12-13).** v1 ships the default policy and the
+bounds validator — earning, ledger, treasury, reward moments. The `reward_tuner` LLM
+port and coin spending (DecorationShop, KingdomEditor) are deferred to post-pilot;
+spending surfaces ship as feature-flagged stubs. The economy design above is the
+target architecture, unchanged.
+
 **Rationale.** Product decision (2026-12-13, planning review): incentives must flex
 with what each kid needs to practice — effort-only rewards under-incentivize the
 highest-value behavior (revisiting rusty topics) and give weak feedback on verified
@@ -243,7 +255,8 @@ knowledom/
 │   │   │   ├── generation/      # F-020 hybrid generation
 │   │   │   ├── grading/         # F-013/F-014 verdicts
 │   │   │   ├── scheduling/      # F-022/F-023 mission assembly + FSRS
-│   │   │   ├── economy/         # F-024 ledger
+│   │   │   ├── economy/         # F-024/F-030 ledger + policy
+│   │   │   ├── insights/        # F-031/F-032 reflection + weekly digest
 │   │   │   ├── llm/             # F-027 THE ONLY model boundary
 │   │   │   └── disputes/        # F-006/F-028 pipeline
 │   │   ├── taxonomy/            # F-025 versioned data + loader
@@ -302,6 +315,8 @@ into the XState machine or an event handler — see docs/05, banned patterns").
 | `LedgerEntry` | kid FK, type (earn/spend/refund), idempotency key, amount, active policy version ref, cause ref (attempt/mission/decoration/confirmed artifact) |
 | `RewardPolicy` | kid FK (nullable = default policy), version, weights per event type, topic-band multipliers, bounds provenance, proposed_by (llm/maintainer), validated flag (F-030) |
 | `ParentSignal` | kid FK, signal type, threshold snapshot, suggested action key, status (new/acknowledged), digest grouping (F-007) |
+| `ReflectionProposal` | kid FK, version, proposed topic IDs + rationale + priority + block sizes, validation result, consumed_by mission (F-031) |
+| `WeeklyDigest` | kid FK, week, structured snapshot (audit trail), narrative, locale (F-032) |
 | `Decoration` / `KingdomItem` | catalog (price) / placed items (validated layout) |
 | `ShareCardRender` | render job output, kingdom snapshot hash, no PII |
 | `VerdictDispute` | attempt FK, reason enum, status, re-adjudication result, triage classification, resolved_by (re_adjudicator/maintainer), corpus entry ref (F-028) |
@@ -340,12 +355,31 @@ stores the verifier trace (what was checked, with what result). Rejection rate i
 KPI (docs/06): persistent high rejection means the prompt or difficulty band is wrong,
 never that the verifier should loosen.
 
-### Mission assembly (F-012, F-022, F-023)
+### Mission assembly (F-012, F-022, F-023, F-031)
 
-Pure function: (mastery states, open gaps, taxonomy DAG, date, config) -> mission.
-Warm-up = top FSRS-due rusty topics; main = current gaps + missing prerequisites;
-workload cap <= 12 exercises; difficulty ramps within each block; no topic twice per
-day; same daily mission is stable across re-entry (deterministic on the day's seed).
+Pure function: (mastery states, open gaps, taxonomy DAG, latest validated
+ReflectionProposal, date, config) -> mission. Warm-up = top FSRS-due rusty topics;
+main = current gaps + missing prerequisites, optionally re-ordered or augmented by
+the latest validated practice-reflection proposal (F-031) — recaps the LLM identified
+(e.g., multiplication behind failing division-with-remainder) are admitted only after
+closed-set, DAG-relevance, and workload validation. Workload cap <= 12 exercises;
+difficulty ramps within each block; no topic twice per day; same daily mission is
+stable across re-entry (deterministic on the day's seed).
+
+### Practice reflection (F-031)
+
+An async job (after each artifact confirmation, and weekly) asks the
+`practice_reflector` LLM port to reflect on the kid's attempt history, mastery
+trends, and the prerequisite DAG, and to propose the next practice plan as structured
+data: topic IDs (closed set of the active taxonomy version), per-topic rationale,
+priority, and suggested block sizes. The proposal is validated deterministically —
+topics exist, are DAG-relevant to the kid's weak/overdue set, workload caps hold —
+and stored as a versioned `ReflectionProposal`. Validation is all-or-nothing per
+proposal: a partially valid proposal is rejected, never partially applied. Mission
+assembly consumes at most the latest validated proposal; with no valid proposal the
+deterministic FSRS+DAG plan runs unchanged. The deterministic prerequisite walk
+(F-023) remains the floor; reflection reaches further back when the history justifies
+it (e.g., place-value errors behind chronic multiplication slips).
 
 ### Grading & verdict (F-013, F-014)
 
@@ -355,7 +389,7 @@ step-by-step explanation. Attempt recorded with phase; FSRS rating emitted; econ
 grant computed from the active validated RewardPolicy (never by the model, never by
 the client).
 
-### Parent dashboard & signals (F-003, F-004, F-007)
+### Parent dashboard, signals, and weekly digest (F-003, F-004, F-007, F-032)
 
 The parent gets a one-glance progress overview (current weak and rusty topics, mastery
 trends, recent missions and confirmed test outcomes) plus *intervention signals* with
@@ -363,9 +397,17 @@ concrete suggested actions when something is off: broken ingestion streak, missi
 completion dropping, a topic not improving despite repeated practice (prerequisite
 gap?), retry/frustration spikes, rising dispute rate. Signals are computed from
 existing structured data by deterministic, versioned thresholds — no model in the
-loop — and rendered through i18n templates in both locales; a weekly digest job
-(ADR-003) batches them. The loop's own health is a signal: if the parent stops
-photographing, the app says so instead of dying silently.
+loop — and rendered through i18n templates in both locales. The loop's own health is
+a signal: if the parent stops photographing, the app says so instead of dying
+silently.
+
+The weekly digest (F-032) is an async job that assembles a structured snapshot of the
+week (mastery deltas, missions completed, points earned, weak topics, open signals,
+recommendations from the validated reflection proposals), renders every figure
+through deterministic templates, and asks the `weekly_digest` LLM port for
+locale-matched connective prose only — the model never emits numbers, links, or
+markup. The snapshot is stored alongside the narrative as the audit trail, so the
+digest can be recomputed and audited without the model.
 
 ### Dispute pipeline (F-014 report button, F-006, F-028)
 
@@ -408,10 +450,11 @@ scene, never real names or photos.
 
 `/auth/*`, `/kids/*`, `/artifacts` (upload, list), `/artifacts/{id}/review` (confirm),
 `/gaps/summary`, `/missions/today`, `/missions/{id}/exercises/{n}` (submit attempt),
-`/signals` (list, acknowledge), `/disputes` (kid: create; read-only list for the
-parent; resolution is maintainer-only via the `knowdom disputes` CLI), `/kingdom`
-(get, layout), `/shop/catalog`,
-`/shop/purchase`, `/ledger`, `/sharecard`, `/taxonomy/active`, `/health`.
+`/signals` (list, acknowledge), `/digest/current` (F-032), `/disputes` (kid: create;
+read-only list for the parent; resolution is maintainer-only via the `knowdom
+disputes` CLI), `/kingdom` (get; layout stubbed in v1), `/shop/catalog` (read-only;
+`/shop/purchase` stubbed off in v1), `/ledger`, `/sharecard`,
+`/taxonomy/active`, `/health`.
 
 Kid-scoped token reaches only: missions, attempts, disputes (create), kingdom, shop,
 sharecard. Everything else requires the parent token (router dependency + PBT property

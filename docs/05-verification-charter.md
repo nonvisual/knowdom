@@ -84,6 +84,8 @@ in PR evidence when its module changes:
 | PBT-018 | Dispute machine safety: from TriageQueued, LLM triage output can reach only ClosedUpheld or MaintainerReview — Overturned is unreachable from model output; re-adjudication overturns iff symbolic equivalence of kid answer and answer key holds | disputes |
 | PBT-019 | Reward policy safety: for every policy reachable via LLM-proposed adjustments passing the bounds validator, all grants stay within per-event and daily caps and ledger invariants hold; proposals violating bounds never become versions | economy |
 | PBT-020 | Signals: each intervention signal fires iff its documented threshold condition holds over the underlying data; no signal without a data-backed cause; suggested actions render in both locales | parent dashboard |
+| PBT-021 | Reflection proposals: any proposal influencing a mission validates fully (closed-set topics, DAG-relevant to the kid's weak/overdue set, workload cap); partial application is impossible; the deterministic fallback runs iff no valid proposal exists | insights |
+| PBT-022 | Weekly digest safety: all figures come from deterministic templates over the structured snapshot; LLM prose contains no digits, links, or markup; length bounded; both locales render | insights |
 
 fast-check (frontend):
 

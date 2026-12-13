@@ -17,7 +17,11 @@ and let the kid build a kingdom that grows with their effort.
    frozen curriculum taxonomy ([docs/07](07-curriculum-taxonomy.md)). The parent reviews
    and confirms — nothing enters the kid's record unconfirmed.
 3. **Diagnosis.** Confirmed failures are attributed to taxonomy topics; prerequisite
-   analysis checks whether a *basic* underneath the failed topic is missing.
+   analysis checks whether a *basic* underneath the failed topic is missing, and an LLM
+   reflects on the kid's full history to propose the next practice plan —
+   division-with-remainder failing may mean recapping division, or multiplication even
+   earlier. Proposals are validated against the taxonomy and workload caps before they
+   shape missions (F-031).
 4. **Training.** The kid does a bounded daily mission in-app (~10 min): warm-up on rusty
    topics plus practice on current gaps. Exercises are generated from a hybrid pipeline
    (parameterized templates + LLM drafts), and **every answer key is SymPy-verified
@@ -33,9 +37,11 @@ and let the kid build a kingdom that grows with their effort.
    topics resurface automatically until they stay warm.
 7. **Kingdom.** Coins are earned through a flexible, bounded incentive model — effort,
    verified performance (exercise results, parent-confirmed test outcomes, improvement
-   deltas), and revisiting rusty topics; reward weights adapt per kid to steer practice
-   where it is needed. The kid decorates their kingdom and exports a share card to show
-   friends. No social backend in v1 — the pride without the network.
+   deltas), and revisiting rusty topics; v1 ships the default policy (adaptive tuning
+   deferred). Earning, ledger, and treasury are real; **spending and decoration are
+   stubbed** — the kingdom shows the starter scene, treasury, and streak, and a
+   simplified share card exports it to show friends. No social backend in v1 — the
+   pride without the network.
 
 ## The core insight
 
@@ -52,7 +58,9 @@ the disputed-verdict escape rate as a first-class KPI.
 one-glance progress overview: what the kid currently struggles with, how mastery is
 trending, and — when something is not working — a concrete intervention hint (mission
 completion dropped off, a topic is not improving despite practice, frustration
-patterns, a broken ingestion streak). Time budget: under one minute per session.
+patterns, a broken ingestion streak). A weekly digest (F-032) summarizes progress,
+points earned, and recommendations — LLM-written prose around deterministic figures,
+in the parent's locale. Time budget: under one minute per session.
 Value sought: knows what the kid is weak at without grading anything or nagging
 anyone, and knows when to step in without watching every session. The parent is the
 bottleneck of the whole loop — the app is dead if photographing dies, so the app
@@ -119,6 +127,9 @@ preferred. Written parental consent before onboarding.
 ## Non-goals for v1 (explicit)
 
 - No social features beyond share-card export. No friend codes, no visits, no chat.
+- No coin spending in v1: earning, ledger, and treasury are real; DecorationShop and
+  KingdomEditor are flagged stubs (the reward system is deliberately de-emphasized in
+  MVP — see docs/06).
 - No free-form kid-facing LLM chat. No free-text answers.
 - No second subject (Deutsch is the first candidate for v2 — grammar exercises with
   verifiable answer types).
@@ -128,7 +139,8 @@ preferred. Written parental consent before onboarding.
 
 ## v2+ ideas (parked, not promised)
 
-Deutsch grammar suite; kingdom map where rusty topics appear as regions that visibly
+Unstubbed decoration economy (spending, shop, kingdom editor) together with the
+adaptive `reward_tuner` policy; Deutsch grammar suite; kingdom map where rusty topics appear as regions that visibly
 "rust" and get polished by warm-ups; parent-approved friend-code visits of kingdoms;
 sibling kingdoms under one family; printed weekly parent report; multi-Bundesland
 taxonomy packs.
