@@ -64,6 +64,18 @@ jobs:
       - run: uv run --locked knowdom test
       - run: uv run --locked knowdom smoke
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.frontend.outcome == 'success' }}
+      - run: npm --prefix frontend exec --offline -- playwright install --with-deps chromium
+        id: chromium
+        if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
+      - run: uv run --locked knowdom e2e --flow F-029
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - name: Retain F-029 Playwright recording
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: F-029-playwright-${{ github.event.pull_request.head.sha || github.sha }}
+          path: frontend/test-results/
+          if-no-files-found: error
 
   audit:
     name: Secret and dependency audit

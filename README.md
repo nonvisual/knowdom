@@ -61,8 +61,12 @@ duration and fails if it takes 30 seconds or more. GitHub Actions runs the same
 command and publishes the duration in the job summary.
 
 `uv run --locked knowdom test` runs the Python and frontend suites. CI runs
-them and `knowdom smoke` in a separate Tests job so a failed lint or audit does
-not prevent test execution.
+them, `knowdom smoke`, and the F-029 browser check in a separate Tests job so a
+failed lint or audit does not prevent test execution.
+
+To run F-029 locally, install Chromium with `npm --prefix frontend exec --
+playwright install chromium` and run `uv run --locked knowdom e2e --flow F-029`.
+The recording is saved under `frontend/test-results/`.
 
 Run `uv run --locked knowdom api-types` after changing the FastAPI schema to
 regenerate the frontend API types. The bootstrap page uses German by default;

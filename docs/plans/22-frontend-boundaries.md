@@ -19,6 +19,8 @@ build system.
 Proof: render the bootstrap component in both locales, check fixed German
 notation and response validation, exercise negative lint/locale/hygiene
 fixtures, and rerun the clean gate and infrastructure smoke.
+Record the same two-locale bootstrap route with Playwright for the independent
+UI proof. This flow only covers F-029; product journeys remain separate.
 
 Maintainer follow-up (DEC-011): CI runs Python tests, frontend tests, and the
 Postgres-backed smoke in a Tests job independent of lint and audit. Confirm the

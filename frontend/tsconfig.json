@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2022", "DOM", "ESNext.Disposable"],
     "jsx": "react-jsx",
     "module": "ESNext",
     "moduleResolution": "bundler",
@@ -9,5 +9,5 @@
     "noEmit": true,
     "strict": true
   },
-  "include": ["src"]
+  "include": ["src", "playwright.config.ts"]
 }

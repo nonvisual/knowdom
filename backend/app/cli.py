@@ -33,6 +33,8 @@ def main() -> int:
     commands.add_parser("frontend", help="run Vite in the foreground")
     commands.add_parser("check", help="run the timed fast verification gate")
     commands.add_parser("test", help="run the Python and frontend test suites")
+    e2e = commands.add_parser("e2e", help="run the supported Playwright flow")
+    e2e.add_argument("--flow", required=True, choices=["F-029"])
     commands.add_parser("audit", help="scan Git history and locked dependencies")
     commands.add_parser("api-types", help="regenerate frontend types from the FastAPI OpenAPI schema")
     fixtures = commands.add_parser("check-fixtures", help="prove verification stages reject isolated fixtures")
@@ -81,6 +83,8 @@ def main() -> int:
                 check()
             case "test":
                 test()
+            case "e2e":
+                subprocess.run(["npm", "--prefix", "frontend", "run", "test:browser"], check=True)
             case "audit":
                 audit()
             case "api-types":
