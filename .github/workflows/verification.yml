@@ -143,7 +143,7 @@ jobs:
           echo "KNOWDOM_TLA2TOOLS_JAR=$RUNNER_TEMP/tla2tools.jar" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/knowdom-tlc"
           uv sync --locked --no-dev --project "$GITHUB_WORKSPACE"
-      - name: Check the artifact lifecycle
+      - name: Check the artifact lifecycle and economy ledger
         shell: bash
         run: uv run --locked --no-dev knowdom tlc 2>&1 | tee "$RUNNER_TEMP/knowdom-tlc/valid.log"
       - name: Require a stale-worker counterexample
@@ -156,11 +156,21 @@ jobs:
           test "$status" -eq 12
           grep -Fx 'Error: Invariant CurrentDraftTicket is violated.' "$log"
           grep -q '^State 2:' "$log"
-      - name: Retain TLC result and counterexample
+      - name: Require a duplicate-reward counterexample
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/knowdom-tlc/duplicate-reward.log"
+          status=0
+          uv run --locked --no-dev knowdom tlc --negative ledger > "$log" 2>&1 || status=$?
+          cat "$log"
+          test "$status" -eq 12
+          grep -Fx 'Error: Invariant UniqueCauses is violated.' "$log"
+          grep -q '^State 2:' "$log"
+      - name: Retain TLC results and counterexamples
         if: ${{ !cancelled() && steps.tlc-setup.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: artifact-pipeline-tlc-${{ github.event.pull_request.head.sha || github.sha }}
+          name: tlc-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/knowdom-tlc/
           if-no-files-found: error
 

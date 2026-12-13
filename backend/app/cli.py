@@ -48,8 +48,11 @@ def main() -> int:
     fixtures.add_argument("group", choices=["fast", "audit", "browser"])
     commands.add_parser("smoke", help="verify local bootstrap in an isolated Compose project")
     commands.add_parser("test-postgres", help="verify isolated Postgres test fixtures")
-    model = commands.add_parser("tlc", help="model-check the bounded artifact lifecycle with TLC")
-    model.add_argument("--negative", action="store_true", help="run the deliberately stale-ticket model")
+    model = commands.add_parser("tlc", help="model-check the bounded artifact and ledger specs")
+    model.add_argument(
+        "--negative", nargs="?", const="artifact", choices=["artifact", "ledger"],
+        help="run one deliberate counterexample (default: artifact)",
+    )
     args = parser.parse_args()
 
     try:
