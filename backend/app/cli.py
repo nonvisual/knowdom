@@ -33,6 +33,8 @@ def main() -> int:
     commands.add_parser("frontend", help="run Vite in the foreground")
     commands.add_parser("check", help="run the timed fast verification gate")
     commands.add_parser("audit", help="scan Git history and locked dependencies")
+    fixtures = commands.add_parser("check-fixtures", help="prove verification stages reject isolated fixtures")
+    fixtures.add_argument("group", choices=["fast", "audit"])
     commands.add_parser("smoke", help="verify local bootstrap in an isolated Compose project")
     args = parser.parse_args()
 
@@ -77,6 +79,10 @@ def main() -> int:
                 check()
             case "audit":
                 audit()
+            case "check-fixtures":
+                from app.test_verification import prove_fixtures
+
+                prove_fixtures(args.group)
             case "smoke":
                 from app.test_bootstrap import run_smoke
 

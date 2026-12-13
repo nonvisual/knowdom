@@ -64,6 +64,9 @@ Run `uv run --locked knowdom audit` with `gitleaks` (8.30.1) and `osv-scanner`
 vulnerabilities. CI runs this as a separate job; the vulnerability lookup needs
 network access.
 
+Run `uv run --locked knowdom check-fixtures fast` or `uv run --locked knowdom
+check-fixtures audit` to reproduce the isolated failing cases exercised by CI.
+
 Run `uv run --locked knowdom smoke` to exercise credential-free
 startup, migration round trip, failure reporting, graceful shutdown, and persisted
 data after restart. The smoke uses its own Compose project, ports, and volume and

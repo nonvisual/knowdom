@@ -37,6 +37,7 @@ jobs:
           if [[ -f "$RUNNER_TEMP/knowdom-check.log" ]]; then
             grep '^knowdom check duration:' "$RUNNER_TEMP/knowdom-check.log" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - run: uv run --locked knowdom check-fixtures fast
 
   audit:
     name: Secret and dependency audit
@@ -67,3 +68,4 @@ jobs:
           echo "$RUNNER_TEMP/knowdom-bin" >> "$GITHUB_PATH"
       - run: uv sync --locked --no-dev
       - run: uv run --locked --no-dev knowdom audit
+      - run: uv run --locked --no-dev knowdom check-fixtures audit
