@@ -80,4 +80,4 @@ Each entry must include:
   findings remain historical.
 - **References:** [docs/02-feature-map.md](02-feature-map.md),
   [docs/04-statecharts.md](04-statecharts.md), [docs/06-mvp-scope.md](06-mvp-scope.md);
-  feature-map review, PR to follow.
+  feature-map review, [PR #6](https://github.com/nonvisual/knowdom/pull/6).
