@@ -66,7 +66,7 @@ failed lint or audit does not prevent test execution.
 
 To run F-029 locally, install Chromium with `npm --prefix frontend exec --
 playwright install chromium` and run `uv run --locked knowdom e2e --flow F-029`.
-The recording is saved under `frontend/test-results/`.
+The recording and screenshots are saved under `frontend/test-results/`.
 
 Run `uv run --locked knowdom api-types` after changing the FastAPI schema to
 regenerate the frontend API types. The bootstrap page uses German by default;

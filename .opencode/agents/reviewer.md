@@ -91,6 +91,7 @@ say it was not posted.
 Always identify tests for changed behavior and check the independent CI Tests job logs for
 what actually ran on the reviewed SHA. Question missing tests, zero-test suites, and skips;
 report why they were not run and flag missing feasible coverage or execution as a blocker.
+For UI changes, verify both the Playwright recording and screenshots for the reviewed SHA.
 
 Never edit files, patch, write, commit, push, merge, change repository settings, or repair
 the reviewed code. Do not claim a check passed unless you ran it or inspected its actual

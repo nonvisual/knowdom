@@ -31,7 +31,10 @@ not a coding agent. Its OpenCode definition and tool permissions are in
    in the diff, or the PR author's summary does not prove execution. If a relevant
    test or suite was omitted, ran zero tests, or was skipped, say why and whether
    the missing evidence blocks approval. Treat missing feasible test execution as
-   a blocker. Report commands, outcomes, and SHA/CI links.
+    a blocker. Report commands, outcomes, and SHA/CI links.
+   For UI changes, verify that both the Playwright recording and screenshots open
+   and show the changed feature on the reviewed SHA. Report missing visual evidence
+   in the same comment.
 6. **Inspect blast radius.** For relevant changes, review migration reversibility and
    rollout compatibility, query/index needs, input validation, authentication and
    authorization, secret/PII exposure in logs or fixtures, and new third-party
