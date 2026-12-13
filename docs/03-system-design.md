@@ -118,8 +118,10 @@ topics).
 ### ADR-005 — TLA+ scope: two core specs, honestly framed
 
 **Decision.** `specs/ArtifactPipeline.tla` (ingestion state machine: upload -> extract ->
-confirm -> gaps -> schedule, with retries and idempotency; invariants: no exercise
-without confirmed artifact, no duplicate grants from re-ingested photos) and
+confirm -> gaps -> schedule, with retries and idempotency; invariants: no
+photo-derived exercise without confirmed artifact, no duplicate grants from
+re-ingested photos; the application also gates the first mission on confirmed
+schoolwork, including the permitted manual-entry fallback) and
 `specs/EconomyLedger.tla` (earn/spend/refund with idempotency
 keys; invariants: balance >= 0, `cumulative_spend <= cumulative_earn` where
 `cumulative_earn` includes the initial grant recorded as an earn-type entry, hard
@@ -345,6 +347,12 @@ into the XState machine or an event handler — see docs/05, banned patterns").
 
 ### Ingestion (F-001, F-002, F-026)
 
+Onboarding's first task is a schoolwork photo. If local masking or extraction
+cannot work safely, the parent manually enters that schoolwork instead; this
+is not permission to start with unrelated exercises. The kid may sign in and
+see a waiting state, but no first mission is assembled before the parent
+confirms photographed or manually entered schoolwork (DEC-005).
+
 `photo -> client-side preprocess (deterministic: resize to the bake-off-decided
 resolution, WebP, pure-function contrast pass — a function of input bytes, so dedupe
 hashes are stable) -> parent previews the whole page, crops/masks visible names,
@@ -446,8 +454,10 @@ never that the verifier should loosen.
 
 ### Mission assembly (F-012, F-022, F-023, F-031)
 
-Pure function: (mastery states, open gaps, taxonomy DAG, optional validated
-ReflectionProposal, date, config) -> mission. Warm-up = top FSRS-due rusty topics;
+Pure function: (confirmed-work status, mastery states, open gaps, taxonomy DAG,
+optional validated ReflectionProposal, date, config) -> mission or no mission.
+With no confirmed schoolwork, return no mission; the kid-facing flow shows
+`WaitingForFirstWork`. After confirmation, warm-up = top FSRS-due rusty topics;
 main = current gaps + missing prerequisites, optionally re-ordered or augmented by
 a validated practice-reflection proposal after the first pilot — recaps the LLM identified
 (e.g., multiplication behind failing division-with-remainder) are admitted only after
@@ -477,12 +487,15 @@ history but do not update FSRS stability or due dates; count distinct practice
 days separately from default and extra mission completions. Streaks count
 scheduled school days and freeze
 for vacation and illness. Difficulty ramps read difficulty bands from taxonomy data
-(docs/07). **Cold start:** day 1 has no FSRS states and no gaps — the kid gets a
-placement mission (~12 mixed exercises across the A-domain) that seeds baseline
-mastery and the weekly digest's topic data; the loop never dead-ends.
+(docs/07). **Cold start:** the first mission draws its topics from the first
+parent-confirmed photographed schoolwork (or confirmed manual entry if safe
+photo processing fails); its attempts seed baseline mastery. No generic
+placement mission exists. The first confirmation with no gaps produces a
+light mixed-review block from verified templates, informed by confirmed
+topics, rather than a dead end.
 Confirmed-correct items from schoolwork boost FSRS stability (capped at one step per
-artifact), so the gold tier feeds both directions; gapless days get a light
-mixed-review block.
+artifact), so the gold tier feeds both directions; later gapless days get a
+light mixed-review block.
 
 ### Practice reflection (F-031)
 

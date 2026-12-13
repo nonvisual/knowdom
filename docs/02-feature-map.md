@@ -27,7 +27,7 @@ These features ship with working behavior in v1.
 | --- | --- | --- | --- |
 | F-001 | PhotoIngest | MVP | Parent crops/masks visible identifiers locally and previews the whole page before upload (otherwise manual entry); EXIF stripped, redacted bytes deduped by hash, EU-region extraction job enqueued. Count eligible capture opportunities. |
 | F-002 | ExtractionReview | MVP | One-action confirmation only for complete, legible, unambiguous drafts with mapped topics; uncertain/missing items require correction/manual entry or discard. Confirmation gives a topic/next-practice receipt linked to a parent-visible result. Partial credit reduces gap severity; confirmation gates changes to the kid's record. |
-| F-005 | ConsentGate | MVP | Onboarding: parent account, kid profile, consent record, PIN setup, initial kingdom grant. Plus: one-time tablet pairing code, parent-approved kingdom name (suggest-from-list + blocklist + length cap), PWA install guidance (push channel, iOS 16.4+). |
+| F-005 | ConsentGate | MVP | Onboarding: parent account, kid profile, consent record, PIN setup, initial kingdom grant, then a schoolwork photo as the first task (manual entry only when safe upload/extraction cannot work). One-time tablet pairing code, parent-approved kingdom name (suggest-from-list + blocklist + length cap), PWA install guidance (push channel, iOS 16.4+). No first mission before parent-confirmed schoolwork. |
 | F-007 | InterventionSignals | MVP | Proactive parent alerts with concrete suggested actions when something is off: broken ingestion streak, mission completion dropping, a topic not improving despite practice (prerequisite gap?), retry/frustration spikes, rising dispute rate. Deterministic, versioned thresholds; in-app alerts feeding the F-032 weekly digest. |
 | F-008 | AccountRecovery | MVP | Parent password reset via email; kid PIN-lockout recovery via parent re-auth — no support path needed. |
 | F-009 | DataErasureExport | MVP | Full family data export (JSON) and erasure, tested against running jobs so late results cannot recreate deleted data — a pilot-blocking legal path. |
@@ -38,8 +38,8 @@ These features ship with working behavior in v1.
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
 | F-010 | KidLogin | MVP | Avatar + 4-digit PIN on a shared tablet; rate-limited with lockout; PIN-lockout recovery via parent re-auth (F-008); German UI. |
-| F-011 | KingdomHome | MVP | Simple home with mission call-to-action, treasury/earned coins, streak, and basic progress stats. No customizable kingdom or visual kingdom scene in MVP. |
-| F-012 | DailyMission | MVP | Default bounded daily mission (~10 min, <= 12 exercises), then optional kid-initiated extras. Start/resume and submit are idempotent under concurrency; unfinished extras close at Europe/Berlin midnight; same-day extra attempts do not advance FSRS. Day 1 starts with placement; shared daily earn cap applies. |
+| F-011 | KingdomHome | MVP | Before first schoolwork confirmation show a waiting state; afterward show a simple home with mission call-to-action, treasury/earned coins, streak, and basic progress stats. No customizable kingdom or visual kingdom scene in MVP. |
+| F-012 | DailyMission | MVP | Default bounded daily mission (~10 min, <= 12 exercises), then optional kid-initiated extras. Start/resume and submit are idempotent under concurrency; unfinished extras close at Europe/Berlin midnight; same-day extra attempts do not advance FSRS. First mission waits for parent-confirmed schoolwork and targets its topics; no generic placement. Shared daily earn cap applies. |
 | F-013 | ExerciseRunner | MVP | Renders one exercise with structured answer input: multiple choice, numeric, fraction keypad, value+unit. Records attempts and latency. |
 | F-014 | VerdictFeedback | MVP | Correct/incorrect verdict with one guided retry, then a step-by-step reveal; **Report Verdict button** files a dispute (reason picker, rate-limited) with full context attached. |
 | F-015 | RewardMoment | MVP | Coin animation on mission completion and weekly streak milestones (streaks count scheduled school days and freeze during vacation/illness); deterministic grant rules from the default RewardPolicy (adaptive tuning deferred — ADR-009 scope note). |
@@ -104,4 +104,4 @@ These features are designed for but do not ship in v1.
 - `--flow F-012` Mission: kid PIN login -> daily mission -> exercises -> verdicts -> complete -> reward -> home stats updated -> optional extra mission.
 - `--flow F-014` Dispute: exercise verdict -> report -> frozen-rule re-adjudication -> accepted answer overturned and remediated, or suspected policy defect sent to maintainer; parent never triages.
 - `--flow F-024` Economy: complete mission -> earn -> treasury updates (earning and treasury in v1).
-- `--flow F-005` Onboarding: consent -> kid profile -> PIN -> starter grant and simple home.
+- `--flow F-005` Onboarding: consent -> kid profile -> PIN -> starter grant -> schoolwork photo prompt -> waiting state until parent confirmation (manual entry if safe photo processing is unavailable).

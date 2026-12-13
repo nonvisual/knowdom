@@ -9,11 +9,13 @@ these charts; PRs that change state first change this file.
 ```mermaid
 stateDiagram-v2
     [*] --> KidPinEntry
-    KidPinEntry --> KingdomHome : PIN ok
+    KidPinEntry --> WaitingForFirstWork : PIN ok, no confirmed schoolwork
+    KidPinEntry --> KingdomHome : PIN ok, schoolwork confirmed
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
+    WaitingForFirstWork --> KingdomHome : parent confirms photographed or manually entered schoolwork
     KingdomHome --> MissionBriefing : idempotent start/resume default or optional extra
     MissionBriefing --> WarmUp : begin with due topics
-    MissionBriefing --> Practice : placement or no warm-up due
+    MissionBriefing --> Practice : no warm-up due
     WarmUp --> ExercisePrompt
     ExercisePrompt --> VerdictPending : answer submitted
     VerdictPending --> VerdictCorrect : checker ok
@@ -25,7 +27,7 @@ stateDiagram-v2
     Reveal --> ExercisePrompt : next exercise
     WarmUp --> Practice : warm-up block done
     ExercisePrompt --> Practice : block transitions (fixed per mission plan)
-    Practice --> ExercisePrompt : next practice or placement exercise
+    Practice --> ExercisePrompt : next practice exercise
     VerdictCorrect --> MissionComplete : final exercise resolved
     Reveal --> MissionComplete : final exercise resolved
     MissionComplete --> KingdomHome : no grant due (extra mission remains available)
@@ -38,6 +40,13 @@ stateDiagram-v2
 
 Invariants:
 
+- Onboarding prompts the parent to photograph schoolwork. If safe upload or
+  extraction is impossible, the parent can manually enter that schoolwork.
+  Until a parent confirms one of these paths, the kid sees
+  `WaitingForFirstWork`; there is no generic placement mission, no gap
+  computed from unconfirmed work, and no active first mission. The first
+  mission targets topics from confirmed schoolwork. Confirmed work with
+  no errors can seed a light mixed review; later gapless days work likewise.
 - The default mission is deterministic for (kid, date). The kid may start additional
   bounded missions after completing the previous mission; each has a distinct
   (kid, date, sequence) identity and re-entry resumes it without regeneration.
@@ -56,8 +65,8 @@ Invariants:
 - Coins animate only after the ledger entry is committed (the animation never precedes
   the write).
 - Warm-up block contains only FSRS-due topics; practice contains only open-gap topics
-  and prerequisite topics plus validated reflection recaps (F-031). Day-one
-  placement and gapless mixed review draw from the verified exercise pool. All
+  and prerequisite topics plus validated reflection recaps (F-031). When confirmed
+  work has no gaps, a light mixed review draws from the verified exercise pool. All
   paths enforce the per-mission workload cap and keep topics unique within each
   mission. Extra missions may revisit previously practiced topics.
 
@@ -95,7 +104,10 @@ stateDiagram-v2
 
 Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothesis):
 
-- Artifact-derived exercises and gaps require recorded confirmation of the source. Placement and manual-entry practice can proceed without a photo.
+- Artifact-derived exercises and gaps require recorded confirmation of the
+  source. Manual-entry practice can proceed without a photo only when safe
+  upload or extraction cannot work and the parent confirms that schoolwork.
+  No first mission can start without parent-confirmed schoolwork.
 - Re-ingesting the same content hash creates no second artifact, no second gaps, and
   never re-grants coins (idempotency under retry and crash at every state).
 - Delete photo bytes and raw drafts within 24 hours of confirmation or discard.

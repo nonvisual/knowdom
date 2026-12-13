@@ -141,3 +141,38 @@ Each entry must include:
   trust decisions.
 - **References:** [Autonomous development workflow](11-autonomous-development.md),
   [verification charter](05-verification-charter.md), [PR review contract](10-pr-review-agent.md).
+
+### DEC-005 — Confirmed schoolwork before the first mission
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; explicitly chose the
+  photo-first option in the MVP milestone discussion).
+- **Context:** The generic day-one placement rule allowed practice with no
+  schoolwork context. The first experience should demonstrate Knowdom's
+  differentiator: practice customized to the kid's actual schoolwork.
+- **Options considered:** Keep generic placement as the default; prefer a
+  photo but offer placement when no schoolwork is available; or require
+  parent-confirmed schoolwork before the first mission, with manual entry
+  only when safe photo upload/extraction cannot work.
+- **Decision:** Onboarding starts with a schoolwork photo. After local
+  identifier masking and whole-page preview, the parent uploads for
+  extraction, reviews and confirms the result; only then can the kid
+  start the first mission, targeted to confirmed topics. If safe upload
+  or extraction cannot work, the parent manually enters that schoolwork
+  and confirms it instead. Without confirmed schoolwork, the kid sees
+  a waiting state and cannot start a generic placement mission. Remove
+  the day-one placement path; retain later gapless mixed review *after*
+  the first confirmed artifact.
+- **Rationale:** An immediate generic drill does not test the photo-to-
+  personalized-practice promise. The waiting state is an explicit
+  tradeoff rather than presenting unrelated practice as custom.
+- **Consequences:** Supersedes the day-one placement choice in D-02 of
+  [docs/08](08-open-decisions.md) and the related cold-start contract
+  in docs/02–06. Onboarding must guide capture and safely fall back to
+  manual entry for the same schoolwork; families with no schoolwork
+  available cannot start practicing yet. Verification must assert no
+  mission or artifact-derived mastery before parent confirmation.
+  The vertical MVP sequence starts with a photographed full loop.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [feature map](02-feature-map.md), [statecharts](04-statecharts.md),
+  [MVP scope](06-mvp-scope.md), [vertical milestones](12-mvp-vertical-milestones.md).

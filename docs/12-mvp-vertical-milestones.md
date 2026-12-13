@@ -1,179 +1,185 @@
-# MVP Vertical Milestones (proposal)
+# MVP Vertical Milestones
 
-Status: proposed for owner review. This is a delivery sequence for the MVP in
-[docs/06-mvp-scope.md](06-mvp-scope.md), not a change to its scope or pilot gates.
-Approval of this sequence belongs to the project owner; issues can be split from
-these outcomes after review. The phase/week estimates in docs/06 are planning
-context, not deadlines for these milestones.
+Status: proposed delivery sequence. Scope and trust contracts remain in
+[docs/02](02-feature-map.md), [docs/05](05-verification-charter.md), and
+[docs/06](06-mvp-scope.md). [DEC-005](09-decision-log.md#dec-005--confirmed-schoolwork-before-first-mission)
+replaces the generic day-one placement rule: the first practice is based on
+parent-confirmed schoolwork. A photo is the normal onboarding action; manual
+entry of that same schoolwork is the fallback if safe upload or extraction
+cannot work. With neither, the kid sees a waiting state, not generic drills.
 
-## Delivery rule
+## What counts as a milestone
 
-Each milestone ends with a **runnable, integrated application**: a parent-facing
-action produces or changes a kid-facing experience, and the resulting state is
-visible and persisted. Demonstrate the stated journey in a browser against
-synthetic fixtures, with a working API, database, and frontend. Do not count
-isolated services, mocks of the business logic, or a passing unit suite alone as
-an exit. Each milestone includes automated integration and E2E proof for its own
-journey **and reruns the journeys of earlier milestones**. Keep the application
-deployable at each boundary; features not yet delivered are not presented as
-working.
+Each checkpoint delivers a runnable frontend, API, worker where needed, and
+persistent database. A synthetic parent takes a photograph, confirms a result,
+the kid practices **that result's topic**, and the parent sees the linked
+outcome. Later checkpoints extend this *same* journey; they never replace it
+with a set of disconnected feature demos. Each exit reruns the earlier
+journeys, adds automated integration/property/E2E proof for its changes, and
+requires an independently driven, synthetic-only Playwright **recording** of
+the whole new parent-to-kid-to-parent journey. Link the recording or
+repository-accessible workflow artifact with the flow/journey ID, tested head
+SHA, and outcome; verify the link opens and contains no personal data. A
+trace, screenshots, or unit tests alone do not satisfy the recording gate
+([UI evidence policy](05-verification-charter.md#independent-ui-recording)).
 
-**UI recording is a required exit artifact for every milestone.** An independent
-UI verification agent drives the milestone's complete parent-to-kid-to-parent
-journey against synthetic fixtures at the tested head SHA, checks the visible
-result, and records the browser session. Link the recording on the milestone's
-PR (or a repository-accessible workflow artifact), with its flow ID or named
-journey, head SHA, and outcome; verify that reviewers can open it. Follow the
-short, synthetic-only Playwright recording and privacy checks in
-[docs/05](05-verification-charter.md#independent-ui-recording). Passing E2E
-assertions, screenshots, or a trace alone do not replace the recording. If it
-cannot be published, the milestone's exit evidence is incomplete.
+These are engineering checkpoints, **not pilot permissions**. No real family
+photos enter an application demonstration until the separate consent,
+provider-route, privacy, labeling, concurrency, and legal gates in docs/05–06
+are satisfied. No kid sees an unverified exercise, unpersisted verdict,
+unvalidated model text, or provisional reward at any checkpoint. A fake
+extraction provider on synthetic images proves integration, not real-document
+accuracy or lawful external inference. If a necessary safety component makes
+M1 large, split its implementation into small issues, **not** into a
+horizontal milestone or a shortcut around that safety component.
 
-These are delivery checkpoints, **not pilot permissions**. Use only synthetic
-families and worksheets in application demonstrations until all legal, privacy,
-quality, and concurrency gates in docs/05–06 are satisfied. The separate
-consented manual-validation track in docs/06 Phase 0.5 uses its approved private
-channel and does not imply the application may handle real family data early.
-Every exercise a kid can see passes F-021 verification from the first demo; no
-raw model text, unverified verdict, or provisional reward path is allowed.
+## M1 — One photographed sheet produces the first targeted mission
 
-## M1 — A family can complete a safe first mission
+**Recorded journey:** The synthetic parent onboards, pairs the tablet, locally
+masks a visible identifier on a single-page marked arithmetic sheet, previews
+the entire page, and uploads only the redacted image. The extraction job
+returns a complete, legible, unambiguous draft with one mapped incorrect
+item. The parent sees the item/topic, confirms in one action, and gets a
+document-linked receipt with the next unstarted practice date. The kid signs
+in with PIN, completes a bounded mission with verified numeric exercises
+targeting **that confirmed topic**, receives retry/hint/reveal and a persisted
+verdict, can report it, earns a bounded committed reward, and returns home.
+The parent opens the result linked to the photographed document. Refresh and
+re-entry preserve the document, mission, attempts, dispute, and balance.
+Before confirmation, the kid sees a waiting state; uploading alone never
+creates practice or mastery.
 
-**Demo:** A synthetic parent completes onboarding, pairs a synthetic kid's
-tablet, and sees the starter grant. The kid signs in with a PIN, starts the
-day-one placement mission without uploading schoolwork, answers verified
-exercises, gets retry/reveal feedback, can report a verdict, completes the
-mission, and returns to a home showing the committed coins and basic progress.
-Refresh/re-entry preserves identity, mission, attempts, disputes, and balance.
+- **Deliver together:** F-005 onboarding, consent, pairing, moderated kingdom
+  name and initial ledger grant; F-001 single-page redacted capture, EXIF
+  removal, deduplication and queued
+  extraction; F-002 complete-draft gate, confirmation, linked receipt and
+  a basic manual-entry path when safe upload/extraction is impossible;
+  F-025 versioned reviewed taxonomy; F-027 strict extraction schema, bounded
+  retry and EU-only provider boundary (deterministic fake provider for E2E);
+  F-026 complete retention/absolute expiry; F-009 full family-scoped
+  export/erasure and late-worker exclusion; F-022 confirmed-topic first
+  mission; F-020/F-021 verified numeric templates, independent keys and
+  exact grading; F-010–F-014 PIN, home, mission, runner and dispute control;
+  F-028 frozen-rule replay, remediation/child notice, maintainer path and
+  corpus closure; F-024/F-030 ledger/default-policy bounds and daily cap;
+  F-015 animation after committed mission reward; F-029 complete `de`/`en`
+  keys on shipped routes. No generic placement,
+  photo-free practice, or raw model response is shown.
+- **Exit proof:** `knowdom check` (<30s),
+  `knowdom verify-exercise --suite all`, `knowdom tlc` (ArtifactPipeline +
+  EconomyLedger), and an automated photo -> receipt -> targeted practice ->
+  linked result browser flow with
+  its required recording. Exercise/verdict/dispute properties, injection
+  corpus and remediation, PIN lockout and auth/family isolation, idempotent
+  starts/submits/grants, no unconfirmed gap, duplicate/EXIF/redacted-byte
+  handling, seven-day stalled expiry, 24-hour purge and erasure racing a
+  running job have executable
+  tests. Demonstrate the waiting state and a path from confirmed manual
+  entry to targeted practice when masking fails. The complete `--flow F-001`
+  (including incomplete drafts) exits M2.
 
-- **Integrated slice:** F-005 (including install guidance), F-010–F-015,
-  F-020/F-021, F-022's placement seed, and F-024/F-025/F-029/F-030
-  for the demonstrated placement and default mission; F-028's deterministic
-  re-adjudication and maintainer path are present wherever F-014 can report.
-  At cold start, when there are no confirmed gaps or FSRS states, F-022
-  assembles a bounded mixed A-domain placement block from the active F-025
-  taxonomy and F-020's parameterized templates; F-021 derives and verifies
-  every answer key before publication. Attempts seed baseline mastery for
-  later missions (see
-  [mission assembly](03-system-design.md#mission-assembly-f-012-f-022-f-023-f-031)).
-  This path does not use a photo or an LLM. Implement the default-policy
-  ledger and the shared daily cap, not a UI-only coin counter.
-  No real family data in this demo.
-- **Exit evidence:** `knowdom check` within its 30-second budget,
-  `knowdom verify-exercise --suite all`, `knowdom tlc` for the ledger,
-  `knowdom e2e --flow F-005`, `--flow F-014`, and `--flow F-024`, plus
-  a separate placement/default-mission browser test against persisted
-  synthetic data. The full F-012 golden flow includes extras and exits at M4.
-  Exercise-verifier, auth-isolation, idempotent submit/grant, and dispute-corpus
-  tests cover the demonstrated paths, including a no-upload cold start and
-  mastery seeded from placement attempts. Record the full journey from
-  onboarding through placement to home as required above.
+## M2 — Realistic schoolwork still produces trustworthy practice
 
-## M2 — Parent input changes the next practice
+**Recorded journey:** A synthetic multi-page marked worksheet has both
+correct and incorrect items, partial credit, and one ambiguous/missing item.
+The parent cannot one-click confirm the incomplete draft; they correct it,
+enter a missing item manually or discard, then confirm one document. The
+receipt lists the confirmed topics. The kid practices the resulting topics
+using all four structured answer types and vetted word-problem templates;
+the parent sees a linked result. A sheet that cannot be safely masked uses
+manual entry of its schoolwork, not a generic placement mission. Parent
+password and locked kid PIN recovery are also demonstrable without losing
+the photo-linked history.
 
-**Demo:** A synthetic parent manually enters a schoolwork result, reviews and
-confirms it, sees the topic and next-unstarted-practice receipt, and later opens
-the linked result after the kid completes targeted practice. The first mission
-still works for a family without schoolwork; an already-started mission does
-not change mid-session.
+- **Finish:** F-002 multi-page completeness, correction/manual path,
+  partial credit and correct-item mastery signal; F-008 both recovery paths;
+  F-013 MCQ/numeric/fraction/value+unit inputs and latency; F-020/F-021
+  verified parameterized drills and vetted word-problem templates across
+  the reviewed taxonomy, acceptance modes, readability/near-miss/unit and
+  Zahlenraum checks. Broaden F-022 topic selection without changing a
+  started mission. M1 privacy, erasure, dispute, and reward guarantees apply
+  to every additional item and answer type.
+- **Exit proof:** Full `knowdom e2e --flow F-001` including incomplete-draft
+  and manual fallback, plus prior journeys and a recording of this
+  multi-page-to-linked-result path. Run `knowdom check`, exercise suite and
+  both TLC specs. PBT-002's 1,000 sampled cases, human-reviewed template
+  golden cases, PBT-003–007/011/017, family scoping and recovery tests cover
+  missing items, partial credit, acceptance policies and all answer formats.
+  No inferred omissions silently become confirmed gaps.
 
-- **Integrated slice:** F-002 manual-entry/correction/confirmation path,
-  F-025 taxonomy mapping, F-022/F-023 gap and prerequisite selection for
-  confirmed input, and the existing F-012/F-013 runner. Include partial
-  credit and parent confirmation as the gate to the kid record. This does
-  **not** claim the photo-extraction path of F-001 is done.
-- **Exit evidence:** An automated browser flow for manual entry -> receipt ->
-  next targeted mission -> parent-visible linked result, plus the M1 flows.
-  Integration/property tests prove no unconfirmed result changes mastery or
-  rewards, closed-set topics, no mutation of a started mission, bounded
-  workloads, and family-scoped receipt/result links. Run `knowdom check`,
-  the exercise suite, and applicable E2E/TLC commands. Record the full journey
-  from manual entry to the linked result.
+## M3 — Photos drive safe practice across days and extra missions
 
-## M3 — A photo can enter that same loop safely
+**Recorded journey:** The same synthetic family confirms another sheet after
+the kid has already started today's mission. That mission stays stable; the
+new gap appears in the next unstarted practice. On subsequent Berlin-local
+days, rusty and prerequisite topics resurface. The kid finishes a default
+mission, chooses an optional extra, re-enters it, sees the committed reward
+and school-day streak; the parent sees the document-linked progress. A
+disputed verdict is replayed against its frozen acceptance rule and either
+remediated with a corpus regression or routed to a maintainer, never the
+parent.
 
-**Demo:** On a synthetic worksheet, the parent locally crops/masks and previews
-the full page, uploads the redacted version, reviews a complete extracted draft
-or corrects/enters an incomplete one, confirms it, and follows the receipt
-through the next targeted mission to the linked parent result. Duplicate,
-failed-extraction, and discard paths are visible. Manual entry remains usable
-when masking or extraction cannot be trusted.
+- **Finish:** F-012 default/extra concurrency, midnight expiry, idempotent
+  resume/submit and shared cap; F-022 FSRS, overdueness/backlog, topic caps
+  and same-day extra non-advancement; F-023 deterministic prerequisite DAG;
+  F-011 streak/progress; F-015 school-day/vacation/illness streak rewards;
+  F-030 full default-policy incentive weights and bounds; F-028 regression
+  and child-notice behavior under repeat use. Keep F-016/F-017 spending
+  disabled.
+- **Exit proof:** Full `knowdom e2e --flow F-012`, `--flow F-014`,
+  `--flow F-024` and previous photo journey, plus a recorded multi-day
+  photo-to-practice-to-parent-result journey. `knowdom check`, exercise
+  suite and both TLC specs pass. Against **Postgres**, not SQLite alone,
+  test concurrent starts, retry submissions, atomic daily earn cap,
+  Berlin-midnight late submissions, same-day FSRS rules, dispute ledger
+  remediation and erasure racing extraction (PBT-008/009/014/018/019/023/024).
 
-- **Integrated slice:** F-001/F-002/F-026/F-027 and F-009 for the photo path:
-  server EXIF stripping; redacted-byte deduplication; strictly validated
-  extraction behind a verified EU-region provider port; no external inference
-  without verified identifier removal; seven-day absolute byte expiry,
-  confirmation/discard purge, export/erasure, and late-worker write
-  prevention. Use fake-model fixtures for deterministic E2E; external provider
-  use awaits the approved bake-off and provider-route evidence. No real photos
-  enter the application at this checkpoint merely because the synthetic demo
-  passes.
-- **Exit evidence:** Full `knowdom e2e --flow F-001` including incomplete
-  draft/manual fallback and linked result, plus earlier flows. Run
-  `knowdom check`, exercise suite, and `knowdom tlc` for ArtifactPipeline and
-  EconomyLedger. Property/integration tests cover PBT-006/007/012/024,
-  retention under stalled jobs, erasure racing extraction, and family
-  isolation. Record the full synthetic photo-to-linked-result journey; document
-  the actual EU processing route as separate proof. Do not infer privacy
-  compliance from fixture-only tests.
+## M4 — The photographed-schoolwork loop is pilot-ready
 
-## M4 — The loop survives repeated days and failures
+**Recorded journey:** Across synthetic weeks, the parent photographs new
+schoolwork, confirms it, and sees the kid's targeted results. Data-backed
+intervention signals explain what needs attention; an opted-in weekly nudge
+prompts the next photograph and after-school reminders prompt practice via
+the available push/email channels. A deterministic weekly digest summarizes
+the photo-to-practice history, separate default/extra completions, distinct
+practice days, weak topics and points. The parent can export and erase the
+family; the kid still completes verified, rewarded missions.
 
-**Demo:** The same synthetic family returns on subsequent Berlin-local days.
-Rusty and prerequisite topics are selected; the kid completes the default
-mission and an optional extra, re-enters an unfinished mission, sees bounded
-rewards and a school-day streak, and can recover a locked PIN through the
-parent or reset a parent password by email. A reported verdict follows
-frozen-rule re-adjudication or reaches a maintainer, not the parent.
+- **Finish:** F-007 versioned signals/actions; F-032 deterministic
+  locale-complete digest over a stored snapshot; F-033 channel preferences,
+  PWA push/email fallback, delivery idempotency, weekly photo nudge and
+  after-school reminder; F-005 install guidance; F-001 eligible-opportunity
+  reporting; F-009/F-026 retained export/erasure/expiry evidence; F-029
+  route parity. F-016/F-017 ship only as flagged placeholders with disabled
+  spending. No deferred LLM prose/drafting/reflection, dashboards, shop
+  behavior or share-card export.
+- **Exit proof:** Rerun **all five** golden flows from docs/02 and M1–M3
+  journeys with `knowdom check`, exercise suite and both TLC specs. Record
+  the multi-week photo -> mission -> parent digest/signals journey.
+  Test thresholds, locale templates, notification scheduling/preferences/
+  fallback and full export/erasure. Before real families enter the pilot,
+  independently review every legal checklist and pilot evidence gate in
+  docs/05–06: consent, DPIA-lite, verified EU processing route and
+  redaction, real-document whole-page labeling and denominators, retention,
+  erasure/concurrency on Postgres, and the full linked outcome. Synthetic
+  recordings alone do not satisfy these real-world gates.
 
-- **Integrated slice:** Complete F-008, F-012/F-015, F-022/F-023,
-  F-024/F-028/F-030 behavior for multi-day scheduling, recovery, disputes,
-  and concurrent/idempotent mission and ledger writes. Preserve the M3
-  ingestion/erasure path. Keep F-016/F-017 flagged stubs without spending.
-- **Exit evidence:** Browser journeys for second-day practice, extra mission,
-  recovery, and both dispute outcomes, plus all previous flows. Run
-  `knowdom check`, exercise suite, `knowdom tlc`, and the full
-  `knowdom e2e --flow F-012` plus earlier flows.
-  Postgres tests (not SQLite substitutes) cover concurrent start/retry,
-  atomic shared daily cap, midnight expiry, late submissions, same-day FSRS
-  non-advancement, and erasure racing running jobs (PBT-023/024). Exercise
-  and dispute corpora remain green. Record a multi-day default-plus-extra
-  journey showing the persisted reward and parent-visible result.
+## Complete MVP feature allocation
 
-## M5 — The parent loop is pilot-ready
+An ID in an earlier checkpoint can gain coverage later. **Complete** means
+the feature's MVP acceptance criteria in docs/02 and docs/06 have exit
+evidence; it does not waive the pilot's separate real-world gates.
 
-**Demo:** Across synthetic weeks, a parent sees a deterministic weekly digest
-with separate default/extra completions and distinct practice days, receives
-data-backed intervention suggestions and opted-in reminders through the
-available push/email channels, and can export or erase the family. The kid's
-mission and the full schoolwork-to-result journey continue to work.
+| Complete by | Feature IDs | What changes across checkpoints |
+| --- | --- | --- |
+| M1 | F-009, F-014, F-024, F-025, F-026, F-027, F-028, F-029 | First-photo safety, erasure, trust, and locale foundations cannot be deferred. |
+| M2 | F-002, F-008, F-010, F-013, F-020, F-021 | M1's single clean item expands to incomplete/multi-page review, recovery, all answer types and vetted templates. |
+| M3 | F-011, F-012, F-015, F-022, F-023, F-030 | M1's verified targeted mission expands to FSRS, extra missions, prerequisite diagnosis and streaks. |
+| M4 | F-001, F-005, F-007, F-032, F-033 | M1's photo/consent path gains eligible-opportunity reporting and install guidance, plus signals, digest and reminders. |
+| Stubbed at M4 | F-016, F-017 | Placeholder only; no spending or editor behavior. |
 
-- **Integrated slice:** F-007/F-032/F-033 and F-005 install guidance,
-  F-009 export/erasure, F-026 retention, and F-029 locale parity. Validate
-  all MVP acceptance rows in docs/06; F-016/F-017 remain flagged stubs.
-  Do not pull deferred LLM prose, exercise drafting, reflection, spending,
-  dashboards, or share cards into the pilot.
-- **Exit evidence:** Rerun **all five** golden E2E flows from docs/02 and the
-  M2–M4 journeys, `knowdom check`, exercise suite, and `knowdom tlc`.
-  Test deterministic digest snapshots in both locales, signal thresholds,
-  notification idempotency/preferences/fallback, and full export/erasure.
-  Record a synthetic full-loop journey through the parent digest and signals,
-  including the kid's targeted practice and linked result.
-  Before any real-family pilot, complete the separately reviewed legal
-  checklist and pilot evidence gates in docs/06 and docs/05: consent,
-  DPIA-lite, independently labeled whole-document evaluation and
-  denominators, verified EU inference route, privacy/retention, Postgres
-  concurrency, and full-loop evidence. A green synthetic E2E run is not
-  evidence of real-document extraction quality or pilot authorization.
-
-## Splitting into issues later
-
-Each milestone is an **outcome**, not one giant implementation issue. Later
-issues should be small vertical increments that leave the integrated demo
-working, name their F-IDs, and map acceptance criteria to tests/artifacts.
-Create prerequisites only when needed to unlock the next demonstrable journey;
-do not turn this list into parallel frontend/backend/verification milestones.
-Follow [docs/11](11-autonomous-development.md) for issue planning, human
-decisions, review, and merge tiers. If review changes MVP scope or trust
-contracts, first record the owner's decision in docs/09 and update the
-documents of record; this proposal alone does not supersede them.
+This accounts for every **MVP** and **Stub** ID in docs/02. Its **Later**
+IDs (F-003/F-004/F-006/F-018/F-031/F-042/F-044/F-045) remain outside
+the milestones. Each future issue should name its F-IDs, the photo-to-result
+journey it advances, and criterion-to-proof mapping; follow
+[docs/11](11-autonomous-development.md) for issue planning and review.

@@ -72,6 +72,15 @@ extras at midnight), and the earlier F-031/F-032 scope. The historical
 rows above remain intact; current contracts live in docs/02–06. Grading
 replay uses the frozen acceptance rule, not permissive value equivalence.
 
+## E. Photo-first cold start
+
+[DEC-005](09-decision-log.md#dec-005--confirmed-schoolwork-before-the-first-mission)
+supersedes D-02's generic placement choice. The historical review disposition
+above remains unchanged as an audit record. Current onboarding requires a
+schoolwork photo, with manual entry of that schoolwork only if safe capture or
+extraction is impossible; the first mission waits for parent confirmation.
+Gapless mixed review remains available only after that first confirmation.
+
 ## Maintenance
 
 - New decisions and review dispositions append rows here; entries are append-only
