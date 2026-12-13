@@ -34,12 +34,12 @@ product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
 
 ## Stack (decided in docs/03)
 
-- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2, Postgres (Supabase EU in prod, SQLite in dev), uv
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2, Postgres (local Postgres for development; production vendor pending), uv
 - **Frontend:** TypeScript, React SPA (Vite), i18n-first with German as default locale
 - **Verification:** ruff + mypy strict + import-linter + custom AST checks, Hypothesis and
   fast-check (PBT), Playwright (CDP) runtime verification, TLA+ / TLC in CI, custom
   `knowdom` CLI driver
-- **Hosting:** Render (API + worker + static frontend), Supabase EU (Postgres)
+- **Hosting:** Platform decision pending; [candidate comparison and pilot gates](docs/03-system-design.md#runtime-and-deployment)
 
 ## License
 
