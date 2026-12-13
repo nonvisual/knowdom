@@ -76,7 +76,9 @@ Return `NEEDS_HUMAN_REVIEW` for changes touching authentication/authorization,
 billing/payments, database schema migrations, CI/CD secrets, or more than 800 changed
 lines; also escalate a 300–800-line refactor spanning three or more modules, or a new
 cross-cutting architectural pattern. Flag new third-party dependencies unless the
-approved spec explicitly justifies them. Also escalate when a material product,
+approved spec explicitly justifies them. Any PR that adds or materially changes an
+entry in [the decision log](09-decision-log.md) also requires `NEEDS_HUMAN_REVIEW`,
+even when that entry records a human decision. Also escalate when a material product,
 legal/privacy, trust, grading, or economy decision is not already recorded and explicitly
 approved by a human in
 [the decision log](09-decision-log.md). These triggers do not prevent reporting concrete

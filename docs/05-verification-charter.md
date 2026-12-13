@@ -125,7 +125,7 @@ never from the PR description:
 | --- | --- | --- |
 | 1 | Only: frontend `features/**` outside `features/mission` and `features/exercise`, tests, docs, i18n resources; diff < 300 lines; adds/updates tests; all gates green; review-agent check passes | Auto-merge via GitHub merge queue |
 | 2 | Also touches: `features/mission`, `features/exercise`, exercise template data, `shared/`, `src/api`, backend `api/` routers, `schemas/`; or 300–800-line refactor; gates green | 30-minute cooldown + human skim of CI artifacts (screenshots/traces) |
-| 3 | Touches: `auth`, account recovery and erasure code, DB migrations, CI/CD config, `tools/` (gates themselves), economy, grading, and verifier code (including `services/verification/`), `specs/`, `taxonomy/` version data, dependency manifests; or any diff > 800 lines | Human approval required, no exceptions, regardless of size |
+| 3 | Touches: `auth`, account recovery and erasure code, DB migrations, CI/CD config, `tools/` (gates themselves), economy, grading, and verifier code (including `services/verification/`), `specs/`, `taxonomy/` version data, `docs/09-decision-log.md`, dependency manifests; or any diff > 800 lines | Human approval required, no exceptions, regardless of size |
 
 Additional rules:
 

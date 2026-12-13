@@ -39,14 +39,15 @@ Each entry must include:
   require feasible proof, inspect relevant risk boundaries, and publish its structured
   verdict and all findings as a PR comment. It may read, search, run approved
   verification commands, and post that comment; it may not edit source, commit, push,
-  merge, or otherwise change the reviewed code.
+  merge, or otherwise change the reviewed code. Any PR adding or materially changing a
+  decision-log entry requires human review before merge.
 - **Rationale:** Review should independently test intent and evidence without polluting
   the diff or bypassing accountability. A narrow, affordable reviewer enables this
   process to run consistently.
 - **Consequences:** Functional changes without feasible automated proof are blockers.
   Auth/authz, payments, migrations, CI/CD secrets, changes exceeding 800 lines,
-  cross-module refactors of 300–800 lines, and new cross-cutting patterns require human
-  review. Review configuration and comment format live in
+  cross-module refactors of 300–800 lines, new cross-cutting patterns, and decision-log
+  changes require human review. Review configuration and comment format live in
   [docs/10-pr-review-agent.md](10-pr-review-agent.md).
 - **References:** [PR #3](https://github.com/nonvisual/knowdom/pull/3), this review-policy
   change.
