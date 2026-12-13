@@ -52,32 +52,19 @@ Each entry must include:
 - **References:** [PR #3](https://github.com/nonvisual/knowdom/pull/3), this review-policy
   change.
 
-### DEC-002 — Simplify pilot review, insights, disputes, and kid loop
+### DEC-002 — Simplify MVP scope and allow extra missions
 
 - **Date:** 2026-12-13
 - **Decision owner:** Vladimir Fux (project owner)
-- **Context:** The feature-map review found friction in parent confirmation and excessive
-  MVP scope in inferred insights, automated triage, and kingdom presentation. A single
-  daily mission would also prevent a motivated kid from continuing.
-- **Options considered:** Keep the existing review and one-mission-per-day plan with
-  all insights and triage in MVP; or simplify the parent and kid loops while deferring
-  advanced inference, triage automation, and kingdom presentation.
-- **Decision:** Make F-002 confirmation one action for the common accepted draft, with
-  corrections optional. Defer F-003 WeakTopicsDashboard, including LLM identification
-  of weak topics; retain deterministic topic data for missions and the weekly digest.
-  Defer F-006 LLM-assisted triage, but retain F-014/F-028 deterministic re-adjudication and
-  maintainer review in MVP. F-011 MVP is mission access, treasury/economy, and
-  simple stats only, with no kingdom customization or visualization. F-012 has a
-  bounded default daily mission and permits kid-initiated additional bounded missions
-  the same day.
-- **Rationale:** Reduce parent friction and implementation complexity without removing
-  the verdict safety path or preventing voluntary practice.
-- **Consequences:** Extra missions need distinct identities, per-mission limits and
-  idempotent rewards under the existing daily earn cap. Maintainers handle unresolved
-  disputes without model classification in MVP. Rich weak-topic inference, automated
-  dispute triage, and visual kingdom presentation can be revisited later. This
-  supersedes the v1 visual-kingdom assumption in D-20 of docs/08; prior review
-  findings remain historical.
-- **References:** [docs/02-feature-map.md](02-feature-map.md),
-  [docs/04-statecharts.md](04-statecharts.md), [docs/06-mvp-scope.md](06-mvp-scope.md);
-  feature-map review, [PR #6](https://github.com/nonvisual/knowdom/pull/6).
+- **Context:** Parent review is too slow; insights, triage, and kingdom visuals overburden
+  MVP; one mission per day limits voluntary practice.
+- **Options considered:** Keep the original scope or simplify MVP and defer advanced features.
+- **Decision:** F-002 gets one-action confirmation with optional corrections; F-003
+  and F-006 move to Later. F-014/F-028 retain deterministic dispute resolution and
+  maintainer review. F-011 shows treasury and basic stats, no kingdom visuals or
+  customization. F-012 permits optional extra bounded missions.
+- **Rationale:** Cut friction and complexity without losing verdict safeguards.
+- **Consequences:** Extra missions require distinct IDs and share the daily earn cap;
+  unresolved disputes go to maintainers. Supersedes D-20's v1 visual-kingdom assumption.
+- **References:** [Feature map](02-feature-map.md), [statecharts](04-statecharts.md),
+  [MVP scope](06-mvp-scope.md), [PR #6](https://github.com/nonvisual/knowdom/pull/6).
