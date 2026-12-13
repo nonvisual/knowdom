@@ -8,27 +8,27 @@ parent keeps photographing**. Everything else exists to make that loop worth rep
 | Feature | Acceptance criteria (Given/When/Then, abbreviated) |
 | --- | --- |
 | F-008 AccountRecovery | Given a forgotten password or locked kid PIN, single-use email recovery or parent re-auth restores the appropriate access. |
-| F-009 DataErasureExport | Given parent re-auth, export includes only the family's data. Erasure removes family data and queued work cannot recreate it. |
+| F-009 DataErasureExport | Given parent re-auth, export includes only the family's data. Erasure removes family data; an extraction already running cannot commit late results or recreate rows/objects. |
 | F-033 Notifications | Given channel preferences and a due reminder, deliver once via installed PWA push or the opted-in parent email fallback. Honor the after-school schedule, opt-outs, and the Europe/Berlin day boundary. |
 | F-005 ConsentGate | Given a new family, when onboarding completes, then a ConsentRecord exists, pairing and PIN work, the kingdom name passes moderation, install guidance is shown, and the starter kingdom is granted (+100 coins, ledger entry present). |
-| F-001 PhotoIngest | Given a photo of a worksheet, when uploaded, then EXIF is stripped, hash recorded, extraction job enqueued, and duplicate hash rejected. |
-| F-002 ExtractionReview | Given a usable draft, the parent can confirm it in one action without editing each item; optional per-item corrections are available before confirmation. Confirmed errors become gaps, partial credit reduces gap severity, and correct items can boost mastery. Multi-page uploads share one review and extraction failure offers manual entry. |
+| F-001 PhotoIngest | Given a photo of a worksheet, when uploaded, then EXIF is stripped, hash recorded, extraction job enqueued, and duplicate hash rejected. Visible identifiers are removed before EU-region provider processing; if this cannot be verified, offer manual entry instead. Count eligible schoolwork opportunities including those not uploaded. |
+| F-002 ExtractionReview | A usable draft has all detected items legible, with unambiguous answers/marks and closed-set topics, and the parent sees item count and topics. Only then is one-action confirmation available; missing/uncertain items or pages require correction, manual entry, or discard, never silent acceptance. Confirmed errors become gaps, partial credit reduces severity, correct items may boost mastery. Multi-page uploads share one review. Confirmation gives a document-linked receipt of topics and the next unstarted practice date, then links to the parent-visible result. |
 | F-025 TaxonomyService | Given the active taxonomy version, when any component requests topics, then IDs, prereqs, and Zahlenraum constraints are served and closed-set validated. |
-| F-020/F-021 Generation + Verification | Given confirmed gaps, when generating a mission, then the publication gate admits only verified exercises, PBT-002 finds zero counterexamples in 1,000 sampled cases and template golden cases pass, MCQ well-formed, Zahlenraum constraints hold; rejection rate KPI recorded. |
+| F-020/F-021 Generation + Verification | Given confirmed gaps, when generating a mission from verified templates, then the publication gate admits only verified exercises, PBT-002 finds zero counterexamples in 1,000 sampled cases and template golden cases pass, MCQ well-formed, Zahlenraum constraints hold. LLM drill drafting and its rejection-rate KPI are post-pilot. |
 | F-022/F-023 Scheduler + PrereqDiagnosis | Given mastery states and gaps, when assembling each mission, then warm-up = FSRS-due topics only, workload <= 12 per mission, no topic twice within a mission, and the started mission is stable across re-entry (PBT-008). With no history, the first mission seeds mastery with a mixed placement block. Optional additional missions may revisit topics after the default mission. |
 | F-010/F-011 KidLogin + KingdomHome | Given the kid profile, when the PIN is entered (exponential lockout after 5 wrong attempts), then the session opens scoped to kid endpoints only; home shows the mission CTA, treasury and simple streak/progress stats, with no kingdom visualization or customization; a closed mid-mission session resumes that same mission. |
-| F-012/F-013 DailyMission + ExerciseRunner | Given the default mission is complete, the kid can start another bounded mission that day; each mission has a distinct identity and resumes without regeneration. When the kid answers, verdicts are deterministic (PBT-011), one retry with hint, then reveal with steps; attempts + latency persisted. Daily earn caps apply across all missions. |
+| F-012/F-013 DailyMission + ExerciseRunner | After default completion, the kid may start another bounded mission that day; concurrent/retried starts resume one active mission, each completed mission has a distinct identity. Unfinished extras close at Europe/Berlin midnight; late submissions fail without grants. Retried submissions return the same persisted verdict and reward; daily caps are atomic across missions in Postgres. Same-day extra attempts do not advance FSRS. Deterministic verdicts (PBT-011), hint/retry, reveal, attempts and latency remain recorded. |
 | F-014 VerdictFeedback + Report Verdict | Given any verdict, when Report is pressed, then a VerdictDispute opens with frozen context and enters deterministic re-adjudication immediately (no parent action). |
-| F-028 Dispute pipeline | Given a kid files a dispute and the answer is symbolically equivalent to the key, when re-adjudication runs, then the verdict is overturned automatically (no parent or model decision involved), remediation runs (PBT-014 invariants), a kid-facing correction notice is queued, and a corpus regression test exists before close. Otherwise the case goes to a maintainer, not a parent; LLM classification (F-006, PBT-018) is deferred. |
+| F-028 Dispute pipeline | Given a kid files a dispute, replay the frozen exercise/key/acceptance spec. Auto-overturn only when the submitted answer satisfies that original rule but the recorded verdict rejected it; remediate (PBT-014), notify the child, and add a regression before close. Value-equivalent `2/4` on a simplest-form `1/2` exercise is *not* an auto-overturn. Suspected wording/policy defects and unresolved cases go to a maintainer, never the parent; F-006 model triage remains deferred. |
 | F-007 InterventionSignals | Given versioned thresholds, when underlying data crosses one (streak break, completion drop, non-improving topic, retry spike, dispute-rate rise), then the signal fires with a concrete suggested action in both locales; no signal without a data-backed cause (PBT-020). |
 | F-024/F-030 Economy + RewardPolicy | Given any sequence of earn/spend/refund events (bounded model) and the default validated policy, then all docs/04 ledger invariants hold; duplicates rejected; grants within per-event and daily caps (PBT-019); TLA+ spec checks clean in TLC. |
 | F-015 RewardMoment | Given completed missions, when coins are earned, then grants follow the default RewardPolicy with daily caps and balance never negative; reward moments animate after ledger commit. Streak milestones use scheduled school days and freeze during vacation or illness. |
 | F-016/F-017 Shop + KingdomEditor | **Stubbed in v1**: placeholder UI behind a feature flag, purchase endpoint disabled. Spending is deferred (planning-review scope cut); ADR-009 economy design unchanged, waiting to be unstubbed post-pilot. |
-| F-031 PracticeReflection | Given the kid's attempt history and mastery trends, when the reflection job runs, then the proposal either fully validates (closed-set topics, DAG-relevant, within workload cap) and shapes the next mission's practice block, or is rejected entirely and the deterministic FSRS+DAG fallback runs (PBT-021). |
-| F-032 WeeklyDigest | Given a week of structured data, when the digest job runs, then the parent receives a locale-complete summary whose figures come from deterministic templates with LLM connective prose only (PBT-022), covering progress, points earned, weak topics, and recommendations. |
-| F-026 PhotoRetention | Given a duplicate, delete received bytes immediately. Auto-discard and notify after seven days awaiting review. Delete photo bytes and raw drafts within 24 hours of confirmation or discard. |
+| F-031 PracticeReflection | Deferred from the first pilot: deterministic FSRS+DAG plans practice. If reinstated, proposals must fully validate or be rejected (PBT-021). |
+| F-032 WeeklyDigest | Given a week of structured data, send a locale-complete deterministic template summary of progress, points, weak topics, recommendations, distinct practice days, and separate default/extra completions. Store the source snapshot; LLM connective prose is post-pilot. |
+| F-026 PhotoRetention | Delete duplicates immediately; auto-discard and notify at upload+7 days. Delete photo bytes and raw drafts within 24 hours of confirmation/discard, and independently expire photo bytes no later than seven days after upload even if extraction stalls. |
 | F-029 I18nLayer | Given either locale, when any route renders, then no missing keys (PBT-015); math content uses fixed German notation under both locales. |
-| F-027 LlmBoundary | Given any model response crossing the boundary, when validation runs, then it passes the strict Pydantic schema (bounded field lengths) or triggers repair-retry (<= 2) then failure; no model SDK call exists outside `services/llm/` (import-linter + AST check in CI); outputs never mutate state, economy, or grading. |
+| F-027 LlmBoundary | Any model response must pass strict bounded Pydantic validation or bounded retry then failure; no model SDK outside `services/llm/` and no model-driven state/economy/grading. Photo inference runs only in a verified EU region after visible identifiers are removed; zero-data-retention alone is insufficient. |
 
 ## Out of scope (explicit, again)
 
@@ -39,7 +39,8 @@ never buy back a missed day); **coin spending** (earning, ledger, and treasury a
 real; DecorationShop and KingdomEditor are flagged stubs). The F-003 dashboard
 (including LLM identification of weak topics) and LLM-assisted dispute triage (F-006)
 are deferred; the MVP keeps deterministic topic data for missions and the weekly
-digest, and the maintainer-backed verdict safety path.
+digest, and the maintainer-backed verdict safety path. First-pilot LLM digest
+prose, LLM drill drafting, and F-031 reflection are deferred per DEC-003.
 
 ## KPIs
 
@@ -47,15 +48,19 @@ Product (pilot, per family/kid):
 
 | KPI | Target | Measures |
 | --- | --- | --- |
-| Parent-loop adherence | >= 3 ingestion sessions/week in pilot weeks 3–6, reported by test, homework, and class-work tier | the riskiest assumption |
-| Kid engagement | >= 3 completed missions/week in pilot weeks 3–6 | the loop is worth doing |
+| Parent-loop adherence | >= 3 ingestion sessions/week in pilot weeks 3–6, reported by test, homework, and class-work tier; also report captured/eligible schoolwork opportunities, including zero-upload weeks | the riskiest assumption without hiding missed opportunities |
+| Kid engagement | >= 3 default completed missions/week in pilot weeks 3–6; report extra completions and distinct practice days separately | the loop is worth doing without extras inflating adherence |
 | Parent capture and review time | Median <= 60 seconds of active time per document, tracked by tier and correction count | capture, confirm and correct burden |
-| Extraction precision | >= 95% of reviewed items accepted unchanged, report by tier and resolution | vision quality bar |
-| Teacher-mark accuracy | Report correct mark readings over reviewed marked items, by resolution | distinguishes mark reading from transcription |
+| Extraction quality | On independently labeled complete documents, report omitted/detected items, wrong answer transcriptions, incorrect marks/topic mappings, abstentions, manual-entry share and item count by artifact tier and resolution, with document/item denominators | vision quality bar; accepted-unchanged is review behavior, not accuracy |
+| Teacher-mark accuracy | Report correct mark readings over independently labeled marked items, by tier and resolution; include misses and abstentions | distinguishes mark reading from transcription |
 | Verdict correctness | 100% of shipped answer keys correct | release blocker if violated |
 | **Dispute filing rate** | <= 1% of verdicts disputed | trust temperature |
-| **Verifier escape rate** | <= 0.1% confirmed escapes per verdict, deduplicated across disputes and the weekly 1% maintainer audit, trending to 0; every escape has a regression test within 48h | the trust architecture working |
-| Generation rejection rate | < 20% of LLM drafts rejected by the verifier | generation quality bar (fix prompts, never loosen the verifier) |
+| **Verifier escape rate (detected lower bound)** | Report total verdicts, audit sample size, audit-found escapes, dispute-found escapes and deduplicated confirmed escapes separately. Detected escapes / verdicts is a lower bound, not an estimated true escape rate; zero in a small audit cannot demonstrate <= 0.1%. Every escape has a regression within 48h. | trust evidence without false precision |
+| Generation rejection rate (post-pilot) | < 20% of LLM drafts rejected by the verifier when enabled | generation quality bar (fix prompts, never loosen the verifier) |
+
+The 0.1% true escape-rate ambition remains a long-term safety objective, not a
+claim this pilot's 1% audit can establish. Pre-register reporting windows and
+the random-audit method before inspecting verdicts.
 
 Engineering (weekly):
 
@@ -71,10 +76,10 @@ Engineering (weekly):
 | Phase | Weeks | Contents |
 | --- | --- | --- |
 | 0 — Foundation | 1–2 | Scaffold the CLI, gates, TLC job, fake-LLM fixtures, and Hypothesis harness. Select the pilot Bundesland and review taxonomy v0.1 before exit. |
-| 0.5 — Manual validation | 1–3 | Founder and two families try manual capture, review, and weekly summaries through an approved private channel. Collect consent before real worksheets and apply the retention and redaction rules. Measure weekly adherence, review burden, and time. |
+| 0.5 — Manual validation | 1–3 | Founder and two families try manual capture and deterministic weekly summaries through an approved private channel. Collect consent before real worksheets and apply retention/redaction rules. Independently label complete documents, log eligible opportunities, review burden and time, and follow each confirmation through the kid's next targeted practice to a parent-visible result. |
 | 1 — Ingestion | 3–4 | F-001/F-002/F-026 ingestion and retention (one-action review of accepted drafts), F-005 onboarding, F-008 recovery, F-009 export and erasure. Choose the provider using ADR-008's consented, redacted bake-off. |
-| 2 — Trust core | 5–6 | F-020 through F-025 exercise and scheduling stack, F-010 through F-015 kid loop and rewards (optional extra missions), F-028 dispute pipeline without F-006 automation, F-027 boundary, F-029 locale parity, F-030 default policy. Home shows treasury and basic stats, no kingdom scene. F-016/F-017 remain flagged stubs. |
-| 3 — Dogfood | 7–10 | Founder family uses the app daily. Ship F-007 intervention signals, F-031 reflection, F-032 digest, and F-033 reminders. Check KPI reporting and exercise dispute handling. |
+| 2 — Trust core | 5–6 | F-020 through F-025 verified templates and scheduling, F-010 through F-015 kid loop and rewards (optional extras), F-028 dispute pipeline without F-006, F-027 boundary, F-029 locale parity, F-030 default policy. Verify Postgres concurrent start/retry/cap behavior. Home shows treasury and basic stats; shop/editor remain stubs. |
+| 3 — Dogfood | 7–10 | Founder family uses the app daily. Ship F-007 signals, deterministic F-032 digest and F-033 reminders; defer F-031. Check KPI denominators, full-loop golden flow and dispute handling. |
 | 4 — Pilot | 11–16 | Three to five consented families in one region. Pre-register weeks 1–2 as onboarding and novelty, and assess sustained adherence and engagement over weeks 3–6 against the KPI targets. |
 
 The schedule assumes one operator and significant verification effort. Phase gates
@@ -99,10 +104,11 @@ determine when the cohort can start.
 
 - Parent adherence < 1 ingestion/week after dogfood week 4 → re-think the loop
   (test-triggered campaigns only? teacher-email ingest?).
-- Extraction precision < 80% on real photos → narrow to printed Klassenarbeiten before
-  anything else.
-- Escape rate > 0.5% after week 8 → freeze feature work; the trust architecture is not
-  yet doing its job.
+- Independently labeled extraction quality below the pre-registered artifact-tier
+  threshold → narrow to printed Klassenarbeiten before anything else; set the
+  threshold before inspecting pilot results.
+- Detected escapes exceed 0.5% of verdicts after week 8 → freeze feature work;
+  fewer detections do not establish the true rate.
 
 ## Legal checklist for pilot (blocking Phase 4)
 
@@ -110,7 +116,10 @@ determine when the cohort can start.
 - [ ] ConsentRecord entities complete and exportable
 - [ ] Bake-off consent separately recorded and names masked in shared images
 - [ ] Photo retention job verified against real artifacts
-- [ ] EU inference provider confirmed (ADR-002 criteria)
+- [ ] EU-region inference provider and actual processing route confirmed (ADR-002 criteria); pre-provider visible-identifier removal demonstrated or manual entry used
+- [ ] Hard upload+7-day photo expiry verified with stalled extraction; late worker results after family erasure cannot recreate data
+- [ ] Full document extraction evaluation, eligible-opportunity denominator, and schoolwork-to-practice-to-parent-result evidence recorded
+- [ ] Postgres concurrent starts, retry submissions, and shared earn cap verified
 - [ ] DPIA-lite document written and reviewed
 - [ ] No third-party trackers / analytics without consent
 - [ ] Data export + delete path for pilot families works (tested)

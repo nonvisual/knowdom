@@ -16,7 +16,7 @@ flowchart LR
   API[FastAPI - Render]
   W[Worker - procrastinate on Postgres]
   Q[(Postgres - Supabase EU)]
-  LLMP[LLM provider port - EU / ZDR]
+  LLMP[LLM provider port - EU region]
   V[SymPy verifier - in-process]
   subgraph Ephemeral
     PH[Photo object storage - retention window]
@@ -56,7 +56,8 @@ server-driven UI), or a TS-first team joins.
 ### ADR-002 — LLM boundary: one module, provider port, EU inference
 
 **Decision.** All model interaction lives in `backend/app/services/llm/` behind a
-`ModelProvider` port with six tiered implementations: `vision_extractor` (photo ->
+`ModelProvider` port with six tiered capabilities (only extraction is needed for the
+first pilot): `vision_extractor` (photo ->
 structured draft, cheapest *legal* vision-capable tier), `exercise_drafter` (topic +
 constraints -> batched exercise drafts, budget text tier), `dispute_triage` (upheld
 disputes -> close-vs-escalate classification; classification-only — the close or
@@ -69,8 +70,9 @@ prose; figures are templated deterministically, the model never emits numbers), 
 only, applied exclusively through the deterministic bounds validator; deferred to
 post-pilot — v1 ships the default policy). Every response crosses a
 strict Pydantic schema with bounded field lengths; malformed output triggers a bounded
-repair-retry, then failure. Provider selection criteria, in priority order: (1) EU data
-residency or contractual zero-data-retention, (2) extraction precision at pipeline
+repair-retry, then failure. Provider selection criteria, in priority order: (1) EU-region
+inference with a verified provider and processing route (zero-data-retention alone
+does not qualify), (2) extraction quality on independently labeled documents at pipeline
 resolution (bake-off), (3) structured/JSON output, prompt caching, and budget-tier
 pricing. No provider SDK import outside the boundary (import-linter + AST check). See
 ADR-008 for the cost architecture.
@@ -85,10 +87,10 @@ extraction volume.
 ### ADR-003 — Job processing: Postgres-backed queue, single worker
 
 **Decision.** `procrastinate` (Postgres-backed) with one worker process. Jobs: photo
-extraction, exercise generation, dispute triage, practice reflection (after artifact
-confirmation, mission completion, and weekly), weekly digest rendering, notifications, photo retention
-sweep. All jobs are idempotent on a natural key (photo hash, mission id, dispute id,
-reflection week, digest week, retention date).
+extraction, weekly digest rendering, notifications, photo retention
+sweep (the generation, dispute-triage and reflection jobs are deferred). All jobs
+are idempotent on a natural key (photo hash, mission id, digest week,
+retention date). If deferred jobs are enabled, use their natural keys too.
 
 **Rationale.** No Redis, no Celery, one moving part — matches the scale of a pilot, and
 the job lifecycle (queued -> running -> retry -> done/failed, crash-recovery, idempotency
@@ -101,7 +103,9 @@ concurrent workers) or volume outgrows Postgres queueing.
 
 **Decision.** FSRS (open-spaced-repetition) per (kid, topic) mastery state. Rating
 mapping: failed-after-reveal = Again; correct-after-retry = Hard; correct-first-try =
-Good. FSRS parameters are versioned; scheduling runs in the deterministic core with the
+Good. Same-day extra-mission attempts record outcomes but do not advance FSRS
+stability or due dates; the first eligible daily review supplies that day's rating.
+FSRS parameters are versioned; scheduling runs in the deterministic core with the
 clock injected.
 
 **Rationale.** Spaced repetition is a solved, boring, testable problem; the LLM never
@@ -175,28 +179,30 @@ to forget.
    dedupe hashes are stable). Cuts vision token usage 50–75% and shrinks what leaves
    the device (privacy bonus). The server still strips EXIF authoritatively; dedupe
    hashes the received (preprocessed) bytes.
-3. **Batch drafting.** One `exercise_drafter` call returns 5–8 exercise drafts with
-   solution plans in a single JSON response. Verification stays per-exercise and
+3. **Batch drafting (post-pilot).** If enabled, one `exercise_drafter` call returns
+   5–8 exercise drafts with solution plans in a single JSON response. Verification stays per-exercise and
    in-process (verifier cost is zero), so batching amortizes call overhead without
    weakening trust.
 4. **Model tiering.** Extraction on the cheapest tier that passes the legal filter and
    the bake-off; drafting on a budget text tier. Planning and scheduling are
-   deterministic — there is no LLM in the loop to save on.
+   deterministic — there is no LLM in the loop to save on. The first pilot
+   uses extraction only; drill drafting, reflection and digest prose are deferred.
 5. **Prompt caching.** Stable system-prompt prefix (curriculum rules, JSON schema,
    pedagogical instructions) so providers bill the prefix at cache discounts.
 6. **Instrumentation.** Every call logs model tier, token counts, cache-hit flag,
    latency, and retry count. Monthly cost-per-active-kid report; budget alert.
 
-**Cost model of record.** ~20 extraction calls + ~10 batched generation calls per kid
+**Post-pilot cost scenario.** ~20 extraction calls + ~10 batched generation calls per kid
 per month at budget tiers with preprocessed images = EUR 0.02–0.06 raw; **planning
 range EUR 0.05–0.30 per active kid per month** after the legal filter. The earlier
 EUR 1–5 figure
 stands as the documented premium-tier worst-case ceiling (fallback if the budget tier
 fails the bake-off). Pilot scale (<= 6 kids) is negligible; 1,000 kids is EUR 50–300/month.
 
-**Constraint order — cost is third, not first.** (1) Legal: EU residency / ZDR — the
+**Constraint order — cost is third, not first.** (1) Legal: verified EU-region
+inference with identifiers removed before transfer — ZDR alone does not qualify; the
 cheapest endpoints may fail this, and a children's app does not follow the cheapest
-endpoint. (2) Quality: per-tier extraction precision (docs/06 cadence model) measured
+endpoint. (2) Quality: independently labeled full-document extraction quality measured
 at the *post-preprocess* pipeline resolution — the bake-off runs on actual pipeline
 output, never full-res photos, and treats resolution as a variable, so cost
 optimization cannot silently eat the trust KPI. (3) Cost: cheapest provider passing
@@ -341,19 +347,29 @@ into the XState machine or an event handler — see docs/05, banned patterns").
 
 `photo -> client-side preprocess (deterministic: resize to the bake-off-decided
 resolution, WebP, pure-function contrast pass — a function of input bytes, so dedupe
-hashes are stable) -> EXIF strip + content hash (on received bytes) -> dedupe check ->
-store (retention deadline) -> extraction job -> vision LLM (budget tier, closed-set
-topic IDs from active taxonomy version; the prompt forbids transcribing personal
-names) -> Pydantic validation + repair-retry (<= 2) -> deterministic PII-pattern
-scrubber over the raw draft before persistence -> parent review UI (grouped by
-proposed verdict, one-gesture confirm for the all-good case; manual-entry mode when
-extraction fails) -> confirm -> gap computation (deterministic: confirmed failures ->
+hashes are stable) -> parent previews the whole page, crops/masks visible names,
+class, teacher and other identifiers locally; if uncertain, manual entry ->
+EXIF strip + content hash (on received redacted bytes) -> dedupe check ->
+store (absolute upload-time retention deadline) ->
+extraction job -> EU-region vision LLM (closed-set topic IDs; prompt also forbids
+transcribing personal names) -> Pydantic validation + repair-retry (<= 2) ->
+deterministic PII-pattern scrubber over the raw draft before persistence -> parent
+review UI (grouped by proposed verdict; manual-entry mode for failed, incomplete,
+or uncertain extraction) -> confirm -> gap computation (deterministic: confirmed failures ->
 topics; partial-credit items -> gaps at reduced severity; prereq analysis over DAG)
 -> next mission plan -> photo bytes and raw drafts deleted within 24h (retention job,
 tested)`.
 
-Discard unreviewed drafts at seven days and notify the parent. Delete duplicate
-bytes immediately and purge discarded bytes and raw drafts within 24 hours.
+Discard unreviewed drafts at seven days after upload and notify the parent. Delete
+duplicate bytes immediately and purge discarded bytes and raw drafts within 24
+hours. Regardless of extraction or review state, photo bytes expire no later
+than seven days after upload; enforce expiry on access and in the retention
+sweep so a stalled worker cannot extend it. Cancel/ignore jobs on family erasure:
+a worker must re-check family existence and artifact status before committing
+results, and an erased family's late output cannot recreate rows or objects.
+Never upload an unmasked original as a fallback; store and send only the
+parent-reviewed redacted version. Prompt-level "do not transcribe names" and
+post-extraction scrubbing are defense in depth, not pre-provider redaction.
 
 Multi-page tests upload as a `Document` group (one review session per document).
 Homework has no teacher marks: the system computes correctness (transcribed answer
@@ -362,6 +378,28 @@ transcription errors, which would otherwise become wrong correctness attribution
 
 Extraction quality tiers: Klassenarbeit (teacher marks = ground truth, high trust),
 homework (medium), class work (noise-prone; parent confirmation always gates).
+
+**Usable draft and receipt.** One-action confirmation is available only when
+every detected item has a legible problem and answer, an unambiguous correctness
+assessment (teacher mark where applicable, computed answer for homework), and
+closed-set topic mapping; the parent sees the complete item count and proposed
+topics before confirming. Missing pages/items, uncertain marks/answers, unmapped
+topics, or a failed extraction block one-action confirmation: show the uncertainty,
+allow correction or manual entry, or discard, never silently count absent items
+as correct. Confirmation records a small receipt with document ID, confirmed
+item count, topic IDs/names and whether they inform the next *unstarted* mission
+(today if no mission was started, otherwise tomorrow). The receipt and later
+parent-visible practice result link back to the same confirmed document.
+
+**Extraction evaluation.** Use independently labeled *complete documents*, not
+accepted-unchanged as a proxy for accuracy. By artifact tier and pipeline
+resolution report detected and omitted items (including missing pages), wrong
+answer transcriptions, incorrect teacher marks and topic mappings, abstentions,
+manual-entry share and item count, and median active review time including
+correction. Keep denominators (labeled documents/items, reviewed items, marked
+items) and uncertainty intervals visible; do not score abstentions as correct.
+Count uploads per eligible schoolwork opportunity as well as uploads per week;
+record the opportunity and whether it was captured, not just successful uploads.
 
 ### Exercise generation (F-020, F-021) — the trust pipeline
 
@@ -374,67 +412,82 @@ Two sources, one verifier, no exceptions:
    generation; golden human-reviewed samples per template anchor ground truth).
    Deterministic, infinite volume, cannot hallucinate. The default source for drills
    and, in v1, for word problems (below).
-2. **LLM drafts.** Used for variety, drafted in **batches of 5–8 per call** (ADR-008).
+2. **LLM drafts (post-pilot).** If enabled later, drafted in **batches of 5–8 per call** (ADR-008).
    Drafts carry a *structured solution plan* (typed steps with expressions); the
    verifier evaluates the plan with exact arithmetic; the answer key is the *computed*
    result; the model's claimed answer must match it; Zahlenraum and unit constraints
    are re-checked; MCQ well-formedness (exactly one correct; distractors drawn from
    near-miss classes defined per topic in the taxonomy) is enforced — per exercise,
-   in-process, at zero marginal cost. **Word problems (Textaufgaben) in v1 are
-   slot-templates**: the template owns the problem-to-plan mapping and the LLM fills
-   scenario slots only (names from a fixed set, objects from a list, quantities within
-   validated ranges) — SymPy cannot verify that prose matches a plan, so the mapping
-   is structural, not checked. Free-drafted word problems with a cross-model semantic
+   in-process, at zero marginal cost. **Word problems (Textaufgaben) in the pilot are
+   verified slot-templates**: the template owns the problem-to-plan mapping and
+   fills scenario slots from fixed validated sets. Later LLM slot filling can
+   supply names/objects/quantities in validated ranges; SymPy cannot verify that
+   prose matches a plan, so the mapping is structural, not checked.
+   Free-drafted word problems with a cross-model semantic
    check are a v1.x extension; the boundary is stated honestly in docs/01.
 
 **Acceptance policy (grading semantics).** Every exercise carries an `acceptance` spec
 generated with the key: equality mode (`exact_form` | `value_equivalent` |
 `canonical_form_required`), allowed unit set, formatting tolerance (leading zeros,
-thousands separators). The runtime checker grades by this spec; dispute
-re-adjudication deliberately uses the most permissive mode — a dispute usually means
-the acceptance mode was too strict for that topic. Per-topic defaults live in the
-taxonomy (docs/07). A perfect key with a wrong acceptance mode is still a wrong
-verdict; this spec closes that class.
+thousands separators). The runtime checker and dispute re-adjudicator use the
+same frozen exercise, key, and acceptance spec. A suspected wording or policy
+defect goes to the maintainer; symbolic value equivalence alone does not override
+`canonical_form_required`. Per-topic defaults live in the taxonomy (docs/07).
 
 **Readability is part of validity.** Deterministic gates run at the verifier boundary:
 sentence-length bound, grade-4 vocabulary list, fixed character-name set; plus a
 weekly five-item human audit sample during the pilot.
 
-Failed verification -> regeneration (<= 2) -> template fallback. Every exercise row
+Failed verification -> regeneration (<= 2) -> template fallback when LLM drafting
+is enabled; the first pilot uses verified templates only. Every exercise row
 stores the verifier trace (what was checked, with what result). Rejection rate is a
 KPI (docs/06): persistent high rejection means the prompt or difficulty band is wrong,
 never that the verifier should loosen.
 
 ### Mission assembly (F-012, F-022, F-023, F-031)
 
-Pure function: (mastery states, open gaps, taxonomy DAG, latest validated
+Pure function: (mastery states, open gaps, taxonomy DAG, optional validated
 ReflectionProposal, date, config) -> mission. Warm-up = top FSRS-due rusty topics;
 main = current gaps + missing prerequisites, optionally re-ordered or augmented by
-the latest validated practice-reflection proposal (F-031) — recaps the LLM identified
+a validated practice-reflection proposal after the first pilot — recaps the LLM identified
 (e.g., multiplication behind failing division-with-remainder) are admitted only after
 closed-set, DAG-relevance, and workload validation. Workload cap <= 12 exercises
 per mission; difficulty ramps within each block; no topic twice within one mission.
 The default mission is stable across re-entry (deterministic on the day's seed);
 after completion, the kid can initiate another bounded mission with its own sequence
-ID. Only one mission is active at a time; each resumes without regeneration, and
-all missions share the daily economy earn cap.
+ID. The start/resume request uses a stable idempotency key and returns the
+existing active mission under concurrent/retried calls, rather than assembling
+another; sequence allocation and the at-most-one-active invariant are protected
+in a Postgres transaction. Submit uses (mission ID, exercise ID, attempt phase)
+as a unique idempotency key: retries return the persisted verdict, never a new
+attempt or reward. Ledger grants atomically enforce the daily cap across all
+missions, including concurrent submissions.
 
 The mission is assembled lazily on first open and **immutable once started** — an
 artifact confirmed mid-day affects tomorrow's assembly, never today's running
-mission. The day boundary is Europe/Berlin. Backlog policy: FSRS-due warm-ups sort by overdueness. Practice gaps sort by
+mission. At the Europe/Berlin day boundary an unfinished extra becomes closed;
+submissions against it are rejected without attempts, FSRS changes, or grants.
+The next day's default mission can start. Backlog policy: FSRS-due warm-ups sort
+by overdueness. Practice gaps sort by
 recency-weighted failure count times overdueness, within the mission cap. Excess
 items carry forward. A gap closes after crossing the configured FSRS stability
 threshold with two Good ratings at least N days apart. Version the thresholds.
-Persist attempts on submission. Streaks count scheduled school days and freeze
+Persist attempts on submission. Same-day extra attempts remain in the attempt
+history but do not update FSRS stability or due dates; count distinct practice
+days separately from default and extra mission completions. Streaks count
+scheduled school days and freeze
 for vacation and illness. Difficulty ramps read difficulty bands from taxonomy data
 (docs/07). **Cold start:** day 1 has no FSRS states and no gaps — the kid gets a
-    placement mission (~12 mixed exercises across the A-domain) that seeds baseline
-    mastery and the weekly digest's topic data; the loop never dead-ends.
+placement mission (~12 mixed exercises across the A-domain) that seeds baseline
+mastery and the weekly digest's topic data; the loop never dead-ends.
 Confirmed-correct items from schoolwork boost FSRS stability (capped at one step per
 artifact), so the gold tier feeds both directions; gapless days get a light
 mixed-review block.
 
 ### Practice reflection (F-031)
+
+Deferred from the first pilot by DEC-003; the deterministic FSRS+DAG fallback
+is the pilot's only planner. The following contract applies if reinstated:
 
 An async job (after each artifact confirmation, after a completed mission, and weekly) asks the
 `practice_reflector` LLM port to reflect on the kid's attempt history, mastery
@@ -474,12 +527,12 @@ and practice history; MVP mission scheduling continues to use deterministic topi
 records without a dashboard.
 
 The weekly digest (F-032) is an async job that assembles a structured snapshot of the
-week (mastery deltas, missions completed, points earned, weak topics, open signals,
-recommendations from the validated reflection proposals), renders every figure
-through deterministic templates, and asks the `weekly_digest` LLM port for
-locale-matched connective prose only — the model never emits numbers, links, or
-markup. The snapshot is stored alongside the narrative as the audit trail, so the
-digest can be recomputed and audited without the model.
+week (mastery deltas, default and extra missions completed separately, distinct
+practice days, points earned, weak topics, open signals, deterministic
+recommendations). In the first pilot, both figures and locale-complete connecting
+text render from deterministic templates; no reflection proposal or LLM digest
+prose is required. The snapshot is stored as the audit trail. Later LLM connective
+prose, if approved, must contain no numbers, links, or markup.
 
 ### Notifications (F-033)
 
@@ -498,16 +551,19 @@ spent photographing). The pipeline:
 
 1. `Report Verdict` (kid, with reason picker; rate-limited) -> `VerdictDispute(open)`
    with frozen context (exercise payload, answer key, verifier trace, attempt).
-2. **Deterministic re-adjudication** (immediate, in-process, free): exact symbolic
-   equivalence between the kid's answer and the verified key — alternative valid forms
-   (`0,5` = `1/2` = `2/4`, `4,50 EUR` = `4,5 EUR`), unit-aware comparison. If the kid
-   was right: automatic overturn -> remediation (attempt corrected, mastery + FSRS
-   recomputed, economy compensated via refund entries) + kid-facing correction notice
-   next session + regression-test task. No model, no human involved.
-3. **Maintainer review** (unresolved after re-adjudication, batched via the
-    `knowdom disputes` CLI): the only actor besides re-adjudication that can
-    overturn. LLM close-vs-escalate classification (F-006) is deferred; the MVP
-    never automatically closes an unresolved case.
+2. **Deterministic re-adjudication** (immediate, in-process): replay the frozen
+   exercise payload, verified key, acceptance mode, allowed units, formatting
+   tolerance, and submitted answer. Auto-overturn only if that original rule
+   accepts the answer and the recorded verdict rejected it; then remediate
+   (attempt, mastery/FSRS, ledger compensation), queue the kid-facing correction,
+   and add a passing regression before closure. For `value_equivalent`, `0,5`
+   and `1/2` may agree; for a simplest-form exercise with
+   `canonical_form_required`, `2/4` does not become correct merely because its
+   value equals `1/2`.
+3. **Maintainer review** (unresolved or suspected wording/acceptance-policy defect,
+   batched via the `knowdom disputes` CLI): the only actor besides
+   re-adjudication that can overturn. LLM close-vs-escalate classification
+   (F-006) is deferred; the MVP never automatically closes an unresolved case.
 
 All closed disputes append to the dispute corpus (docs/05): overturned -> blocking
 regression test; upheld -> stability case. Escapes drive the escape-rate KPI
@@ -572,9 +628,9 @@ classification for auth/migrations/deps.
 ## Open questions (resolve in Phase 0/1)
 
 1. Provider pick for vision extraction (candidates must pass the ADR-002 criteria:
-   EU/ZDR first, then precision, then price) — needs a live bake-off on real photos of
+   EU-region inference first, then quality, then price) — needs a live bake-off on real photos of
    2–3 consented children’s handwriting with names masked. Compare post-resize
-   pipeline resolutions under ADR-008, logging extraction precision, teacher-mark
+   pipeline resolutions under ADR-008, logging full-document extraction quality, teacher-mark
    accuracy, and cost per provider. Candidates: Azure OpenAI Data Zone EU,
    Mistral Pixtral, Vertex EU; budget-tier providers admitted only if they clear the
    legal filter.
