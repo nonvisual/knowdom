@@ -54,8 +54,17 @@ schema and its data**. Use it only on a disposable database. When upgrading
 Procrastinate, preserve the schema used by revision `0002_queue` and add a new
 revision for the upstream schema changes.
 
-Run `uv run --locked knowdom check` for the bootstrap lint, strict type checks, and
-frontend build. Run `uv run --locked knowdom smoke` to exercise credential-free
+Run `uv run --locked knowdom check` for the fast gate: Python lint, strict Python
+and TypeScript checks, and a frontend build. It prints its duration and fails if
+it takes 30 seconds or more. GitHub Actions runs the same command and publishes
+the duration in the job summary.
+
+Run `uv run --locked knowdom audit` with `gitleaks` (8.30.1) and `osv-scanner`
+(2.7.1) on `PATH` to scan Git history for secrets and both lockfiles for known
+vulnerabilities. CI runs this as a separate job; the vulnerability lookup needs
+network access.
+
+Run `uv run --locked knowdom smoke` to exercise credential-free
 startup, migration round trip, failure reporting, graceful shutdown, and persisted
 data after restart. The smoke uses its own Compose project, ports, and volume and
 removes those resources afterward.

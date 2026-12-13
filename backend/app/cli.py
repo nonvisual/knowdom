@@ -11,6 +11,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.config import database_url
 from app.migrations import migrate
+from app.verification import audit, check
 
 
 def compose_command() -> list[str]:
@@ -18,12 +19,6 @@ def compose_command() -> list[str]:
     if plugin.returncode == 0:
         return ["docker", "compose", "-f", "compose.yaml"]
     return ["docker-compose", "-f", "compose.yaml"]
-
-
-def check() -> None:
-    subprocess.run(["ruff", "check", "backend"], check=True)
-    subprocess.run(["mypy", "backend"], check=True)
-    subprocess.run(["npm", "--prefix", "frontend", "run", "check"], check=True)
 
 
 def main() -> int:
@@ -36,7 +31,8 @@ def main() -> int:
     commands.add_parser("api", help="run FastAPI in the foreground")
     commands.add_parser("worker", help="run Procrastinate in the foreground")
     commands.add_parser("frontend", help="run Vite in the foreground")
-    commands.add_parser("check", help="run the bootstrap lint, type and build checks")
+    commands.add_parser("check", help="run the timed fast verification gate")
+    commands.add_parser("audit", help="scan Git history and locked dependencies")
     commands.add_parser("smoke", help="verify local bootstrap in an isolated Compose project")
     args = parser.parse_args()
 
@@ -79,6 +75,8 @@ def main() -> int:
                 )
             case "check":
                 check()
+            case "audit":
+                audit()
             case "smoke":
                 from app.test_bootstrap import run_smoke
 
