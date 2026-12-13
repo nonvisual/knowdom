@@ -22,7 +22,8 @@ change the gate in a Tier 3 PR (see below) with written justification.
 
 Knowdom — a learning companion for Grundschule kids. Photos of schoolwork become
 curriculum-mapped gaps; kids do short in-app training missions; spaced repetition
-resurfaces rusty topics; effort builds a customizable kingdom. Full context:
+resurfaces rusty topics; effort and verified progress build a kingdom worth showing
+off. Full context:
 [docs/01-product-vision.md](docs/01-product-vision.md). Use feature IDs from
 [docs/02-feature-map.md](docs/02-feature-map.md) (F-xxx) in routes, test names, and
 commits — they are the shared vocabulary.
@@ -51,7 +52,9 @@ so intent is clear:
    locale-ready with `en` as the second locale). The single sanctioned exception class
    is parent-facing generated content (the F-032 weekly digest): bounded,
    locale-matched LLM prose around deterministic figures — the model never emits
-   numbers, links, or markup.
+   numbers, links, or markup. Validated means math-valid AND age-appropriate:
+   deterministic readability gates (sentence-length bound, grade-4 vocabulary list,
+   fixed character names) run at the verifier boundary.
 7. **UI state transitions match [docs/04-statecharts.md](docs/04-statecharts.md).** The
    session runner implements the chart as a machine (XState), and PBT asserts reachable
    states stay within it.
@@ -97,7 +100,10 @@ the day — agents iterate against this gate, slow gates mean unverified agents.
 
 Your PR description must contain the evidence, not claims:
 
-- UI change: screenshot or short recording of the flow, produced by `knowdom e2e`
+- UI change: an independent verification subagent drives the local UI against
+  synthetic fixtures and records the changed flow via `knowdom e2e --flow <F-ID>`.
+  Attach the video to the PR or link the recording artifact from the PR, with the
+  tested commit SHA (see docs/05).
 - State change: link to the statechart section you changed + TLC output if specs touched
 - LLM boundary change: PBT run output including the injection corpus
 - Schema change: migration + round-trip test output
@@ -108,9 +114,9 @@ Your PR description must contain the evidence, not claims:
 
 | Tier | Criteria (checked by CI script) | Policy |
 | --- | --- | --- |
-| 1 (~70%) | Only UI feature modules, tests, docs, i18n additions, exercise template data; diff < 300 lines; adds/updates tests; all gates green; independent review agent pass | Auto-merge via merge queue |
-| 2 (~20%) | Shared utilities, API routes, refactors 300–800 lines; all gates green | Cooldown + human skim of CI artifacts |
-| 3 (~10%) | `auth/`, DB migrations, CI/CD, verification gates themselves, economy/grading/verifier code, dependencies, taxonomy version bumps | Human approval, no exceptions |
+| 1 (~70%) | Only UI feature modules **outside trust-critical folders** (`features/mission`, `features/exercise`), tests, docs, i18n additions; diff < 300 lines; adds/updates tests; all gates green; independent review agent pass | Auto-merge via merge queue |
+| 2 (~20%) | Shared utilities, API routes, refactors 300–800 lines, trust-critical frontend folders, exercise template data; all gates green | Cooldown + human skim of CI artifacts |
+| 3 (~10%) | `auth/`, account/data-erasure flows, DB migrations, CI/CD, verification gates themselves, economy/grading/verifier code, `specs/`, taxonomy version bumps, any diff > 800 lines | Human approval, no exceptions |
 
 Blast-radius notes specific to this product: anything a kid sees a verdict through, and
 anything the economy or the ledger touches, is Tier 3 — a wrong "wrong" in front of a

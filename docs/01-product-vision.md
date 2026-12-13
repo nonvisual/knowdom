@@ -7,7 +7,7 @@ source of truth. Changes are PRs against this file.
 
 A learning companion for German Grundschule families: photograph what happened in school,
 train the gaps with short in-app missions, keep rusty topics warm with spaced repetition,
-and let the kid build a kingdom that grows with their effort.
+and let the kid build a kingdom that grows with how they practice.
 
 ## The loop
 
@@ -25,7 +25,10 @@ and let the kid build a kingdom that grows with their effort.
 4. **Training.** The kid does a bounded daily mission in-app (~10 min): warm-up on rusty
    topics plus practice on current gaps. Exercises are generated from a hybrid pipeline
    (parameterized templates + LLM drafts), and **every answer key is SymPy-verified
-   before a kid ever sees the exercise**.
+   before a kid ever sees the exercise**. Word problems are slot-templates in v1: the
+   template owns the problem-to-plan mapping and the LLM fills variety slots — SymPy
+   can verify arithmetic but not that German prose matches a plan, so the mapping is
+   made structural instead of checked (the honest boundary, docs/03).
 5. **Verdict.** Answers are auto-graded by the deterministic core. Incorrect answers get
    one retry with a hint, then a step-by-step reveal. A **report button** lets the kid
    dispute any verdict. Disputes are re-adjudicated deterministically first (exact
@@ -39,18 +42,32 @@ and let the kid build a kingdom that grows with their effort.
    verified performance (exercise results, parent-confirmed test outcomes, improvement
    deltas), and revisiting rusty topics; v1 ships the default policy (adaptive tuning
    deferred). Earning, ledger, and treasury are real; **spending and decoration are
-   stubbed** — the kingdom shows the starter scene, treasury, and streak, and a
-   simplified share card exports it to show friends. No social backend in v1 — the
-   pride without the network.
+   stubbed** — the kingdom shows the starter scene, treasury, and streak, styled to be
+   screenshot-worthy for showing friends (the export pipeline is v2). No social
+   backend in v1 — the pride without the network.
 
 ## The core insight
 
 The app sits in the **authority position**: it tells a 9-year-old "right" or "wrong"
-about 2,000 times per year (10 exercises x 5 days x 40 weeks). If 1% of verdicts are
-wrong, that is ~20 moments per year where the app wrongly tells a child they were wrong —
-with a parent watching. That is not a defect rate, that is a product-ending trust
-failure. Therefore: verified answer keys, deterministic grading, a dispute pipeline, and
-the disputed-verdict escape rate as a first-class KPI.
+about 1,200–2,000 times per year (10 exercises × 3–5 missions per week × 40 school
+weeks — the KPI floor is 3/week, the design ceiling 5). If 1% of verdicts are
+wrong, that is 12–20 moments per year where the app wrongly tells a child they were
+wrong — with a parent watching. That is not a defect rate, that is a product-ending
+trust failure. Therefore: verified answer keys, deterministic grading, an explicit
+acceptance policy per exercise, a dispute pipeline, and the verifier escape rate as
+a first-class KPI.
+
+## Positioning
+
+German Grundschule families are already served: ANTON is free and everywhere — but
+requires the family to *know* what to train; bettermarks, Sofatutor, and Duden
+Learnattack are paid curriculum-aligned content libraries — without diagnosis of
+*your* kid's actual work; private tutoring diagnoses, but costs 20–40 EUR/hour.
+Knowdom's wedge is **diagnosis from real schoolwork** — no other consumer app does
+this — plus training coordinated to the kid's actual class and Lehrplan, and a trust
+architecture (verified verdicts, dispute pipeline) that is itself a parent-visible
+feature. This sharpens the pilot kill decision: if families churn to ANTON after the
+novelty, the differentiator failed, not the loop.
 
 ## Personas
 
@@ -64,7 +81,9 @@ in the parent's locale. Time budget: under one minute per session.
 Value sought: knows what the kid is weak at without grading anything or nagging
 anyone, and knows when to step in without watching every session. The parent is the
 bottleneck of the whole loop — the app is dead if photographing dies, so the app
-itself signals when the loop is breaking instead of dying silently.
+itself signals when the loop is breaking instead of dying silently. Delivery:
+reminders via installed-PWA push with email fallback (F-033) — an unprompted app
+loses to kitchen-table friction.
 
 **The Kid (learner, 9–10).** Owns the kingdom. Does missions on a shared tablet, logs in
 with avatar + PIN. Reads German comfortably at grade level, writes slowly — all answers
@@ -126,7 +145,9 @@ preferred. Written parental consent before onboarding.
 
 ## Non-goals for v1 (explicit)
 
-- No social features beyond share-card export. No friend codes, no visits, no chat.
+- No social features at all in v1: no friend codes, no visits, no chat — and no
+  share-card export pipeline either (the kingdom is styled to be screenshot-worthy;
+  export is v2 together with the unstubbed economy).
 - No coin spending in v1: earning, ledger, and treasury are real; DecorationShop and
   KingdomEditor are flagged stubs (the reward system is deliberately de-emphasized in
   MVP — see docs/06).
@@ -149,7 +170,7 @@ taxonomy packs.
 
 Product KPIs and the pilot plan live in [docs/06-mvp-scope.md](06-mvp-scope.md). The
 headline metrics: parent-loop adherence (>= 3 ingestion sessions/week sustained),
-kid engagement (>= 3 missions/week), extraction precision (>= 95% of confirmed items
-accepted unchanged), verdict correctness (100% of shipped answer keys), and
-**disputed-verdict escape rate (<= 0.1%, trending to zero, every escape becomes a
-regression test)**.
+kid engagement (>= 3 missions/week), per-tier extraction precision, verdict
+correctness (100% of shipped answer keys), and **the verifier escape rate
+(<= 0.1% across disputes and the weekly audit sample, trending to zero, every
+escape becomes a regression test)**.

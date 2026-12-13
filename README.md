@@ -24,8 +24,10 @@ product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
 | [docs/03-system-design.md](docs/03-system-design.md) | Architecture, stack decisions (ADRs), module boundaries, data model, pipelines. |
 | [docs/04-statecharts.md](docs/04-statecharts.md) | User-visible state machines: mission loop, artifact pipeline, economy ledger, verdict disputes. |
 | [docs/05-verification-charter.md](docs/05-verification-charter.md) | The verification layer: static gates, PBT catalog, runtime verification, TLA+ targets, CI auto-merge tiers, revert-rate north star. |
-| [docs/06-mvp-scope.md](docs/06-mvp-scope.md) | MVP cut, acceptance criteria, KPIs (including disputed-verdict rate), pilot plan, risk register. |
+| [docs/06-mvp-scope.md](docs/06-mvp-scope.md) | MVP cut, acceptance criteria, KPIs (including the verifier escape rate), pilot plan, risk register. |
 | [docs/07-curriculum-taxonomy.md](docs/07-curriculum-taxonomy.md) | The frozen grade-4 math topic ontology: schema, versioning, seed outline, Zahlenraum constraints. |
+| [docs/08-open-decisions.md](docs/08-open-decisions.md) | Decision register: every review finding and the decision taken, with veto path. |
+| [docs/reviews/](docs/reviews/) | Reviews of record, kept verbatim as the audit trail. |
 
 ## Stack (decided in docs/03)
 

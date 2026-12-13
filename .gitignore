@@ -28,6 +28,10 @@ dist/
 test-results/
 playwright-report/
 .blob/
+.playwright-cli/
+*.webm
+*.mp4
+*.mov
 
 # TLA+
 states/

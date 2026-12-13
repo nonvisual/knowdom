@@ -34,7 +34,16 @@ invents members of it.
 - `id` is stable across versions; topics are removed by deprecation, never re-used.
 - `prereqs` form the DAG that F-023 PrereqDiagnosis walks ("missing basics").
 - `constraints` are the Zahlenraum bounds that generators, verifiers, and PBT-004 read
-  from *data*, never from hardcoded constants in code.
+  from versioned data.
+- Per-topic difficulty bands specify operand ranges, allowed formats, and operation
+  counts. Generators tag exercises with the band used and mission ramping reads the
+  same data.
+- Per-topic acceptance defaults specify equality mode (`exact_form`,
+  `value_equivalent`, or `canonical_form_required`), allowed units, and formatting
+  tolerance. Each verified exercise stores its resolved policy.
+- MCQ distractor classes describe topic-specific mistakes such as a missed carry,
+  a swapped operation, or an incorrect unit conversion. The verifier checks that
+  each distractor is distinct and differs from the accepted result.
 - `name_en` is for parent dashboards in the `en` locale; the kid always sees `name_de`
   (ADR-006: math content is German).
 
@@ -66,8 +75,8 @@ invents members of it.
 | A Zahlen und Operationen | A1 Zahlverstaendnis (ZR 1.000 -> 1.000.000, Stellenwerte), A2 Kopfrechnen, A3 Halbschriftliche Strategien, A4 Schriftliche Addition, A5 Schriftliche Subtraktion, A6 Schriftliche Multiplikation, A7 Schriftliche Division, A8 Runden und Ueberschlagen | A4 <- A1,A3; A5 <- A1,A3; A6 <- A2,A4; A7 <- A6; A8 <- A1 |
 | B Groessen und Messen | B1 Laengen (mm..km), B2 Massen (g, kg, t), B3 Zeit (Uhr, Kalender, Zeitspannen), B4 Geld (Euro/Cent, Wechselgeld), B5 Hohlmasse (ml, l), B6 Groessen-Sachrechnen | B1..B5 <- A-domain ops; B6 <- B1..B5, E1 |
 | C Geometrie | C1 Linien, Punkte, Winkel, C2 Ebene Figuren (Ecken, Seiten), C3 Umfang (Rechteck), C4 Flaecheninhalt (Rechteck), C5 Koerper (Wuerfel, Quader) | C3 <- B1, A4; C4 <- A6, C3; C5 <- C2 |
-| D Brueche und Dezimalzahlen | D1 Bruchteile und Anschauung, D2 Brueche am Zahlenstrahl, D3 Gleichnamig machen, Erweitern/Kuerzen (Intro), D4 Dezimalzahlen (Hundertstel), D5 Bruch <-> Dezimal (Intro) | D1 <- A1; D2 <- D1; D3 <- D1; D4 <- A1, B4; D5 <- D2, D4 |
-| E Sachrechnen / Textaufgaben | E1 Ein-Schritt-Textaufgaben, E2 Zwei-Schritt-Textaufgaben, E3 Tabellen und Diagramme lesen | E1 <- A2..A5, B-domain; E2 <- E1; E3 <- A1 |
+| D Brueche und Dezimalzahlen | D1 Bruchteile und Anschauung, D2 Brueche am Zahlenstrahl, D3 Gleichnamig machen, Erweitern/Kuerzen (Intro), D4 Dezimalzahlen (Hundertstel), D5 Bruch <-> Dezimal (Intro), D6 Gleichnamige Brueche addieren und subtrahieren | D1 <- A1; D2 <- D1; D3 <- D1; D4 <- A1, B4; D5 <- D2, D4; D6 <- D1 |
+| E Sachrechnen / Textaufgaben | E1 Ein-Schritt-Textaufgaben, E2 Zwei-Schritt-Textaufgaben | E1 <- A2..A5, B-domain; E2 <- E1 |
 
 ## Zahlenraum constraints (grade 4, defaults for v0.1)
 
