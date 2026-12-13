@@ -1,0 +1,98 @@
+import argparse
+import asyncio
+import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import uvicorn
+from sqlalchemy.exc import DBAPIError
+
+from app.config import database_url
+from app.migrations import migrate
+
+
+def compose_command() -> list[str]:
+    plugin = subprocess.run(["docker", "compose", "version"], capture_output=True)
+    if plugin.returncode == 0:
+        return ["docker", "compose", "-f", "compose.yaml"]
+    return ["docker-compose", "-f", "compose.yaml"]
+
+
+def check() -> None:
+    subprocess.run(["ruff", "check", "backend"], check=True)
+    subprocess.run(["mypy", "backend"], check=True)
+    subprocess.run(["npm", "--prefix", "frontend", "run", "check"], check=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="knowdom")
+    commands = parser.add_subparsers(dest="command", required=True)
+    db = commands.add_parser("db", help="start or stop local Postgres")
+    db.add_argument("action", choices=["start", "stop"])
+    migrations = commands.add_parser("migrate", help="upgrade to head or downgrade to base")
+    migrations.add_argument("action", choices=["upgrade", "downgrade"])
+    commands.add_parser("api", help="run FastAPI in the foreground")
+    commands.add_parser("worker", help="run Procrastinate in the foreground")
+    commands.add_parser("frontend", help="run Vite in the foreground")
+    commands.add_parser("check", help="run the bootstrap lint, type and build checks")
+    commands.add_parser("smoke", help="verify local bootstrap in an isolated Compose project")
+    args = parser.parse_args()
+
+    try:
+        match args.command:
+            case "db":
+                operation = ["up", "-d", "--wait", "--wait-timeout", "45", "postgres"]
+                if args.action == "stop":
+                    operation = ["down"]
+                subprocess.run([*compose_command(), *operation], check=True)
+            case "migrate":
+                logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+                migrate(database_url(), args.action)
+                print(f"Migration {args.action} complete.")
+            case "api":
+                uvicorn.run(
+                    "app.api:create_app",
+                    factory=True,
+                    host=os.environ.get("KNOWDOM_API_HOST", "127.0.0.1"),
+                    port=int(os.environ.get("KNOWDOM_API_PORT", "8000")),
+                )
+            case "worker":
+                from app.worker import run_worker
+
+                logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+                asyncio.run(run_worker(database_url()))
+            case "frontend":
+                os.chdir(Path("frontend"))
+                os.execvp(
+                    "node",
+                    [
+                        "node",
+                        "node_modules/vite/bin/vite.js",
+                        "--strictPort",
+                        "--host",
+                        os.environ.get("KNOWDOM_FRONTEND_HOST", "127.0.0.1"),
+                        "--port",
+                        os.environ.get("KNOWDOM_FRONTEND_PORT", "5173"),
+                    ],
+                )
+            case "check":
+                check()
+            case "smoke":
+                from app.test_bootstrap import run_smoke
+
+                run_smoke()
+    except subprocess.CalledProcessError as error:
+        return error.returncode
+    except DBAPIError as error:
+        print(f"knowdom {args.command}: {error.orig}", file=sys.stderr)
+        return 1
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"knowdom {args.command}: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

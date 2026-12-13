@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: knowdom
+      POSTGRES_USER: knowdom
+      POSTGRES_PASSWORD: knowdom
+    ports:
+      - "127.0.0.1:${KNOWDOM_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "knowdom", "-d", "knowdom"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres:

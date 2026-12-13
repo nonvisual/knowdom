@@ -655,11 +655,13 @@ and share-card rendering return after the MVP (F-018, Later).
 read-only list for the parent; resolution is maintainer-only via the `knowdom
 disputes` CLI), `/kingdom` (get; layout stubbed in v1), `/shop/catalog` (read-only;
 `/shop/purchase` stubbed off in v1), `/ledger`,
-`/taxonomy/active`, `/health`.
+`/taxonomy/active`. The infrastructure probes are unauthenticated: `/health`
+reports API liveness; `/ready` returns 503 when Postgres is unreachable or
+the expected database migrations and queue tables are unavailable.
 
 Kid-scoped token reaches only: missions, attempts, disputes (create), kingdom, shop,
-sharecard. Everything else requires the parent token (router dependency + PBT property
-PBT-010 isolation).
+sharecard. Other protected routes require the parent token (router dependency + PBT
+property PBT-010 isolation).
 
 ## Frontend architecture
 
