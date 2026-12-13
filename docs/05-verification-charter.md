@@ -183,8 +183,8 @@ Reviewing a PR means reviewing evidence, not prose:
 - [ ] Independent Tests job logs show the expected suites executed; review explains
       any missing or skipped coverage.
 - [ ] `knowdom check` duration < 30s, green
-- [ ] UI: independent Playwright recording and screenshots of the changed feature
-      linked on the PR, with flow ID, tested SHA, and outcome
+- [ ] UI: PR description shows screenshots of the changed feature and links the
+      independent Playwright recording, with flow ID, tested SHA, and outcome
 - [ ] State: statechart section link; TLC output if `specs/` changed
 - [ ] LLM boundary: PBT run output incl. injection corpus
 - [ ] Schema: migration + round-trip output
@@ -207,11 +207,12 @@ screen or states from that flow. Use synthetic accounts, schoolwork, and
 credentials. Review all visual evidence for secrets and personal data before
 upload. Aim for a short clip at 720p. Keep the files in ignored artifact paths.
 
-Attach the recording and screenshots to the PR when the available GitHub
-tooling supports uploads, or publish them together as a repository-accessible
-workflow artifact. Post the links on the PR with the flow ID, verified SHA, and
-outcome. Verify that both forms of evidence open for reviewers. If publication
-fails, report the missing evidence on the PR.
+Embed the screenshots in a **UI screenshots** section of the PR description and
+link the recording there. Include the flow ID, verified SHA, and outcome. When
+inline upload or rendering is unavailable, link a repository-accessible workflow
+artifact with the screenshots in the same section and state why they aren't
+embedded. Verify that both forms of evidence open for reviewers. If publication
+fails, report the missing evidence in the description.
 
 ### Verdict audit
 
