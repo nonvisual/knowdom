@@ -20,11 +20,21 @@ def api_types(*, verify: bool) -> None:
             ],
             check=True,
         )
-        if verify:
-            if not target.is_file() or target.read_bytes() != generated.read_bytes():
+        source = generated.read_text(encoding="utf-8")
+        types, operations = source.split("export interface operations", maxsplit=1)
+        header = source[:source.index("export ")]
+        files = {
+            target: header + 'import type { operations } from "./generatedOperations";\n'
+            'export type { operations } from "./generatedOperations";\n\n' + types[len(header):],
+            target.with_name("generatedOperations.ts"):
+                header + 'import type { components } from "./generated";\n\n'
+                + "export interface operations" + operations,
+        }
+        for path, content in files.items():
+            if not verify:
+                path.write_text(content, encoding="utf-8")
+            elif not path.is_file() or path.read_bytes() != content.encode("utf-8"):
                 raise RuntimeError("Frontend API types are stale. Run knowdom api-types.")
-        else:
-            target.write_bytes(generated.read_bytes())
 
 
 if __name__ == "__main__":

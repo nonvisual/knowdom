@@ -1,3 +1,20 @@
 {
-  "bootstrap.heading": "Lernen mit Knowdom"
+  "bootstrap.heading": "Lernen mit Knowdom",
+  "onboarding.loginHeading": "Eltern anmelden",
+  "onboarding.email": "E-Mail",
+  "onboarding.password": "Passwort",
+  "onboarding.signIn": "Anmelden",
+  "onboarding.heading": "Kinderprofil erstellen",
+  "onboarding.kingdomName": "Name des Königreichs",
+  "onboarding.chooseName": "Namen auswählen",
+  "onboarding.name.amber-castle": "Bernsteinburg",
+  "onboarding.name.cloudwood": "Wolkenwald",
+  "onboarding.name.silver-grove": "Silberhain",
+  "onboarding.consentV1": "Ich bestätige, dass ich dieses Kinderprofil einrichten darf, und stimme der Verwendung synthetischer Schuldaten für diesen Test zu.",
+  "onboarding.create": "Profil erstellen",
+  "onboarding.photoHeading": "Fotografiere dein erstes Arbeitsblatt",
+  "onboarding.photoInstructions": "Verwende ein künstlich erstelltes Arbeitsblatt. Die ganze Seite muss sichtbar sein und darf keine Namen oder anderen persönlichen Angaben enthalten.",
+  "onboarding.error": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
+  "onboarding.loginError": "Bitte melde dich mit deinem Testkonto an.",
+  "onboarding.retry": "Erneut versuchen"
 }

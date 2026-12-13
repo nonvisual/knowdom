@@ -49,8 +49,8 @@ running Compose and all database clients if you change the default port.
 Stop the foreground services with Ctrl+C, then run `uv run --locked knowdom db stop`.
 This removes the database container and keeps its named volume. Running `db start`
 again from the same checkout reuses that data. Migrations run explicitly through
-`knowdom migrate`; `migrate downgrade` rolls back to base and **deletes queue and
-parent auth data**. Use it only on a disposable database. When upgrading
+`knowdom migrate`; `migrate downgrade` rolls back to base and **deletes queue,
+parent auth, onboarding and ledger data**. Use it only on a disposable database. When upgrading
 Procrastinate, preserve the schema used by revision `0002_queue` and add a new
 revision for the upstream schema changes.
 
@@ -85,6 +85,23 @@ sign-in regardless of refresh. Protected routes use `401` for invalid or
 missing credentials, `403` for the wrong role, and identical `404` responses
 for foreign and absent families.
 
+### Synthetic family onboarding (F-005)
+
+After provisioning a synthetic parent as above, start the API with
+`KNOWDOM_SYNTHETIC_ONBOARDING=1` and the existing signing key. In another terminal,
+run `VITE_KNOWDOM_SYNTHETIC_ONBOARDING=1 uv run --locked knowdom frontend` and open
+the loopback URL printed by Vite. If the API uses a non-default port, set
+`KNOWDOM_API_PORT` in both terminals. Sign in with the synthetic parent account.
+The tab remembers the short-lived access token until it expires. This consent
+applies only to synthetic test data; the flow ends at the first-photo prompt.
+
+Both routes require the parent's bearer access token and use only its family:
+
+| Route | Request and result |
+| --- | --- |
+| `GET /api/v1/parent/onboarding` | Returns `pending` or the committed `photo_prompt` state, including kid ID, approved name ID, and consent version and timestamp. |
+| `POST /api/v1/parent/onboarding` | Send a UUID `Idempotency-Key` header and JSON `kingdom_name`, `consent: true`, and `consent_version: 1`. The valid name IDs are `amber-castle`, `cloudwood`, and `silver-grove`. Returns `photo_prompt` once the profile, consent and starter grant commit. Invalid input returns `422`; repeating the approved input returns the same committed result, and changing the name after completion returns `409`. |
+
 ### Verification
 
 Run `uv run --locked knowdom check` for the fast gate: Python and frontend lint,
@@ -102,7 +119,8 @@ the fast gate and a replay at that seed. Use `frozen_clock(instant)` and inject
 
 Install Chromium with `npm --prefix frontend exec -- playwright install chromium`
 and run `uv run --locked knowdom e2e --flow smoke` for the synthetic browser smoke
-or `--flow F-029` for the locale flow. Each run starts its own local frontend.
+or `--flow F-029` for the locale flow. `--flow F-005` runs onboarding with its own
+local frontend, API, Postgres and synthetic parent.
 Console errors and uncaught page exceptions fail the run. Recordings and failure
 traces, screenshots, and DOM snapshots are in `frontend/test-results/<flow>/`;
 the HTML report is in `frontend/playwright-report/<flow>/`. Run

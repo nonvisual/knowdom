@@ -1,3 +1,20 @@
 {
-  "bootstrap.heading": "Learn with Knowdom"
+  "bootstrap.heading": "Learn with Knowdom",
+  "onboarding.loginHeading": "Parent sign-in",
+  "onboarding.email": "Email",
+  "onboarding.password": "Password",
+  "onboarding.signIn": "Sign in",
+  "onboarding.heading": "Create a child profile",
+  "onboarding.kingdomName": "Kingdom name",
+  "onboarding.chooseName": "Choose a name",
+  "onboarding.name.amber-castle": "Amber Castle",
+  "onboarding.name.cloudwood": "Cloudwood",
+  "onboarding.name.silver-grove": "Silver Grove",
+  "onboarding.consentV1": "I confirm that I am authorized to set up this child profile and agree to the use of synthetic schoolwork data for this test.",
+  "onboarding.create": "Create profile",
+  "onboarding.photoHeading": "Take your first schoolwork photo",
+  "onboarding.photoInstructions": "Use a synthetic worksheet. Make sure the full page is visible and there are no names or other identifying details.",
+  "onboarding.error": "Something went wrong. Please try again.",
+  "onboarding.loginError": "Please sign in with your test account.",
+  "onboarding.retry": "Try again"
 }
