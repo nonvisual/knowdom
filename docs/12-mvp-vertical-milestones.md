@@ -18,6 +18,17 @@ journey **and reruns the journeys of earlier milestones**. Keep the application
 deployable at each boundary; features not yet delivered are not presented as
 working.
 
+**UI recording is a required exit artifact for every milestone.** An independent
+UI verification agent drives the milestone's complete parent-to-kid-to-parent
+journey against synthetic fixtures at the tested head SHA, checks the visible
+result, and records the browser session. Link the recording on the milestone's
+PR (or a repository-accessible workflow artifact), with its flow ID or named
+journey, head SHA, and outcome; verify that reviewers can open it. Follow the
+short, synthetic-only Playwright recording and privacy checks in
+[docs/05](05-verification-charter.md#independent-ui-recording). Passing E2E
+assertions, screenshots, or a trace alone do not replace the recording. If it
+cannot be published, the milestone's exit evidence is incomplete.
+
 These are delivery checkpoints, **not pilot permissions**. Use only synthetic
 families and worksheets in application demonstrations until all legal, privacy,
 quality, and concurrency gates in docs/05–06 are satisfied. The separate
@@ -47,8 +58,8 @@ identity, mission, attempts, disputes, and balance.
   a separate placement/default-mission browser test against persisted
   synthetic data. The full F-012 golden flow includes extras and exits at M4.
   Exercise-verifier, auth-isolation, idempotent submit/grant, and dispute-corpus
-  tests cover the demonstrated paths. Record trace/screenshots or a
-  synthetic-only recording under the charter's UI evidence policy.
+  tests cover the demonstrated paths. Record the full journey from onboarding
+  through placement to home as required above.
 
 ## M2 — Parent input changes the next practice
 
@@ -68,7 +79,8 @@ not change mid-session.
   Integration/property tests prove no unconfirmed result changes mastery or
   rewards, closed-set topics, no mutation of a started mission, bounded
   workloads, and family-scoped receipt/result links. Run `knowdom check`,
-  the exercise suite, and applicable E2E/TLC commands.
+  the exercise suite, and applicable E2E/TLC commands. Record the full journey
+  from manual entry to the linked result.
 
 ## M3 — A photo can enter that same loop safely
 
@@ -93,9 +105,9 @@ when masking or extraction cannot be trusted.
   `knowdom check`, exercise suite, and `knowdom tlc` for ArtifactPipeline and
   EconomyLedger. Property/integration tests cover PBT-006/007/012/024,
   retention under stalled jobs, erasure racing extraction, and family
-  isolation. Record the synthetic UI evidence and the actual EU processing
-  route as separate, explicit proof; do not infer privacy compliance from
-  fixture-only tests.
+  isolation. Record the full synthetic photo-to-linked-result journey; document
+  the actual EU processing route as separate proof. Do not infer privacy
+  compliance from fixture-only tests.
 
 ## M4 — The loop survives repeated days and failures
 
@@ -117,7 +129,8 @@ frozen-rule re-adjudication or reaches a maintainer, not the parent.
   Postgres tests (not SQLite substitutes) cover concurrent start/retry,
   atomic shared daily cap, midnight expiry, late submissions, same-day FSRS
   non-advancement, and erasure racing running jobs (PBT-023/024). Exercise
-  and dispute corpora remain green.
+  and dispute corpora remain green. Record a multi-day default-plus-extra
+  journey showing the persisted reward and parent-visible result.
 
 ## M5 — The parent loop is pilot-ready
 
@@ -136,6 +149,8 @@ mission and the full schoolwork-to-result journey continue to work.
   M2–M4 journeys, `knowdom check`, exercise suite, and `knowdom tlc`.
   Test deterministic digest snapshots in both locales, signal thresholds,
   notification idempotency/preferences/fallback, and full export/erasure.
+  Record a synthetic full-loop journey through the parent digest and signals,
+  including the kid's targeted practice and linked result.
   Before any real-family pilot, complete the separately reviewed legal
   checklist and pilot evidence gates in docs/06 and docs/05: consent,
   DPIA-lite, independently labeled whole-document evaluation and
