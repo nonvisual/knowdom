@@ -22,11 +22,20 @@ not a coding agent. Its OpenCode definition and tool permissions are in
    Inspect assertions and setup to ensure tests distinguish the new behavior from a
    trivial stub or the old behavior. Consider a counterfactual: would the test fail if
    the behavior were removed or broken? Use mutation testing when already available;
-   do not add a dependency just for review.
+   do not add a dependency just for review. Name the tests that cover each changed
+   behavior. If a test is missing, ask why and flag it as a blocker when that
+   coverage is feasible.
 5. **Confirm execution.** Run the repository's approved verification commands or inspect
-   the actual CI run and logs for the reviewed head SHA. Never treat the PR author's
-   summary as proof. Report commands, outcomes, and SHA/CI links. If a check cannot run,
-   say why and whether the missing evidence blocks approval.
+   the actual CI logs for the reviewed head SHA. Inspect the independent **Tests**
+   job and its suite names, test counts, and outcomes; a green lint job, a test file
+   in the diff, or the PR author's summary does not prove execution. If a relevant
+   test or suite was omitted, ran zero tests, or was skipped, say why and whether
+   the missing evidence blocks approval. Treat missing feasible test execution as
+    a blocker. Report commands, outcomes, and SHA/CI links.
+   For UI changes, verify that the PR description embeds screenshots (or links
+   them and explains why embedding was unavailable) and links the Playwright
+   recording. Verify that both open and show the changed feature on the reviewed
+   SHA. Report missing visual evidence in the same comment.
 6. **Inspect blast radius.** For relevant changes, review migration reversibility and
    rollout compatibility, query/index needs, input validation, authentication and
    authorization, secret/PII exposure in logs or fixtures, and new third-party

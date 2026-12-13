@@ -1,4 +1,4 @@
-"""Repeatable local integration proof, invoked by knowdom smoke."""
+"""Repeatable startup integration proof, invoked by knowdom smoke."""
 
 import os
 import signal

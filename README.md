@@ -15,7 +15,7 @@ product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
 
 ## Local development
 
-Install `uv`, Node.js 22.12+ with npm, and Docker with Compose v2. From the repository
+Install `uv`, Node.js 22.13+ (LTS) with npm, and Docker with Compose v2. From the repository
 root, install the locked dependencies and start Postgres:
 
 ```sh
@@ -54,11 +54,23 @@ schema and its data**. Use it only on a disposable database. When upgrading
 Procrastinate, preserve the schema used by revision `0002_queue` and add a new
 revision for the upstream schema changes.
 
-Run `uv run --locked knowdom check` for the fast gate: Python lint, backend import
-and source boundaries, strict Python and TypeScript checks, and a frontend build.
-It prints its duration and fails if
-it takes 30 seconds or more. GitHub Actions runs the same command and publishes
-the duration in the job summary.
+Run `uv run --locked knowdom check` for the fast gate: Python and frontend lint,
+architecture rules, strict type checks, frontend API type drift and locale key
+checks, source hygiene, focused tests, and a frontend build. It prints its
+duration and fails if it takes 30 seconds or more. GitHub Actions runs the same
+command and publishes the duration in the job summary.
+
+`uv run --locked knowdom test` runs the Python and frontend suites. CI runs
+them, `knowdom smoke`, and the F-029 browser check in a separate Tests job so a
+failed lint or audit does not prevent test execution.
+
+To run F-029 locally, install Chromium with `npm --prefix frontend exec --
+playwright install chromium` and run `uv run --locked knowdom e2e --flow F-029`.
+The recording and screenshots are saved under `frontend/test-results/`.
+
+Run `uv run --locked knowdom api-types` after changing the FastAPI schema to
+regenerate the frontend API types. The bootstrap page uses German by default;
+append `?lang=en` to preview English. Math notation stays German in both.
 
 Run `uv run --locked knowdom audit` with `gitleaks` (8.30.1) and `osv-scanner`
 (2.7.1) on `PATH` to scan Git history for secrets and both lockfiles for known

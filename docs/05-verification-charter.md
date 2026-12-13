@@ -59,6 +59,9 @@ ritual; AGENTS.md prime directive).
 regression past 30s is a bug against this charter. Slow suites (full Playwright, TLC
 deep runs, coverage) are separate CI jobs, never the local gate.
 
+The independent CI **Tests** job executes the available suites even if lint or audit
+fails (DEC-011). The fast check still runs the fast test profile locally.
+
 ### Property-based testing catalog
 
 Hypothesis (backend) — each property has an ID, is registered in the suite, and appears
@@ -177,8 +180,11 @@ Reviewing a PR means reviewing evidence, not prose:
 
 - [ ] Acceptance criteria map to tests or explicit evidence; the independent reviewer
       inspected the actual CI results for the current head SHA.
+- [ ] Independent Tests job logs show the expected suites executed; review explains
+      any missing or skipped coverage.
 - [ ] `knowdom check` duration < 30s, green
-- [ ] UI: independent verification subagent’s local Playwright recording linked on the PR, with flow ID, tested SHA, and outcome
+- [ ] UI: PR description shows screenshots of the changed feature and links the
+      independent Playwright recording, with flow ID, tested SHA, and outcome
 - [ ] State: statechart section link; TLC output if `specs/` changed
 - [ ] LLM boundary: PBT run output incl. injection corpus
 - [ ] Schema: migration + round-trip output
@@ -196,15 +202,17 @@ configured and verified, Tier 1 eligibility is policy intent, not an active auto
 
 For a UI PR, the verification subagent starts the local app at the PR head, drives
 the changed user journey in Playwright via `knowdom e2e --flow <F-ID>`, checks the
-expected outcome, and saves the recording. Use synthetic accounts, schoolwork, and
-credentials. Review the recording for secrets and personal data before upload.
-Aim for a short clip at 720p. Keep recordings in ignored artifact paths.
+expected outcome, and saves both a recording and screenshots of the changed
+screen or states from that flow. Use synthetic accounts, schoolwork, and
+credentials. Review all visual evidence for secrets and personal data before
+upload. Aim for a short clip at 720p. Keep the files in ignored artifact paths.
 
-Attach the recording to the PR when the available GitHub tooling supports video
-uploads. Check the command’s help for the upload option. Otherwise publish the
-recording as a repository-accessible workflow artifact and post its URL on the PR
-with the flow ID, verified SHA, and outcome. Verify the link opens for reviewers.
-If publication fails, report the missing evidence on the PR.
+Embed the screenshots in a **UI screenshots** section of the PR description and
+link the recording there. Include the flow ID, verified SHA, and outcome. When
+inline upload or rendering is unavailable, link a repository-accessible workflow
+artifact with the screenshots in the same section and state why they aren't
+embedded. Verify that both forms of evidence open for reviewers. If publication
+fails, report the missing evidence in the description.
 
 ### Verdict audit
 

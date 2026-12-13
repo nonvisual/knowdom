@@ -1,10 +1,16 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI, Response
+from pydantic import BaseModel
 
 from app.config import database_url
 from app.services.readiness import ReadinessProbe
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok"]
 
 
 def create_app() -> FastAPI:
@@ -20,8 +26,8 @@ def create_app() -> FastAPI:
     app = FastAPI(lifespan=lifespan)
 
     @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
+    def health() -> HealthResponse:
+        return HealthResponse(status="ok")
 
     @app.get("/ready")
     def ready(response: Response) -> dict[str, str]:

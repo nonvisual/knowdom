@@ -26,6 +26,68 @@ FAST_FIXTURES = (
         '\nfixture_model = __import__("openai")\n',
         "Use a provider method behind app.services.llm",
     ),
+    (
+        "frontend/src/features/bootstrap/fixture.ts",
+        "export const probe = globalThis.fetch('/health');\n",
+        "Send HTTP requests through the typed client in src/api",
+    ),
+    (
+        "frontend/src/features/bootstrap/fixture.ts",
+        'import * as R from "react";\nR.useEffect(() => {});\n',
+        "Use an event handler, loader, or XState",
+    ),
+    (
+        "frontend/src/features/bootstrap/fixture.ts",
+        'export { value } from "../other/value";\n',
+        "may not import feature:other",
+    ),
+    (
+        "frontend/src/features/bootstrap/fixture.ts",
+        "export type Fixture = any;\n",
+        "@typescript-eslint/no-explicit-any",
+    ),
+    (
+        "frontend/src/features/bootstrap/fixture.tsx",
+        "export const fixture = <p>Untranslated text</p>;\n",
+        "Use a translation key from the de and en catalogs",
+    ),
+    (
+        "frontend/src/features/bootstrap/fixture.ts",
+        "// TODO check paired locale handling\n",
+        "Add an issue reference",
+    ),
+    (
+        "frontend/src/shared/i18n/en.json",
+        '{}\n',
+        "add missing key 'bootstrap.heading'",
+    ),
+    (
+        "frontend/src/features/bootstrap/fixture.ts",
+        't("en", "not.a.key");\n',
+        "add key 'not.a.key' to both locale catalogs",
+    ),
+    (
+        "frontend/src/features/bootstrap/fixture.ts",
+        't("en", dynamicKey);\n',
+        "use a literal translation key",
+    ),
+    (
+        "frontend/src/shared/i18n/en.json",
+        '{"bootstrap.heading":"Learn","unused.key":"Unused"}\n',
+        "remove unused key 'unused.key'",
+    ),
+    (
+        "backend/app/test_unpaired_fixture.py", "\n",
+        "Co-locate the test with its source module",
+    ),
+    (
+        "backend/app/api.py", "\n" * 501,
+        "Split source files over 500 lines",
+    ),
+    (
+        "frontend/src/api/generated.ts", "\n// Deliberate OpenAPI drift fixture.\n",
+        "Frontend API types are stale",
+    ),
     ("frontend/src/main.tsx", '\nexport const fixtureType: number = "wrong";\n', "TS2322"),
     (
         "frontend/index.html",
@@ -35,7 +97,7 @@ FAST_FIXTURES = (
 )
 
 
-def expect_failure(directory: Path, command: str, expected: str) -> None:
+def expect_failure(directory: Path, command: str, expected: str, also: str = "") -> None:
     env = {**os.environ, "PYTHONPATH": str(directory / "backend")}
     result = subprocess.run(
         [sys.executable, "-m", "app.cli", command],
@@ -46,7 +108,7 @@ def expect_failure(directory: Path, command: str, expected: str) -> None:
         timeout=120,
     )
     output = result.stdout + result.stderr
-    if result.returncode <= 0 or expected not in output:
+    if result.returncode <= 0 or expected not in output or also not in output:
         raise RuntimeError(f"Expected {command} to fail with {expected!r}; got:\n{output}")
     print(f"PASS: {command} exited {result.returncode} with {expected!r}", flush=True)
 
@@ -65,9 +127,36 @@ def fast_fixtures(root: Path, fixture: Path) -> None:
 
     for relative, probe, expected in FAST_FIXTURES:
         target = fixture / relative
+        original = target.read_text(encoding="utf-8") if target.is_file() else None
+        replacement = probe if target.suffix == ".json" else (original or "") + probe
+        target.write_text(replacement, encoding="utf-8")
+        expect_failure(fixture, "check", expected)
+        if original is None:
+            target.unlink()
+        else:
+            target.write_text(original, encoding="utf-8")
+
+    tests = (
+        (
+            "tools/test_backend_boundaries.py",
+            '\nclass ProbeTest(unittest.TestCase):\n'
+            '    def test_synthetic(self) -> None:\n'
+            '        self.fail("synthetic Python test failure")\n',
+            "synthetic Python test failure",
+            "Test Files",
+        ),
+        (
+            "frontend/src/api/health.test.ts",
+            '\nit("fails the synthetic test", () => { throw new Error("synthetic frontend test failure"); });\n',
+            "synthetic frontend test failure",
+            "Ran ",
+        ),
+    )
+    for relative, probe, expected, other_suite in tests:
+        target = fixture / relative
         original = target.read_text(encoding="utf-8")
         target.write_text(original + probe, encoding="utf-8")
-        expect_failure(fixture, "check", expected)
+        expect_failure(fixture, "test", expected, also=other_suite)
         target.write_text(original, encoding="utf-8")
 
 
