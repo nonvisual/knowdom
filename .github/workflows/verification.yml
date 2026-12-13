@@ -36,12 +36,17 @@ jobs:
         shell: bash
         run: |
           uv run --locked knowdom test --seed 237 | tee "$RUNNER_TEMP/knowdom-replay.log"
-          for run in check replay; do
+          uv run --locked knowdom test --seed 238 | tee "$RUNNER_TEMP/knowdom-new-seed.log"
+          for run in check replay new-seed; do
             grep -E '^(Hypothesis|fast-check) sample fingerprint: [a-f0-9]{64}$' \
               "$RUNNER_TEMP/knowdom-$run.log" > "$RUNNER_TEMP/knowdom-$run.samples"
             test "$(wc -l < "$RUNNER_TEMP/knowdom-$run.samples")" -eq 2
           done
           diff -u "$RUNNER_TEMP/knowdom-check.samples" "$RUNNER_TEMP/knowdom-replay.samples"
+          if grep -Fxf "$RUNNER_TEMP/knowdom-check.samples" "$RUNNER_TEMP/knowdom-new-seed.samples"; then
+            echo "Both property runners must change samples when the seed changes."
+            exit 1
+          fi
       - name: Publish fast-gate timing
         if: always()
         shell: bash
