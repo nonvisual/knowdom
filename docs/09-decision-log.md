@@ -241,3 +241,104 @@ Each entry must include:
 - **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
   [mission statechart](04-statecharts.md),
   [vertical milestones](12-mvp-vertical-milestones.md).
+
+### DEC-008 — Full-length practice from a single confirmed topic
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; corrected the M1 mission
+  contract in the milestone discussion).
+- **Context:** DEC-007 interpreted “unique topics” as one exercise per topic
+  and reduced a first mission based on one photographed error to one question.
+  That is not the intended training experience.
+- **Options considered:** Keep DEC-007's one-exercise mission; require a
+  photograph with many different errors; or generate several distinct,
+  verified practice exercises for each confirmed topic.
+- **Decision:** Supersede DEC-007. The default mission has 10–12 exercises.
+  When the first confirmed photo has one exercise mapped to one topic,
+  assemble **12 distinct, verified practice exercises** on that topic,
+  whether the photographed answer was right or wrong.
+  “Unique topics” means each topic occupies one mission block, **not** that
+  each topic can supply only one exercise. Exercise instances, answers and
+  attempts stay distinct; do not repeat the photographed item verbatim or
+  pad with unrelated placement topics. M1 instantiates parameterized,
+  verifier-checked templates; LLM exercise drafting remains deferred under
+  DEC-003. Same-topic attempts do not create multiple same-day FSRS advances
+  or duplicate ledger grants.
+- **Rationale:** The photo identifies the learning need; the mission gives
+  enough varied practice to train it.
+- **Consequences:** Replace the M1 single-exercise fixture expectation with
+  12 related exercise instances and adjust scheduler, statechart, PBT and
+  E2E contracts. Other default missions keep the 10–12 exercise range and
+  <=12 cap. DEC-007 remains as history, not the current rule.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [mission statechart](04-statecharts.md),
+  [vertical milestones](12-mvp-vertical-milestones.md).
+
+### DEC-009 — OpenAI extraction provider for M1, selected by configuration
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; specified the initial API
+  provider and model-agnostic code in the milestone discussion).
+- **Context:** M1 needs actual photographed-schoolwork extraction, while
+  deterministic integration tests need a fake provider. The provider and
+  model may change after the MVP.
+- **Options considered:** Hardcode a model SDK throughout the application;
+  use only a fake provider; or select an OpenAI API extraction adapter
+  through the existing `ModelProvider` port and configuration.
+- **Decision:** M1 integrates the OpenAI API for `vision_extractor` through
+  `backend/app/services/llm/`, with provider selection, model identifier and
+  credentials supplied by configuration. The application, schemas and
+  deterministic core depend on the provider port, not an OpenAI SDK or
+  model-specific response format. Retain the deterministic fake adapter for
+  repeatable E2E tests. A different provider needs a compatible adapter;
+  changing a configured model still requires schema, quality and safety
+  verification. This decision does not enable LLM exercise drafting.
+- **Rationale:** Start with the requested API without binding product
+  behavior or verification to one model.
+- **Consequences:** Before sending **any** schoolwork image to the live API,
+  verify the configured OpenAI processing route meets ADR-002's EU-region
+  requirement; do not infer EU residency from the provider name or a
+  retention setting. M1 must prove the live adapter with an identifier-free
+  **synthetic** sheet after route verification; if that route cannot be
+  verified, live inference and M1 provider acceptance are blocked rather
+  than silently substituting another service. The independent, locally
+  runnable E2E uses the fake adapter without credentials. Parent-approved
+  images and F-026 deletion remain mandatory; real-family use also
+  requires the separate pilot gates.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [ADR-002](03-system-design.md#adr-002--llm-boundary-one-module-provider-port-eu-inference),
+  [MVP scope](06-mvp-scope.md), [vertical milestones](12-mvp-vertical-milestones.md).
+
+### DEC-010 — Locally runnable M1 with local-only email delivery
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; made local runnability
+  an M1 gate and allowed a simplified email flow).
+- **Context:** The first integrated checkpoint must be demonstrable on a
+  developer machine. External email delivery and an unverified live photo
+  inference route must not block a synthetic local journey.
+- **Options considered:** Require external email and live model credentials
+  for local startup; bypass auth verification; or use configured local
+  adapters while preserving real application auth transitions.
+- **Decision:** M1 must start locally with documented commands through the
+  `knowdom` CLI and run its complete synthetic parent-photo-to-kid-to-parent
+  journey against local services and persistent Postgres. Select the
+  deterministic fake extraction provider locally by configuration; keep the
+  OpenAI API adapter for permitted live extraction. For auth-related email
+  in local development, use a local mail sink/inbox (or equivalently
+  inspectable local delivery adapter), with no external email service
+  required. The actual token creation, expiry, consumption, authorization,
+  PIN and family isolation paths still execute; do not hardcode a bypass or
+  send real-family mail through the local adapter. External delivery may be
+  added when the relevant channel/recovery flow needs it.
+- **Rationale:** Local end-to-end proof should exercise the real app
+  boundaries without depending on external provider accounts or weakening
+  production auth.
+- **Consequences:** M1 exit includes a clean local start, seeded synthetic
+  fixture, email retrieval if the auth flow uses email, restart/re-entry
+  persistence, full linked result, `knowdom` gates and independent UI
+  recording. Document the adapter/config split and ensure the local
+  mail sink cannot be selected in a real-family deployment.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [vertical milestones](12-mvp-vertical-milestones.md),
+  [MVP scope](06-mvp-scope.md).

@@ -64,12 +64,18 @@ Invariants:
   "right" is also an escape).
 - Coins animate only after the ledger entry is committed (the animation never precedes
   the write).
-- Warm-up block contains only FSRS-due topics; practice contains only open-gap topics
-  and prerequisite topics plus validated reflection recaps (F-031). When confirmed
-  work has no gaps, a light mixed review draws from the verified exercise pool. All
-  paths enforce the per-mission workload cap and use at most one exercise per
-  topic within a mission. A first artifact with one confirmed incorrect topic
-  yields a one-exercise mission on that topic (DEC-007), not unrelated filler.
+- Warm-up block contains only FSRS-due topics; practice normally contains
+  open-gap and prerequisite topics plus validated reflection recaps (F-031).
+  The first mission derives its topic(s) from confirmed photographed work,
+  even if the single photographed answer is correct. When confirmed
+  work has no gaps, later missions can use a light mixed review from the
+  verified exercise pool. All paths enforce the 10–12 exercise default
+  mission range and <=12 cap. Each topic occupies at most one block per
+  mission, but that block can hold multiple distinct verified exercises.
+  A first artifact with one mapped topic yields 12 varied exercises on that
+  confirmed topic (DEC-008), not one question or unrelated filler. Same-topic
+  attempts retain separate verdicts/grants but cannot advance FSRS more than
+  once per day.
   Extra missions may revisit previously practiced topics.
 
 ## 2. Artifact pipeline (F-001, F-002, F-020, F-026) — TLA+-specified

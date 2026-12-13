@@ -77,6 +77,21 @@ resolution (bake-off), (3) structured/JSON output, prompt caching, and budget-ti
 pricing. No provider SDK import outside the boundary (import-linter + AST check). See
 ADR-008 for the cost architecture.
 
+**M1 provider configuration (DEC-009).** Implement the `vision_extractor`
+with an OpenAI API adapter selected by configuration (`provider`, model ID,
+credential and approved endpoint/region), not hardcoded in extraction,
+scheduling or grading. Keep the deterministic fake adapter for E2E and
+recordings. A different provider needs a port-compatible adapter; a model
+switch requires schema, quality and safety checks, not just changing a name.
+Never invoke the live adapter with a schoolwork image until its configured
+OpenAI processing route is verified to satisfy the EU-region requirement.
+M1 provider acceptance requires one live, identifier-free **synthetic**
+extraction smoke test through that route and strict schema boundary. Local
+synthetic fake-provider tests remain runnable without credentials; they
+cannot replace that separate live-provider acceptance or authorize
+real-family photos. M1 uses parameterized,
+verified exercise templates rather than LLM exercise drafting.
+
 **Rationale.** LLM output is untrusted input (AGENTS.md rule 1); photographs of
 worksheets are an adversarial surface (a kid can write instructions in the margin — the
 injection corpus tests this). EU residency is a legal requirement, not a preference.
@@ -487,10 +502,14 @@ main = current gaps + missing prerequisites, optionally re-ordered or augmented 
 a validated practice-reflection proposal after the first pilot — recaps the LLM identified
 (e.g., multiplication behind failing division-with-remainder) are admitted only after
 closed-set, DAG-relevance, and workload validation. Workload cap <= 12 exercises
-  per mission; difficulty ramps within each block; at most one exercise per
-  topic within a mission. With only one confirmed incorrect topic on the first
-  sheet, the first mission has exactly one exercise on that topic (DEC-007);
-  do not fill it with inferred prerequisites or generic placement.
+  per mission; difficulty ramps within each block. A topic occupies one
+  mission block but can supply multiple **distinct** verified exercise
+  instances. With one mapped topic on the first confirmed sheet, its first
+  mission has 12 varied template-generated exercises on that topic
+  (DEC-008, superseding DEC-007); do not fill it with inferred
+  prerequisites or generic placement. Each exercise has its own identity,
+  key and attempt record; repeated same-topic attempts do not advance
+  FSRS multiple times on one day.
 The default mission is stable across re-entry (deterministic on the day's seed);
 after completion, the kid can initiate another bounded mission with its own sequence
 ID. The start/resume request uses a stable idempotency key and returns the
@@ -517,9 +536,9 @@ scheduled school days and freeze
 for vacation and illness. Difficulty ramps read difficulty bands from taxonomy data
 (docs/07). **Cold start:** the first mission draws its topics from the first
 parent-confirmed photographed schoolwork; its attempts seed baseline mastery.
-No generic placement mission exists. The first confirmation with no gaps produces a
-light mixed-review block from verified templates, informed by confirmed
-topics, rather than a dead end.
+No generic placement mission exists. Even if the sole photographed item is
+correct, the first confirmation produces a 12-exercise verified review
+block on that confirmed topic, not a generic mixed placement.
 Confirmed-correct items from schoolwork boost FSRS stability (capped at one step per
 artifact), so the gold tier feeds both directions; later gapless days get a
 light mixed-review block.
@@ -656,7 +675,15 @@ Secrets via environment; `.env.example` documents every variable; no secrets in 
 CI logs (gitleaks in CI). Local dev: local Postgres via Docker or a Supabase branch —
 the queue is Postgres-only (ADR-003); SQLite is used only for pure-core unit tests.
 Seeded demo family + deterministic fake-LLM provider fixture (the same fixture drives
-E2E and evidence recordings).
+E2E and evidence recordings). M1 must start locally through documented
+`knowdom` commands with frontend, API, worker and persistent Postgres
+(DEC-010); the full synthetic journey, including restart/re-entry, works
+without an OpenAI key or external email account. Configure auth email in
+local development to an inspectable local mail sink; token issuance,
+expiry, one-time consumption, PIN and family authorization still execute
+normally. Reject the local mail adapter in real-family deployments. The
+live OpenAI adapter's separately verified EU-route/synthetic-image smoke
+test is an additional M1 gate, not a local startup dependency.
 
 ## Security notes
 
@@ -667,13 +694,14 @@ classification for auth/migrations/deps.
 
 ## Open questions (resolve in Phase 0/1)
 
-1. Provider pick for vision extraction (candidates must pass the ADR-002 criteria:
-   EU-region inference first, then quality, then price) — needs a live bake-off on real photos of
-   2–3 consented children’s handwriting with names masked. Compare post-resize
-   pipeline resolutions under ADR-008, logging full-document extraction quality, teacher-mark
-   accuracy, and cost per provider. Candidates: Azure OpenAI Data Zone EU,
-   Mistral Pixtral, Vertex EU; budget-tier providers admitted only if they clear the
-   legal filter.
+1. Verify the configured OpenAI API vision route actually satisfies ADR-002
+   EU-region processing before **any** live schoolwork-image inference.
+   The initial API choice (DEC-009) is not evidence of residency. Separately,
+   after consent and pre-upload PII removal, evaluate extraction on independently
+   labeled complete real documents across ADR-008 pipeline resolutions before
+   pilot use. If the requested OpenAI route cannot meet the legal filter,
+   do not send photos or silently substitute another provider; escalate the
+   provider choice to the owner.
 2. FSRS implementation (reference Python lib vs vendored) — decide by code quality and
    test coverage, Tier 2.
 3. Bundesland / Lehrplan alignment for taxonomy v1 (must match the pilot kid's school;

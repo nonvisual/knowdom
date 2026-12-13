@@ -10,11 +10,15 @@ parent-confirmed photographed schoolwork.
 removes problem entry: M1 uses an unedited photo framed without visible
 identifiers, M2 adds optional on-device cropping/masking. With no safe
 confirmed photo, the kid sees a waiting state, not generic drills.
+[DEC-008](09-decision-log.md#dec-008--full-length-practice-from-a-single-confirmed-topic)
+supersedes the one-question DEC-007 interpretation: one photographed item
+can seed 12 distinct verified exercises on its topic.
 
 ## What counts as a milestone
 
-Each checkpoint delivers a runnable frontend, API, worker where needed, and
-persistent database. A synthetic parent takes a photograph, confirms a result,
+Each checkpoint delivers a **locally runnable** frontend, API, worker where
+needed, and persistent Postgres database, with documented `knowdom` startup
+and test commands (DEC-010). A synthetic parent takes a photograph, confirms a result,
 the kid practices **that result's topic**, and the parent sees the linked
 outcome. Later checkpoints extend this *same* journey; they never replace it
 with a set of disconnected feature demos. Each exit reruns the earlier
@@ -44,11 +48,12 @@ visible identifiers, previews the whole page and confirms it is safe to
 upload. If framing is unsuitable, they retake it; M1 has no crop/mask editor.
 The extraction job returns a complete, legible, unambiguous draft with one
 mapped incorrect item. The parent sees the item/topic, confirms in one
-action, and gets a
-document-linked receipt with the next unstarted practice date. The kid signs
-in with PIN, completes a **one-exercise** mission with a verified numeric
-exercise targeting **that confirmed topic**, receives retry/hint/reveal and a persisted
-verdict, can report it, earns a bounded committed reward, and returns home.
+action, and gets a document-linked receipt with the next unstarted practice
+date. The kid signs
+in with PIN, completes a **12-exercise** mission of distinct, verified
+numeric exercises targeting **that confirmed topic**, receives retry/hint/
+reveal and persisted verdicts, can report one, earns bounded committed
+rewards, and returns home.
 The parent opens the result linked to the photographed document. Refresh and
 re-entry preserve the document, mission, attempts, dispute, and balance.
 Before confirmation, the kid sees a waiting state; uploading alone never
@@ -59,37 +64,55 @@ identifier-free, single-page marked sheet with exactly one legible incorrect
 written-addition item (for example `47 + 28 = 65`, marked incorrect), mapped
 to the reviewed taxonomy's `A4` topic. The independent key is `75`; the
 fake extraction returns one item and no omissions/uncertainty. Its first
-mission has exactly one verified `A4` numeric exercise, persisted attempt(s),
-and a result linked to this confirmed document. The actual fixture asset,
+mission has exactly **12 different parameterized `A4` numeric exercises**,
+each independently verified with its own exercise ID/key and persisted
+attempt(s), and a result linked to this confirmed document. No exercise
+repeats the photographed item verbatim. The actual fixture asset,
 taxonomy version and immutable expected payload are pinned in the
 implementation issue before coding; if the reviewed taxonomy changes the
 ID, update this contract by human review rather than silently remapping it.
-DEC-007 preserves the one-exercise-per-topic rule; a ~10-minute mission is
-the normal target, not a minimum for this one-topic first day.
+DEC-008 supersedes DEC-007: unique **topic blocks**, not one exercise per
+topic. The same 12-exercise rule applies when the sole photographed item
+was correct; that confirmed topic drives review rather than generic placement.
 
 - **Deliver together:** F-005 onboarding, consent, pairing, moderated kingdom
   name and initial ledger grant; F-001 single-page identifier-free capture,
   parent preview/retake, on-device plus server EXIF removal, deduplication
   and queued extraction; F-002 complete-draft gate, confirmation and linked
-  receipt; F-025 versioned reviewed taxonomy; F-027 strict extraction schema, bounded
-  retry and EU-only provider boundary (deterministic fake provider for E2E);
-  F-026 complete retention/absolute expiry; F-009 full family-scoped
+  receipt; F-025 versioned reviewed taxonomy; F-027 configured OpenAI API
+  vision-extraction adapter behind the provider port, strict schema, bounded
+  retry and verified-EU-route gate (deterministic fake provider for local
+  E2E); F-026 complete retention/absolute expiry; F-009 full family-scoped
   export/erasure and late-worker exclusion; F-022 confirmed-topic first
   mission; F-020/F-021 verified numeric templates, independent keys and
   exact grading; F-010–F-014 PIN, home, mission, runner and dispute control;
   F-028 frozen-rule replay, remediation/child notice, maintainer path and
   corpus closure; F-024/F-030 ledger/default-policy bounds and daily cap;
   F-015 animation after committed mission reward; F-029 complete `de`/`en`
-  keys on shipped routes. No crop/mask editor, problem entry, generic
-  placement, photo-free practice, or raw model response is shown. M1 uses
+  keys on shipped routes. Local auth email, if needed, uses an inspectable
+  local-only mail sink while real token/expiry checks still run. No crop/mask
+  editor, problem entry, generic placement, photo-free practice, or raw
+  model response is shown. M1 uses
   synthetic sheets only; identifier-free framing is parent-confirmed, not
   automatically verified by the app.
-- **Exit proof:** `knowdom check` (<30s),
-  `knowdom verify-exercise --suite all`, `knowdom tlc` (ArtifactPipeline +
+- **Exit proof:** From a clean local checkout, documented `knowdom` commands
+  start the frontend, API, worker, persistent Postgres, seeded synthetic
+  family and local fake extraction adapter with no OpenAI or external email
+  credentials. The entire parent/kid/parent journey runs locally, including
+  any auth mail read from the local sink, and survives app restart/re-entry.
+  Independently verify the configured OpenAI EU processing route and run a
+  live extraction smoke test on an identifier-free **synthetic** sheet
+  through the same provider port; without this proof the M1 provider gate
+  remains blocked, even if the local fake-provider flow passes. Never use
+  real family photos to satisfy this smoke test.
+  Run `knowdom check` (<30s), `knowdom verify-exercise --suite all`,
+  `knowdom tlc` (ArtifactPipeline +
   EconomyLedger), and an automated photo -> receipt -> targeted practice ->
-  linked result browser flow with its required recording.
-  Exercise/verdict/dispute properties, injection
-  corpus and remediation, PIN lockout and auth/family isolation, idempotent
+  linked result browser flow with its required recording. Assert exactly
+  12 distinct verified same-topic exercises and no extra FSRS advances or
+  duplicate grants from repeated same-topic attempts.
+  Exercise/verdict/dispute properties, injection corpus and remediation,
+  PIN lockout and auth/family isolation, idempotent
   starts/submits/grants, no unconfirmed gap, duplicate/EXIF/received-byte
   handling, seven-day stalled expiry, 24-hour purge and erasure racing a
   running job have executable tests. Demonstrate the waiting state and
@@ -100,8 +123,9 @@ the normal target, not a minimum for this one-topic first day.
 
 1. Establish the reviewed taxonomy subset, `m1-a4-single-error` fixture,
    typed photo/document/draft/receipt/mission/attempt/ledger contracts and
-   deterministic fake extraction output. Prove schema, topic and fixture
-   consistency without claiming a runnable user journey.
+   deterministic fake extraction output; specify configured OpenAI and fake
+   provider adapters plus local-only mail transport. Prove schema, topic
+   and fixture consistency without claiming a runnable user journey.
 2. Deliver parent auth/consent, identifier-free capture/preview/retake,
    on-device and server EXIF removal, temporary upload, extraction worker,
    idempotency, expiry, erasure and family isolation. Verify synthetic upload,
@@ -109,12 +133,16 @@ the normal target, not a minimum for this one-topic first day.
 3. Deliver complete-draft review, parent confirmation, gap/receipt persistence
    and rejection/retake paths. Verify no unconfirmed mission or mastery and
    that a discarded artifact has no confirmation receipt.
-4. Deliver the verified single-topic exercise, one-exercise scheduler, kid
-   PIN/waiting state, runner, verdict/retry/dispute and bounded committed
-   reward. Verify deterministic core and persistence independently.
-5. Connect parent result to the confirmed document; run the integrated
-   browser journey, properties, exercise/TLC gates and independently recorded
-   UI journey for the M1 **checkpoint**, not for each preceding slice.
+4. Deliver 12 distinct verified exercises from the confirmed topic, the
+   topic-block scheduler, kid PIN/waiting state, runner, verdict/retry/dispute
+   and bounded committed reward. Verify deterministic core and persistence
+   independently.
+5. Connect parent result to the confirmed document; start all services
+   locally with the fake adapter and inspectable local mail, then run the
+   integrated browser journey, properties, exercise/TLC gates and
+   independently recorded UI journey for the M1 **checkpoint**, not for
+   each preceding slice. Separately prove the live OpenAI adapter against
+   an identifier-free synthetic photo after EU-route verification.
 
 Before creating implementation issues, pin API/data contracts and fixture
 bytes, choose issue boundaries with the issue planner under docs/11, and
@@ -177,7 +205,7 @@ remediated with a corpus regression or routed to a maintainer, never the
 parent.
 
 - **Finish:** F-012 default/extra concurrency, midnight expiry, idempotent
-  resume/submit and shared cap; F-022 FSRS, overdueness/backlog, topic caps
+  resume/submit and shared cap; F-022 FSRS, overdueness/backlog, topic-block caps
   and same-day extra non-advancement; F-023 deterministic prerequisite DAG;
   F-011 streak/progress; F-015 school-day/vacation/illness streak rewards;
   F-030 full default-policy incentive weights and bounds; F-028 regression
@@ -202,8 +230,9 @@ the photo-to-practice history, separate default/extra completions, distinct
 practice days, weak topics and points. The parent can export and erase the
 family; the kid still completes verified, rewarded missions.
 
-- **Finish:** F-027 verified actual EU provider processing route (no real
-  photos before pilot authorization); F-007 versioned signals/actions; F-032 deterministic
+- **Finish:** F-027 independent real-document extraction quality evidence
+  under separate consent/pilot rules (no real-family app use before
+  authorization); F-007 versioned signals/actions; F-032 deterministic
   locale-complete digest over a stored snapshot; F-033 channel preferences,
   PWA push/email fallback, delivery idempotency, weekly photo nudge and
   after-school reminder; F-005 install guidance; F-001 eligible-opportunity
@@ -234,15 +263,16 @@ synthetic-only checkpoint or fake provider satisfies that gate.
 
 | Full MVP by | Feature IDs | Earlier slice / completion boundary |
 | --- | --- | --- |
-| M1 | F-014, F-025, F-026, F-028 | First-photo verdict/dispute, reviewed taxonomy and retention gates work with synthetic evidence. |
+| M1 | F-014, F-025, F-026, F-027, F-028 | First-photo verdict/dispute, reviewed taxonomy and retention gates work with synthetic evidence; F-027 additionally needs verified EU routing and a live OpenAI synthetic-image smoke test. |
 | M2 | F-002, F-008, F-010, F-013, F-020, F-021 | M1's review, PIN and numeric template slice expands to incomplete/multi-page review, recovery, answer types and vetted templates. |
 | M3 | F-009, F-011, F-012, F-015, F-022, F-023, F-024, F-030 | M1 implements erasure, ledger/cap and targeted mission; M3 proves Postgres extraction/erasure races, concurrent starts, retry submissions and the shared atomic cap across extra missions. |
-| M4 | F-001, F-005, F-007, F-027, F-029, F-032, F-033 | M1 implements identifier-free capture, consent, strict model schema/port and keys on shipped routes; M2 adds crop/mask; M4 completes opportunity reporting, install guidance, route parity, EU provider-route evidence, signals, digest and reminders. |
+| M4 | F-001, F-005, F-007, F-029, F-032, F-033 | M1 implements identifier-free capture, consent, configured OpenAI API extraction adapter and keys on shipped routes; local E2E uses the fake adapter and mail sink. M2 adds crop/mask; M4 completes opportunity reporting, install guidance, route parity, real-document provider quality evidence, signals, digest and reminders. |
 | Stubbed at M4 | F-016, F-017 | Placeholder only; no spending or editor behavior. |
 
-F-027's M1 fake-provider/schema proof is **synthetic implementation**, not
-EU processing proof; M4 must document the verified actual route before
-real-photo pilot authorization. F-024's M1 ledger proof is not the M3
+F-027's M1 **full acceptance** requires verified EU routing and a live
+OpenAI synthetic-image extraction, not just fake-provider tests.
+The separate real-photo pilot gate still requires consent, independent
+whole-document quality evidence and legal review. F-024's M1 ledger proof is not the M3
 Postgres cross-mission atomic-cap proof. The pilot gate remains separate
 even after full MVP acceptance. This accounts for every **MVP** and **Stub**
 ID in docs/02. Its **Later**
