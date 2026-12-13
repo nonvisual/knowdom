@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-def tlc(negative: bool) -> None:
+def tlc(negative: str | None) -> None:
     jar_path = os.environ.get("KNOWDOM_TLA2TOOLS_JAR")
     if not jar_path:
         raise ValueError("Set KNOWDOM_TLA2TOOLS_JAR to the pinned tla2tools.jar (see specs/README.md).")
@@ -12,14 +12,24 @@ def tlc(negative: bool) -> None:
     if not jar.is_file():
         raise ValueError(f"TLC jar does not exist: {jar}")
 
-    config = "ArtifactPipelineStale.cfg" if negative else "ArtifactPipeline.cfg"
-    with TemporaryDirectory(prefix="knowdom-tlc-") as metadata:
-        subprocess.run(
-            [
-                "java", "-XX:+UseParallelGC", "-cp", str(jar), "tlc2.TLC",
-                "-workers", "2", "-metadir", metadata, "-noGenerateSpecTE",
-                "-config", config, "ArtifactPipeline.tla",
-            ],
-            cwd="specs",
-            check=True,
-        )
+    match negative:
+        case "artifact":
+            models = [("ArtifactPipeline", "ArtifactPipelineStale")]
+        case "ledger":
+            models = [("EconomyLedger", "EconomyLedgerDuplicate")]
+        case "compensation":
+            models = [("EconomyLedger", "EconomyLedgerUncapped")]
+        case _:
+            models = [("ArtifactPipeline", "ArtifactPipeline"), ("EconomyLedger", "EconomyLedger")]
+
+    for spec, config in models:
+        with TemporaryDirectory(prefix="knowdom-tlc-") as metadata:
+            subprocess.run(
+                [
+                    "java", "-XX:+UseParallelGC", "-cp", str(jar), "tlc2.TLC",
+                    "-workers", "2", "-metadir", metadata, "-noGenerateSpecTE",
+                    "-config", f"{config}.cfg", f"{spec}.tla",
+                ],
+                cwd="specs",
+                check=True,
+            )
