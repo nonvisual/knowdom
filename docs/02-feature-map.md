@@ -1,0 +1,68 @@
+# Feature Map
+
+Status: v1.0. Every user-facing feature has a stable ID. This map is the shared
+vocabulary for agents, tests, routes, commits, and runtime verification — the same idea
+as a site map of user flows: nobody says "the thingy in the left sidebar", everybody says
+F-013 ExerciseRunner.
+
+Rules:
+
+- IDs are stable and never reused. Features get removed by marking them `Removed`, not
+  by deleting rows.
+- Adding or changing a feature is a PR against this file *first*; code follows the map,
+  never the reverse.
+- Frontend feature folders are named `src/features/<kebab-name>/`, E2E golden flows are
+  named `--flow <F-ID>`, commits reference the ID (`feat(F-013): ...`).
+
+Status: **MVP** = in v1 scope; **Later** = designed for, out of v1; **Removed** = parked.
+
+## Parent-facing
+
+| ID | Name | Status | Summary |
+| --- | --- | --- | --- |
+| F-001 | PhotoIngest | MVP | Upload a photo of a test/homework/class-work page; EXIF stripped; dedupe by hash; job enqueued. |
+| F-002 | ExtractionReview | MVP | Parent reviews the extracted items (problem text, kid answer, correct/incorrect, proposed topic tags) and confirms or corrects. Confirmation is the gate into the kid's record. |
+| F-003 | WeakTopicsDashboard | MVP | Current weak and rusty topics per kid, with mastery trend and prerequisite diagnosis ("missing basics"). |
+| F-004 | ProgressTimeline | MVP | Mastery history per topic over weeks; mission completion history. |
+| F-005 | ConsentGate | MVP | Onboarding: parent account, kid profile, consent record, PIN setup, initial kingdom grant. |
+| F-006 | VerdictDisputeReview | MVP | Parent triage queue for verdicts the kid flagged: uphold (explain) or overturn (remediate: correct the attempt, recompute mastery/economy, open regression-test task). |
+| F-044 | ParentWeeklyReport | Later | Emailed or printed weekly summary. |
+
+## Kid-facing
+
+| ID | Name | Status | Summary |
+| --- | --- | --- | --- |
+| F-010 | KidLogin | MVP | Avatar + 4-digit PIN on a shared tablet; rate-limited with lockout; German UI. |
+| F-011 | KingdomHome | MVP | The kid's kingdom scene with today's mission call-to-action and streak status. |
+| F-012 | DailyMission | MVP | One bounded mission per day (~10 min, <= 12 exercises): warm-up on rusty topics + practice on current gaps; difficulty ramps; ends with a summary. |
+| F-013 | ExerciseRunner | MVP | Renders one exercise with structured answer input: multiple choice, numeric, fraction keypad, value+unit. Records attempts and latency. |
+| F-014 | VerdictFeedback | MVP | Correct/incorrect verdict with one guided retry, then a step-by-step reveal; **Report Verdict button** files a dispute with full context attached. |
+| F-015 | RewardMoment | MVP | Coin animation on mission completion and streak milestones; deterministic grant rules. |
+| F-016 | DecorationShop | MVP | Spend coins on decorations (server-validated catalog and prices). |
+| F-017 | KingdomEditor | MVP | Place and remove decorations in the kingdom scene; layout validated server-side. |
+| F-018 | ShareCardExport | MVP | Export a styled share-card image of the kingdom (kingdom name only — never real names or photos). |
+| F-042 | KingdomMapRustyRegions | Later | Rusty topics appear as visibly rusting regions that warm-ups polish. |
+
+## System (not user-visible, but tracked here because they carry guarantees)
+
+| ID | Name | Status | Summary |
+| --- | --- | --- | --- |
+| F-020 | ExerciseGeneration | MVP | Hybrid pipeline: parameterized drill templates + LLM drafts (incl. word problems with structured solution plans). Every item passes the verifier. |
+| F-021 | VerificationCore | MVP | SymPy-based exact-arithmetic verifier: answer-key recomputation, MCQ well-formedness, Zahlenraum bounds, unit checks. The trust anchor of the product. |
+| F-022 | SpacedScheduler | MVP | FSRS scheduling on topic mastery; deterministic; workload caps; no topic twice per day. |
+| F-023 | PrereqDiagnosis | MVP | Deterministic prerequisite analysis over the taxonomy DAG: failed topic + weak prerequisite => schedule the basic. |
+| F-024 | EconomyLedger | MVP | Deterministic, idempotent, event-sourced ledger. TLA+-specified invariants; PBT-mirrored in code. |
+| F-025 | TaxonomyService | MVP | Serves the active versioned taxonomy (topics, prerequisite edges, Zahlenraum constraints) to prompts, generators, and the scheduler. |
+| F-026 | PhotoRetention | MVP | EXIF stripping, dedupe, and deletion of photo bytes after extraction + confirmation; tested retention job. |
+| F-027 | LlmBoundary | MVP | The only module that talks to models. Pydantic schemas, repair-retry, provider port, injection-hardened (output fields bounded, never executed, never state-mutating). |
+| F-028 | DisputePipeline | MVP | Lifecycle for verdict disputes: open -> parent review -> uphold/overturn -> remediation -> regression test in the dispute corpus -> closed. |
+| F-029 | I18nLayer | MVP | All UI strings keyed; `de` and `en` complete (CI-checked); locale from profile; math content uses fixed German conventions regardless of UI locale (ADR-006). |
+| F-045 | OfflineCache | Later | PWA caching of missions for the kitchen-table tablet with bad wifi. |
+
+## Golden E2E flows (runtime verification drives these)
+
+- `--flow F-001` Ingest: photo -> extraction draft -> parent confirms -> gaps appear on dashboard.
+- `--flow F-012` Mission: kid PIN login -> mission -> exercises -> verdicts -> complete -> reward -> kingdom updated.
+- `--flow F-014` Dispute: exercise verdict -> report -> parent queue -> overturn -> remediation visible to kid.
+- `--flow F-016` Economy: complete mission -> earn -> buy decoration -> place -> share card export.
+- `--flow F-005` Onboarding: consent -> kid profile -> PIN -> starter kingdom.

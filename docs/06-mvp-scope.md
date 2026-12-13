@@ -1,0 +1,98 @@
+# MVP Scope
+
+Status: v1.0 — plan of record. The MVP tests one risky assumption above all: **the
+parent keeps photographing**. Everything else exists to make that loop worth repeating.
+
+## In scope (MVP)
+
+| Feature | Acceptance criteria (Given/When/Then, abbreviated) |
+| --- | --- |
+| F-005 ConsentGate | Given a new family, when onboarding completes, then a ConsentRecord exists, kid PIN works, starter kingdom is granted (+100 coins, ledger entry present). |
+| F-001 PhotoIngest | Given a photo of a worksheet, when uploaded, then EXIF is stripped, hash recorded, extraction job enqueued, and duplicate hash rejected. |
+| F-002 ExtractionReview | Given a draft, when the parent corrects a topic tag and confirms, then only corrected items become GapRecords; photo bytes are scheduled for deletion. |
+| F-025 TaxonomyService | Given the active taxonomy version, when any component requests topics, then IDs, prereqs, and Zahlenraum constraints are served and closed-set validated. |
+| F-020/F-021 Generation + Verification | Given confirmed gaps, when generating a mission, then 100% of exercises pass the SymPy verifier (PBT-002 over 1,000 samples), MCQ well-formed, Zahlenraum constraints hold; rejection rate KPI recorded. |
+| F-022/F-023 Scheduler + PrereqDiagnosis | Given mastery states and gaps, when assembling today's mission, then warm-up = FSRS-due topics only, workload <= 12, no topic twice, deterministic per (kid, date) (PBT-008). |
+| F-012/F-013 DailyMission + ExerciseRunner | Given a mission, when the kid answers, then verdicts are deterministic (PBT-011), one retry with hint, then reveal with steps; attempts + latency persisted. |
+| F-014 VerdictFeedback + Report Verdict | Given any verdict, when Report is pressed, then a VerdictDispute opens with frozen context and appears in the parent queue. |
+| F-006/F-028 Dispute pipeline | Given an overturned dispute, when remediation runs, then the attempt is corrected, mastery + ledger recompute (invariants hold, PBT-014), a kid-facing correction notice is queued, and a corpus regression test exists before close. |
+| F-024 EconomyLedger | Given any sequence of earn/spend/refund events (bounded model), then all docs/04 ledger invariants hold; duplicates rejected; TLA+ spec checks clean in TLC. |
+| F-015/F-016/F-017 Rewards, Shop, KingdomEditor | Given completed missions, when coins are earned and spent, then only catalog prices apply, layout validates server-side, balance never negative. |
+| F-018 ShareCardExport | Given any valid kingdom, when exporting, then a share-card image renders (PBT-013) containing kingdom name only — no real names, no photos, no PII. |
+| F-026 PhotoRetention | Given confirmed/discarded artifacts past the retention window, when the retention job runs, then photo bytes are gone (tested) and derived data remains. |
+| F-029 I18nLayer | Given either locale, when any route renders, then no missing keys (PBT-015); math content uses fixed German notation under both locales. |
+
+## Out of scope (explicit, again)
+
+Deutsch and every other subject; social features beyond the share card; free-text
+answers; kid-facing chat; offline; native apps; multi-Bundesland packs; more than one
+kid per family; school/B2B distribution; gamified streak-repair purchases (coins can
+never buy back a missed day).
+
+## KPIs
+
+Product (pilot, per family/kid):
+
+| KPI | Target | Measures |
+| --- | --- | --- |
+| Parent-loop adherence | >= 3 ingestion sessions/week for 4 consecutive weeks | the riskiest assumption |
+| Kid engagement | >= 3 completed missions/week | the loop is worth doing |
+| Extraction precision | >= 95% of confirmed items accepted unchanged by the parent | vision quality bar |
+| Verdict correctness | 100% of shipped answer keys correct | release blocker if violated |
+| **Disputed-verdict rate** | <= 1% of verdicts disputed | trust temperature |
+| **Verifier escape rate** | <= 0.1% of verdicts overturned, trending to 0; every escape has a regression test within 48h | the trust architecture working |
+| Generation rejection rate | < 20% of LLM drafts rejected by the verifier | generation quality bar (fix prompts, never loosen the verifier) |
+
+Engineering (weekly):
+
+| KPI | Target |
+| --- | --- |
+| Auto-merge rate | ~70% of PRs Tier 1 |
+| Revert rate | < 2% of merged PRs |
+| `knowdom check` duration | < 30s |
+| LLM cost per active kid per month | <= EUR 0.30 (ADR-008 instrumentation); alert at EUR 1 = premium fallback engaged |
+
+## Pilot plan
+
+| Phase | Weeks | Contents |
+| --- | --- | --- |
+| 0 — Foundation | 1–2 | Repo scaffolding, all Step-2 gates live, import contracts, i18n parity check, `knowdom` CLI skeleton, TLA+ specs + TLC job, fake-LLM fixtures, Hypothesis harness with first properties against stubs, taxonomy v0.1 authored and reviewed. No feature code yet. |
+| 1 — Ingestion | 3–4 | F-001/F-002/F-026 end to end with the real provider chosen from the bake-off, F-005 onboarding, parent dashboard (F-003/F-004). Dogfood begins with the founder's kid: real photos, real corrections. |
+| 2 — Training | 5–6 | F-020..F-024 generation + verification + scheduling + grading, F-010..F-014 kid loop, F-028 disputes, economy + kingdom + share card. |
+| 3 — Dogfood | 7–10 | Founder family daily use; KPI dashboard; dispute pipeline exercised for real. |
+| 4 — Pilot | 11–14 | 3–5 families, consented, same region; weekly KPI review; kill/pivot decision. |
+
+Honesty note: 6 build weeks at ~50% verification overhead is ambitious for one
+agent-operator pair; the phase gates are the correction mechanism — scope cuts come from
+the Later list, never from the verification layer.
+
+## Risk register
+
+| Risk | L | I | Mitigation |
+| --- | --- | --- | --- |
+| Parent stops photographing | M | fatal | one-minute loop, test-trigger ritual, dogfood KPI from week 3 |
+| Kid-handwriting extraction too noisy | M | high | parent confirmation gate; tiered artifact trust; bake-off before committing to a provider; manual-entry fallback |
+| LLM drafts fail verification often | M | med | template fallback guarantees supply; rejection-rate KPI; difficulty band tuning |
+| Wrong verdict in front of a kid | L | fatal | SymPy-verified keys; dispute pipeline; escape-rate KPI; Tier 3 on grading code |
+| GDPR/DPIA gaps | L | high | consent records, photo retention tests, EU inference, DPIA-lite before pilot |
+| Goodhart gaming (scribble for coins) | M | med | first-try-correct weighting, streak logic server-side, latency signals, anomaly review |
+| Single-operator bandwidth | H | med | phase gates; agent volume is the point of the repo — auto-merge tiering is what makes it survivable |
+
+## Kill / pivot criteria
+
+- Parent adherence < 1 ingestion/week after dogfood week 4 → re-think the loop
+  (test-triggered campaigns only? teacher-email ingest?).
+- Extraction precision < 80% on real photos → narrow to printed Klassenarbeiten before
+  anything else.
+- Escape rate > 0.5% after week 8 → freeze feature work; the trust architecture is not
+  yet doing its job.
+
+## Legal checklist for pilot (blocking Phase 4)
+
+- [ ] Written parental consent per family (template reviewed)
+- [ ] ConsentRecord entities complete and exportable
+- [ ] Photo retention job verified against real artifacts
+- [ ] EU inference provider confirmed (ADR-002 criteria)
+- [ ] DPIA-lite document written and reviewed
+- [ ] No third-party trackers / analytics without consent
+- [ ] Data export + delete path for pilot families works (tested)

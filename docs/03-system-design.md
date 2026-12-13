@@ -1,0 +1,385 @@
+# System Design
+
+Status: v1.0. Architecture and decisions of record. Each ADR states its decision,
+rationale, and revisit conditions. Implementation follows Phase 0 in
+[docs/06-mvp-scope.md](06-mvp-scope.md).
+
+## Context
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    P[Parent phone - photos, dashboards, dispute review]
+    K[Kid tablet - missions, kingdom]
+  end
+  SPA[React SPA - static hosting]
+  API[FastAPI - Render]
+  W[Worker - procrastinate on Postgres]
+  Q[(Postgres - Supabase EU)]
+  LLMP[LLM provider port - EU / ZDR]
+  V[SymPy verifier - in-process]
+  subgraph Ephemeral
+    PH[Photo object storage - retention window]
+  end
+  P --> SPA --> API
+  K --> SPA
+  API --> Q
+  API --> W
+  W --> PH
+  W --> LLMP
+  W --> V
+  V --> Q
+```
+
+The photo bytes live only for the extraction window (F-026). Everything downstream of
+parent confirmation is derived structured data.
+
+## Decisions (ADRs)
+
+### ADR-001 — Stack: Python FastAPI backend + TypeScript React SPA
+
+**Decision.** Split-stack monorepo: `backend/` (Python 3.12, FastAPI, SQLAlchemy 2,
+Pydantic, uv) and `frontend/` (Vite + React + TypeScript SPA).
+
+**Rationale.** The trust anchor of the product is the exercise verifier and the grading
+core. The strongest ecosystem for exact symbolic math (SymPy), strict schema validation
+(Pydantic), and property-based testing (Hypothesis) is Python — and it is the stack this
+team runs in production today. The frontend is a bounded SPA where the Tan-style lint
+machinery (ESLint, strict tsc, fast-check, Playwright/CDP) fully applies. A single
+TypeScript codebase was considered and rejected because the deterministic math trust
+anchor would depend on weaker JS math tooling, and splitting the verifier into a
+side-service would put a network hop in the most safety-critical path.
+
+**Revisit if.** Frontend logic grows beyond CRUD + rendering (then consider
+server-driven UI), or a TS-first team joins.
+
+### ADR-002 — LLM boundary: one module, provider port, EU inference
+
+**Decision.** All model interaction lives in `backend/app/services/llm/` behind a
+`ModelProvider` port with two tiered implementations: `vision_extractor` (photo ->
+structured draft, cheapest *legal* vision-capable tier) and `exercise_drafter` (topic +
+constraints -> batched exercise drafts, budget text tier). Every response crosses a
+strict Pydantic schema with bounded field lengths; malformed output triggers a bounded
+repair-retry, then failure. Provider selection criteria, in priority order: (1) EU data
+residency or contractual zero-data-retention, (2) extraction precision at pipeline
+resolution (bake-off), (3) structured/JSON output, prompt caching, and budget-tier
+pricing. No provider SDK import outside the boundary (import-linter + AST check). See
+ADR-008 for the cost architecture.
+
+**Rationale.** LLM output is untrusted input (AGENTS.md rule 1); photographs of
+worksheets are an adversarial surface (a kid can write instructions in the margin — the
+injection corpus tests this). EU residency is a legal requirement, not a preference.
+
+**Revisit if.** On-device / self-hosted EU inference becomes economically sensible for
+extraction volume.
+
+### ADR-003 — Job processing: Postgres-backed queue, single worker
+
+**Decision.** `procrastinate` (Postgres-backed) with one worker process. Jobs: photo
+extraction, exercise generation, share-card rendering, photo retention sweep. All jobs
+are idempotent on a natural key (photo hash, mission id, retention date).
+
+**Rationale.** No Redis, no Celery, one moving part — matches the scale of a pilot, and
+the job lifecycle (queued -> running -> retry -> done/failed, crash-recovery, idempotency
+under re-delivery) is exactly what the ArtifactPipeline TLA+ spec models.
+
+**Revisit if.** Worker latency blocks UX (then add workers — the spec already covers
+concurrent workers) or volume outgrows Postgres queueing.
+
+### ADR-004 — Scheduling: FSRS on topic mastery
+
+**Decision.** FSRS (open-spaced-repetition) per (kid, topic) mastery state. Rating
+mapping: failed-after-reveal = Again; correct-after-retry = Hard; correct-first-try =
+Good. FSRS parameters are versioned; scheduling runs in the deterministic core with the
+clock injected.
+
+**Rationale.** Spaced repetition is a solved, boring, testable problem; the LLM never
+schedules (vision doc, principle 3). FSRS is modern and well-tested; SM-2 is the fallback
+if FSRS parameter stability proves problematic.
+
+**Revisit if.** Review signals prove too coarse (then per-skill granularity inside
+topics).
+
+### ADR-005 — TLA+ scope: two core specs, honestly framed
+
+**Decision.** `specs/ArtifactPipeline.tla` (ingestion state machine: upload -> extract ->
+confirm -> gaps -> schedule, with retries and idempotency; invariants: no exercise
+without confirmed artifact, no duplicate grants from re-ingested photos) and
+`specs/EconomyLedger.tla` (earn/spend/refund with idempotency keys; invariants: balance
+>= 0, spend <= cumulative earnings, each grade event grants exactly once). TLC runs in
+CI on bounded models.
+
+**Rationale.** Declared motivation, in order: (1) bounded genuine need — the ingestion
+pipeline has real retry/crash-recovery semantics worth model-checking; (2) a deliberate
+learning exercise on small, real specs. We do not pretend the whole app needs formal
+methods: the deterministic core is largely pure functions covered by Hypothesis, which
+mirrors the same invariants. Lean is explicitly out of scope — there is no novel
+algorithm to prove; SymPy carries the math trust.
+
+**Revisit if.** A hand-written algorithm with proof obligations appears (e.g. a custom
+scheduler), or concurrent workers introduce interleavings PBT misses.
+
+### ADR-006 — i18n: keyed from day one, `de` default, `en` complete
+
+**Decision.** All UI strings through i18n keys (i18next, ICU messages), German default,
+English complete (CI checks key parity), locale on the profile. **Math content uses
+fixed German conventions regardless of UI locale** in v1: decimal comma, `.` thousands
+separator, German unit names — the kid is in a German school; a locale switch must never
+re-render exercises in different notation mid-stream. Notation is a property of the
+taxonomy/exercise data, not of the UI locale.
+
+**Rationale.** Internationalizable by construction (the user requirement) without
+introducing a silent correctness hazard: parsing "1,5" as fifteen or one-and-a-half
+depending on locale is a grading bug class, banned by design.
+
+**Revisit if.** Non-German markets become real (then a locale-aware math-notation
+migration, Tier 3 by definition).
+
+### ADR-007 — Auth: parent JWT, kid PIN
+
+**Decision.** Parent: email + password, JWT access tokens (short-lived) + refresh. Kid:
+profile selection + 4-digit PIN, rate-limited with exponential lockout, per-kid session
+token scoped to kid-facing endpoints only. Shared-tablet ergonomics; no kid credentials
+to forget.
+
+**Rationale.** Matches the two personas; kid tokens cannot reach parent endpoints
+(enforced by router dependencies + PBT family/kid isolation property).
+
+### ADR-008 — Cost-aware LLM architecture (cheap by construction)
+
+**Decision.** Six rules, adopted from the cost analysis (2026-12-13):
+
+1. **No LLM ever grades.** Verdicts are computed in-process (SymPy / `Fraction` /
+   integer cents) — the trust architecture and the cost architecture are the same
+   decision. Hints and step-by-step reveals render from the *verified structured
+   solution plan*, not from model prose.
+2. **Client-side image preprocessing.** Resize to <= 1024 px longest edge, WebP,
+   optional contrast boost for black-and-white worksheets — before upload. Cuts vision
+   token usage 50–75% and shrinks what leaves the device (privacy bonus). The server
+   still strips EXIF authoritatively; dedupe hashes the received (preprocessed) bytes.
+3. **Batch drafting.** One `exercise_drafter` call returns 5–8 exercise drafts with
+   solution plans in a single JSON response. Verification stays per-exercise and
+   in-process (verifier cost is zero), so batching amortizes call overhead without
+   weakening trust.
+4. **Model tiering.** Extraction on the cheapest tier that passes the legal filter and
+   the bake-off; drafting on a budget text tier. Planning and scheduling are
+   deterministic — there is no LLM in the loop to save on.
+5. **Prompt caching.** Stable system-prompt prefix (curriculum rules, JSON schema,
+   pedagogical instructions) so providers bill the prefix at cache discounts.
+6. **Instrumentation.** Every call logs model tier, token counts, cache-hit flag,
+   latency, and retry count. Monthly cost-per-active-kid report; budget alert.
+
+**Cost model of record.** ~20 extraction calls + ~10 batched generation calls per kid
+per month at budget tiers with preprocessed images = $0.02–0.06 raw; **planning range
+€0.05–0.30 per active kid per month** after the legal filter. The earlier €1–5 figure
+stands as the documented premium-tier worst-case ceiling (fallback if the budget tier
+fails the bake-off). Pilot scale (<= 6 kids) is negligible; 1,000 kids is €50–300/month.
+
+**Constraint order — cost is third, not first.** (1) Legal: EU residency / ZDR — the
+cheapest endpoints may fail this, and a children's app does not follow the cheapest
+endpoint. (2) Quality: extraction precision >= 95% measured at the *post-resize*
+pipeline resolution — the bake-off runs on actual pipeline output, never full-res
+photos, so cost optimization cannot silently eat the trust KPI. (3) Cost: cheapest
+provider passing (1) and (2).
+
+**Deferred (v1.x, explicitly):** client-side OCR pre-pass (Tesseract.js / OS Live Text)
+routing printed sheets to text-only models with vision fallback on handwriting or
+diagram detection. The provider-port design keeps it additive; it is not pilot-blocking
+at cent-level costs. Fuzzy text matching (normalized Levenshtein, LLM only for
+wrong-answer hints) is parked for the Deutsch v2 suite.
+
+## Monorepo layout
+
+```
+knowledom/
+├── AGENTS.md                    # agent law (read first)
+├── README.md
+├── docs/                        # 01..07, this file is 03
+├── backend/
+│   ├── pyproject.toml           # uv-managed
+│   ├── app/
+│   │   ├── api/                 # FastAPI routers (thin)
+│   │   ├── core/                # config, security, clock, ids
+│   │   ├── db/                  # engine, session, migrations env
+│   │   ├── models/              # SQLAlchemy models
+│   │   ├── schemas/             # Pydantic: API DTOs + LLM boundary contracts
+│   │   ├── services/
+│   │   │   ├── ingest/          # F-001/F-002/F-026 pipeline
+│   │   │   ├── generation/      # F-020 hybrid generation
+│   │   │   ├── grading/         # F-013/F-014 verdicts
+│   │   │   ├── scheduling/      # F-022/F-023 mission assembly + FSRS
+│   │   │   ├── economy/         # F-024 ledger
+│   │   │   ├── llm/             # F-027 THE ONLY model boundary
+│   │   │   └── disputes/        # F-006/F-028 pipeline
+│   │   ├── taxonomy/            # F-025 versioned data + loader
+│   │   └── worker.py            # procrastinate entrypoint
+│   └── tests/                   # unit + Hypothesis + injection corpus
+├── frontend/
+│   ├── src/
+│   │   ├── app/                 # routes, providers
+│   │   ├── features/            # one folder per F-ID (feature-map names)
+│   │   ├── api/                 # F-027 client: typed, zod-validated
+│   │   ├── i18n/                # F-029 de/en resources
+│   │   └── shared/              # ui kit, form module, state
+│   └── tests/                   # vitest + fast-check + Playwright suites
+├── specs/                       # TLA+ specs + TLC configs
+└── tools/                       # knowdom CLI (check, ingest, e2e, tlc, ...)
+```
+
+## Module boundary contracts
+
+Backend import-linter (CI-enforced; violations are build failures):
+
+| Layer | May import | Must never import |
+| --- | --- | --- |
+| `api` | services, schemas, core | models directly, llm |
+| `services` | schemas, core, llm port, db repositories | models outside repositories |
+| `core` (pure: scheduling math, economy rules, grading checks, selection) | stdlib only | api, services, db, llm, models |
+| `services/llm` | schemas, core (no DB access) | db, models, api, other services |
+| `services/grading` | core, schemas | llm (verdicts are never model output) |
+| `db` repositories | models, schemas | api, services |
+| `taxonomy` | core | services |
+
+Frontend ESLint boundaries: `app -> features -> {api, shared}`, `shared -> nothing
+upward`, `api -> shared`, **no cross-feature imports**, no direct `fetch` outside
+`src/api` (instructive message points to the client), no `useEffect` in feature
+components (instructive message: "Move data loading into the query loader, side effects
+into the XState machine or an event handler — see docs/05, banned patterns").
+
+## Data model (entities)
+
+| Entity | Purpose / key fields |
+| --- | --- |
+| `Family` | tenant root |
+| `Parent` | email, password hash, locale |
+| `Kid` | family FK, display name (kingdom name), avatar, PIN hash, grade |
+| `ConsentRecord` | kid FK, version, granted_at, method (F-005) |
+| `PhotoArtifact` | family FK, content hash (dedupe), status, EXIF-stripped, retention deadline (F-026) |
+| `ExtractionDraft` | artifact FK, provider, raw (bounded) — never shown to kids |
+| `ExtractionItem` | draft FK, problem text, kid answer, teacher mark, proposed topic IDs (closed set) |
+| `ConfirmedArtifact` | parent-reviewed items -> gap computation input |
+| `TaxonomyVersion` / `Topic` / `TopicEdge` | F-025: versioned ontology + prerequisite DAG |
+| `GapRecord` | kid FK, topic FK, source artifact FK, severity, opened/closed |
+| `Exercise` | topic FK, type (mcq/numeric/fraction/quantity), payload, answer key, verifier trace, provenance (template/llm), verification status |
+| `ExerciseAttempt` | exercise FK, kid FK, answer, verdict, phase (first/retry/reveal), latency |
+| `MissionSession` / `MissionExercise` | F-012: assembled mission, per-exercise outcome, FSRS rating emitted |
+| `MasteryState` | kid FK, topic FK, FSRS state, last review |
+| `LedgerEntry` | kid FK, type (earn/spend/refund), idempotency key, amount, ref (attempt/mission/decoration) |
+| `Decoration` / `KingdomItem` | catalog (price) / placed items (validated layout) |
+| `ShareCardRender` | render job output, kingdom snapshot hash, no PII |
+| `VerdictDispute` | attempt FK, reason enum, status, resolution, regression test ref (F-028) |
+
+## Pipelines
+
+### Ingestion (F-001, F-002, F-026)
+
+`photo -> client-side preprocess (resize <= 1024px, WebP, contrast boost) -> EXIF strip
++ content hash (on received bytes) -> dedupe check -> store (retention deadline) ->
+extraction job -> vision LLM (budget tier, closed-set topic IDs from active taxonomy
+version) -> Pydantic validation + repair-retry (<= 2) -> parent review UI -> confirm ->
+gap computation (deterministic: confirmed failures -> topics; prereq analysis over DAG)
+-> mission plan updated -> photo bytes deleted (retention job, tested)`.
+
+Extraction quality tiers: Klassenarbeit (teacher marks = ground truth, high trust),
+homework (medium), class work (noise-prone; parent confirmation always gates).
+
+### Exercise generation (F-020, F-021) — the trust pipeline
+
+Two sources, one verifier, no exceptions:
+
+1. **Templates.** Parameterized drill generators per topic (seeded RNG, Zahlenraum
+   constraints from the taxonomy — see docs/07). Deterministic, infinite volume,
+   cannot hallucinate. The default source for drills.
+2. **LLM drafts.** Used for variety and word problems (Textaufgaben), drafted in
+   **batches of 5–8 per call** (ADR-008). The drafting
+   prompt requires a *structured solution plan* (typed steps with expressions), not
+   just an answer. The verifier evaluates the plan with exact arithmetic; the answer
+   key is the *computed* result; the model's claimed answer must match it; Zahlenraum
+   and unit constraints are re-checked; MCQ well-formedness (exactly one correct,
+   distinct distractors) is enforced — per exercise, in-process, at zero marginal cost.
+
+Failed verification -> regeneration (<= 2) -> template fallback. Every exercise row
+stores the verifier trace (what was checked, with what result). Rejection rate is a
+KPI (docs/06): persistent high rejection means the prompt or difficulty band is wrong,
+never that the verifier should loosen.
+
+### Mission assembly (F-012, F-022, F-023)
+
+Pure function: (mastery states, open gaps, taxonomy DAG, date, config) -> mission.
+Warm-up = top FSRS-due rusty topics; main = current gaps + missing prerequisites;
+workload cap <= 12 exercises; difficulty ramps within each block; no topic twice per
+day; same daily mission is stable across re-entry (deterministic on the day's seed).
+
+### Grading & verdict (F-013, F-014)
+
+Answer -> deterministic check (exact rational / unit-aware compare / MCQ index) ->
+verdict. Incorrect: one retry with hint derived from the solution plan; then reveal with
+step-by-step explanation. Attempt recorded with phase; FSRS rating emitted; economy
+grant computed by rule (never by the model, never by the client).
+
+### Dispute pipeline (F-014 report button, F-006, F-028)
+
+`Report Verdict -> VerdictDispute(open) with frozen context (exercise payload, answer
+key, verifier trace, attempt) -> parent triage -> uphold (kid gets a gentle explanation;
+case closed) | overturn (verifier escape: attempt corrected, mastery + FSRS recomputed,
+economy remediated via refund entries, regression-test task opened) -> test added to the
+dispute corpus -> case closed with test reference`. The dispute corpus is part of the
+test suite; escapes drive the escape-rate KPI (docs/06).
+
+### Economy (F-024) and kingdom (F-016..F-018)
+
+Grants: first-try correct +10, retry correct +5, mission complete +20, streak day +5
+(effort signals only — no grade-linked grants, principle 2). Idempotency key per
+(cause, id). Spends: decoration catalog, server-validated layout. Share card: rendered
+from a kingdom snapshot by a headless-browser render job; contains kingdom name and
+scene, never real names or photos.
+
+## API surface sketch
+
+`/auth/*`, `/kids/*`, `/artifacts` (upload, list), `/artifacts/{id}/review` (confirm),
+`/gaps/summary`, `/missions/today`, `/missions/{id}/exercises/{n}` (submit attempt),
+`/disputes` (create, list, resolve), `/kingdom` (get, layout), `/shop/catalog`,
+`/shop/purchase`, `/ledger`, `/sharecard`, `/taxonomy/active`, `/health`.
+
+Kid-scoped token reaches only: missions, attempts, disputes (create), kingdom, shop,
+sharecard. Everything else requires the parent token (router dependency + PBT property
+PBT-010 isolation).
+
+## Frontend architecture
+
+Vite + React + TS. Server state: TanStack Query over the typed API client (zod-validated
+responses; client generated from OpenAPI, drift is a CI failure). Session runner: XState
+machine mirroring docs/04 (PBT asserts reachable states within the chart). i18n:
+i18next with `de`/`en` resources, key-parity CI check. Feature folders per F-ID; tests
+co-located; file size limits per AGENTS.md.
+
+## Runtime and deployment
+
+Render: API service + worker service + static site for the SPA. Supabase Postgres (EU).
+Secrets via environment; `.env.example` documents every variable; no secrets in code or
+CI logs (gitleaks in CI). Local dev: SQLite parity profile + seeded demo family +
+fake-LLM provider fixture (deterministic; the same fixture drives E2E).
+
+## Security notes
+
+PIN lockout (exponential); rate limits on auth and upload endpoints; upload constraints
+(type, size); logging redaction (no kid names, no photo bytes references beyond ids);
+injection corpus tests at the LLM boundary; gitleaks; dependency audit in CI; Tier 3
+classification for auth/migrations/deps.
+
+## Open questions (resolve in Phase 0/1)
+
+1. Provider pick for vision extraction (candidates must pass the ADR-002 criteria:
+   EU/ZDR first, then precision, then price) — needs a live bake-off on real photos of
+   the pilot kid's handwriting, **run at post-resize pipeline resolution** (ADR-008),
+   logging precision *and* cost per provider. Candidates: Azure OpenAI Data Zone EU,
+   Mistral Pixtral, Vertex EU; budget-tier providers admitted only if they clear the
+   legal filter.
+2. FSRS implementation (reference Python lib vs vendored) — decide by code quality and
+   test coverage, Tier 2.
+3. Bundesland / Lehrplan alignment for taxonomy v1 (must match the pilot kid's school;
+   pilot families should share it).
+4. Share-card rendering: headless Chromium job vs server-side canvas — tradeoff is
+   fidelity vs moving parts.
+5. Git hosting workflow details: GitHub Actions + merge queue config, branch protection,
+   issue templates (repo currently targets `github.com/nonvisual/knowledom`).

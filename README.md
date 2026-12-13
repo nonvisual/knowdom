@@ -1,0 +1,49 @@
+# Knowdom
+
+A learning companion web app for Grundschule families: photograph what happened in school,
+train the gaps in-app, revisit rusty topics with spaced repetition, and build a kingdom
+worth showing off.
+
+**Status: planning phase.** This repo currently contains product and engineering
+documentation only. Runtime code starts after doc review with
+[docs/06-mvp-scope.md](docs/06-mvp-scope.md) as the plan of record.
+
+This is a gen-AI-first repository: agents write the code, a deterministic verification
+layer decides what ships. The verification layer (lint-as-law, property-based testing,
+TLA+ model checking, runtime verification with artifact review, tiered auto-merge) is a
+product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
+[docs/05-verification-charter.md](docs/05-verification-charter.md).
+
+## Documentation index
+
+| Doc | Contents |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Rules for AI coding agents. The codebase is the largest prompt; this file is its grammar. |
+| [docs/01-product-vision.md](docs/01-product-vision.md) | Product definition, personas, principles, legal constraints, non-goals. |
+| [docs/02-feature-map.md](docs/02-feature-map.md) | Every user-facing feature with a stable ID. Shared vocabulary for code, tests, and agents. |
+| [docs/03-system-design.md](docs/03-system-design.md) | Architecture, stack decisions (ADRs), module boundaries, data model, pipelines. |
+| [docs/04-statecharts.md](docs/04-statecharts.md) | User-visible state machines: mission loop, artifact pipeline, economy ledger, verdict disputes. |
+| [docs/05-verification-charter.md](docs/05-verification-charter.md) | The verification layer: static gates, PBT catalog, runtime verification, TLA+ targets, CI auto-merge tiers, revert-rate north star. |
+| [docs/06-mvp-scope.md](docs/06-mvp-scope.md) | MVP cut, acceptance criteria, KPIs (including disputed-verdict rate), pilot plan, risk register. |
+| [docs/07-curriculum-taxonomy.md](docs/07-curriculum-taxonomy.md) | The frozen grade-4 math topic ontology: schema, versioning, seed outline, Zahlenraum constraints. |
+
+## Stack (decided in docs/03)
+
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2, Postgres (Supabase EU in prod, SQLite in dev), uv
+- **Frontend:** TypeScript, React SPA (Vite), i18n-first with German as default locale
+- **Verification:** ruff + mypy strict + import-linter + custom AST checks, Hypothesis and
+  fast-check (PBT), Playwright (CDP) runtime verification, TLA+ / TLC in CI, custom
+  `knowdom` CLI driver
+- **Hosting:** Render (API + worker + static frontend), Supabase EU (Postgres)
+
+## License
+
+Code, documentation, and data in this repository are licensed under
+[AGPL-3.0](LICENSE). Copyright (c) 2026 Vladimir Fux. As the sole copyright
+holder, the project owner may relicense future versions; contributions are
+accepted under the repository license.
+
+## Conventions
+
+Conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), no emojis,
+issue references in commits. Agents and humans follow [AGENTS.md](AGENTS.md).

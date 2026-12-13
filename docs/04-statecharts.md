@@ -1,0 +1,132 @@
+# Statecharts
+
+Status: v1.0. User-visible state machines of record. The session runner implements
+these (XState); PBT asserts the implementation reaches only states and transitions in
+these charts; PRs that change state first change this file.
+
+## 1. Kid mission loop (F-010, F-011, F-012, F-013, F-014, F-015)
+
+```mermaid
+stateDiagram-v2
+    [*] --> KidPinEntry
+    KidPinEntry --> KingdomHome : PIN ok
+    KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
+    KingdomHome --> MissionBriefing : start today's mission
+    MissionBriefing --> WarmUp : begin
+    WarmUp --> ExercisePrompt
+    ExercisePrompt --> VerdictPending : answer submitted
+    VerdictPending --> VerdictCorrect : checker ok
+    VerdictPending --> VerdictIncorrect : checker fail
+    VerdictCorrect --> ExercisePrompt : next exercise
+    VerdictIncorrect --> RetryWithHint : first failure
+    RetryWithHint --> VerdictCorrect : retry ok
+    RetryWithHint --> Reveal : retry fail
+    Reveal --> ExercisePrompt : next exercise
+    WarmUp --> Practice : warm-up block done
+    ExercisePrompt --> Practice : block transitions (fixed per mission plan)
+    Practice --> MissionComplete : last exercise done
+    MissionComplete --> RewardMoment : coins granted (ledger entry)
+    RewardMoment --> KingdomHome
+    KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
+    ExercisePrompt --> KidPinEntry : app closed mid-mission (mission resumable, stable per day)
+```
+
+Invariants:
+
+- A mission is at most one per kid per day and is deterministic for (kid, date): re-entry
+  resumes the same mission, never regenerates.
+- No verdict is ever displayed without a persisted `ExerciseAttempt` and verifier trace.
+- The Report Verdict control is reachable in `VerdictCorrect`, `VerdictIncorrect`,
+  `RetryWithHint`, and `Reveal` states (disputing a correct verdict is allowed — a wrong
+  "right" is also an escape).
+- Coins animate only after the ledger entry is committed (the animation never precedes
+  the write).
+- Warm-up block contains only FSRS-due topics; practice contains only open-gap topics;
+  no topic appears twice in one mission.
+
+## 2. Artifact pipeline (F-001, F-002, F-020, F-026) — TLA+-specified
+
+```mermaid
+stateDiagram-v2
+    [*] --> Uploaded : photo received, EXIF stripped, hash recorded
+    Uploaded --> ExtractionQueued : dedupe check passed
+    Uploaded --> RejectedDuplicate : hash exists
+    ExtractionQueued --> Extracting : job started
+    Extracting --> Extracting : repair retry (<= 2)
+    Extracting --> ExtractionFailed : schema invalid after retries
+    Extracting --> DraftReady : schema-valid draft
+    DraftReady --> AwaitingParentReview : parent notified
+    AwaitingParentReview --> Confirmed : parent confirms/corrects
+    AwaitingParentReview --> Discarded : parent rejects
+    Confirmed --> GapsComputed : deterministic gap + prereq analysis
+    GapsComputed --> MissionPlanUpdated
+    ExtractionFailed --> AwaitingRetry : backoff
+    AwaitingRetry --> Extracting
+    Confirmed --> PhotoDeleted : retention job
+    Discarded --> PhotoDeleted
+    PhotoDeleted --> [*]
+    MissionPlanUpdated --> [*] : photo bytes deletion scheduled (retention deadline)
+```
+
+Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothesis):
+
+- No `Exercise` and no `GapRecord` exists whose source artifact is not `Confirmed`.
+- Re-ingesting the same content hash creates no second artifact, no second gaps, and
+  never re-grants coins (idempotency under retry and crash at every state).
+- Photo bytes exist only in states `Uploaded..AwaitingParentReview` plus the retention
+  window after `Confirmed/Discarded`; the retention job is tested to actually delete.
+- Every `DraftReady` item references topic IDs from the closed set of the active
+  taxonomy version.
+- `ExtractionFailed` after final retry surfaces to the parent as manual entry, never as
+  silent loss.
+
+## 3. Economy ledger (F-024) — TLA+-specified
+
+```mermaid
+stateDiagram-v2
+    [*] --> Proposed : rule fired (attempt/mission/streak/purchase)
+    Proposed --> Applied : transaction committed
+    Applied --> Compensated : overturn remediation (refund entries only)
+    Proposed --> Rejected : idempotency key already seen
+    Rejected --> [*]
+    Applied --> [*]
+    Compensated --> [*]
+```
+
+Event rules (the statechart is deliberately trivial; the *invariants* carry the weight):
+
+- Earn events only from: first-try correct, retry correct, mission complete, streak day.
+  No event type exists that is derived from test grades (Goodhart guard, principle 2).
+- Every entry carries an idempotency key `cause:id`; duplicate application is
+  structurally impossible (`Rejected`).
+- `balance(kid) >= 0` at all times; `cumulative_spend <= cumulative_earn + initial_grant`.
+- Remediation after an overturned dispute only appends compensating entries; history is
+  never rewritten (event-sourced).
+- Spend requires a catalog item at its current price; the client cannot propose an
+  amount.
+
+## 4. Verdict dispute lifecycle (F-014, F-006, F-028)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open : Report Verdict pressed (context frozen)
+    Open --> UnderReview : parent opens case
+    UnderReview --> Upheld : verdict was correct
+    UnderReview --> Overturned : verdict was wrong (escape)
+    Upheld --> ClosedUpheld : kid-facing explanation queued
+    Overturned --> Remediation
+    Remediation --> ClosedOverturned : attempt corrected, mastery recomputed, ledger compensated
+    ClosedOverturned --> [*] : regression test added to dispute corpus (blocking)
+    ClosedUpheld --> [*]
+```
+
+Invariants:
+
+- A dispute can only be closed as `ClosedOverturned` if a regression test referencing
+  the dispute ID exists in the corpus and passes (CI checks the reference).
+- `Open` freezes the full context (exercise payload, answer key, verifier trace,
+  attempt); later edits to the exercise cannot invalidate the case.
+- Every overturn increments the escape-rate KPI denominator/numerator and must be
+  reviewed within 48h (process KPI, docs/06).
+- Kid-visible remediation: the next session opens with a corrected-verdict notice —
+  the app apologizes to the child in words the child reads.
