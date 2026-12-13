@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import getpass
 import logging
 import os
 import subprocess
@@ -30,6 +31,8 @@ def main() -> int:
     migrations = commands.add_parser("migrate", help="upgrade to head or downgrade to base")
     migrations.add_argument("action", choices=["upgrade", "downgrade"])
     commands.add_parser("api", help="run FastAPI in the foreground")
+    parent = commands.add_parser("local-parent", help="provision a synthetic parent on local Postgres")
+    parent.add_argument("email")
     commands.add_parser("worker", help="run Procrastinate in the foreground")
     commands.add_parser("frontend", help="run Vite in the foreground")
     fast = commands.add_parser("check", help="run the timed fast verification gate")
@@ -73,6 +76,14 @@ def main() -> int:
                     host=os.environ.get("KNOWDOM_API_HOST", "127.0.0.1"),
                     port=int(os.environ.get("KNOWDOM_API_PORT", "8000")),
                 )
+            case "local-parent":
+                from app.services.parent_auth import provision_local_parent
+
+                if not sys.stdin.isatty():
+                    raise ValueError("Local parent provisioning needs an interactive terminal.")
+                password = getpass.getpass("Synthetic parent password: ")
+                family_id = provision_local_parent(database_url(), args.email, password)
+                print(f"Family ID: {family_id}")
             case "worker":
                 from app.worker import run_worker
 

@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.integration_support import require
 from app.postgres_fixture import isolated_postgres
+from app.test_api import verify_parent_auth_postgres
 
 
 def claim_marker(engine: Engine, marker: Table, concurrent: Barrier) -> int | None:
@@ -29,4 +30,5 @@ def run_postgres_smoke() -> None:
             require(connection.execute(select(marker.c.id)).scalars().all() == [23], "Insert lost")
         with second.connect() as connection:
             require(not connection.execute(select(marker.c.id)).first(), "Fixture data leaked")
+        verify_parent_auth_postgres(first.url.render_as_string(hide_password=False))
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")
