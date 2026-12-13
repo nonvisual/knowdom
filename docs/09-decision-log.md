@@ -341,4 +341,26 @@ Each entry must include:
   mail sink cannot be selected in a real-family deployment.
 - **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
   [vertical milestones](12-mvp-vertical-milestones.md),
-  [MVP scope](06-mvp-scope.md).
+   [MVP scope](06-mvp-scope.md).
+
+### DEC-011 — CI executes tests independently of lint, and reviewers verify execution
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project maintainer).
+- **Context:** The bootstrap fast gate can fail before reaching tests. A green lint
+  run or a test file in the diff does not establish that tests ran on the PR head.
+- **Options considered:** Keep tests only in the fail-fast check; or also run the
+  available suites in an independent CI job and verify their execution in review.
+- **Decision and rationale:** CI runs the available test suites on every PR, even
+  when lint or audit fails. The reviewer checks that tests cover changed behavior,
+  verifies that they executed on the reviewed SHA, and explicitly questions missing
+  or skipped evidence. Independent execution keeps a lint failure from hiding test
+  failures.
+- **Consequences:** CI reports test outcomes separately. Missing feasible tests or
+  missing proof of their execution remains a review blocker. Feature suites are added
+  as they become available; their absence is reported rather than silently treated as
+  a pass.
+- **References:** [#20](https://github.com/nonvisual/knowdom/issues/20),
+  [#22](https://github.com/nonvisual/knowdom/issues/22),
+  [PR #48](https://github.com/nonvisual/knowdom/pull/48),
+  [review contract](10-pr-review-agent.md).
