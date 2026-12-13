@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.integration_support import require
 from app.postgres_fixture import isolated_postgres
+from app.services.test_economy import run_economy_postgres
 from app.test_api import verify_parent_auth_postgres
 
 
@@ -31,4 +32,5 @@ def run_postgres_smoke() -> None:
         with second.connect() as connection:
             require(not connection.execute(select(marker.c.id)).first(), "Fixture data leaked")
         verify_parent_auth_postgres(first.url.render_as_string(hide_password=False))
+        run_economy_postgres(first)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")
