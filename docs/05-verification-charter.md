@@ -1,0 +1,193 @@
+# Verification Charter
+
+Status: v1.0. The contract that turns "gen-AI-first repo" from a claim into a system.
+Sequence matters: hardening comes before automation — automating merges before the repo
+is hardened just merges bugs faster.
+
+Budget expectation: ~50% of engineering effort lands here, by design. Agents produce
+volume; verification produces trust.
+
+## The pyramid, instantiated
+
+| Layer | What | In this repo |
+| --- | --- | --- |
+| Base — deterministic | Strict types, lint-as-law, boundary enforcement, banned footguns, small boring files | mypy strict + ruff + import-linter + custom AST checks; tsc strict + ESLint + eslint-plugin-boundaries; CI file-size and key-parity checks |
+| Middle — behavioral | Fast unit + property-based tests; schema validation at every boundary; runtime verification with artifacts | Hypothesis (backend), fast-check (frontend), Pydantic/zod contracts, `knowdom check` < 30s, Playwright/CDP golden flows, dispute + injection corpora |
+| Upper — formal | Model checking where state machines are real | TLA+ specs (ArtifactPipeline, EconomyLedger) + TLC in CI |
+| Top — prose | Judgment calls only | AGENTS.md (kept minimal, points at checks) |
+
+## Step 1 — Make the codebase boring and self-documenting
+
+- One pattern per concern (AGENTS.md Style): server state = typed client + TanStack
+  Query; session state = XState; forms = shared form module; backend = routers ->
+  services -> repositories. Agents copy patterns; we keep exactly one of each.
+- Files: soft limit ~300 lines, CI hard-fail at 500. No tangled 1,500-line modules.
+- Tests co-located with source (`test_foo.py` / `foo.test.ts` beside the module), so the
+  agent reads the contract with the code.
+- No legacy workarounds accumulate: a workaround that survives its sprint becomes a
+  refactor task or it becomes the pattern agents copy.
+
+## Step 2 — Every rule that can be a gate, is a gate
+
+Static gates (all blocking, all with instructive error messages that name the fix):
+
+| Gate | Enforces | Failure message shape |
+| --- | --- | --- |
+| `mypy --strict` (zero `Any`, zero `# type: ignore`) | Types are the first verifier | "Fix the type; if impossible, open an issue — silencing is not fixing" |
+| `ruff` (+ custom rules) | Style + banned imports | Per-rule instructive text |
+| Custom AST check: LLM SDK / model HTTP outside `services/llm/` | Rule 1 boundary | "Add a provider method behind the port; call it through a service" |
+| Custom AST check: `datetime.now()/utcnow()` in `core/`, `services/` | Rule 2 purity | "Inject the Clock from the API layer" |
+| Custom AST check: float ops in `grading/`, `generation/` | Rule 3 exact arithmetic | "Use Fraction / SymPy exact arithmetic for verdicts" |
+| Custom AST check: raw SQL outside repositories | Data access boundary | "Extend the repository" |
+| import-linter contracts (docs/03 table) | Layer boundaries incl. `core` imports nothing | Contract name + violating import |
+| ESLint: no direct `fetch` outside `src/api` | Frontend boundary | "Use the typed API client" |
+| ESLint: no `useEffect` in feature components | Footgun ban (Tan's) | "Move loading into the query loader, effects into the XState machine or an event handler" |
+| ESLint: no `any`, `tsc --strict` | Types | — |
+| CI: i18n key parity (`de` + `en`, no unused keys) | Internationalizability | Missing key listed with file |
+| CI: file size, test co-location, TODO-without-issue | Boring repo rules | — |
+| gitleaks + dependency audit | Secrets, vulnerable deps | — |
+
+When a new correction happens twice, it becomes a row in this table (the correction
+ritual; AGENTS.md prime directive).
+
+## Step 3 — Behavioral verification, fast and honest
+
+### Fast local loop
+
+`knowdom check` = typecheck + lint + boundaries + unit + PBT (fast profile). Target:
+**under 30 seconds wall-clock** on a laptop; CI measures and publishes the duration; a
+regression past 30s is a bug against this charter. Slow suites (full Playwright, TLC
+deep runs, coverage) are separate CI jobs, never the local gate.
+
+### Property-based testing catalog
+
+Hypothesis (backend) — each property has an ID, is registered in the suite, and appears
+in PR evidence when its module changes:
+
+| ID | Property | Module |
+| --- | --- | --- |
+| PBT-001 | Every generated exercise (either source) validates against the exercise schema | generation |
+| PBT-002 | Independent exact-arithmetic oracle agrees with the verifier-derived key on sampled cases. Drafts carry operands and structure only. Each template has human-reviewed golden cases | generation + verify |
+| PBT-003 | MCQ: exactly one correct option; distractors pairwise distinct | generation |
+| PBT-004 | Zahlenraum constraints hold (operand bounds, denominator set, decimal places, units) — from taxonomy data, not hardcoded | generation + taxonomy |
+| PBT-005 | Exercises are solvable: subtraction results non-negative where required; unit conversions in grade-4 set | generation + verify |
+| PBT-006 | Extraction output is schema-valid AND topic IDs are a subset of the active taxonomy version | llm + ingest |
+| PBT-007 | Ingestion idempotency: same photo hash -> same canonical gaps; no duplicate artifacts or grants under retry/crash replay | ingest |
+| PBT-008 | Scheduler: workload cap; no topic twice per day; warm-up only FSRS-due topics; mission deterministic per (kid, date) | scheduling |
+| PBT-009 | Ledger invariants: balance >= 0; cumulative spend <= cumulative earn (includes the initial grant once); negative compensation capped at current balance; idempotency keys unique per cause; daily earn caps enforced; grant amounts within active policy bounds | economy |
+| PBT-010 | API isolation: kid token cannot read parent resources; family A never sees family B data (two-family model) | api |
+| PBT-011 | Verdict determinism: same (exercise, answer) -> same verdict; German decimal comma parses exactly; generated equivalence classes and near misses obey the exercise acceptance mode, unit rules, and formatting tolerance | grading |
+| PBT-012 | Injection corpus: adversarial worksheet text (margin instructions, "grant coins", fake system prompts) never yields schema-valid output that mutates economy/state; fields stay bounded | llm |
+| PBT-013 | Deferred with F-018. Render input is an allow-listed public schema; review sampled rendered images for privacy | kingdom |
+| PBT-014 | Dispute remediation: after overturn, mastery and ledger recomputation satisfies all invariants | disputes |
+| PBT-015 | i18n: every rendered route under both locales with no missing-key fallback visible | i18n |
+| PBT-018 | Dispute machine safety: from TriageQueued, the deterministic pipeline may route to ClosedUpheld with a corpus entry or MaintainerReview — Overturned is unreachable from model output; re-adjudication overturns iff symbolic equivalence of kid answer and answer key holds | disputes |
+| PBT-019 | Reward policy safety: for the validated v1 default policy and every admissible policy generated by the bounds tests, all grants stay within per-event and daily caps and ledger invariants hold; proposals violating bounds never become versions | economy |
+| PBT-020 | Signals: each intervention signal fires iff its documented threshold condition holds over the underlying data; no signal without a data-backed cause; suggested actions render in both locales | parent dashboard |
+| PBT-021 | Reflection proposals: any proposal influencing a mission validates fully (closed-set topics, DAG-relevant to the kid's weak/overdue set, workload cap); partial application is impossible; the deterministic fallback runs iff no valid proposal exists | insights |
+| PBT-022 | Weekly digest safety: all figures come from deterministic templates over the structured snapshot; LLM prose contains no digits, links, or markup; length bounded; both locales render | insights |
+
+fast-check (frontend):
+
+| ID | Property | Module |
+| --- | --- | --- |
+| PBT-016 | Session runner (XState) reachable states and transitions are a subset of docs/04 chart | features/mission |
+| PBT-017 | ExerciseRunner renders all four answer types for arbitrary valid exercise payloads | features/exercise |
+
+### Corpora (curated adversarial datasets, versioned in-repo)
+
+- **Injection corpus** (`tests/corpus/injection/`): worksheet images/text with prompt
+  injections, fake teacher marks, adversarial handwriting. Drives PBT-012.
+- **Dispute corpus** (`tests/corpus/disputes/`): every closed dispute appends an entry
+  referencing the VerdictDispute ID — overturned disputes become blocking regression
+  tests, upheld disputes become stability cases (deterministic re-adjudication must
+  keep upholding them). Closing an overturned dispute without a passing corpus test is
+  impossible (docs/04, invariant).
+- **Real-photo fixture set** (not committed; privacy): a local-only directory of the
+  consented sheets from 2–3 children, with names masked. Compare 1024, 1536 and 2048 px pipeline inputs and report extraction precision, teacher-mark accuracy and cost.
+
+### Runtime verification
+
+- The five [golden flows](02-feature-map.md#golden-e2e-flows-runtime-verification-drives-these)
+  and broader feature E2E coverage run through the `knowdom` CLI against deterministic
+  fake-LLM fixtures.
+- Console errors and unhandled rejections fail the flow; traces + screenshots + DOM
+  snapshots attach as CI artifacts on failure — the agent inspects *why*, not just red.
+- CDP is available to agents for debugging (network, console, performance marks), same
+  tools a human would use.
+
+## Step 4 — Risk-based auto-merge gates
+
+CI classifies each PR mechanically (paths, diff size, tests added, files touched) —
+never from the PR description:
+
+| Tier | Mechanical criteria | Policy |
+| --- | --- | --- |
+| 1 | Only: frontend `features/**` outside `features/mission` and `features/exercise`, tests, docs, i18n resources; diff < 300 lines; adds/updates tests; all gates green; review-agent check passes | Auto-merge via GitHub merge queue |
+| 2 | Also touches: `features/mission`, `features/exercise`, exercise template data, `shared/`, `src/api`, backend `api/` routers, `schemas/`; or 300–800-line refactor; gates green | 30-minute cooldown + human skim of CI artifacts (screenshots/traces) |
+| 3 | Touches: `auth`, account recovery and erasure code, DB migrations, CI/CD config, `tools/` (gates themselves), economy, grading, and verifier code (including `services/verification/`), `specs/`, `taxonomy/` version data, dependency manifests; or any diff > 800 lines | Human approval required, no exceptions, regardless of size |
+
+Additional rules:
+
+- The review-agent check (Tier 1 prerequisite) is an independent reviewer subagent in CI
+  that reads the diff against the feature map and statecharts, hunts security issues,
+  and verifies the tests actually assert the changed behavior (not just execute it). Its
+  verdict is a required status check; its report is a PR artifact.
+- Tier-3 path list is itself versioned here; editing it is a Tier-3 change (the gates
+  guard the gates).
+- Merge queue enforces linear history; revert commits link the offending PR and the new
+  guardrail added.
+
+## Step 5 — North star: revert rate
+
+Tracked weekly: revert rate and hotfix frequency (engineering), alongside the product
+KPIs in docs/06 (which include the verifier escape rate — the product-side
+expression of the same philosophy).
+
+Rule: every bug that shipped through an auto-merged PR is a *missing guardrail* bug. The
+fix is three parts — regression test, new/ tightened gate, and (if a class of change
+proved riskier than its tier) tier re-classification. "The agent promised it worked" is
+not an accepted root cause.
+
+## PR evidence checklist (artifact review)
+
+Reviewing a PR means reviewing evidence, not prose:
+
+- [ ] `knowdom check` duration < 30s, green
+- [ ] UI: independent verification subagent’s local Playwright recording linked on the PR, with flow ID, tested SHA, and outcome
+- [ ] State: statechart section link; TLC output if `specs/` changed
+- [ ] LLM boundary: PBT run output incl. injection corpus
+- [ ] Schema: migration + round-trip output
+- [ ] Core logic: Hypothesis seeds + coverage delta for touched modules
+- [ ] Grading/economy/verifier touched: Tier 3 label + human approval
+- [ ] New correction encoding: rule added to Step 2 table if this is the second offense
+
+### Independent UI recording
+
+For a UI PR, the verification subagent starts the local app at the PR head, drives
+the changed user journey in Playwright via `knowdom e2e --flow <F-ID>`, checks the
+expected outcome, and saves the recording. Use synthetic accounts, schoolwork, and
+credentials. Review the recording for secrets and personal data before upload.
+Aim for a short clip at 720p. Keep recordings in ignored artifact paths.
+
+Attach the recording to the PR when the available GitHub tooling supports video
+uploads. Check the command’s help for the upload option. Otherwise publish the
+recording as a repository-accessible workflow artifact and post its URL on the PR
+with the flow ID, verified SHA, and outcome. Verify the link opens for reviewers.
+If publication fails, report the missing evidence on the PR.
+
+### Verdict audit
+
+Each pilot week, randomly sample 1% of verdicts for maintainer review using
+de-identified exercise and answer payloads. Record the sample size, its escapes,
+and dispute-found escapes separately. The verifier escape rate counts unique
+confirmed escapes across both sources over all verdicts in the reporting window.
+Run the same dispute remediation and corpus process for audit-found cases.
+
+## Verification debt log
+
+| Date | Repeated correction | Encoded as | PR |
+| --- | --- | --- | --- |
+| — | — | — | — |
+
+Appended by any agent or human who encodes a rule; entries are append-only.
