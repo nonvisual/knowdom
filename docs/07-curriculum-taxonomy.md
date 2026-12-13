@@ -60,6 +60,17 @@ invents members of it.
   release).
 - Deprecations keep IDs resolvable for at least one version.
 
+### M1.09 runtime subset
+
+`app.taxonomy.catalog.load_taxonomy(curriculum_id, taxonomy_version)` loads the
+packaged M1 catalog. The supported pair is `DE-BB / taxonomy/v0.1`; an unsupported
+pair or ID raises `KeyError`. Callers pass the pair from pilot configuration
+or the topic-bearing record. `Taxonomy.topic(id)` resolves an exact active ID.
+Extraction can read the validated `topics` (IDs, names and keywords); exercise
+consumers read `Topic.m1_numeric` for Zahlenraum and acceptance constraints.
+`A1` and `A3` resolve as prerequisite definitions without M1 exercise
+constraints. The catalog does not authorize exercises for publication.
+
 ## Authoring process (v0.1, Phase 0)
 
 1. Bootstrap: LLM drafts the topic set from the KMK Bildungsstandards for grade 4 plus

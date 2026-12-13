@@ -401,7 +401,7 @@ Each entry must include:
   fixture revision require maintainer review before dependent work uses them.
 - **References:** [#18](https://github.com/nonvisual/knowdom/issues/18),
   [PR #17](https://github.com/nonvisual/knowdom/pull/17),
-   [M1 contracts](14-m1-first-photo-contracts.md).
+  [M1 contracts](14-m1-first-photo-contracts.md).
 
 ### DEC-014 — Accept the exact M1.01 handoff
 
