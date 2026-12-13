@@ -441,3 +441,25 @@ Each entry must include:
 - **References:** [#27](https://github.com/nonvisual/knowdom/issues/27),
   [ADR-007](03-system-design.md#adr-007--auth-parent-jwt-kid-pin),
   [M1 contracts](14-m1-first-photo-contracts.md).
+
+### DEC-016 — Initial M1 mission rewards and daily cap
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner, in the #28 implementation discussion).
+- **Context:** The approved M1 contract requires a daily reward cap but does not
+  assign production values. The finite TLC amounts are synthetic.
+- **Options considered:** A cap exhausted by the first mission, or reserve
+  earning headroom for later missions. Round fractional coins down or half up.
+- **Decision:** Per kid and Europe/Berlin day, the first mission has a 10-coin
+  base and later missions have a 5-coin base. Award a 50% bonus for no mistakes,
+  10% for one mistake, and no bonus otherwise. Round half up to whole coins.
+  Cap mission earnings at 40 coins per day and award the remaining amount
+  if a full reward would cross the cap. The existing one-time 100-coin starter
+  grant counts as earnings but does not use this cap.
+- **Rationale:** Leave an incentive for additional practice and distinguish a
+  one-mistake result from multiple mistakes even on a later mission.
+- **Consequences:** This is the initial policy; review it later. The ledger can
+  price a later mission without introducing extra-mission scheduling or UI in M1.
+  Compensation does not reopen daily earning headroom; spending stays disabled.
+- **References:** [#28](https://github.com/nonvisual/knowdom/issues/28),
+  [ADR-009](03-system-design.md#adr-009--flexible-bounded-reward-policy-replaces-the-effort-only-economy).
