@@ -364,3 +364,19 @@ Each entry must include:
   [#22](https://github.com/nonvisual/knowdom/issues/22),
   [PR #48](https://github.com/nonvisual/knowdom/pull/48),
   [review contract](10-pr-review-agent.md).
+
+### DEC-012 — Include screenshots with UI recordings
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project maintainer).
+- **Context:** A recording shows the flow, but a reviewer must scrub it to inspect
+  an individual screen or state.
+- **Options considered:** Keep recording-only evidence or include still screenshots
+  of the changed feature alongside the recording.
+- **Decision and rationale:** Require both for UI changes. A screenshot from the
+  same verified flow gives reviewers a stable view of the result, while the
+  recording shows how the user got there.
+- **Consequences:** Publish both artifacts for the tested commit and have the
+  reviewer check that they open and show the changed feature using synthetic data.
+- **References:** [PR #51](https://github.com/nonvisual/knowdom/pull/51),
+  [verification charter](05-verification-charter.md#independent-ui-recording).
