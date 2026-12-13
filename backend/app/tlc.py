@@ -17,6 +17,8 @@ def tlc(negative: str | None) -> None:
             models = [("ArtifactPipeline", "ArtifactPipelineStale")]
         case "ledger":
             models = [("EconomyLedger", "EconomyLedgerDuplicate")]
+        case "compensation":
+            models = [("EconomyLedger", "EconomyLedgerUncapped")]
         case _:
             models = [("ArtifactPipeline", "ArtifactPipeline"), ("EconomyLedger", "EconomyLedger")]
 

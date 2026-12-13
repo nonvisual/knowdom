@@ -9,12 +9,15 @@ export KNOWDOM_TLA2TOOLS_JAR=/absolute/path/to/tla2tools.jar
 uv run --locked knowdom tlc
 uv run --locked knowdom tlc --negative
 uv run --locked knowdom tlc --negative ledger
+uv run --locked knowdom tlc --negative compensation
 ```
 
 The default command checks both specs. Each `--negative` run should exit 12
 and print a trace: the artifact mutation allows an older ticket to commit after
 repair starts (`CurrentDraftTicket`); the ledger mutation allows a duplicate
-reward to append (`UniqueCauses`). CI archives the results in `tlc-<head SHA>`.
+reward to append (`UniqueCauses`), and the compensation mutation debits the
+full request even when it exceeds the balance (`CompensationCapped`). CI
+archives the results in `tlc-<head SHA>`.
 
 ## Artifact lifecycle (F-001 / F-026)
 
@@ -51,7 +54,7 @@ tests must still verify the eventual worker's expiry and erasure behavior.
 | Balance stays non-negative; spend never exceeds gross earnings | `NonNegativeBalance`, `SpendsCovered` |
 | Replaying a `cause:id` does not append another entry; the onboarding grant counts once as an earn | `UniqueCauses`, `StarterGrantOnce` |
 | Regular rewards obey per-event bounds and the hard daily earn cap | `RewardBounds`, `DailyEarnCap` |
-| Remediation debits at most the pre-entry balance, preserving prior spends | `CompensationCapped` |
+| An approved remediation request may exceed the balance; the applied debit is limited to the pre-entry balance, preserving prior spends | `CompensationCapped`; the uncapped mutation produces an overdraw |
 | Future spends use catalog prices | `CatalogPrices` |
 
 This is one kid's append-only ledger. Onboarding appends the documented
@@ -60,9 +63,11 @@ IDs and synthetic amounts of 1–2 coins, with a shared cap of 3 per day over tw
 days. Daily totals count regular rewards as recorded, so compensation does not
 erase earned history. A rejected/retried submission leaves the modeled state
 unchanged. The small catalog prices (1 and 100) and one approved remediation
-request (1–2 coins) allow TLC to explore exact-balance spends and partial or
-zero compensation. Spend is modeled for safety only; the M1 product exposes
-no spending path.
+allow TLC to explore exact-balance spends and full, partial or zero compensation.
+The model samples requests of 1, 2, and one coin more than the maximum possible
+balance, independently of reward limits. How a dispute approves a requested
+amount is outside the ledger; the invariant concerns the applied debit. Spend is
+modeled for safety only; the M1 product exposes no spending path.
 
 The model abstracts validated policy amounts and approved dispute inputs.
 It checks safety within the finite config; it does not prove runtime policy

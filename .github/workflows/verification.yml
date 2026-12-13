@@ -166,6 +166,16 @@ jobs:
           test "$status" -eq 12
           grep -Fx 'Error: Invariant UniqueCauses is violated.' "$log"
           grep -q '^State 2:' "$log"
+      - name: Require an uncapped-compensation counterexample
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/knowdom-tlc/uncapped-compensation.log"
+          status=0
+          uv run --locked --no-dev knowdom tlc --negative compensation > "$log" 2>&1 || status=$?
+          cat "$log"
+          test "$status" -eq 12
+          grep -Fx 'Error: Invariant CompensationCapped is violated.' "$log"
+          grep -q '^State 2:' "$log"
       - name: Retain TLC results and counterexamples
         if: ${{ !cancelled() && steps.tlc-setup.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

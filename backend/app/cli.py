@@ -50,7 +50,7 @@ def main() -> int:
     commands.add_parser("test-postgres", help="verify isolated Postgres test fixtures")
     model = commands.add_parser("tlc", help="model-check the bounded artifact and ledger specs")
     model.add_argument(
-        "--negative", nargs="?", const="artifact", choices=["artifact", "ledger"],
+        "--negative", nargs="?", const="artifact", choices=["artifact", "ledger", "compensation"],
         help="run one deliberate counterexample (default: artifact)",
     )
     args = parser.parse_args()

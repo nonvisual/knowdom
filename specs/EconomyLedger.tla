@@ -1,5 +1,5 @@
 ---------------------------- MODULE EconomyLedger ----------------------------
-EXTENDS Integers, Sequences
+EXTENDS Integers, Sequences, FiniteSets
 
 CONSTANTS StarterAmount, LastDay, RewardMin, RewardMax, DailyCap,
           AllowDuplicateEarn
@@ -12,6 +12,7 @@ RewardKeys == {<<"reward", id>> : id \in 1..2}
 PurchasePrices == {1, StarterAmount}
 PurchaseKeys == {<<"purchase", price>> : price \in PurchasePrices}
 DisputeKey == <<"overturn", 1>>
+RemediationRequests == {1, 2, StarterAmount + Cardinality(RewardKeys) * RewardMax + 1}
 
 RECURSIVE Total(_)
 Total(history) ==
@@ -28,6 +29,9 @@ DailyRewards(history, onDay) ==
 
 Capped(requested, available) ==
     IF requested <= available THEN requested ELSE available
+
+CompensationDebit(requested, available) == Capped(requested, available)
+UncappedDebit(requested, available) == requested
 
 Seen(key) == \E i \in DOMAIN entries : entries[i].key = key
 
@@ -54,7 +58,7 @@ Spend(price) ==
 Compensate(requested) ==
     /\ ~Seen(DisputeKey)
     /\ \E key \in RewardKeys : Seen(key)
-    /\ AppendEntry(DisputeKey, "compensation", Capped(requested, Balance(entries)),
+    /\ AppendEntry(DisputeKey, "compensation", CompensationDebit(requested, Balance(entries)),
                    requested)
 
 AdvanceDay ==
@@ -69,7 +73,7 @@ Next ==
     \/ /\ Seen(StarterKey)
        /\ \/ \E key \in RewardKeys, amount \in RewardMin..RewardMax : Earn(key, amount)
           \/ \E price \in PurchasePrices : Spend(price)
-          \/ \E requested \in RewardMin..RewardMax : Compensate(requested)
+          \/ \E requested \in RemediationRequests : Compensate(requested)
           \/ AdvanceDay
 
 Spec == Init /\ [][Next]_vars
