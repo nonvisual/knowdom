@@ -7,20 +7,19 @@ parent keeps photographing**. Everything else exists to make that loop worth rep
 
 | Feature | Acceptance criteria (Given/When/Then, abbreviated) |
 | --- | --- |
-| F-003 WeakTopicsDashboard | Given confirmed gaps and practice history, the parent sees weak and rusty topics, mastery trends, and prerequisite diagnoses. |
 | F-008 AccountRecovery | Given a forgotten password or locked kid PIN, single-use email recovery or parent re-auth restores the appropriate access. |
 | F-009 DataErasureExport | Given parent re-auth, export includes only the family's data. Erasure removes family data and queued work cannot recreate it. |
 | F-033 Notifications | Given channel preferences and a due reminder, deliver once via installed PWA push or the opted-in parent email fallback. Honor the after-school schedule, opt-outs, and the Europe/Berlin day boundary. |
 | F-005 ConsentGate | Given a new family, when onboarding completes, then a ConsentRecord exists, pairing and PIN work, the kingdom name passes moderation, install guidance is shown, and the starter kingdom is granted (+100 coins, ledger entry present). |
 | F-001 PhotoIngest | Given a photo of a worksheet, when uploaded, then EXIF is stripped, hash recorded, extraction job enqueued, and duplicate hash rejected. |
-| F-002 ExtractionReview | Given a draft, when the parent corrects a topic tag and confirms, then confirmed errors become gaps, partial credit reduces gap severity, and correct items can boost mastery. Multi-page uploads share one review and extraction failure offers manual entry. |
+| F-002 ExtractionReview | Given a usable draft, the parent can confirm it in one action without editing each item; optional per-item corrections are available before confirmation. Confirmed errors become gaps, partial credit reduces gap severity, and correct items can boost mastery. Multi-page uploads share one review and extraction failure offers manual entry. |
 | F-025 TaxonomyService | Given the active taxonomy version, when any component requests topics, then IDs, prereqs, and Zahlenraum constraints are served and closed-set validated. |
 | F-020/F-021 Generation + Verification | Given confirmed gaps, when generating a mission, then the publication gate admits only verified exercises, PBT-002 finds zero counterexamples in 1,000 sampled cases and template golden cases pass, MCQ well-formed, Zahlenraum constraints hold; rejection rate KPI recorded. |
-| F-022/F-023 Scheduler + PrereqDiagnosis | Given mastery states and gaps, when assembling today's mission, then warm-up = FSRS-due topics only, workload <= 12, no topic twice, stable for the started mission (PBT-008). With no history, the first mission seeds mastery with a mixed placement block. |
-| F-010/F-011 KidLogin + KingdomHome | Given the kid profile, when the PIN is entered (exponential lockout after 5 wrong attempts), then the session opens scoped to kid endpoints only; KingdomHome shows today's mission CTA and streak status; a closed mid-mission session resumes the same mission (deterministic per (kid, date)). |
-| F-012/F-013 DailyMission + ExerciseRunner | Given a mission, when the kid answers, then verdicts are deterministic (PBT-011), one retry with hint, then reveal with steps; attempts + latency persisted. |
+| F-022/F-023 Scheduler + PrereqDiagnosis | Given mastery states and gaps, when assembling each mission, then warm-up = FSRS-due topics only, workload <= 12 per mission, no topic twice within a mission, and the started mission is stable across re-entry (PBT-008). With no history, the first mission seeds mastery with a mixed placement block. Optional additional missions may revisit topics after the default mission. |
+| F-010/F-011 KidLogin + KingdomHome | Given the kid profile, when the PIN is entered (exponential lockout after 5 wrong attempts), then the session opens scoped to kid endpoints only; home shows the mission CTA, treasury and simple streak/progress stats, with no kingdom visualization or customization; a closed mid-mission session resumes that same mission. |
+| F-012/F-013 DailyMission + ExerciseRunner | Given the default mission is complete, the kid can start another bounded mission that day; each mission has a distinct identity and resumes without regeneration. When the kid answers, verdicts are deterministic (PBT-011), one retry with hint, then reveal with steps; attempts + latency persisted. Daily earn caps apply across all missions. |
 | F-014 VerdictFeedback + Report Verdict | Given any verdict, when Report is pressed, then a VerdictDispute opens with frozen context and enters deterministic re-adjudication immediately (no parent action). |
-| F-006/F-028 Dispute pipeline | Given a kid files a dispute and the answer is symbolically equivalent to the key, when re-adjudication runs, then the verdict is overturned automatically (no parent or model decision involved), remediation runs (PBT-014 invariants), a kid-facing correction notice is queued, and a corpus regression test exists before close; the pipeline uses LLM close-or-escalate classifications (PBT-018). |
+| F-028 Dispute pipeline | Given a kid files a dispute and the answer is symbolically equivalent to the key, when re-adjudication runs, then the verdict is overturned automatically (no parent or model decision involved), remediation runs (PBT-014 invariants), a kid-facing correction notice is queued, and a corpus regression test exists before close. Otherwise the case goes to a maintainer, not a parent; LLM classification (F-006, PBT-018) is deferred. |
 | F-007 InterventionSignals | Given versioned thresholds, when underlying data crosses one (streak break, completion drop, non-improving topic, retry spike, dispute-rate rise), then the signal fires with a concrete suggested action in both locales; no signal without a data-backed cause (PBT-020). |
 | F-024/F-030 Economy + RewardPolicy | Given any sequence of earn/spend/refund events (bounded model) and the default validated policy, then all docs/04 ledger invariants hold; duplicates rejected; grants within per-event and daily caps (PBT-019); TLA+ spec checks clean in TLC. |
 | F-015 RewardMoment | Given completed missions, when coins are earned, then grants follow the default RewardPolicy with daily caps and balance never negative; reward moments animate after ledger commit. Streak milestones use scheduled school days and freeze during vacation or illness. |
@@ -37,7 +36,10 @@ Deutsch and every other subject; social features and share-card export; free-tex
 answers; kid-facing chat; offline; native apps; multi-Bundesland packs; more than one
 kid per family; school/B2B distribution; gamified streak-repair purchases (coins can
 never buy back a missed day); **coin spending** (earning, ledger, and treasury are
-real; DecorationShop and KingdomEditor are flagged stubs).
+real; DecorationShop and KingdomEditor are flagged stubs). The F-003 dashboard
+(including LLM identification of weak topics) and LLM-assisted dispute triage (F-006)
+are deferred; the MVP keeps deterministic topic data for missions and the weekly
+digest, and the maintainer-backed verdict safety path.
 
 ## KPIs
 
@@ -70,8 +72,8 @@ Engineering (weekly):
 | --- | --- | --- |
 | 0 — Foundation | 1–2 | Scaffold the CLI, gates, TLC job, fake-LLM fixtures, and Hypothesis harness. Select the pilot Bundesland and review taxonomy v0.1 before exit. |
 | 0.5 — Manual validation | 1–3 | Founder and two families try manual capture, review, and weekly summaries through an approved private channel. Collect consent before real worksheets and apply the retention and redaction rules. Measure weekly adherence, review burden, and time. |
-| 1 — Ingestion | 3–4 | F-001/F-002/F-026 ingestion and retention, F-005 onboarding, F-003 dashboard, F-008 recovery, F-009 export and erasure. Choose the provider using ADR-008's consented, redacted bake-off. |
-| 2 — Trust core | 5–6 | F-020 through F-025 exercise and scheduling stack, F-010 through F-015 kid loop and rewards, F-006/F-028 dispute pipeline, F-027 boundary, F-029 locale parity, F-030 default policy. Treasury earns and displays points. F-016/F-017 remain flagged stubs. |
+| 1 — Ingestion | 3–4 | F-001/F-002/F-026 ingestion and retention (one-action review of accepted drafts), F-005 onboarding, F-008 recovery, F-009 export and erasure. Choose the provider using ADR-008's consented, redacted bake-off. |
+| 2 — Trust core | 5–6 | F-020 through F-025 exercise and scheduling stack, F-010 through F-015 kid loop and rewards (optional extra missions), F-028 dispute pipeline without F-006 automation, F-027 boundary, F-029 locale parity, F-030 default policy. Home shows treasury and basic stats, no kingdom scene. F-016/F-017 remain flagged stubs. |
 | 3 — Dogfood | 7–10 | Founder family uses the app daily. Ship F-007 intervention signals, F-031 reflection, F-032 digest, and F-033 reminders. Check KPI reporting and exercise dispute handling. |
 | 4 — Pilot | 11–16 | Three to five consented families in one region. Pre-register weeks 1–2 as onboarding and novelty, and assess sustained adherence and engagement over weeks 3–6 against the KPI targets. |
 

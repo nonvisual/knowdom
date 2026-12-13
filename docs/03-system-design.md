@@ -9,7 +9,7 @@ rationale, and revisit conditions. Implementation follows Phase 0 in
 ```mermaid
 flowchart LR
   subgraph Clients
-    P[Parent phone - photos, dashboards, dispute review]
+    P[Parent phone - photo review, signals, weekly digest]
     K[Kid tablet - missions, kingdom]
   end
   SPA[React SPA - static hosting]
@@ -272,7 +272,7 @@ knowledom/
 │       │   ├── economy/         # F-024/F-030 ledger + policy
 │       │   ├── insights/        # F-031/F-032 reflection + weekly digest
 │       │   ├── llm/             # F-027 THE ONLY model boundary
-│       │   └── disputes/        # F-006/F-028 pipeline
+│       │   └── disputes/        # F-028 pipeline; F-006 later
 │       ├── taxonomy/            # F-025 versioned data + loader
 │       └── worker.py            # procrastinate entrypoint
 ├── frontend/
@@ -412,9 +412,12 @@ ReflectionProposal, date, config) -> mission. Warm-up = top FSRS-due rusty topic
 main = current gaps + missing prerequisites, optionally re-ordered or augmented by
 the latest validated practice-reflection proposal (F-031) — recaps the LLM identified
 (e.g., multiplication behind failing division-with-remainder) are admitted only after
-closed-set, DAG-relevance, and workload validation. Workload cap <= 12 exercises;
-difficulty ramps within each block; no topic twice per day; same daily mission is
-stable across re-entry (deterministic on the day's seed).
+closed-set, DAG-relevance, and workload validation. Workload cap <= 12 exercises
+per mission; difficulty ramps within each block; no topic twice within one mission.
+The default mission is stable across re-entry (deterministic on the day's seed);
+after completion, the kid can initiate another bounded mission with its own sequence
+ID. Only one mission is active at a time; each resumes without regeneration, and
+all missions share the daily economy earn cap.
 
 The mission is assembled lazily on first open and **immutable once started** — an
 artifact confirmed mid-day affects tomorrow's assembly, never today's running
@@ -425,8 +428,8 @@ threshold with two Good ratings at least N days apart. Version the thresholds.
 Persist attempts on submission. Streaks count scheduled school days and freeze
 for vacation and illness. Difficulty ramps read difficulty bands from taxonomy data
 (docs/07). **Cold start:** day 1 has no FSRS states and no gaps — the kid gets a
-placement mission (~12 mixed exercises across the A-domain) that seeds baseline
-mastery and gives the parent a first dashboard signal; the loop never dead-ends.
+    placement mission (~12 mixed exercises across the A-domain) that seeds baseline
+    mastery and the weekly digest's topic data; the loop never dead-ends.
 Confirmed-correct items from schoolwork boost FSRS stability (capped at one step per
 artifact), so the gold tier feeds both directions; gapless days get a light
 mixed-review block.
@@ -454,17 +457,21 @@ step-by-step explanation. Attempt recorded with phase; FSRS rating emitted; econ
 grant computed from the active validated RewardPolicy (never by the model, never by
 the client).
 
-### Parent dashboard, signals, and weekly digest (F-003, F-007, F-032)
+### Parent signals and weekly digest (F-007, F-032; F-003 later)
 
-The parent gets a one-glance progress overview (current weak and rusty topics, mastery
-trends, recent missions and confirmed test outcomes) plus *intervention signals* with
-concrete suggested actions when something is off: broken ingestion streak, mission
+The MVP parent surface has *intervention signals* with concrete suggested actions
+when something is off: broken ingestion streak, mission
 completion dropping, a topic not improving despite repeated practice (prerequisite
 gap?), retry/frustration spikes, rising dispute rate. Signals are computed from
 existing structured data by deterministic, versioned thresholds — no model in the
 loop — and rendered through i18n templates in both locales. The loop's own health is
 a signal: if the parent stops photographing, the app says so instead of dying
 silently.
+
+The F-003 weak-topics dashboard, including LLM-proposed weak-topic identification,
+is deferred. Any future model proposal must be validated against confirmed gaps
+and practice history; MVP mission scheduling continues to use deterministic topic
+records without a dashboard.
 
 The weekly digest (F-032) is an async job that assembles a structured snapshot of the
 week (mastery deltas, missions completed, points earned, weak topics, open signals,
@@ -484,7 +491,7 @@ notifications are i18n-templated, scheduled by the worker (ADR-003), and opt-out
 channel. An unprompted app loses to kitchen-table friction — the adherence KPI needs
 a trigger.
 
-### Dispute pipeline (F-014 report button, F-006, F-028)
+### Dispute pipeline (F-014 report button, F-028; F-006 later)
 
 Parents never triage disputes (the parent is the bottleneck; the parent's minute is
 spent photographing). The pipeline:
@@ -497,12 +504,10 @@ spent photographing). The pipeline:
    was right: automatic overturn -> remediation (attempt corrected, mastery + FSRS
    recomputed, economy compensated via refund entries) + kid-facing correction notice
    next session + regression-test task. No model, no human involved.
-3. **Triage queue** (re-adjudication upheld, async job): the `dispute_triage` LLM port
-   *classifies* each case — close-as-upheld or escalate-to-maintainer; never overturn
-   (AGENTS.md rule 1: LLM output never mutates state). Ambiguous exercise wording,
-   notation traps, faulty distractors escalate.
-4. **Maintainer review** (the founder, batched, via the `knowdom disputes` CLI): the
-   only actor besides re-adjudication that can overturn.
+3. **Maintainer review** (unresolved after re-adjudication, batched via the
+    `knowdom disputes` CLI): the only actor besides re-adjudication that can
+    overturn. LLM close-vs-escalate classification (F-006) is deferred; the MVP
+    never automatically closes an unresolved case.
 
 All closed disputes append to the dispute corpus (docs/05): overturned -> blocking
 regression test; upheld -> stability case. Escapes drive the escape-rate KPI
@@ -520,9 +525,9 @@ active policy version) with an idempotency key per (cause, id); hard daily earn 
 are enforced at the ledger. Dispute compensation is capped at the current balance:
 debt is forgiven, balances never go negative, and past spends are never
 retroactively invalidated (encoded in the TLA+ spec, ADR-005). Spends (stubbed in
-v1, ADR-009): decoration catalog, server-validated layout. The v1 kingdom is styled
-to be screenshot-worthy; the share-card render pipeline returns with the unstubbed
-economy (F-018, Later).
+v1, ADR-009): decoration catalog, server-validated layout. The MVP home shows
+the treasury and basic progress stats, without a visual kingdom; presentation
+and share-card rendering return after the MVP (F-018, Later).
 
 ## API surface sketch
 

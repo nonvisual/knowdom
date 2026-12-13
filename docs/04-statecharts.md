@@ -11,7 +11,7 @@ stateDiagram-v2
     [*] --> KidPinEntry
     KidPinEntry --> KingdomHome : PIN ok
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
-    KingdomHome --> MissionBriefing : start today's mission
+    KingdomHome --> MissionBriefing : start default mission or optional extra
     MissionBriefing --> WarmUp : begin with due topics
     MissionBriefing --> Practice : placement or no warm-up due
     WarmUp --> ExercisePrompt
@@ -28,7 +28,7 @@ stateDiagram-v2
     Practice --> ExercisePrompt : next practice or placement exercise
     VerdictCorrect --> MissionComplete : final exercise resolved
     Reveal --> MissionComplete : final exercise resolved
-    MissionComplete --> KingdomHome : no grant due
+    MissionComplete --> KingdomHome : no grant due (extra mission remains available)
     MissionComplete --> RewardMoment : coins granted (ledger entry)
     RewardMoment --> KingdomHome
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
@@ -37,8 +37,11 @@ stateDiagram-v2
 
 Invariants:
 
-- A mission is at most one per kid per day and is deterministic for (kid, date): re-entry
-  resumes the same mission, never regenerates.
+- The default mission is deterministic for (kid, date). The kid may start additional
+  bounded missions after completing the previous mission; each has a distinct
+  (kid, date, sequence) identity and re-entry resumes it without regeneration.
+  At most one mission is active per kid at a time; per-mission workload caps and
+  daily economy caps apply across the sequence.
 - No verdict is ever displayed without a persisted `ExerciseAttempt` and verifier trace.
 - The Report Verdict control is reachable in `VerdictCorrect`, `VerdictIncorrect`,
   `RetryWithHint`, and `Reveal` states (disputing a correct verdict is allowed — a wrong
@@ -48,7 +51,8 @@ Invariants:
 - Warm-up block contains only FSRS-due topics; practice contains only open-gap topics
   and prerequisite topics plus validated reflection recaps (F-031). Day-one
   placement and gapless mixed review draw from the verified exercise pool. All
-  paths enforce the workload cap and keep topics unique.
+  paths enforce the per-mission workload cap and keep topics unique within each
+  mission. Extra missions may revisit previously practiced topics.
 
 ## 2. Artifact pipeline (F-001, F-002, F-020, F-026) — TLA+-specified
 
@@ -119,16 +123,14 @@ Event rules (the statechart is deliberately trivial; the *invariants* carry the 
 - v1 exposes earning and treasury. The future spend transition requires a catalog
   item at its server-side price.
 
-## 4. Verdict dispute lifecycle (F-014, F-006, F-028)
+## 4. Verdict dispute lifecycle (F-014, F-028; F-006 later)
 
 ```mermaid
 stateDiagram-v2
     [*] --> Open : Report Verdict pressed (context frozen, reason recorded)
     Open --> ReAdjudicating : immediate, in-process
     ReAdjudicating --> Overturned : symbolic equivalence says kid was right (escape)
-    ReAdjudicating --> TriageQueued : verdict upheld by re-adjudication
-    TriageQueued --> ClosedUpheld : pipeline accepts close classification and corpus entry
-    TriageQueued --> MaintainerReview : LLM triage escalates
+    ReAdjudicating --> MaintainerReview : unresolved by re-adjudication
     MaintainerReview --> Overturned : maintainer decides verdict was wrong
     MaintainerReview --> ClosedUpheld : maintainer upholds and corpus entry exists
     Overturned --> Remediation
@@ -141,14 +143,14 @@ Invariants:
 
 - The parent is never a required actor in any dispute transition — no parent-facing
   triage queue exists; parents see disputes read-only at most.
-- Only deterministic re-adjudication or a human maintainer can overturn; LLM triage
-  output is classification-only (close/escalate) and can never reach an `Overturned`
-  state (mirrors AGENTS.md rule 1: LLM output never mutates state).
+- Only deterministic re-adjudication or a human maintainer can overturn. Future
+  F-006 LLM classification is not part of the MVP and can never reach an
+  `Overturned` state (AGENTS.md rule 1: LLM output never mutates state).
 - A dispute can only be closed as `ClosedOverturned` if a regression test referencing
   the dispute ID exists in the corpus and passes (CI checks the reference).
 - `Open` freezes the full context (exercise payload, answer key, verifier trace,
   attempt); later edits to the exercise cannot invalidate the case.
-- The deterministic pipeline executes closure after accepting the classification and recording the corpus case.
+- The MVP pipeline executes closure after maintainer review and recording the corpus case.
 - Disputes are rate-limited per kid (cap on open cases and temporary cooldown after three dismissed cases) — cheap to file, impossible
   to farm: overturns are decided by math or a maintainer, never by insistence.
 - Every overturn increments the verifier escape rate and must produce its corpus entry

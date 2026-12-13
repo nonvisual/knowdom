@@ -81,8 +81,8 @@ so intent is clear:
    session runner implements the chart as a machine (XState), and PBT asserts reachable
    states stay within it.
 8. **Verdict disputes are never triaged by parents.** Deterministic re-adjudication
-   resolves what math can resolve; the rest is LLM-classified and maintainer-decided,
-   and LLM triage is classification-only — it can never overturn. Every verdict dispute
+   resolves what math can resolve; the rest are maintainer-decided in the MVP.
+   Later F-006 LLM triage is classification-only — it can never overturn. Every verdict dispute
    becomes a regression test (or corpus stability entry) before the case is closed.
    Escapes are the metric the whole trust architecture exists to drive to zero.
 

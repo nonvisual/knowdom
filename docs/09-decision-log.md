@@ -51,3 +51,33 @@ Each entry must include:
   [docs/10-pr-review-agent.md](10-pr-review-agent.md).
 - **References:** [PR #3](https://github.com/nonvisual/knowdom/pull/3), this review-policy
   change.
+
+### DEC-002 — Simplify pilot review, insights, disputes, and kid loop
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner)
+- **Context:** The feature-map review found friction in parent confirmation and excessive
+  MVP scope in inferred insights, automated triage, and kingdom presentation. A single
+  daily mission would also prevent a motivated kid from continuing.
+- **Options considered:** Keep the existing review and one-mission-per-day plan with
+  all insights and triage in MVP; or simplify the parent and kid loops while deferring
+  advanced inference, triage automation, and kingdom presentation.
+- **Decision:** Make F-002 confirmation one action for the common accepted draft, with
+  corrections optional. Defer F-003 WeakTopicsDashboard, including LLM identification
+  of weak topics; retain deterministic topic data for missions and the weekly digest.
+  Defer F-006 LLM-assisted triage, but retain F-014/F-028 deterministic re-adjudication and
+  maintainer review in MVP. F-011 MVP is mission access, treasury/economy, and
+  simple stats only, with no kingdom customization or visualization. F-012 has a
+  bounded default daily mission and permits kid-initiated additional bounded missions
+  the same day.
+- **Rationale:** Reduce parent friction and implementation complexity without removing
+  the verdict safety path or preventing voluntary practice.
+- **Consequences:** Extra missions need distinct identities, per-mission limits and
+  idempotent rewards under the existing daily earn cap. Maintainers handle unresolved
+  disputes without model classification in MVP. Rich weak-topic inference, automated
+  dispute triage, and visual kingdom presentation can be revisited later. This
+  supersedes the v1 visual-kingdom assumption in D-20 of docs/08; prior review
+  findings remain historical.
+- **References:** [docs/02-feature-map.md](02-feature-map.md),
+  [docs/04-statecharts.md](04-statecharts.md), [docs/06-mvp-scope.md](06-mvp-scope.md);
+  feature-map review, PR to follow.
