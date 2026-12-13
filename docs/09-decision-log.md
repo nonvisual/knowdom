@@ -68,3 +68,41 @@ Each entry must include:
   unresolved disputes go to maintainers. Supersedes D-20's v1 visual-kingdom assumption.
 - **References:** [Feature map](02-feature-map.md), [statecharts](04-statecharts.md),
   [MVP scope](06-mvp-scope.md), [PR #6](https://github.com/nonvisual/knowdom/pull/6).
+
+### DEC-003 — Pilot-readiness contracts for capture, practice, grading, and privacy
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; confirmed in issue #7 implementation discussion).
+- **Context:** The simplified MVP in DEC-002 leaves ambiguous the reliability of
+  one-action confirmation, extra-mission scheduling, dispute acceptance, photo
+  handling, and which model features the first pilot actually needs.
+- **Options considered:** Keep permissive equivalence for automatic dispute
+  overturns or preserve the frozen exercise rule; update FSRS for every same-day
+  attempt or reserve stability changes for distinct days; carry unfinished extras
+  across midnight or close them at the day boundary; accept EU residency *or*
+  zero-data-retention contracts or require EU-region inference; send sheets with
+  visible identifiers to a provider or redact before transfer/manual-entry
+  fallback; retain LLM digest prose, drill drafting, and reflection in the first
+  pilot or defer each pending evidence.
+- **Decision:** Re-adjudicate only against the frozen exercise and acceptance rule;
+  suspected wording or policy defects go to a maintainer. Same-day extra-mission
+  attempts do not advance FSRS; unfinished extras close at the Europe/Berlin day
+  boundary and late submissions are rejected. Require EU-region inference and
+  removal of visible identifiers before provider processing (otherwise manual
+  entry); photo bytes have an absolute seven-day expiry from upload, including
+  stalled jobs. The first pilot uses deterministic weekly summaries and verified
+  templates; LLM digest prose, drill drafting, and practice reflection are deferred
+  pending separate evidence.
+- **Rationale:** Honor the original grading promise, prevent repeat farming and
+  ambiguous midnight rewards, avoid sending kid identifiers to external inference,
+  bound exposure under worker failure, and test the schoolwork-to-practice loop
+  without optional model-dependent features.
+- **Consequences:** Align ADR-002, ADR-004, acceptance criteria, statecharts, and
+  PBT-018. Explicit Postgres concurrency, erasure-race, and real-document quality
+  evidence remain pilot gates, not claims of completed verification. Supersedes
+  ADR-002's EU-or-ZDR provider criterion, docs/03's permissive dispute rule, and
+  the initial-pilot assumptions for F-031/F-032 and LLM drill drafts; later
+  expansion requires a new decision.
+- **References:** [Issue #7](https://github.com/nonvisual/knowdom/issues/7),
+  [system design](03-system-design.md), [MVP scope](06-mvp-scope.md),
+  [verification charter](05-verification-charter.md).

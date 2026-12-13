@@ -62,6 +62,16 @@ fixtures and publishes a video on the PR. The charter defines the attachment and
 artifact-link routes. Capture and publication belong to the UI PR workflow when
 Phase 0 scaffolds the CLI and CI.
 
+## D. Issue #7 pilot-readiness disposition
+
+[DEC-003](09-decision-log.md#dec-003--pilot-readiness-contracts-for-capture-practice-grading-and-privacy)
+supersedes the pilot-facing assumptions in D-04 (LLM scenario slots), D-07
+(interpretation of the 1% verdict audit), D-08 (provider legality before
+the bake-off), D-09 (absolute expiry while jobs stall), D-11 (unfinished
+extras at midnight), and the earlier F-031/F-032 scope. The historical
+rows above remain intact; current contracts live in docs/02–06. Grading
+replay uses the frozen acceptance rule, not permissive value equivalence.
+
 ## Maintenance
 
 - New decisions and review dispositions append rows here; entries are append-only

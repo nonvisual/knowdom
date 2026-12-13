@@ -78,8 +78,8 @@ one-glance progress overview: what the kid currently struggles with, how mastery
 trending, and — when something is not working — a concrete intervention hint (mission
 completion dropped off, a topic is not improving despite practice, frustration
 patterns, a broken ingestion streak). A weekly digest (F-032) summarizes progress,
-points earned, and recommendations — LLM-written prose around deterministic figures,
-in the parent's locale. Time budget: under one minute per session.
+points earned, and recommendations — deterministic locale templates in the first
+pilot, with optional LLM prose deferred. Time budget: under one minute per session.
 Value sought: knows what the kid is weak at without grading anything or nagging
 anyone, and knows when to step in without watching every session. The parent is the
 bottleneck of the whole loop — the app is dead if photographing dies, so the app
@@ -137,12 +137,14 @@ preferred. Written parental consent before onboarding.
 - GDPR-K: parental consent for minors (Germany applies the strict 16 default; consent
   records are a first-class entity, captured at onboarding (F-005)).
 - Photographs of schoolwork can contain names, class, teacher names, grades. Therefore:
-  EXIF stripped on ingest, photos held only for the extraction window, deleted after
-  parent confirmation (retention job with tests), derived structured data only
-  thereafter.
+  EXIF stripped on ingest, visible identifiers removed before provider transfer
+  (or manual entry), photos deleted within 24 hours of confirmation/discard and
+  no later than seven days after upload even if extraction stalls; derived
+  structured data only thereafter.
 - A DPIA-lite is written before the pilot (see [docs/06](06-mvp-scope.md) checklist).
-- LLM inference: EU-hosted or zero-data-retention contracted providers only, behind a
-  swappable provider port (ADR-002). Supabase EU region for the database.
+- LLM inference: verified EU-region processing (zero-data-retention alone is
+  insufficient), behind a swappable provider port (ADR-002). Supabase EU region
+  for the database.
 - Share cards carry kingdom names, never real names or photos of children.
 
 ## Non-goals for v1 (explicit)
@@ -171,8 +173,9 @@ taxonomy packs.
 ## Success metrics
 
 Product KPIs and the pilot plan live in [docs/06-mvp-scope.md](06-mvp-scope.md). The
-headline metrics: parent-loop adherence (>= 3 ingestion sessions/week sustained),
-kid engagement (>= 3 missions/week), per-tier extraction precision, verdict
-correctness (100% of shipped answer keys), and **the verifier escape rate
-(<= 0.1% across disputes and the weekly audit sample, trending to zero, every
-escape becomes a regression test)**.
+headline metrics: parent-loop adherence (>= 3 ingestion sessions/week sustained,
+with captured/eligible opportunities), kid engagement (>= 3 default missions/week,
+with extras and distinct practice days separately), independently labeled
+per-tier extraction quality, and verdict correctness (100% of shipped answer
+keys). Report verdicts, audit sample size, audit-found and dispute-found escapes
+separately; detected escapes are a lower bound, not proof of a 0.1% true rate.
