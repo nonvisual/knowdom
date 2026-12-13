@@ -214,3 +214,30 @@ Each entry must include:
 - **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
   [feature map](02-feature-map.md), [MVP scope](06-mvp-scope.md),
   [milestones](12-mvp-vertical-milestones.md).
+
+### DEC-007 — One-exercise first mission for one confirmed topic
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; chose the short one-exercise
+  M1 mission in response to the milestone contract review).
+- **Context:** The M1 fixture has one confirmed incorrect topic, while the
+  mission contract permits a topic only once per mission. Several exercises
+  on that same topic would violate the documented uniqueness invariant.
+- **Options considered:** A short one-exercise first mission; several
+  exercises on the same topic with a revised uniqueness rule; or a fixture
+  with multiple distinct confirmed topics.
+- **Decision:** Preserve one exercise per topic per mission. The M1 first
+  mission may have exactly one verified exercise targeting the sole confirmed
+  incorrect topic. The workload limit is a maximum, not a minimum; later
+  missions may contain more exercises when more distinct eligible topics
+  exist. Do not pad the first mission with unrelated placement exercises.
+- **Rationale:** Keep the first mission grounded in confirmed schoolwork
+  without silently weakening the scheduling invariant or inventing topics
+  the parent did not confirm.
+- **Consequences:** M1's synthetic fixture and E2E proof must assert the
+  single topic/exercise, persisted verdict and linked parent result. Describe
+  the shorter first mission honestly; the default ~10-minute duration is a
+  general target, not a minimum for this one-topic cold start.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [mission statechart](04-statecharts.md),
+  [vertical milestones](12-mvp-vertical-milestones.md).

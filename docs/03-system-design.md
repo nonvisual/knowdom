@@ -356,24 +356,34 @@ parent cannot produce an identifier-free, legible photo, no upload or first
 mission occurs. The kid may sign in and see a waiting state until the parent
 confirms a photographed result (DEC-005, superseded in part by DEC-006).
 
-`photo -> optional on-device crop/mask (M2 only) -> parent previews the
-entire resulting page and confirms no visible names, class, teacher or
-other identifiers (retake if unsafe) -> on-device
-EXIF strip and deterministic preprocess (resize to the bake-off-decided
-resolution, WebP, pure-function contrast pass; hashes of processed bytes are
-stable) -> upload processed bytes only -> server EXIF strip + content hash
+`photo -> local preview of original (never uploaded) -> optional on-device
+crop/mask (M2 only) -> on-device EXIF strip and deterministic preprocess
+(resize to the bake-off-decided resolution, WebP, pure-function contrast pass;
+hashes of processed bytes are stable) -> parent previews the **exact final
+upload image** and confirms no visible names, class, teacher or other
+identifiers, and that every relevant problem and mark in the original remains
+legible (otherwise retake or adjust the crop before upload) -> upload only
+approved processed bytes -> server EXIF strip + content hash
 (on received bytes) -> dedupe check ->
 store (absolute upload-time retention deadline) ->
 extraction job -> EU-region vision LLM (closed-set topic IDs; prompt also forbids
 transcribing personal names) -> Pydantic validation + repair-retry (<= 2) ->
 deterministic PII-pattern scrubber over the raw draft before persistence -> parent
 review UI (grouped by proposed verdict; lightweight corrections to extracted
-fields, retake/reprocess or discard for failed, incomplete or uncertain
+fields, retake a new photo or discard for failed, incomplete or uncertain
 extraction; never type missing problems) -> confirm -> gap computation
 (deterministic: confirmed failures ->
 topics; partial-credit items -> gaps at reduced severity; prereq analysis over DAG)
 -> next mission plan -> photo bytes and raw drafts deleted within 24h (retention job,
 tested)`.
+
+Retake discards the old artifact, creates a new upload and extraction job with
+new image bytes/hash and a new upload-time retention deadline. An identical
+resubmission remains a duplicate and never starts another job. Only bounded
+automatic worker/schema retries reuse the existing artifact and deadline;
+there is no parent-initiated same-image reprocessing. A confirmed receipt
+and its later practice result reference only the new confirmed document,
+never the discarded attempt.
 
 Discard unreviewed drafts at seven days after upload and notify the parent. Delete
 duplicate bytes immediately and purge discarded bytes and raw drafts within 24
@@ -388,6 +398,10 @@ M2 can also crop/mask locally. The app does not claim automatic PII detection.
 Prompt-level "do not transcribe names" and post-extraction scrubbing are
 defense in depth, not pre-upload redaction. Temporary photo storage is
 permitted only within the F-026 retention window, never as an archive.
+The comparison/attestation is a parent safety gate, not automatic detection
+of omitted work; separately labeled whole-document evaluation remains the
+pilot quality gate. A crop that removes a relevant item must be rejected
+before upload, even if the remaining extracted items are individually valid.
 
 Multi-page tests upload as a `Document` group (one review session per document).
 Homework has no teacher marks: the system computes correctness (transcribed answer
@@ -403,7 +417,7 @@ assessment (teacher mark where applicable, computed answer for homework), and
 closed-set topic mapping; the parent sees the complete item count and proposed
 topics before confirming. Missing pages/items, uncertain marks/answers, unmapped
 topics, or a failed extraction block one-action confirmation: show the uncertainty,
-allow corrections to extracted fields, retake/reprocess or discard; never
+allow corrections to existing extracted fields, retake a new photo or discard; never
 require typing missing problems and never silently count absent items
 as correct. Confirmation records a small receipt with document ID, confirmed
 item count, topic IDs/names and whether they inform the next *unstarted* mission
@@ -414,7 +428,7 @@ parent-visible practice result link back to the same confirmed document.
 accepted-unchanged as a proxy for accuracy. By artifact tier and pipeline
 resolution report detected and omitted items (including missing pages), wrong
 answer transcriptions, incorrect teacher marks and topic mappings, abstentions,
-retake/reprocess share and item count, and median active review time including
+retake share and item count, and median active review time including
 correction. Keep denominators (labeled documents/items, reviewed items, marked
 items) and uncertainty intervals visible; do not score abstentions as correct.
 Count uploads per eligible schoolwork opportunity as well as uploads per week;
@@ -473,7 +487,10 @@ main = current gaps + missing prerequisites, optionally re-ordered or augmented 
 a validated practice-reflection proposal after the first pilot — recaps the LLM identified
 (e.g., multiplication behind failing division-with-remainder) are admitted only after
 closed-set, DAG-relevance, and workload validation. Workload cap <= 12 exercises
-per mission; difficulty ramps within each block; no topic twice within one mission.
+  per mission; difficulty ramps within each block; at most one exercise per
+  topic within a mission. With only one confirmed incorrect topic on the first
+  sheet, the first mission has exactly one exercise on that topic (DEC-007);
+  do not fill it with inferred prerequisites or generic placement.
 The default mission is stable across re-entry (deterministic on the day's seed);
 after completion, the kid can initiate another bounded mission with its own sequence
 ID. The start/resume request uses a stable idempotency key and returns the

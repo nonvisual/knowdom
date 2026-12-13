@@ -1,6 +1,7 @@
 # MVP Vertical Milestones
 
-Status: proposed delivery sequence. Scope and trust contracts remain in
+Status: proposed delivery sequence, **not an execution-ready issue backlog**.
+Scope and trust contracts remain in
 [docs/02](02-feature-map.md), [docs/05](05-verification-charter.md), and
 [docs/06](06-mvp-scope.md). [DEC-005](09-decision-log.md#dec-005--confirmed-schoolwork-before-first-mission)
 replaces the generic day-one placement rule: the first practice is based on
@@ -41,16 +42,30 @@ horizontal milestone or a shortcut around that safety component.
 an unedited photo of a single-page marked arithmetic sheet already free of
 visible identifiers, previews the whole page and confirms it is safe to
 upload. If framing is unsuitable, they retake it; M1 has no crop/mask editor.
-The extraction job returns a complete, legible, unambiguous draft with one mapped incorrect
-item. The parent sees the item/topic, confirms in one action, and gets a
+The extraction job returns a complete, legible, unambiguous draft with one
+mapped incorrect item. The parent sees the item/topic, confirms in one
+action, and gets a
 document-linked receipt with the next unstarted practice date. The kid signs
-in with PIN, completes a bounded mission with verified numeric exercises
-targeting **that confirmed topic**, receives retry/hint/reveal and a persisted
+in with PIN, completes a **one-exercise** mission with a verified numeric
+exercise targeting **that confirmed topic**, receives retry/hint/reveal and a persisted
 verdict, can report it, earns a bounded committed reward, and returns home.
 The parent opens the result linked to the photographed document. Refresh and
 re-entry preserve the document, mission, attempts, dispute, and balance.
 Before confirmation, the kid sees a waiting state; uploading alone never
 creates practice or mastery.
+
+**Named synthetic fixture contract:** `m1-a4-single-error` is one
+identifier-free, single-page marked sheet with exactly one legible incorrect
+written-addition item (for example `47 + 28 = 65`, marked incorrect), mapped
+to the reviewed taxonomy's `A4` topic. The independent key is `75`; the
+fake extraction returns one item and no omissions/uncertainty. Its first
+mission has exactly one verified `A4` numeric exercise, persisted attempt(s),
+and a result linked to this confirmed document. The actual fixture asset,
+taxonomy version and immutable expected payload are pinned in the
+implementation issue before coding; if the reviewed taxonomy changes the
+ID, update this contract by human review rather than silently remapping it.
+DEC-007 preserves the one-exercise-per-topic rule; a ~10-minute mission is
+the normal target, not a minimum for this one-topic first day.
 
 - **Deliver together:** F-005 onboarding, consent, pairing, moderated kingdom
   name and initial ledger grant; F-001 single-page identifier-free capture,
@@ -81,15 +96,44 @@ creates practice or mastery.
   retake before upload when a synthetic identifier appears. The complete
   `--flow F-001` (including incomplete drafts and crop/mask) exits M2.
 
+**M1 implementation handoff (ordered issue-sized slices, not tickets yet):**
+
+1. Establish the reviewed taxonomy subset, `m1-a4-single-error` fixture,
+   typed photo/document/draft/receipt/mission/attempt/ledger contracts and
+   deterministic fake extraction output. Prove schema, topic and fixture
+   consistency without claiming a runnable user journey.
+2. Deliver parent auth/consent, identifier-free capture/preview/retake,
+   on-device and server EXIF removal, temporary upload, extraction worker,
+   idempotency, expiry, erasure and family isolation. Verify synthetic upload,
+   duplicate and erasure races against the contracts from slice 1.
+3. Deliver complete-draft review, parent confirmation, gap/receipt persistence
+   and rejection/retake paths. Verify no unconfirmed mission or mastery and
+   that a discarded artifact has no confirmation receipt.
+4. Deliver the verified single-topic exercise, one-exercise scheduler, kid
+   PIN/waiting state, runner, verdict/retry/dispute and bounded committed
+   reward. Verify deterministic core and persistence independently.
+5. Connect parent result to the confirmed document; run the integrated
+   browser journey, properties, exercise/TLC gates and independently recorded
+   UI journey for the M1 **checkpoint**, not for each preceding slice.
+
+Before creating implementation issues, pin API/data contracts and fixture
+bytes, choose issue boundaries with the issue planner under docs/11, and
+map each issue to its own focused proof. Do not mark the milestone complete
+from isolated slice tests or waive its integrated exit gate.
+
 ## M2 — Realistic schoolwork still produces trustworthy practice
 
 **Recorded journey:** A synthetic multi-page marked worksheet has a visible
 identifier, both correct and incorrect items, partial credit, and one
-ambiguous/missing extraction item. Before any upload, the parent crops or
-masks the identifier **on-device**, previews the whole processed page, then
-uploads only that version. The parent cannot one-click confirm the incomplete
-draft; they retake/reprocess the sheet (or discard), correct an extracted
-mark/topic if necessary, then confirm one complete document. The
+ambiguous/missing extraction item. The parent previews the original locally,
+crops or masks the identifier **on-device**, compares the original with the
+**final preprocessed upload image** after resize/contrast, and confirms all
+relevant problems and marks are still legible. If cropping hides a problem,
+they reject that crop, adjust it or retake before upload. Only the approved
+final version is uploaded. The parent cannot one-click confirm the incomplete
+draft; they discard that attempt and retake a **new photo** with different
+image bytes (or discard without replacement), correct an existing extracted
+mark/topic if necessary, then confirm one complete new document. The
 receipt lists the confirmed topics. The kid practices the resulting topics
 using all four structured answer types and vetted word-problem templates;
 the parent sees a linked result. If no legible identifier-free image can be
@@ -97,9 +141,10 @@ made, the upload stops; there is no request to type problems. Parent
 password and locked kid PIN recovery are also demonstrable without losing
 the photo-linked history.
 
-- **Finish:** F-001 optional on-device crop/mask and processed-byte-only
+- **Finish:** F-001 optional on-device crop/mask, original-versus-final
+  preview/completeness approval and final-byte-only
   transfer; F-002 multi-page completeness, extracted-field correction and
-  retake/reprocess path, partial credit and correct-item mastery signal;
+  new-photo retake path, partial credit and correct-item mastery signal;
   F-008 both recovery paths;
   F-013 MCQ/numeric/fraction/value+unit inputs and latency; F-020/F-021
   verified parameterized drills and vetted word-problem templates across
@@ -108,14 +153,16 @@ the photo-linked history.
   started mission. M1 privacy, erasure, dispute, and reward guarantees apply
   to every additional item and answer type.
 - **Exit proof:** Full `knowdom e2e --flow F-001` including incomplete-draft
-  retake and local crop/mask, plus prior journeys and a recording of this
+  retake/new artifact, duplicate-hash no-op, local crop/mask and a parent-
+  rejected crop hiding an item, plus prior journeys and a recording of this
   multi-page-to-linked-result path. Run `knowdom check`, exercise suite and
   both TLC specs. PBT-002's 1,000 sampled cases, human-reviewed template
   golden cases, PBT-003–007/011/017, family scoping and recovery tests cover
   missing items, partial credit, acceptance policies and all answer formats.
   Verify that the original with visible identifiers is never transmitted,
-  stored or sent to inference. No inferred omissions silently become
-  confirmed gaps.
+  stored or sent to inference; the discarded attempt has no receipt, and
+  the confirmed new document alone links to the result. No inferred
+  omissions silently become confirmed gaps.
 
 ## M3 — Photos drive safe practice across days and extra missions
 
@@ -155,7 +202,8 @@ the photo-to-practice history, separate default/extra completions, distinct
 practice days, weak topics and points. The parent can export and erase the
 family; the kid still completes verified, rewarded missions.
 
-- **Finish:** F-007 versioned signals/actions; F-032 deterministic
+- **Finish:** F-027 verified actual EU provider processing route (no real
+  photos before pilot authorization); F-007 versioned signals/actions; F-032 deterministic
   locale-complete digest over a stored snapshot; F-033 channel preferences,
   PWA push/email fallback, delivery idempotency, weekly photo nudge and
   after-school reminder; F-005 install guidance; F-001 eligible-opportunity
@@ -174,21 +222,30 @@ family; the kid still completes verified, rewarded missions.
   erasure/concurrency on Postgres, and the full linked outcome. Synthetic
   recordings alone do not satisfy these real-world gates.
 
-## Complete MVP feature allocation
+## MVP feature allocation and evidence levels
 
-An ID in an earlier checkpoint can gain coverage later. **Complete** means
-the feature's MVP acceptance criteria in docs/02 and docs/06 have exit
-evidence; it does not waive the pilot's separate real-world gates.
+**M1 slice** means implemented and tested for the synthetic first-photo
+journey, **not** full MVP acceptance for every feature it touches. **Full
+MVP by** means the docs/02 and docs/06 acceptance criteria have checkpoint
+proof; a later checkpoint may extend an already implemented slice. **Pilot
+gate** means separately reviewed permission to process real family photos,
+including actual EU provider route, consent and privacy evidence. No
+synthetic-only checkpoint or fake provider satisfies that gate.
 
-| Complete by | Feature IDs | What changes across checkpoints |
+| Full MVP by | Feature IDs | Earlier slice / completion boundary |
 | --- | --- | --- |
-| M1 | F-009, F-014, F-024, F-025, F-026, F-027, F-028, F-029 | First-photo safety, erasure, trust, and locale foundations cannot be deferred. |
-| M2 | F-002, F-008, F-010, F-013, F-020, F-021 | M1's single clean item expands to incomplete/multi-page review, recovery, all answer types and vetted templates. |
-| M3 | F-011, F-012, F-015, F-022, F-023, F-030 | M1's verified targeted mission expands to FSRS, extra missions, prerequisite diagnosis and streaks. |
-| M4 | F-001, F-005, F-007, F-032, F-033 | M1's photo/consent path gains eligible-opportunity reporting and install guidance after M2's crop/mask; also signals, digest and reminders. |
+| M1 | F-014, F-025, F-026, F-028 | First-photo verdict/dispute, reviewed taxonomy and retention gates work with synthetic evidence. |
+| M2 | F-002, F-008, F-010, F-013, F-020, F-021 | M1's review, PIN and numeric template slice expands to incomplete/multi-page review, recovery, answer types and vetted templates. |
+| M3 | F-009, F-011, F-012, F-015, F-022, F-023, F-024, F-030 | M1 implements erasure, ledger/cap and targeted mission; M3 proves Postgres extraction/erasure races, concurrent starts, retry submissions and the shared atomic cap across extra missions. |
+| M4 | F-001, F-005, F-007, F-027, F-029, F-032, F-033 | M1 implements identifier-free capture, consent, strict model schema/port and keys on shipped routes; M2 adds crop/mask; M4 completes opportunity reporting, install guidance, route parity, EU provider-route evidence, signals, digest and reminders. |
 | Stubbed at M4 | F-016, F-017 | Placeholder only; no spending or editor behavior. |
 
-This accounts for every **MVP** and **Stub** ID in docs/02. Its **Later**
+F-027's M1 fake-provider/schema proof is **synthetic implementation**, not
+EU processing proof; M4 must document the verified actual route before
+real-photo pilot authorization. F-024's M1 ledger proof is not the M3
+Postgres cross-mission atomic-cap proof. The pilot gate remains separate
+even after full MVP acceptance. This accounts for every **MVP** and **Stub**
+ID in docs/02. Its **Later**
 IDs (F-003/F-004/F-006/F-018/F-031/F-042/F-044/F-045) remain outside
 the milestones. Each future issue should name its F-IDs, the photo-to-result
 journey it advances, and criterion-to-proof mapping; follow
