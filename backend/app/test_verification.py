@@ -14,6 +14,18 @@ GIT = ["git", "-c", "user.name=Knowdom fixture", "-c", "user.email=fixture@examp
 FAST_FIXTURES = (
     ("backend/app/api.py", "\nmissing_fixture_symbol()\n", "Undefined name"),
     ("backend/app/api.py", '\nfixture_type: int = "wrong"\n', "Incompatible types"),
+    (
+        "backend/app/api.py",
+        "\ndef fixture_probe() -> None:\n"
+        "    from app.repositories.database import make_engine\n"
+        "    make_engine('postgresql://localhost/unused')\n",
+        "API must go through a service for database access BROKEN",
+    ),
+    (
+        "backend/app/services/readiness.py",
+        '\nfixture_model = __import__("openai")\n',
+        "Use a provider method behind app.services.llm",
+    ),
     ("frontend/src/main.tsx", '\nexport const fixtureType: number = "wrong";\n', "TS2322"),
     (
         "frontend/index.html",
