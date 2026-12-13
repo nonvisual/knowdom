@@ -12,7 +12,11 @@ and let the kid build a kingdom that grows with how they practice.
 ## The loop
 
 1. **Trigger.** A Klassenarbeit comes home for a parent signature, or the daily homework
-   lands on the kitchen table. The parent photographs it (tests, homework, class work).
+   lands on the kitchen table. Onboarding's first task is to photograph that
+   schoolwork (tests, homework, class work), framing visible identifiers
+   outside the shot. M2 adds optional on-device crop/mask tools before upload.
+   If a safe photo cannot be made, retake it; without a confirmed photo, the
+   kid waits rather than starting generic placement exercises.
 2. **Extraction.** The system extracts what the kid got right and wrong, mapped onto the
    frozen curriculum taxonomy ([docs/07](07-curriculum-taxonomy.md)). The parent reviews
     and confirms accepted drafts in one action, correcting individual items only
@@ -23,7 +27,9 @@ and let the kid build a kingdom that grows with how they practice.
    division-with-remainder failing may mean recapping division, or multiplication even
    earlier. Proposals are validated against the taxonomy and workload caps before they
    shape missions (F-031).
-4. **Training.** The kid does a bounded default daily mission in-app (~10 min), with
+4. **Training.** After the parent confirms schoolwork, the kid's first
+   mission targets its topics. The kid does a bounded default daily mission
+   in-app (~10 min), with
     optional additional bounded missions on the same day: warm-up on rusty topics
     plus practice on current gaps. Exercises are generated from a hybrid pipeline
    (parameterized templates + LLM drafts), and **every answer key is SymPy-verified
@@ -137,8 +143,8 @@ preferred. Written parental consent before onboarding.
 - GDPR-K: parental consent for minors (Germany applies the strict 16 default; consent
   records are a first-class entity, captured at onboarding (F-005)).
 - Photographs of schoolwork can contain names, class, teacher names, grades. Therefore:
-  EXIF stripped on ingest, visible identifiers removed before provider transfer
-  (or manual entry), photos deleted within 24 hours of confirmation/discard and
+   EXIF stripped on-device and on ingest, visible identifiers absent from the
+   uploaded image, photos deleted within 24 hours of confirmation/discard and
   no later than seven days after upload even if extraction stalls; derived
   structured data only thereafter.
 - A DPIA-lite is written before the pilot (see [docs/06](06-mvp-scope.md) checklist).

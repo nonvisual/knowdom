@@ -71,9 +71,9 @@ in PR evidence when its module changes:
 | PBT-003 | MCQ: exactly one correct option; distractors pairwise distinct | generation |
 | PBT-004 | Zahlenraum constraints hold (operand bounds, denominator set, decimal places, units) — from taxonomy data, not hardcoded | generation + taxonomy |
 | PBT-005 | Exercises are solvable: subtraction results non-negative where required; unit conversions in grade-4 set | generation + verify |
-| PBT-006 | Extraction output is schema-valid AND topic IDs are a subset of the active taxonomy version; incomplete or uncertain items cannot become one-action confirmable, and every receipt names confirmed topics and next unstarted practice date | llm + ingest |
-| PBT-007 | Ingestion idempotency: same photo hash -> same canonical gaps; no duplicate artifacts or grants under retry/crash replay; upload+7-day photo expiry holds under stalled extraction; late worker results after family erasure never recreate data | ingest |
-| PBT-008 | Scheduler: workload cap and topic uniqueness per mission; warm-up only FSRS-due topics; default mission deterministic per (kid, date); optional missions have unique sequence IDs, require previous completion, and resume without regeneration; same-day extra attempts do not advance FSRS, and unfinished extras close at the Berlin day boundary | scheduling |
+| PBT-006 | Extraction output is schema-valid AND topic IDs are a subset of the active taxonomy version; incomplete or uncertain items cannot become one-action confirmable; no absent item is silently accepted; every receipt names confirmed topics and next unstarted practice date | llm + ingest |
+| PBT-007 | Ingestion idempotency: same received photo hash never creates a second artifact, extraction job, gaps or grants; retake discards the old artifact and uploads different image bytes with a new artifact ID and deadline; bounded automatic retries preserve the original deadline. Only parent-approved final preprocessed bytes can be transmitted/stored (M1 identifier-free framing; M2 optional local crop/mask); final-image completeness attestation is required before upload. Upload+7-day photo expiry holds under stalled extraction; late worker results after family erasure never recreate data | ingest |
+| PBT-008 | Scheduler: no first mission before parent-confirmed photographed schoolwork; its topics come from that photo; the default mission has 10–12 distinct verified exercises (12 on the sole mapped topic for a one-item first sheet); at most one block per topic but multiple exercises per block; warm-up only FSRS-due topics; default mission deterministic per (kid, date); same-topic attempts do not advance FSRS more than once per day; optional missions have unique sequence IDs, require previous completion, and resume without regeneration; same-day extra attempts do not advance FSRS, and unfinished extras close at the Berlin day boundary | scheduling |
 | PBT-009 | Ledger invariants: balance >= 0; cumulative spend <= cumulative earn (includes the initial grant once); negative compensation capped at current balance; idempotency keys unique per cause; daily earn caps enforced; grant amounts within active policy bounds | economy |
 | PBT-010 | API isolation: kid token cannot read parent resources; family A never sees family B data (two-family model) | api |
 | PBT-011 | Verdict determinism: same (exercise, answer) -> same verdict; German decimal comma parses exactly; generated equivalence classes and near misses obey the exercise acceptance mode, unit rules, and formatting tolerance | grading |
@@ -116,8 +116,22 @@ fast-check (frontend):
 - `--flow F-001` runs the *whole loop*: synthetic photo upload -> usable draft ->
   parent confirmation and topic/timing receipt -> kid's next targeted exercise
   -> parent-visible practice result linked to that document. Include a separate
-  incomplete-draft/manual-entry path. Until runtime exists this is a required
-  future flow, not completed evidence.
+  incomplete-draft/retake path (new photo/artifact and only its receipt),
+  M2 original-versus-final-image preview where the parent rejects a crop
+  that hides an item before upload, and a duplicate-hash retry that creates
+  no new job.
+  Assert no first mission before confirmation, and exactly 12 distinct,
+  verifier-checked exercises on the confirmed topic for the M1 fixture.
+  Until runtime exists
+  this is a required future flow, not completed evidence.
+- The M1 extraction boundary runs deterministic fake-provider tests for
+  repeatability and validates OpenAI adapter/configuration/schema behavior
+  with non-image fixtures. M1 acceptance also requires a live OpenAI
+  smoke test using only an identifier-free **synthetic** sheet, after the
+  configured processing route is verified EU-region; a fake provider does
+  not prove that route or authorize real-family photos. The separate
+  `knowdom` local startup and full synthetic journey use the fake adapter
+  without external credentials; neither gate substitutes for the other.
 - Console errors and unhandled rejections fail the flow; traces + screenshots + DOM
   snapshots attach as CI artifacts on failure — the agent inspects *why*, not just red.
 - CDP is available to agents for debugging (network, console, performance marks), same
@@ -208,16 +222,17 @@ process for audit-found cases.
 
 - Independently label *whole* consented documents by artifact type and resolution
   before comparing extraction output; include omitted items/pages, wrong
-  transcriptions/marks/topics, abstentions, manual entry, active review duration,
+  transcriptions/marks/topics, abstentions, new-photo retakes, active review duration,
   and captured/eligible schoolwork opportunities with explicit denominators.
 - Against Postgres, test concurrent starts, retry submissions, Berlin-midnight
   expiry, and atomic shared earn caps, including crash/replay. SQLite or pure-core
   properties do not substitute for concurrency proof.
 - Race a running extraction with family erasure and with absolute photo expiry;
   assert late results cannot persist and expired bytes are unreadable. Confirm
-  actual EU inference route and parent-reviewed local crop/mask before upload;
-  assert only the redacted version is stored or transferred (and manual entry
-  when the parent cannot confidently mask the sheet) before real photos are processed.
+  actual EU inference route, parent preview of an identifier-free photo (M1)
+  or local crop/mask (M2), and on-device EXIF stripping; assert only the
+  parent-approved processed version is transmitted, stored or sent to inference.
+  If the parent cannot produce a safe legible photo, no upload or mission occurs.
 
 ## Verification debt log
 

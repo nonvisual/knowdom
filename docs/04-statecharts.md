@@ -9,11 +9,13 @@ these charts; PRs that change state first change this file.
 ```mermaid
 stateDiagram-v2
     [*] --> KidPinEntry
-    KidPinEntry --> KingdomHome : PIN ok
+    KidPinEntry --> WaitingForFirstWork : PIN ok, no confirmed schoolwork
+    KidPinEntry --> KingdomHome : PIN ok, schoolwork confirmed
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
+    WaitingForFirstWork --> KingdomHome : parent confirms photographed schoolwork
     KingdomHome --> MissionBriefing : idempotent start/resume default or optional extra
     MissionBriefing --> WarmUp : begin with due topics
-    MissionBriefing --> Practice : placement or no warm-up due
+    MissionBriefing --> Practice : no warm-up due
     WarmUp --> ExercisePrompt
     ExercisePrompt --> VerdictPending : answer submitted
     VerdictPending --> VerdictCorrect : checker ok
@@ -25,7 +27,7 @@ stateDiagram-v2
     Reveal --> ExercisePrompt : next exercise
     WarmUp --> Practice : warm-up block done
     ExercisePrompt --> Practice : block transitions (fixed per mission plan)
-    Practice --> ExercisePrompt : next practice or placement exercise
+    Practice --> ExercisePrompt : next practice exercise
     VerdictCorrect --> MissionComplete : final exercise resolved
     Reveal --> MissionComplete : final exercise resolved
     MissionComplete --> KingdomHome : no grant due (extra mission remains available)
@@ -38,6 +40,13 @@ stateDiagram-v2
 
 Invariants:
 
+- Onboarding prompts the parent to photograph schoolwork with identifiers
+  outside the frame. M1 offers retake only; M2 also offers local crop/mask
+  before upload. If no safe legible photo can be made, the kid sees
+  `WaitingForFirstWork`; there is no generic placement mission, no gap
+  computed from unconfirmed work, and no active first mission. The first
+  mission targets topics from parent-confirmed photographed work. Confirmed work with
+  no errors can seed a light mixed review; later gapless days work likewise.
 - The default mission is deterministic for (kid, date). The kid may start additional
   bounded missions after completing the previous mission; each has a distinct
   (kid, date, sequence) identity and re-entry resumes it without regeneration.
@@ -55,11 +64,19 @@ Invariants:
   "right" is also an escape).
 - Coins animate only after the ledger entry is committed (the animation never precedes
   the write).
-- Warm-up block contains only FSRS-due topics; practice contains only open-gap topics
-  and prerequisite topics plus validated reflection recaps (F-031). Day-one
-  placement and gapless mixed review draw from the verified exercise pool. All
-  paths enforce the per-mission workload cap and keep topics unique within each
-  mission. Extra missions may revisit previously practiced topics.
+- Warm-up block contains only FSRS-due topics; practice normally contains
+  open-gap and prerequisite topics plus validated reflection recaps (F-031).
+  The first mission derives its topic(s) from confirmed photographed work,
+  even if the single photographed answer is correct. When confirmed
+  work has no gaps, later missions can use a light mixed review from the
+  verified exercise pool. All paths enforce the 10–12 exercise default
+  mission range and <=12 cap. Each topic occupies at most one block per
+  mission, but that block can hold multiple distinct verified exercises.
+  A first artifact with one mapped topic yields 12 varied exercises on that
+  confirmed topic (DEC-008), not one question or unrelated filler. Same-topic
+  attempts retain separate verdicts/grants but cannot advance FSRS more than
+  once per day.
+  Extra missions may revisit previously practiced topics.
 
 ## 2. Artifact pipeline (F-001, F-002, F-020, F-026) — TLA+-specified
 
@@ -74,17 +91,17 @@ stateDiagram-v2
     ExtractionQueued --> Discarded : upload+7 days, no result
     Extracting --> Extracting : repair retry (<= 2)
     Extracting --> Discarded : upload+7 days, ignore late result
-    Extracting --> ExtractionFailed : schema invalid after retries
+    Extracting --> ExtractionFailed : terminal failure after bounded retries
+    Extracting --> AwaitingRetry : transient failure, retry budget available
     Extracting --> DraftReady : schema-valid draft (may be incomplete/uncertain)
     DraftReady --> AwaitingParentReview : parent notified
     DraftReady --> Discarded : upload+7 days if notification stalls
-    AwaitingParentReview --> Confirmed : usable draft one-action confirm, or corrected/manual review
-    AwaitingParentReview --> Discarded : parent rejects or 7 days since upload
+    AwaitingParentReview --> Confirmed : complete usable draft, one-action confirm or extracted-field correction
+    AwaitingParentReview --> Discarded : parent rejects, chooses retake, or upload+7 days
     Discarded --> Discarded : notify parent on expiry, once
     Confirmed --> GapsComputed : deterministic gap + prereq analysis
     GapsComputed --> MissionPlanUpdated
-    ExtractionFailed --> AwaitingRetry : transient failure and retry budget available
-    ExtractionFailed --> Discarded : terminal failure, surface manual entry
+    ExtractionFailed --> Discarded : surface retake or discard
     AwaitingRetry --> Extracting
     AwaitingRetry --> Discarded : upload+7 days
     Confirmed --> PhotoDeleted : retention job
@@ -95,9 +112,19 @@ stateDiagram-v2
 
 Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothesis):
 
-- Artifact-derived exercises and gaps require recorded confirmation of the source. Placement and manual-entry practice can proceed without a photo.
-- Re-ingesting the same content hash creates no second artifact, no second gaps, and
-  never re-grants coins (idempotency under retry and crash at every state).
+- Artifact-derived exercises and gaps require recorded confirmation of the
+  photographed source. No first mission can start without parent-confirmed
+  photographed schoolwork. M1 uploads only identifier-free, unedited shots;
+  M2 can locally crop/mask before uploading only the processed version.
+- Re-ingesting the same received content hash creates no second artifact,
+  no second gaps, and never re-grants coins (idempotency under retry and crash
+  at every state). A parent retake discards the incomplete/failed artifact,
+  then starts a **new capture** at `Uploaded` with new image bytes and a new
+  artifact identity. The old artifact never gets a confirmation receipt;
+  the eventual receipt and practice result link to the newly confirmed
+  document. Resending identical bytes is a duplicate, not a fresh extraction.
+  The only same-artifact retries are bounded automatic extraction retries;
+  they do not change its upload-time retention deadline.
 - Delete photo bytes and raw drafts within 24 hours of confirmation or discard.
   Delete rejected duplicates immediately and auto-discard reviews at seven days
   **from upload**. Photo bytes also have an absolute upload+7-day expiry, even
@@ -105,14 +132,19 @@ Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothes
   the sweep deletes the bytes. Expiry never extends on worker retry.
   PBT-006 checks that every draft item references the active taxonomy.
 - Only a complete, legible, unambiguous draft with closed-set topics offers
-  one-action confirmation. Uncertain/incomplete drafts require correction, manual
-  entry, or discard. Confirmation provides a topic/timing receipt; confirmed
+  one-action confirmation. Uncertain/incomplete drafts permit correction
+  of existing extracted fields, a retake as a new artifact, or discard,
+  never typing missing problems. Confirmation provides a topic/timing receipt; confirmed
   topics inform the next unstarted mission and its parent-visible result.
 - Family erasure is terminal for queued/running jobs: a late extraction result
   cannot recreate deleted rows or objects. Identifiers visible on the sheet must
-  be removed before provider transfer, otherwise use manual entry.
-- `ExtractionFailed` after final retry surfaces to the parent as manual entry, never as
-  silent loss.
+  be absent before upload; otherwise retake or (from M2) crop/mask locally.
+- In M2, preview the original locally, then preview and explicitly approve the
+  final preprocessed image **after** crop/mask and resizing/contrast. Confirm
+  that all relevant problems and marks remain visible; if cropping hides one,
+  retake or change the crop before upload. The original never leaves the device.
+- `ExtractionFailed` after final retry surfaces to the parent as a retake or
+  discard, never as silent loss or a request to type missing problems.
 
 ## 3. Economy ledger (F-024) — TLA+-specified
 

@@ -141,3 +141,204 @@ Each entry must include:
   trust decisions.
 - **References:** [Autonomous development workflow](11-autonomous-development.md),
   [verification charter](05-verification-charter.md), [PR review contract](10-pr-review-agent.md).
+
+### DEC-005 — Confirmed schoolwork before the first mission
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; explicitly chose the
+  photo-first option in the MVP milestone discussion).
+- **Context:** The generic day-one placement rule allowed practice with no
+  schoolwork context. The first experience should demonstrate Knowdom's
+  differentiator: practice customized to the kid's actual schoolwork.
+- **Options considered:** Keep generic placement as the default; prefer a
+  photo but offer placement when no schoolwork is available; or require
+  parent-confirmed schoolwork before the first mission, with manual entry
+  only when safe photo upload/extraction cannot work.
+- **Decision:** Onboarding starts with a schoolwork photo. After local
+  identifier masking and whole-page preview, the parent uploads for
+  extraction, reviews and confirms the result; only then can the kid
+  start the first mission, targeted to confirmed topics. If safe upload
+  or extraction cannot work, the parent manually enters that schoolwork
+  and confirms it instead. Without confirmed schoolwork, the kid sees
+  a waiting state and cannot start a generic placement mission. Remove
+  the day-one placement path; retain later gapless mixed review *after*
+  the first confirmed artifact.
+- **Rationale:** An immediate generic drill does not test the photo-to-
+  personalized-practice promise. The waiting state is an explicit
+  tradeoff rather than presenting unrelated practice as custom.
+- **Consequences:** Supersedes the day-one placement choice in D-02 of
+  [docs/08](08-open-decisions.md) and the related cold-start contract
+  in docs/02–06. Onboarding must guide capture and safely fall back to
+  manual entry for the same schoolwork; families with no schoolwork
+  available cannot start practicing yet. Verification must assert no
+  mission or artifact-derived mastery before parent confirmation.
+  The vertical MVP sequence starts with a photographed full loop.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [feature map](02-feature-map.md), [statecharts](04-statecharts.md),
+  [MVP scope](06-mvp-scope.md), [vertical milestones](12-mvp-vertical-milestones.md).
+
+### DEC-006 — Photo-only capture with staged on-device PII controls
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; clarified the M1/M2 capture
+  flow in the MVP milestone discussion).
+- **Context:** Typing worksheet problems is too much parent friction. A
+  parent should take a photo; deleting it after extraction does not make
+  sending visible identifiers to a provider acceptable. Photo retention
+  may be temporary during extraction and review, not permanent.
+- **Options considered:** Parent manually enters problems when masking is
+  hard; ship crop/mask editing in the first milestone; or start with an
+  identifier-free, unedited photo and add local crop/mask editing in M2.
+  Store no image bytes at all, or allow bounded temporary storage.
+- **Decision:** M1 requires a photo taken with visible identifiers outside
+  the frame, previewed and confirmed by the parent before upload; it has
+  no crop/mask editing and no problem-entry fallback. If the photo is
+  unsuitable, retake it; if no safe photo can be taken, do not upload or
+  start the first mission. M2 adds optional on-device cropping/masking
+  **before any image upload**; only the processed image can leave the
+  device. Parent review may correct extracted fields, but never requires
+  typing missing problems: retake/reprocess or discard an incomplete
+  extraction. Strip EXIF on-device before transfer and again server-side.
+  Temporary server-side photo storage is permitted under F-026's existing
+  deletion deadlines; no permanent photo archive.
+- **Rationale:** Preserve the photographed, personalized loop while
+  minimizing parent work and never relying on deletion *after* provider
+  transfer as a substitute for pre-upload PII removal.
+- **Consequences:** Supersedes DEC-005's manual-entry fallback, DEC-003's
+  manual-entry fallback, and historical D-15's fallback only; their
+  photo-first confirmation and EU-region/retention safeguards remain.
+  M1 demos use synthetic, already identifier-free sheets. M2 tests that
+  unprocessed originals never reach storage, logs, or inference. Real
+  documents still require consent, parent preview, and verified EU
+  processing; unsafely framed sheets cannot enter the pipeline.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [feature map](02-feature-map.md), [MVP scope](06-mvp-scope.md),
+  [milestones](12-mvp-vertical-milestones.md).
+
+### DEC-007 — One-exercise first mission for one confirmed topic
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; chose the short one-exercise
+  M1 mission in response to the milestone contract review).
+- **Context:** The M1 fixture has one confirmed incorrect topic, while the
+  mission contract permits a topic only once per mission. Several exercises
+  on that same topic would violate the documented uniqueness invariant.
+- **Options considered:** A short one-exercise first mission; several
+  exercises on the same topic with a revised uniqueness rule; or a fixture
+  with multiple distinct confirmed topics.
+- **Decision:** Preserve one exercise per topic per mission. The M1 first
+  mission may have exactly one verified exercise targeting the sole confirmed
+  incorrect topic. The workload limit is a maximum, not a minimum; later
+  missions may contain more exercises when more distinct eligible topics
+  exist. Do not pad the first mission with unrelated placement exercises.
+- **Rationale:** Keep the first mission grounded in confirmed schoolwork
+  without silently weakening the scheduling invariant or inventing topics
+  the parent did not confirm.
+- **Consequences:** M1's synthetic fixture and E2E proof must assert the
+  single topic/exercise, persisted verdict and linked parent result. Describe
+  the shorter first mission honestly; the default ~10-minute duration is a
+  general target, not a minimum for this one-topic cold start.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [mission statechart](04-statecharts.md),
+  [vertical milestones](12-mvp-vertical-milestones.md).
+
+### DEC-008 — Full-length practice from a single confirmed topic
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; corrected the M1 mission
+  contract in the milestone discussion).
+- **Context:** DEC-007 interpreted “unique topics” as one exercise per topic
+  and reduced a first mission based on one photographed error to one question.
+  That is not the intended training experience.
+- **Options considered:** Keep DEC-007's one-exercise mission; require a
+  photograph with many different errors; or generate several distinct,
+  verified practice exercises for each confirmed topic.
+- **Decision:** Supersede DEC-007. The default mission has 10–12 exercises.
+  When the first confirmed photo has one exercise mapped to one topic,
+  assemble **12 distinct, verified practice exercises** on that topic,
+  whether the photographed answer was right or wrong.
+  “Unique topics” means each topic occupies one mission block, **not** that
+  each topic can supply only one exercise. Exercise instances, answers and
+  attempts stay distinct; do not repeat the photographed item verbatim or
+  pad with unrelated placement topics. M1 instantiates parameterized,
+  verifier-checked templates; LLM exercise drafting remains deferred under
+  DEC-003. Same-topic attempts do not create multiple same-day FSRS advances
+  or duplicate ledger grants.
+- **Rationale:** The photo identifies the learning need; the mission gives
+  enough varied practice to train it.
+- **Consequences:** Replace the M1 single-exercise fixture expectation with
+  12 related exercise instances and adjust scheduler, statechart, PBT and
+  E2E contracts. Other default missions keep the 10–12 exercise range and
+  <=12 cap. DEC-007 remains as history, not the current rule.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [mission statechart](04-statecharts.md),
+  [vertical milestones](12-mvp-vertical-milestones.md).
+
+### DEC-009 — OpenAI extraction provider for M1, selected by configuration
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; specified the initial API
+  provider and model-agnostic code in the milestone discussion).
+- **Context:** M1 needs actual photographed-schoolwork extraction, while
+  deterministic integration tests need a fake provider. The provider and
+  model may change after the MVP.
+- **Options considered:** Hardcode a model SDK throughout the application;
+  use only a fake provider; or select an OpenAI API extraction adapter
+  through the existing `ModelProvider` port and configuration.
+- **Decision:** M1 integrates the OpenAI API for `vision_extractor` through
+  `backend/app/services/llm/`, with provider selection, model identifier and
+  credentials supplied by configuration. The application, schemas and
+  deterministic core depend on the provider port, not an OpenAI SDK or
+  model-specific response format. Retain the deterministic fake adapter for
+  repeatable E2E tests. A different provider needs a compatible adapter;
+  changing a configured model still requires schema, quality and safety
+  verification. This decision does not enable LLM exercise drafting.
+- **Rationale:** Start with the requested API without binding product
+  behavior or verification to one model.
+- **Consequences:** Before sending **any** schoolwork image to the live API,
+  verify the configured OpenAI processing route meets ADR-002's EU-region
+  requirement; do not infer EU residency from the provider name or a
+  retention setting. M1 must prove the live adapter with an identifier-free
+  **synthetic** sheet after route verification; if that route cannot be
+  verified, live inference and M1 provider acceptance are blocked rather
+  than silently substituting another service. The independent, locally
+  runnable E2E uses the fake adapter without credentials. Parent-approved
+  images and F-026 deletion remain mandatory; real-family use also
+  requires the separate pilot gates.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [ADR-002](03-system-design.md#adr-002--llm-boundary-one-module-provider-port-eu-inference),
+  [MVP scope](06-mvp-scope.md), [vertical milestones](12-mvp-vertical-milestones.md).
+
+### DEC-010 — Locally runnable M1 with local-only email delivery
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; made local runnability
+  an M1 gate and allowed a simplified email flow).
+- **Context:** The first integrated checkpoint must be demonstrable on a
+  developer machine. External email delivery and an unverified live photo
+  inference route must not block a synthetic local journey.
+- **Options considered:** Require external email and live model credentials
+  for local startup; bypass auth verification; or use configured local
+  adapters while preserving real application auth transitions.
+- **Decision:** M1 must start locally with documented commands through the
+  `knowdom` CLI and run its complete synthetic parent-photo-to-kid-to-parent
+  journey against local services and persistent Postgres. Select the
+  deterministic fake extraction provider locally by configuration; keep the
+  OpenAI API adapter for permitted live extraction. For auth-related email
+  in local development, use a local mail sink/inbox (or equivalently
+  inspectable local delivery adapter), with no external email service
+  required. The actual token creation, expiry, consumption, authorization,
+  PIN and family isolation paths still execute; do not hardcode a bypass or
+  send real-family mail through the local adapter. External delivery may be
+  added when the relevant channel/recovery flow needs it.
+- **Rationale:** Local end-to-end proof should exercise the real app
+  boundaries without depending on external provider accounts or weakening
+  production auth.
+- **Consequences:** M1 exit includes a clean local start, seeded synthetic
+  fixture, email retrieval if the auth flow uses email, restart/re-entry
+  persistence, full linked result, `knowdom` gates and independent UI
+  recording. Document the adapter/config split and ensure the local
+  mail sink cannot be selected in a real-family deployment.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [vertical milestones](12-mvp-vertical-milestones.md),
+  [MVP scope](06-mvp-scope.md).

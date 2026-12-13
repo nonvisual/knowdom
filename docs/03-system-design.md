@@ -78,6 +78,21 @@ resolution (bake-off), (3) structured/JSON output, prompt caching, and budget-ti
 pricing. No provider SDK import outside the boundary (import-linter + AST check). See
 ADR-008 for the cost architecture.
 
+**M1 provider configuration (DEC-009).** Implement the `vision_extractor`
+with an OpenAI API adapter selected by configuration (`provider`, model ID,
+credential and approved endpoint/region), not hardcoded in extraction,
+scheduling or grading. Keep the deterministic fake adapter for E2E and
+recordings. A different provider needs a port-compatible adapter; a model
+switch requires schema, quality and safety checks, not just changing a name.
+Never invoke the live adapter with a schoolwork image until its configured
+OpenAI processing route is verified to satisfy the EU-region requirement.
+M1 provider acceptance requires one live, identifier-free **synthetic**
+extraction smoke test through that route and strict schema boundary. Local
+synthetic fake-provider tests remain runnable without credentials; they
+cannot replace that separate live-provider acceptance or authorize
+real-family photos. M1 uses parameterized,
+verified exercise templates rather than LLM exercise drafting.
+
 **Rationale.** LLM output is untrusted input (AGENTS.md rule 1); photographs of
 worksheets are an adversarial surface (a kid can write instructions in the margin — the
 injection corpus tests this). EU residency is a legal requirement, not a preference.
@@ -119,8 +134,10 @@ topics).
 ### ADR-005 — TLA+ scope: two core specs, honestly framed
 
 **Decision.** `specs/ArtifactPipeline.tla` (ingestion state machine: upload -> extract ->
-confirm -> gaps -> schedule, with retries and idempotency; invariants: no exercise
-without confirmed artifact, no duplicate grants from re-ingested photos) and
+confirm -> gaps -> schedule, with retries and idempotency; invariants: no
+photo-derived exercise without confirmed artifact, no duplicate grants from
+re-ingested photos; the application also gates the first mission on a
+parent-confirmed photograph) and
 `specs/EconomyLedger.tla` (earn/spend/refund with idempotency
 keys; invariants: balance >= 0, `cumulative_spend <= cumulative_earn` where
 `cumulative_earn` includes the initial grant recorded as an earn-type entry, hard
@@ -178,8 +195,9 @@ to forget.
    ~87 DPI on A4, marginal for a 9-year-old's handwriting and teacher marks), WebP,
    deterministic grayscale/contrast pass (a pure function of the input bytes, so
    dedupe hashes are stable). Cuts vision token usage 50–75% and shrinks what leaves
-   the device (privacy bonus). The server still strips EXIF authoritatively; dedupe
-   hashes the received (preprocessed) bytes.
+   the device (privacy bonus). Strip EXIF on-device before upload; the server
+   also strips it authoritatively. Dedupe hashes the received (preprocessed)
+   bytes. These automatic format/size steps are not parent crop/mask controls.
 3. **Batch drafting (post-pilot).** If enabled, one `exercise_drafter` call returns
    5–8 exercise drafts with solution plans in a single JSON response. Verification stays per-exercise and
    in-process (verifier cost is zero), so batching amortizes call overhead without
@@ -346,20 +364,42 @@ into the XState machine or an event handler — see docs/05, banned patterns").
 
 ### Ingestion (F-001, F-002, F-026)
 
-`photo -> client-side preprocess (deterministic: resize to the bake-off-decided
-resolution, WebP, pure-function contrast pass — a function of input bytes, so dedupe
-hashes are stable) -> parent previews the whole page, crops/masks visible names,
-class, teacher and other identifiers locally; if uncertain, manual entry ->
-EXIF strip + content hash (on received redacted bytes) -> dedupe check ->
+Onboarding's first task is a schoolwork photo. M1 asks the parent to frame the
+sheet without visible identifiers, preview the whole page and retake an
+unsuitable shot; there is no crop/mask editor or problem-entry fallback. M2
+adds optional crop/mask editing entirely on-device before upload. If the
+parent cannot produce an identifier-free, legible photo, no upload or first
+mission occurs. The kid may sign in and see a waiting state until the parent
+confirms a photographed result (DEC-005, superseded in part by DEC-006).
+
+`photo -> local preview of original (never uploaded) -> optional on-device
+crop/mask (M2 only) -> on-device EXIF strip and deterministic preprocess
+(resize to the bake-off-decided resolution, WebP, pure-function contrast pass;
+hashes of processed bytes are stable) -> parent previews the **exact final
+upload image** and confirms no visible names, class, teacher or other
+identifiers, and that every relevant problem and mark in the original remains
+legible (otherwise retake or adjust the crop before upload) -> upload only
+approved processed bytes -> server EXIF strip + content hash
+(on received bytes) -> dedupe check ->
 store (absolute upload-time retention deadline) ->
 extraction job -> EU-region vision LLM (closed-set topic IDs; prompt also forbids
 transcribing personal names) -> Pydantic validation + repair-retry (<= 2) ->
 deterministic PII-pattern scrubber over the raw draft before persistence -> parent
-review UI (grouped by proposed verdict; manual-entry mode for failed, incomplete,
-or uncertain extraction) -> confirm -> gap computation (deterministic: confirmed failures ->
+review UI (grouped by proposed verdict; lightweight corrections to extracted
+fields, retake a new photo or discard for failed, incomplete or uncertain
+extraction; never type missing problems) -> confirm -> gap computation
+(deterministic: confirmed failures ->
 topics; partial-credit items -> gaps at reduced severity; prereq analysis over DAG)
 -> next mission plan -> photo bytes and raw drafts deleted within 24h (retention job,
 tested)`.
+
+Retake discards the old artifact, creates a new upload and extraction job with
+new image bytes/hash and a new upload-time retention deadline. An identical
+resubmission remains a duplicate and never starts another job. Only bounded
+automatic worker/schema retries reuse the existing artifact and deadline;
+there is no parent-initiated same-image reprocessing. A confirmed receipt
+and its later practice result reference only the new confirmed document,
+never the discarded attempt.
 
 Discard unreviewed drafts at seven days after upload and notify the parent. Delete
 duplicate bytes immediately and purge discarded bytes and raw drafts within 24
@@ -368,9 +408,16 @@ than seven days after upload; enforce expiry on access and in the retention
 sweep so a stalled worker cannot extend it. Cancel/ignore jobs on family erasure:
 a worker must re-check family existence and artifact status before committing
 results, and an erased family's late output cannot recreate rows or objects.
-Never upload an unmasked original as a fallback; store and send only the
-parent-reviewed redacted version. Prompt-level "do not transcribe names" and
-post-extraction scrubbing are defense in depth, not pre-provider redaction.
+Never upload a photo with visible identifiers. Store and send only the
+parent-reviewed identifier-free version; M1 achieves this by framing/retaking,
+M2 can also crop/mask locally. The app does not claim automatic PII detection.
+Prompt-level "do not transcribe names" and post-extraction scrubbing are
+defense in depth, not pre-upload redaction. Temporary photo storage is
+permitted only within the F-026 retention window, never as an archive.
+The comparison/attestation is a parent safety gate, not automatic detection
+of omitted work; separately labeled whole-document evaluation remains the
+pilot quality gate. A crop that removes a relevant item must be rejected
+before upload, even if the remaining extracted items are individually valid.
 
 Multi-page tests upload as a `Document` group (one review session per document).
 Homework has no teacher marks: the system computes correctness (transcribed answer
@@ -386,7 +433,8 @@ assessment (teacher mark where applicable, computed answer for homework), and
 closed-set topic mapping; the parent sees the complete item count and proposed
 topics before confirming. Missing pages/items, uncertain marks/answers, unmapped
 topics, or a failed extraction block one-action confirmation: show the uncertainty,
-allow correction or manual entry, or discard, never silently count absent items
+allow corrections to existing extracted fields, retake a new photo or discard; never
+require typing missing problems and never silently count absent items
 as correct. Confirmation records a small receipt with document ID, confirmed
 item count, topic IDs/names and whether they inform the next *unstarted* mission
 (today if no mission was started, otherwise tomorrow). The receipt and later
@@ -396,7 +444,7 @@ parent-visible practice result link back to the same confirmed document.
 accepted-unchanged as a proxy for accuracy. By artifact tier and pipeline
 resolution report detected and omitted items (including missing pages), wrong
 answer transcriptions, incorrect teacher marks and topic mappings, abstentions,
-manual-entry share and item count, and median active review time including
+retake share and item count, and median active review time including
 correction. Keep denominators (labeled documents/items, reviewed items, marked
 items) and uncertainty intervals visible; do not score abstentions as correct.
 Count uploads per eligible schoolwork opportunity as well as uploads per week;
@@ -447,13 +495,22 @@ never that the verifier should loosen.
 
 ### Mission assembly (F-012, F-022, F-023, F-031)
 
-Pure function: (mastery states, open gaps, taxonomy DAG, optional validated
-ReflectionProposal, date, config) -> mission. Warm-up = top FSRS-due rusty topics;
+Pure function: (confirmed-work status, mastery states, open gaps, taxonomy DAG,
+optional validated ReflectionProposal, date, config) -> mission or no mission.
+With no confirmed schoolwork, return no mission; the kid-facing flow shows
+`WaitingForFirstWork`. After confirmation, warm-up = top FSRS-due rusty topics;
 main = current gaps + missing prerequisites, optionally re-ordered or augmented by
 a validated practice-reflection proposal after the first pilot — recaps the LLM identified
 (e.g., multiplication behind failing division-with-remainder) are admitted only after
 closed-set, DAG-relevance, and workload validation. Workload cap <= 12 exercises
-per mission; difficulty ramps within each block; no topic twice within one mission.
+  per mission; difficulty ramps within each block. A topic occupies one
+  mission block but can supply multiple **distinct** verified exercise
+  instances. With one mapped topic on the first confirmed sheet, its first
+  mission has 12 varied template-generated exercises on that topic
+  (DEC-008, superseding DEC-007); do not fill it with inferred
+  prerequisites or generic placement. Each exercise has its own identity,
+  key and attempt record; repeated same-topic attempts do not advance
+  FSRS multiple times on one day.
 The default mission is stable across re-entry (deterministic on the day's seed);
 after completion, the kid can initiate another bounded mission with its own sequence
 ID. The start/resume request uses a stable idempotency key and returns the
@@ -478,12 +535,14 @@ history but do not update FSRS stability or due dates; count distinct practice
 days separately from default and extra mission completions. Streaks count
 scheduled school days and freeze
 for vacation and illness. Difficulty ramps read difficulty bands from taxonomy data
-(docs/07). **Cold start:** day 1 has no FSRS states and no gaps — the kid gets a
-placement mission (~12 mixed exercises across the A-domain) that seeds baseline
-mastery and the weekly digest's topic data; the loop never dead-ends.
+(docs/07). **Cold start:** the first mission draws its topics from the first
+parent-confirmed photographed schoolwork; its attempts seed baseline mastery.
+No generic placement mission exists. Even if the sole photographed item is
+correct, the first confirmation produces a 12-exercise verified review
+block on that confirmed topic, not a generic mixed placement.
 Confirmed-correct items from schoolwork boost FSRS stability (capped at one step per
-artifact), so the gold tier feeds both directions; gapless days get a light
-mixed-review block.
+artifact), so the gold tier feeds both directions; later gapless days get a
+light mixed-review block.
 
 ### Practice reflection (F-031)
 
@@ -623,7 +682,7 @@ EU-only processing.
 
 | Setup | Fixed hosting cost | What it demonstrates / limitation |
 | --- | --- | --- |
-| Local Postgres + API + frontend, fake-LLM fixture | $0 | Full synthetic-data demo and verification without accounts or cloud deployment; only reachable from the developer machine unless explicitly shared. |
+| Local Postgres + API + worker + frontend, fake-LLM fixture and local mail sink | $0 fixed hosting cost | Full synthetic-data demo and verification without cloud deployment; only reachable from the developer machine unless explicitly shared. |
 | Free Render Frankfurt web service + free static site; free Supabase Postgres in the **specific Frankfurt region** | $0 within free quotas | Shareable synthetic-data demo. Render sleeps after 15 minutes idle (roughly one-minute restart); Supabase pauses after one week idle, has 500 MB database space and **no automatic backups**. Render has no free always-on background worker. Run job processing only during active demo requests or locally; do not claim retention jobs, reminders or worker reliability are verified by this topology. Never store PoC state or photos on Render's ephemeral filesystem. |
 | Oracle Cloud Always Free VM in an EU home region, with Postgres, API, worker and frontend on one VM | $0 if an eligible VM is available and all usage stays within free quotas | Potentially a complete always-on **synthetic-data** PoC; higher setup/security/backup burden, limited capacity and no SLA. Check EU home-region and VM availability before committing; do not treat an unprovisioned free VM as guaranteed. |
 
@@ -659,13 +718,13 @@ patching, monitoring and off-host backups, and is **not** an approved pilot
 deployment until those gates pass. The base VM price excludes independent
 backups, domain, transactional email and model inference.
 
-### Vision inference candidates (researched 2026-12-13; no provider selected)
+### Vision inference candidates (researched 2026-12-13; M1 selects OpenAI)
 
-The VPS runs the app, database and worker; worksheet image understanding is a
-**separate, usage-billed API service**. OVHcloud is a promising candidate for
-*both* VPS and inference, but its AI Endpoints product does not run on the VPS
-or inherit the VPS backup, location or processing terms. One vendor may simplify
-billing and vendor review; each service and its data path still need separate
+If a VPS hosts the app, database and worker, worksheet image understanding
+remains a **separate, usage-billed API service**. OVHcloud offers *both* VPS
+and inference, but its AI Endpoints product does not run on the VPS or inherit
+the VPS backup, location or processing terms. One vendor may simplify billing
+and vendor review; each service and its data path still need separate
 verification. Prices below are published token rates, not cost per worksheet:
 image tokens, output length, retries, tax and currency affect the bill.
 
@@ -695,14 +754,18 @@ operator, inference route, retained content, operational metadata and
 subprocessors. An open-weight model developed outside the EU can still be
 operated entirely in the EU by an EU provider.
 
-**Evaluation path:** first compare the image APIs above on synthetic complete
+**Evaluation path:** DEC-009 selects OpenAI API extraction for M1, subject
+to verified EU processing and a synthetic-image live smoke test; the other
+candidates are research, not automatic fallbacks. Compare complete synthetic
 worksheets at the actual preprocessing resolutions, recording item omissions,
-handwriting and mark errors, structured-output failures, latency, retries and
-cost per usable draft. Then, only after the DEC-003 consent/redaction and
-vendor-processing gates, run an independently labeled bake-off on consented
-real worksheets. Keep manual entry if no provider clears both the legal filter
-and the full-document quality bar. Do not infer worksheet cost from text-token
-rates alone or treat a cheap VPS as inference capacity.
+handwriting and mark errors, structured-output failures, latency, retries
+and cost per usable draft. Then, only after consent/pre-upload identifier
+removal and vendor-processing gates, run an independently labeled bake-off
+on consented real worksheets. If the requested OpenAI route cannot clear
+the legal filter, block live photo inference and escalate the provider
+choice to the owner; do not revert to manual problem entry or silently
+switch vendors. Do not infer worksheet cost from text-token rates alone or
+treat a cheap VPS as inference capacity.
 
 Eligible paid **ChatGPT Pro 100** subscribers can claim an API grant of **up to
 $100 per monthly billing period** for the linked API organization, including
@@ -716,9 +779,11 @@ eligible to create an EU-resident project, use that project's key with
 support EU *processing*, not just storage. OpenAI says to contact sales for
 residency eligibility and that newer eligible models incur a 10% EU uplift.
 System data may still be processed outside the region. Use synthetic worksheets
-for experiments; for real worksheet extraction DEC-003 still requires identifier
-removal before transfer. If the EU path is unavailable, use manual entry or
-another verified EU provider. Credits do not waive privacy requirements.
+for experiments; for real worksheet extraction DEC-006 requires identifiers
+absent before upload. If the EU path is unavailable, disable live image
+inference and escalate to the owner; do not require parents to type problems
+or silently substitute another provider. Credits do not waive privacy
+requirements.
 
 ### Later real-data pilot comparison (researched 2026-12-13)
 
@@ -756,7 +821,8 @@ VPS candidate and operational evidence:
 The static bundle may use a global CDN only if it contains no family or child data;
 all authenticated responses must be non-cacheable. No image, extracted text, parent
 email, child identifier or token may be placed in static assets, cacheable paths,
-logs, traces, previews, build artifacts, or third-party analytics.
+logs, traces, public previews, build artifacts, or third-party analytics;
+private in-app parent previews remain on-device in the capture flow.
 
 **Decision gates before real pilot data:**
 
@@ -767,7 +833,7 @@ logs, traces, previews, build artifacts, or third-party analytics.
    photo, derived records, logs, support, backups, email, push, and inference.
    EU primary storage does not prove EU-only processing; obtain legal/privacy
    review before asserting compliance. If the photo route cannot be verified,
-   disable photo upload and use the existing manual-entry fallback (DEC-003).
+   disable real-photo upload; DEC-006 removed the manual-entry fallback.
 3. Decide and verify a private EU photo path that does not distribute bytes to
    global caches; do not issue browser-accessible signed image URLs before proving
    caching/residency. Prefer a non-versioned bucket and authorized API-streamed
@@ -786,10 +852,19 @@ logs, traces, previews, build artifacts, or third-party analytics.
    memory use on the chosen pilot plan; upgrade if tests show it insufficient.
    Only deploy pilot data once these gates and the Phase-4 legal checklist pass.
 
-Secrets via environment; `.env.example` documents every variable; no secrets in code or
-CI logs (gitleaks in CI). Local dev uses local Postgres via Docker; ADR-003's queue
-needs Postgres and SQLite is only for pure-core unit tests. Seeded demo family and
-deterministic fake-LLM fixtures drive E2E and evidence recordings.
+Secrets via environment; `.env.example` documents every variable; no secrets in
+code or CI logs (gitleaks in CI). Local dev uses local Postgres via Docker;
+ADR-003's queue needs Postgres and SQLite is only for pure-core unit tests.
+Seeded demo family and deterministic fake-LLM fixtures drive E2E and evidence
+recordings. M1 must start locally through documented `knowdom` commands with
+frontend, API, worker and persistent Postgres (DEC-010); the full synthetic
+journey, including restart/re-entry, works without an OpenAI key or external
+email account. Configure auth email in local development to an inspectable
+local mail sink; token issuance, expiry, one-time consumption, PIN and family
+authorization still execute normally. Reject the local mail adapter in
+real-family deployments. The live OpenAI adapter's separately verified
+EU-route/synthetic-image smoke test is an additional M1 gate, not a local
+startup dependency.
 
 ## Security notes
 
@@ -800,12 +875,17 @@ classification for auth/migrations/deps.
 
 ## Open questions (resolve in Phase 0/1)
 
-1. Provider pick for vision extraction (ADR-002: verified EU inference route,
-   then full-document quality, then cost). Start with synthetic worksheets and
-   the vision inference shortlist above; a later real-document bake-off requires
-   consent, pre-provider identifier removal and cleared privacy gates. Compare
-   pipeline resolutions under ADR-008, measuring missing items, handwriting,
-   teacher marks, structured-output failures and actual cost per usable draft.
+1. Verify the configured OpenAI API vision route actually satisfies ADR-002
+   EU-region processing before **any** live schoolwork-image inference.
+   The initial API choice (DEC-009) is not evidence of residency. Separately,
+   after consent and pre-upload PII removal, evaluate extraction on independently
+   labeled complete real documents across ADR-008 pipeline resolutions before
+   pilot use. If the requested OpenAI route cannot meet the legal filter,
+   do not send photos or silently substitute another provider; escalate the
+   provider choice to the owner. Use the candidate comparison above to
+   inform a future owner decision if replacement becomes necessary; measure
+   omissions, handwriting, teacher marks, structured-output failures and
+   actual cost per usable draft at pipeline resolution.
 2. FSRS implementation (reference Python lib vs vendored) — decide by code quality and
    test coverage, Tier 2.
 3. Bundesland / Lehrplan alignment for taxonomy v1 (must match the pilot kid's school;
@@ -813,4 +893,5 @@ classification for auth/migrations/deps.
 4. Git hosting workflow details: GitHub Actions + merge queue config, branch protection,
    issue templates (repo currently targets `github.com/nonvisual/knowledom`).
 5. Deployment vendor/plan and EU processing-route proof for every service (above);
-   resolve before provisioning pilot infrastructure or finalizing milestones.
+   resolve before provisioning pilot infrastructure, not before the local
+   synthetic M1 checkpoint (DEC-010).
