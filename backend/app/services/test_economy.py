@@ -1,0 +1,172 @@
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from threading import Barrier
+from uuid import uuid4
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from sqlalchemy import Engine, column, table
+
+from app.core.economy.ledger import (
+    Compensation,
+    IdempotencyConflict,
+    LedgerCommand,
+    LedgerEntry,
+    MissionGrant,
+    StarterGrant,
+    TreasuryScope,
+)
+from app.core.economy.policy import RewardPolicy, compensation_amount
+from app.determinism import frozen_clock
+from app.repositories import economy
+from app.services.economy import Treasury
+
+BEFORE_MIDNIGHT = datetime(2026, 7, 1, 21, 59, tzinfo=UTC)
+DAY_CLOCK = frozen_clock(BEFORE_MIDNIGHT)
+
+
+@given(
+    field=st.sampled_from(tuple(RewardPolicy.__dataclass_fields__)),
+    change=st.integers().filter(lambda value: value != 0),
+)
+def test_pbt_019_invalid_policy_terms_are_rejected(field: str, change: int) -> None:
+    policy = RewardPolicy()
+    with pytest.raises(ValueError, match="approved version"):
+        replace(policy, **{field: getattr(policy, field) + change})
+
+
+@given(
+    sequence=st.integers(min_value=1),
+    mistakes=st.integers(min_value=0),
+    earned_today=st.integers(min_value=0, max_value=40),
+)
+def test_pbt_019_approved_policy_applies_bonus_rounding_and_cap(
+    sequence: int, mistakes: int, earned_today: int,
+) -> None:
+    expected = (15, 11, 10) if sequence == 1 else (8, 6, 5)
+    grant = RewardPolicy().mission_reward(
+        sequence=sequence, mistakes=mistakes, earned_today=earned_today
+    )
+    assert grant == min(expected[min(mistakes, 2)], 40 - earned_today)
+
+
+@given(st.lists(st.tuples(st.integers(min_value=0), st.integers(min_value=1))))
+def test_pbt_009_compensation_respects_balance_and_does_not_restore_cap(
+    events: list[tuple[int, int]],
+) -> None:
+    policy = RewardPolicy()
+    balance = policy.starter_coins
+    gross = 0
+    for sequence, (mistakes, debit) in enumerate(events, start=1):
+        earned = policy.mission_reward(sequence=sequence, mistakes=mistakes, earned_today=gross)
+        gross += earned
+        balance += earned
+        applied = compensation_amount(debit, balance)
+        assert applied == -min(debit, balance)
+        balance += applied
+        assert 0 <= balance <= 100 + gross
+        assert 0 <= gross <= 40
+
+
+def _race(
+    engine: Engine,
+    scope: TreasuryScope,
+    first: LedgerCommand,
+    second: LedgerCommand,
+    keys: tuple[str, str],
+) -> list[LedgerEntry]:
+    ready = Barrier(2, timeout=5)
+
+    def apply(command: LedgerCommand, key: str) -> LedgerEntry:
+        with engine.begin() as connection:
+            ready.wait()
+            return economy.apply(connection, scope, command, key, DAY_CLOCK)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        tasks = [executor.submit(apply, command, key) for command, key in zip((first, second), keys)]
+        return [task.result(timeout=10) for task in tasks]
+
+
+def _replay_and_scope(engine: Engine) -> None:
+    treasury = Treasury(engine, DAY_CLOCK)
+    scope = TreasuryScope(uuid4(), uuid4())
+    starter = StarterGrant()
+    results = _race(engine, scope, starter, starter, ("onboard-a", "onboard-b"))
+    assert results[0] == results[1]
+    assert results[0].amount == results[0].balance_after == 100
+    assert results[0].idempotency_key == f"starter:{scope.kid_id}"
+    assert results[0].contract_version == results[0].reward_policy_version == 1
+    assert treasury.balance(scope) == 100
+
+    mission = MissionGrant(uuid4(), sequence=1, mistakes=0)
+    results = _race(engine, scope, mission, mission, ("complete-a", "complete-a"))
+    assert results[0] == results[1]
+    assert results[0].amount == 15
+    assert treasury.apply(scope, mission, "complete-b") == results[0]
+    with pytest.raises(IdempotencyConflict):
+        treasury.apply(scope, StarterGrant(), "complete-b")
+    with pytest.raises(IdempotencyConflict):
+        treasury.apply(scope, MissionGrant(mission.mission_id, 1, 2), "different-key")
+    assert treasury.balance(scope) == 115
+
+    other_family = TreasuryScope(uuid4(), scope.kid_id)
+    assert treasury.balance(other_family) == 0
+    assert treasury.apply(other_family, starter, "onboard-a").balance_after == 100
+
+
+def _cap_and_compensation(engine: Engine) -> None:
+    treasury = Treasury(engine, DAY_CLOCK)
+    scope = TreasuryScope(uuid4(), uuid4())
+    treasury.apply(scope, StarterGrant(), "onboard")
+    for sequence, mistakes, expected in ((1, 0, 15), (2, 0, 8), (3, 1, 6)):
+        command = MissionGrant(uuid4(), sequence, mistakes)
+        assert treasury.apply(scope, command, f"mission-{sequence}").amount == expected
+
+    results = _race(
+        engine, scope, MissionGrant(uuid4(), 4, 0), MissionGrant(uuid4(), 5, 0), ("four", "five")
+    )
+    assert sorted(result.amount for result in results) == [3, 8]
+    assert treasury.balance(scope) == 140
+
+    debit = Compensation(uuid4(), 100)
+    second_debit = Compensation(uuid4(), 100)
+    results = _race(engine, scope, debit, second_debit, ("dispute-a", "dispute-b"))
+    assert sorted(result.amount for result in results) == [-100, -40]
+    assert treasury.balance(scope) == 0
+    assert treasury.apply(scope, debit, "dispute-replay") == results[0]
+    assert treasury.apply(scope, Compensation(uuid4(), 1), "no-balance").amount == 0
+
+    capped = MissionGrant(uuid4(), 6, 0)
+    denied = treasury.apply(scope, capped, "cap")
+    assert denied.amount == denied.balance_after == 0
+    new_day = Treasury(engine, frozen_clock(BEFORE_MIDNIGHT + timedelta(minutes=1)))
+    assert new_day.apply(scope, capped, "cap-replay") == denied
+    assert new_day.apply(scope, MissionGrant(uuid4(), 1, 1), "new-day").amount == 11
+    assert new_day.balance(scope) == 11
+
+
+def _rollback_and_invalid_policy(engine: Engine) -> None:
+    scope = TreasuryScope(uuid4(), uuid4())
+    treasury = Treasury(engine, DAY_CLOCK)
+    with engine.connect() as connection, connection.begin() as transaction:
+        policy = table("economy_policy", column("daily_mission_cap"), column("version"), schema="public")
+        connection.execute(policy.update().where(policy.c.version == 1).values(daily_mission_cap=99))
+        with pytest.raises(ValueError, match="approved version"):
+            economy.apply(connection, scope, StarterGrant(), "onboard", DAY_CLOCK)
+        transaction.rollback()
+    assert treasury.balance(scope) == 0
+
+    with engine.connect() as connection, connection.begin() as transaction:
+        economy.apply(connection, scope, StarterGrant(), "onboard", DAY_CLOCK)
+        assert treasury.balance(scope) == 0
+        transaction.rollback()
+    assert treasury.apply(scope, StarterGrant(), "onboard").balance_after == 100
+
+
+def run_economy_postgres(engine: Engine) -> None:
+    _replay_and_scope(engine)
+    _cap_and_compensation(engine)
+    _rollback_and_invalid_policy(engine)
+    print("PASS: F-024 Postgres replay, scope, concurrent cap/compensation, rollover and rollback")
