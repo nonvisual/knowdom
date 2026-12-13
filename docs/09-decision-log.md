@@ -24,4 +24,29 @@ Each entry must include:
 
 ## Decisions
 
-No decisions recorded yet.
+### DEC-001 — Read-only PR review agent
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner)
+- **Context:** PR review needs to verify that changes solve the stated problem, are
+  supported by evidence, and respect the repository's safety and verification contracts.
+  Reviewers must not silently modify the code they are evaluating.
+- **Options considered:** Keep review guidance informal in the general agent
+  instructions; or define a dedicated, permission-restricted reviewer and a durable
+  review contract.
+- **Decision:** Use a dedicated read-only reviewer, defaulting to the low-cost
+  `openai/gpt-6-luna` model. It must compare implementation to the issue/PR intent,
+  require feasible proof, inspect relevant risk boundaries, and publish its structured
+  verdict and all findings as a PR comment. It may read, search, run approved
+  verification commands, and post that comment; it may not edit source, commit, push,
+  merge, or otherwise change the reviewed code.
+- **Rationale:** Review should independently test intent and evidence without polluting
+  the diff or bypassing accountability. A narrow, affordable reviewer enables this
+  process to run consistently.
+- **Consequences:** Functional changes without feasible automated proof are blockers.
+  Auth/authz, payments, migrations, CI/CD secrets, changes exceeding 800 lines,
+  cross-module refactors of 300–800 lines, and new cross-cutting patterns require human
+  review. Review configuration and comment format live in
+  [docs/10-pr-review-agent.md](10-pr-review-agent.md).
+- **References:** [PR #3](https://github.com/nonvisual/knowdom/pull/3), this review-policy
+  change.

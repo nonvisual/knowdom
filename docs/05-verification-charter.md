@@ -129,10 +129,11 @@ never from the PR description:
 
 Additional rules:
 
-- The review-agent check (Tier 1 prerequisite) is an independent reviewer subagent in CI
-  that reads the diff against the feature map and statecharts, hunts security issues,
-  and verifies the tests actually assert the changed behavior (not just execute it). Its
-  verdict is a required status check; its report is a PR artifact.
+- The review-agent check (Tier 1 prerequisite) follows
+  [the PR review contract](10-pr-review-agent.md): it is read-only, checks intent against
+  issues/design docs, validates proof and tests, examines risk boundaries, and posts its
+  structured verdict and findings as a PR comment. Its verdict is a required status
+  check; its report is a PR artifact.
 - Tier-3 path list is itself versioned here; editing it is a Tier-3 change (the gates
   guard the gates).
 - Merge queue enforces linear history; revert commits link the offending PR and the new
