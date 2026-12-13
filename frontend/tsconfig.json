@@ -9,5 +9,5 @@
     "noEmit": true,
     "strict": true
   },
-  "include": ["src", "playwright.config.ts"]
+  "include": ["src", "playwright.config.ts", "vite.config.ts"]
 }

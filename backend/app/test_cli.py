@@ -1,8 +1,6 @@
 """Repeatable startup integration proof, invoked by knowdom smoke."""
 
-import os
 import signal
-import socket
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
@@ -11,35 +9,14 @@ from tempfile import TemporaryFile
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
-from uuid import uuid4
 
 from sqlalchemy import Column, Engine, Integer, MetaData, Table, func, inspect, select
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from app.cli import compose_command
+from app.integration_support import isolated_stack, require
 from app.repositories.database import QUEUE_SCHEMA, make_engine
 
 COMMAND = [sys.executable, "-m", "app.cli"]
-
-
-def smoke_environment() -> dict[str, str]:
-    with socket.socket() as postgres, socket.socket() as api, socket.socket() as frontend:
-        for listener in (postgres, api, frontend):
-            listener.bind(("127.0.0.1", 0))
-        return {
-            # Keep machine-level Docker configuration, but no app or provider configuration.
-            **{
-                key: value
-                for key, value in os.environ.items()
-                if key in {"HOME", "PATH", "USER", "TMPDIR", "XDG_RUNTIME_DIR", "SSH_AUTH_SOCK"}
-                or key.startswith("DOCKER_")
-            },
-            "COMPOSE_PROJECT_NAME": f"knowdom-smoke-{uuid4().hex[:12]}",
-            "COMPOSE_DISABLE_ENV_FILE": "1",
-            "KNOWDOM_POSTGRES_PORT": str(postgres.getsockname()[1]),
-            "KNOWDOM_API_PORT": str(api.getsockname()[1]),
-            "KNOWDOM_FRONTEND_PORT": str(frontend.getsockname()[1]),
-        }
 
 
 def wait_for(description: str, predicate: Callable[[], bool]) -> None:
@@ -81,11 +58,6 @@ def service(name: str, env: dict[str, str]) -> Iterator[None]:
             if process.poll() is None:
                 process.kill()
                 process.wait()
-
-
-def require(condition: bool, description: str) -> None:
-    if not condition:
-        raise RuntimeError(description)
 
 
 def expect_failure(env: dict[str, str], expected: str, *args: str) -> None:
@@ -177,13 +149,11 @@ def verify_services(env: dict[str, str], engine: Engine) -> None:
 
 
 def run_smoke() -> None:
-    env = smoke_environment()
-    compose = compose_command()
-    engine = make_engine(
-        f"postgresql://knowdom:knowdom@127.0.0.1:{env['KNOWDOM_POSTGRES_PORT']}/knowdom"
-    )
-    try:
-        verify_services(env, engine)
-    finally:
-        engine.dispose()
-        subprocess.run([*compose, "down", "-v"], env=env, check=True, timeout=60)
+    with isolated_stack() as env:
+        engine = make_engine(
+            f"postgresql://knowdom:knowdom@127.0.0.1:{env['KNOWDOM_POSTGRES_PORT']}/knowdom"
+        )
+        try:
+            verify_services(env, engine)
+        finally:
+            engine.dispose()

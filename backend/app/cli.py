@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.config import database_url
 from app.migrations import migrate
-from app.verification import audit, check, test
+from app.verification import DEFAULT_PROPERTY_SEED, audit, check, e2e, test
 
 
 def compose_command() -> list[str]:
@@ -31,15 +31,22 @@ def main() -> int:
     commands.add_parser("api", help="run FastAPI in the foreground")
     commands.add_parser("worker", help="run Procrastinate in the foreground")
     commands.add_parser("frontend", help="run Vite in the foreground")
-    commands.add_parser("check", help="run the timed fast verification gate")
-    commands.add_parser("test", help="run the Python and frontend test suites")
-    e2e = commands.add_parser("e2e", help="run the supported Playwright flow")
-    e2e.add_argument("--flow", required=True, choices=["F-029"])
+    fast = commands.add_parser("check", help="run the timed fast verification gate")
+    suites = commands.add_parser("test", help="run the Python and frontend test suites")
+    for command in (fast, suites):
+        command.add_argument(
+            "--seed", type=int, default=DEFAULT_PROPERTY_SEED, help="property replay seed (0 to 2147483647)"
+        )
+    browser = commands.add_parser("e2e", help="run the selected synthetic Playwright flow")
+    browser.add_argument(
+        "--flow", required=True, choices=["F-029", "smoke", "smoke-console-error", "smoke-page-error"]
+    )
     commands.add_parser("audit", help="scan Git history and locked dependencies")
     commands.add_parser("api-types", help="regenerate frontend types from the FastAPI OpenAPI schema")
     fixtures = commands.add_parser("check-fixtures", help="prove verification stages reject isolated fixtures")
-    fixtures.add_argument("group", choices=["fast", "audit"])
+    fixtures.add_argument("group", choices=["fast", "audit", "browser"])
     commands.add_parser("smoke", help="verify local bootstrap in an isolated Compose project")
+    commands.add_parser("test-postgres", help="verify isolated Postgres test fixtures")
     args = parser.parse_args()
 
     try:
@@ -80,11 +87,11 @@ def main() -> int:
                     ],
                 )
             case "check":
-                check()
+                check(args.seed)
             case "test":
-                test()
+                test(args.seed)
             case "e2e":
-                subprocess.run(["npm", "--prefix", "frontend", "run", "test:browser"], check=True)
+                e2e(args.flow)
             case "audit":
                 audit()
             case "api-types":
@@ -97,6 +104,10 @@ def main() -> int:
                 from app.test_cli import run_smoke
 
                 run_smoke()
+            case "test-postgres":
+                from app.test_postgres_fixture import run_postgres_smoke
+
+                run_postgres_smoke()
     except subprocess.CalledProcessError as error:
         return error.returncode
     except DBAPIError as error:

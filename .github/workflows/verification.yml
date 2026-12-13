@@ -31,7 +31,17 @@ jobs:
       - name: Run fast gate and retain timing
         shell: bash
         run: |
-          uv run --locked knowdom check | tee "$RUNNER_TEMP/knowdom-check.log"
+          uv run --locked knowdom check --seed 237 | tee "$RUNNER_TEMP/knowdom-check.log"
+      - name: Replay both property runners with the same seed
+        shell: bash
+        run: |
+          uv run --locked knowdom test --seed 237 | tee "$RUNNER_TEMP/knowdom-replay.log"
+          for run in check replay; do
+            grep -E '^(Hypothesis|fast-check) sample fingerprint: [a-f0-9]{64}$' \
+              "$RUNNER_TEMP/knowdom-$run.log" > "$RUNNER_TEMP/knowdom-$run.samples"
+            test "$(wc -l < "$RUNNER_TEMP/knowdom-$run.samples")" -eq 2
+          done
+          diff -u "$RUNNER_TEMP/knowdom-check.samples" "$RUNNER_TEMP/knowdom-replay.samples"
       - name: Publish fast-gate timing
         if: always()
         shell: bash
@@ -64,6 +74,8 @@ jobs:
       - run: uv run --locked knowdom test
       - run: uv run --locked knowdom smoke
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.frontend.outcome == 'success' }}
+      - run: uv run --locked knowdom test-postgres
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
       - run: npm --prefix frontend exec --offline -- playwright install --with-deps chromium
         id: chromium
         if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
@@ -75,7 +87,7 @@ jobs:
         shell: bash
         run: |
           for file in bootstrap-de.png bootstrap-en.png video.webm; do
-            if [[ -z "$(find frontend/test-results -name "$file" -type f -size +0c -print -quit)" ]]; then
+            if [[ -z "$(find frontend/test-results/F-029 -name "$file" -type f -size +0c -print -quit)" ]]; then
               echo "Missing F-029 evidence: $file"
               exit 1
             fi
@@ -85,7 +97,20 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: F-029-playwright-${{ github.event.pull_request.head.sha || github.sha }}
-          path: frontend/test-results/
+          path: frontend/test-results/F-029/
+          if-no-files-found: error
+      - run: uv run --locked knowdom e2e --flow smoke
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - run: uv run --locked knowdom check-fixtures browser
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - name: Retain synthetic browser smoke and deliberate-failure evidence
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-harness-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            frontend/test-results/smoke*/
+            frontend/playwright-report/smoke*/
           if-no-files-found: error
 
   audit:

@@ -2,23 +2,34 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "@playwright/test";
 
-const port = "5178";
+const flow = process.env.KNOWDOM_E2E_FLOW ?? "F-029";
+if (!/^[\w-]+$/.test(flow)) throw new Error("Invalid browser flow name");
+const port = process.env.KNOWDOM_FRONTEND_PORT ?? "5178";
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
-  testDir: "./src/features/bootstrap",
-  testMatch: "Bootstrap.e2e.ts",
+  testDir: "./src",
+  testMatch: "**/*.e2e.ts",
+  grep: new RegExp(`@${flow}$`),
+  outputDir: `test-results/${flow}`,
+  reporter: [["list"], ["html", { open: "never", outputFolder: `playwright-report/${flow}` }]],
   use: {
     baseURL,
     viewport: { width: 1280, height: 720 },
     video: "on",
     trace: "retain-on-failure",
+    screenshot: "only-on-failure",
   },
   webServer: {
     command: "uv run --locked knowdom frontend",
     cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { KNOWDOM_FRONTEND_HOST: "127.0.0.1", KNOWDOM_FRONTEND_PORT: port },
+    env: {
+      KNOWDOM_FRONTEND_HOST: "127.0.0.1",
+      KNOWDOM_FRONTEND_PORT: port,
+      KNOWDOM_E2E_FLOW: flow,
+    },
     url: baseURL,
     reuseExistingServer: false,
+    gracefulShutdown: { signal: "SIGINT", timeout: 5000 },
   },
 });
