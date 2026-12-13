@@ -5,6 +5,7 @@ from secrets import token_bytes, token_urlsafe
 
 EMAIL_PATTERN = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 REFRESH_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
+PASSWORD_HASH_PATTERN = re.compile(r"[a-f0-9]{32}:[a-f0-9]{64}")
 
 
 def normalize_email(email: str) -> str:
@@ -25,12 +26,11 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored_hash: str | None) -> bool:
-    salt, expected = (bytes(16), bytes(32))
-    if stored_hash is not None:
-        salt_hex, key_hex = stored_hash.split(":")
-        salt, expected = bytes.fromhex(salt_hex), bytes.fromhex(key_hex)
-    valid = compare_digest(_password_key(password, salt), expected)
-    return valid and stored_hash is not None
+    if stored_hash is None or PASSWORD_HASH_PATTERN.fullmatch(stored_hash) is None:
+        _password_key(password, bytes(16))
+        return False
+    salt_hex, key_hex = stored_hash.split(":")
+    return compare_digest(_password_key(password, bytes.fromhex(salt_hex)), bytes.fromhex(key_hex))
 
 
 def refresh_digest(token: str) -> str | None:

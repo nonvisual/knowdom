@@ -8,8 +8,11 @@ from fastapi.testclient import TestClient
 from hypothesis import assume, given
 from hypothesis import strategies as st
 from pytest import MonkeyPatch
+from sqlalchemy import update
 
 from app.api import SessionTokens, create_app, current_principal
+from app.repositories.database import make_engine
+from app.repositories.parent_auth import Parent
 from app.services.parent_auth import Principal, Role, provision_local_parent
 
 LOGIN = "/api/v1/auth/login"
@@ -139,6 +142,22 @@ def _verify_parent_auth(url: str) -> None:
         now += timedelta(seconds=1)
         assert client.get(foreign, headers=bearer(last.access_token)).status_code == 401
         assert client.post(REFRESH, json={"refresh_token": last.refresh_token}).status_code == 401
+
+        _corrupt_password_hash(url, other_email)
+        invalid_hash = client.post(LOGIN, json={"email": other_email, "password": other_password})
+        assert invalid_hash.status_code == wrong_password.status_code
+        assert invalid_hash.json() == wrong_password.json()
+
+
+def _corrupt_password_hash(url: str, email: str) -> None:
+    engine = make_engine(url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                update(Parent).where(Parent.email == email).values(password_hash="not-a-hash")
+            )
+    finally:
+        engine.dispose()
 
 
 def _verify_refresh_race(client: TestClient, own: str, token: str) -> None:
