@@ -52,9 +52,11 @@ so intent is clear:
 7. **UI state transitions match [docs/04-statecharts.md](docs/04-statecharts.md).** The
    session runner implements the chart as a machine (XState), and PBT asserts reachable
    states stay within it.
-8. **Every verdict dispute becomes a regression test** in the dispute corpus before the
-   case is closed. Escapes are the metric the whole trust architecture exists to drive
-   to zero.
+8. **Verdict disputes are never triaged by parents.** Deterministic re-adjudication
+   resolves what math can resolve; the rest is LLM-classified and maintainer-decided,
+   and LLM triage is classification-only — it can never overturn. Every verdict dispute
+   becomes a regression test (or corpus stability entry) before the case is closed.
+   Escapes are the metric the whole trust architecture exists to drive to zero.
 
 ## Banned patterns (with the fix the error message will print)
 

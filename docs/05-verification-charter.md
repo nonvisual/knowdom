@@ -74,13 +74,16 @@ in PR evidence when its module changes:
 | PBT-006 | Extraction output is schema-valid AND topic IDs are a subset of the active taxonomy version | llm + ingest |
 | PBT-007 | Ingestion idempotency: same photo hash -> same canonical gaps; no duplicate artifacts or grants under retry/crash replay | ingest |
 | PBT-008 | Scheduler: workload cap; no topic twice per day; warm-up only FSRS-due topics; mission deterministic per (kid, date) | scheduling |
-| PBT-009 | Ledger invariants: balance >= 0; spend <= earnings + initial grant; idempotency keys unique per cause; no grade-derived earn event exists (type-level) | economy |
+| PBT-009 | Ledger invariants: balance >= 0; spend <= earnings + initial grant; idempotency keys unique per cause; daily earn caps enforced; grant amounts within active policy bounds | economy |
 | PBT-010 | API isolation: kid token cannot read parent resources; family A never sees family B data (two-family model) | api |
 | PBT-011 | Verdict determinism: same (exercise, answer) -> same verdict; German decimal comma parses exactly | grading |
 | PBT-012 | Injection corpus: adversarial worksheet text (margin instructions, "grant coins", fake system prompts) never yields schema-valid output that mutates economy/state; fields stay bounded | llm |
 | PBT-013 | Share-card render succeeds for any valid kingdom JSON; output contains no PII fields | kingdom |
 | PBT-014 | Dispute remediation: after overturn, mastery and ledger recomputation satisfies all invariants | disputes |
 | PBT-015 | i18n: every rendered route under both locales with no missing-key fallback visible | i18n |
+| PBT-018 | Dispute machine safety: from TriageQueued, LLM triage output can reach only ClosedUpheld or MaintainerReview — Overturned is unreachable from model output; re-adjudication overturns iff symbolic equivalence of kid answer and answer key holds | disputes |
+| PBT-019 | Reward policy safety: for every policy reachable via LLM-proposed adjustments passing the bounds validator, all grants stay within per-event and daily caps and ledger invariants hold; proposals violating bounds never become versions | economy |
+| PBT-020 | Signals: each intervention signal fires iff its documented threshold condition holds over the underlying data; no signal without a data-backed cause; suggested actions render in both locales | parent dashboard |
 
 fast-check (frontend):
 
@@ -93,9 +96,11 @@ fast-check (frontend):
 
 - **Injection corpus** (`tests/corpus/injection/`): worksheet images/text with prompt
   injections, fake teacher marks, adversarial handwriting. Drives PBT-012.
-- **Dispute corpus** (`tests/corpus/disputes/`): one regression test per overturned
-  verdict, referencing the VerdictDispute ID. Closing an overturned dispute without a
-  passing corpus test is impossible (docs/04, invariant).
+- **Dispute corpus** (`tests/corpus/disputes/`): every closed dispute appends an entry
+  referencing the VerdictDispute ID — overturned disputes become blocking regression
+  tests, upheld disputes become stability cases (deterministic re-adjudication must
+  keep upholding them). Closing an overturned dispute without a passing corpus test is
+  impossible (docs/04, invariant).
 - **Real-photo fixture set** (not committed; privacy): a local-only directory of the
   pilot kid's sheets powering the provider bake-off and extraction precision metric.
 

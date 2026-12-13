@@ -95,8 +95,14 @@ stateDiagram-v2
 
 Event rules (the statechart is deliberately trivial; the *invariants* carry the weight):
 
-- Earn events only from: first-try correct, retry correct, mission complete, streak day.
-  No event type exists that is derived from test grades (Goodhart guard, principle 2).
+- Earn events: effort (first-try correct, retry correct, mission complete, streak),
+  revisits (warm-up completion, overdue-topic bonus), and verified performance
+  (parent-confirmed test milestones, mastery improvement deltas — improvement earns
+  more than level). Every amount is bounded by the active validated RewardPolicy;
+  hard daily earn caps are enforced at the ledger.
+- RewardPolicy versions are bounded: per-event min/max, max adjustment delta, no
+  negative amounts; LLM-proposed adjustments must pass the deterministic bounds
+  validator before a version exists. The ledger executes versions, never proposals.
 - Every entry carries an idempotency key `cause:id`; duplicate application is
   structurally impossible (`Rejected`).
 - `balance(kid) >= 0` at all times; `cumulative_spend <= cumulative_earn + initial_grant`.
@@ -109,24 +115,34 @@ Event rules (the statechart is deliberately trivial; the *invariants* carry the 
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Open : Report Verdict pressed (context frozen)
-    Open --> UnderReview : parent opens case
-    UnderReview --> Upheld : verdict was correct
-    UnderReview --> Overturned : verdict was wrong (escape)
-    Upheld --> ClosedUpheld : kid-facing explanation queued
+    [*] --> Open : Report Verdict pressed (context frozen, reason recorded)
+    Open --> ReAdjudicating : immediate, in-process
+    ReAdjudicating --> Overturned : symbolic equivalence says kid was right (escape)
+    ReAdjudicating --> TriageQueued : verdict upheld by re-adjudication
+    TriageQueued --> ClosedUpheld : LLM triage classifies close-as-upheld
+    TriageQueued --> MaintainerReview : LLM triage escalates
+    MaintainerReview --> Overturned : maintainer decides verdict was wrong
+    MaintainerReview --> ClosedUpheld : maintainer upholds
     Overturned --> Remediation
     Remediation --> ClosedOverturned : attempt corrected, mastery recomputed, ledger compensated
     ClosedOverturned --> [*] : regression test added to dispute corpus (blocking)
-    ClosedUpheld --> [*]
+    ClosedUpheld --> [*] : corpus stability entry
 ```
 
 Invariants:
 
+- The parent is never a required actor in any dispute transition — no parent-facing
+  triage queue exists; parents see disputes read-only at most.
+- Only deterministic re-adjudication or a human maintainer can overturn; LLM triage
+  output is classification-only (close/escalate) and can never reach an `Overturned`
+  state (mirrors AGENTS.md rule 1: LLM output never mutates state).
 - A dispute can only be closed as `ClosedOverturned` if a regression test referencing
   the dispute ID exists in the corpus and passes (CI checks the reference).
 - `Open` freezes the full context (exercise payload, answer key, verifier trace,
   attempt); later edits to the exercise cannot invalidate the case.
-- Every overturn increments the escape-rate KPI denominator/numerator and must be
-  reviewed within 48h (process KPI, docs/06).
+- Disputes are rate-limited per kid (cap on open cases) — cheap to file, impossible
+  to farm: overturns are decided by math or a maintainer, never by insistence.
+- Every overturn increments the escape-rate KPI and must produce its corpus entry
+  within 48h (maintainer process KPI, docs/06).
 - Kid-visible remediation: the next session opens with a corrected-verdict notice —
   the app apologizes to the child in words the child reads.

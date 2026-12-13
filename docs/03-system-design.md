@@ -56,9 +56,13 @@ server-driven UI), or a TS-first team joins.
 ### ADR-002 — LLM boundary: one module, provider port, EU inference
 
 **Decision.** All model interaction lives in `backend/app/services/llm/` behind a
-`ModelProvider` port with two tiered implementations: `vision_extractor` (photo ->
-structured draft, cheapest *legal* vision-capable tier) and `exercise_drafter` (topic +
-constraints -> batched exercise drafts, budget text tier). Every response crosses a
+`ModelProvider` port with four tiered implementations: `vision_extractor` (photo ->
+structured draft, cheapest *legal* vision-capable tier), `exercise_drafter` (topic +
+constraints -> batched exercise drafts, budget text tier), `dispute_triage` (upheld
+disputes -> close-vs-escalate classification; classification-only, never
+state-mutating), and `reward_tuner` (kid mastery state -> proposed RewardPolicy
+adjustments; proposals only, applied exclusively through the deterministic bounds
+validator). Every response crosses a
 strict Pydantic schema with bounded field lengths; malformed output triggers a bounded
 repair-retry, then failure. Provider selection criteria, in priority order: (1) EU data
 residency or contractual zero-data-retention, (2) extraction precision at pipeline
@@ -106,7 +110,8 @@ topics).
 confirm -> gaps -> schedule, with retries and idempotency; invariants: no exercise
 without confirmed artifact, no duplicate grants from re-ingested photos) and
 `specs/EconomyLedger.tla` (earn/spend/refund with idempotency keys; invariants: balance
->= 0, spend <= cumulative earnings, each grade event grants exactly once). TLC runs in
+>= 0, spend <= cumulative earnings, each grade event grants exactly once, grant amounts
+bounded by the active validated RewardPolicy). TLC runs in
 CI on bounded models.
 
 **Rationale.** Declared motivation, in order: (1) bounded genuine need — the ingestion
@@ -188,6 +193,36 @@ diagram detection. The provider-port design keeps it additive; it is not pilot-b
 at cent-level costs. Fuzzy text matching (normalized Levenshtein, LLM only for
 wrong-answer hints) is parked for the Deutsch v2 suite.
 
+### ADR-009 — Flexible, bounded reward policy (replaces the effort-only economy)
+
+**Decision.** Coins are earned from effort, verified performance, and revisits; weights
+adapt per kid. Mechanism: a versioned `RewardPolicy` — per-event weights (first-try
+correct, retry correct, mission complete, streak, warm-up/revisit completion, test
+milestone, improvement delta) plus multipliers for weak/overdue mastery bands — is the
+only determinant of grant amounts. The `reward_tuner` LLM port *proposes* policy
+adjustments (e.g., boost revisit rewards for a kid who skips warm-ups); a proposal
+becomes a policy version only after passing the deterministic bounds validator
+(min/max per event type, daily earn cap, no negative amounts, max adjustment delta per
+version); the ledger executes validated versions. LLM output never reaches the ledger
+unvalidated (AGENTS.md rule 1 unchanged).
+
+**Rationale.** Product decision (2026-12-13, planning review): incentives must flex
+with what each kid needs to practice — effort-only rewards under-incentivize the
+highest-value behavior (revisiting rusty topics) and give weak feedback on verified
+performance. Grade-linked earning is admitted in shaped form: parent-confirmed test
+outcomes and *improvement deltas* — a kid climbing from a weak base earns more than a
+kid already at the top — which inverts the status-harm risk: struggling kids have the
+most earning headroom.
+
+**Guardrails.** Hard daily earn caps; verified outcomes only (verifier-checked
+exercises, parent-confirmed tests); disputes never earn; policy versions are
+event-sourced and reviewable by the maintainer (`knowdom policies` CLI); PBT-019
+asserts every reachable policy keeps all grants within bounds; TLA+ ledger spec
+includes the policy bound (ADR-005).
+
+**Revisit if.** Anomaly review or pilot feedback shows the caps are wrong — then tune
+the bounds, never remove the validator.
+
 ## Monorepo layout
 
 ```
@@ -264,10 +299,12 @@ into the XState machine or an event handler — see docs/05, banned patterns").
 | `ExerciseAttempt` | exercise FK, kid FK, answer, verdict, phase (first/retry/reveal), latency |
 | `MissionSession` / `MissionExercise` | F-012: assembled mission, per-exercise outcome, FSRS rating emitted |
 | `MasteryState` | kid FK, topic FK, FSRS state, last review |
-| `LedgerEntry` | kid FK, type (earn/spend/refund), idempotency key, amount, ref (attempt/mission/decoration) |
+| `LedgerEntry` | kid FK, type (earn/spend/refund), idempotency key, amount, active policy version ref, cause ref (attempt/mission/decoration/confirmed artifact) |
+| `RewardPolicy` | kid FK (nullable = default policy), version, weights per event type, topic-band multipliers, bounds provenance, proposed_by (llm/maintainer), validated flag (F-030) |
+| `ParentSignal` | kid FK, signal type, threshold snapshot, suggested action key, status (new/acknowledged), digest grouping (F-007) |
 | `Decoration` / `KingdomItem` | catalog (price) / placed items (validated layout) |
 | `ShareCardRender` | render job output, kingdom snapshot hash, no PII |
-| `VerdictDispute` | attempt FK, reason enum, status, resolution, regression test ref (F-028) |
+| `VerdictDispute` | attempt FK, reason enum, status, re-adjudication result, triage classification, resolved_by (re_adjudicator/maintainer), corpus entry ref (F-028) |
 
 ## Pipelines
 
@@ -315,22 +352,55 @@ day; same daily mission is stable across re-entry (deterministic on the day's se
 Answer -> deterministic check (exact rational / unit-aware compare / MCQ index) ->
 verdict. Incorrect: one retry with hint derived from the solution plan; then reveal with
 step-by-step explanation. Attempt recorded with phase; FSRS rating emitted; economy
-grant computed by rule (never by the model, never by the client).
+grant computed from the active validated RewardPolicy (never by the model, never by
+the client).
+
+### Parent dashboard & signals (F-003, F-004, F-007)
+
+The parent gets a one-glance progress overview (current weak and rusty topics, mastery
+trends, recent missions and confirmed test outcomes) plus *intervention signals* with
+concrete suggested actions when something is off: broken ingestion streak, mission
+completion dropping, a topic not improving despite repeated practice (prerequisite
+gap?), retry/frustration spikes, rising dispute rate. Signals are computed from
+existing structured data by deterministic, versioned thresholds — no model in the
+loop — and rendered through i18n templates in both locales; a weekly digest job
+(ADR-003) batches them. The loop's own health is a signal: if the parent stops
+photographing, the app says so instead of dying silently.
 
 ### Dispute pipeline (F-014 report button, F-006, F-028)
 
-`Report Verdict -> VerdictDispute(open) with frozen context (exercise payload, answer
-key, verifier trace, attempt) -> parent triage -> uphold (kid gets a gentle explanation;
-case closed) | overturn (verifier escape: attempt corrected, mastery + FSRS recomputed,
-economy remediated via refund entries, regression-test task opened) -> test added to the
-dispute corpus -> case closed with test reference`. The dispute corpus is part of the
-test suite; escapes drive the escape-rate KPI (docs/06).
+Parents never triage disputes (the parent is the bottleneck; the parent's minute is
+spent photographing). The pipeline:
 
-### Economy (F-024) and kingdom (F-016..F-018)
+1. `Report Verdict` (kid, with reason picker; rate-limited) -> `VerdictDispute(open)`
+   with frozen context (exercise payload, answer key, verifier trace, attempt).
+2. **Deterministic re-adjudication** (immediate, in-process, free): exact symbolic
+   equivalence between the kid's answer and the verified key — alternative valid forms
+   (`0,5` = `1/2` = `2/4`, `4,50 EUR` = `4,5 EUR`), unit-aware comparison. If the kid
+   was right: automatic overturn -> remediation (attempt corrected, mastery + FSRS
+   recomputed, economy compensated via refund entries) + kid-facing correction notice
+   next session + regression-test task. No model, no human involved.
+3. **Triage queue** (re-adjudication upheld, async job): the `dispute_triage` LLM port
+   *classifies* each case — close-as-upheld or escalate-to-maintainer; never overturn
+   (AGENTS.md rule 1: LLM output never mutates state). Ambiguous exercise wording,
+   notation traps, faulty distractors escalate.
+4. **Maintainer review** (the founder, batched, via the `knowdom disputes` CLI): the
+   only actor besides re-adjudication that can overturn.
 
-Grants: first-try correct +10, retry correct +5, mission complete +20, streak day +5
-(effort signals only — no grade-linked grants, principle 2). Idempotency key per
-(cause, id). Spends: decoration catalog, server-validated layout. Share card: rendered
+All closed disputes append to the dispute corpus (docs/05): overturned -> blocking
+regression test; upheld -> stability case. Escapes drive the escape-rate KPI
+(docs/06).
+
+### Economy (F-024, F-030) and kingdom (F-016..F-018)
+
+Grants come from the active `RewardPolicy` (F-030, ADR-009): effort events (first-try
+correct, retry correct, mission complete, streak day), revisit events (warm-up
+completion, bonus multiplier for overdue or low-mastery topics — steering practice
+where it is needed), and verified performance events (parent-confirmed test
+milestones, mastery improvement deltas; improvement earns more than level). Every
+grant is computed deterministically from (event, active policy version) with an
+idempotency key per (cause, id); hard daily earn caps are enforced at the ledger.
+Spends: decoration catalog, server-validated layout. Share card: rendered
 from a kingdom snapshot by a headless-browser render job; contains kingdom name and
 scene, never real names or photos.
 
@@ -338,7 +408,9 @@ scene, never real names or photos.
 
 `/auth/*`, `/kids/*`, `/artifacts` (upload, list), `/artifacts/{id}/review` (confirm),
 `/gaps/summary`, `/missions/today`, `/missions/{id}/exercises/{n}` (submit attempt),
-`/disputes` (create, list, resolve), `/kingdom` (get, layout), `/shop/catalog`,
+`/signals` (list, acknowledge), `/disputes` (kid: create; read-only list for the
+parent; resolution is maintainer-only via the `knowdom disputes` CLI), `/kingdom`
+(get, layout), `/shop/catalog`,
 `/shop/purchase`, `/ledger`, `/sharecard`, `/taxonomy/active`, `/health`.
 
 Kid-scoped token reaches only: missions, attempts, disputes (create), kingdom, shop,

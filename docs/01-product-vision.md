@@ -23,14 +23,19 @@ and let the kid build a kingdom that grows with their effort.
    (parameterized templates + LLM drafts), and **every answer key is SymPy-verified
    before a kid ever sees the exercise**.
 5. **Verdict.** Answers are auto-graded by the deterministic core. Incorrect answers get
-   one retry with a hint, then a step-by-step reveal. A **report button** lets the kid or
-   parent dispute any verdict; disputes are triaged by the parent and every overturned
-   verdict becomes a regression test (see KPIs).
+   one retry with a hint, then a step-by-step reveal. A **report button** lets the kid
+   dispute any verdict. Disputes are re-adjudicated deterministically first (exact
+   symbolic equivalence against the verified answer key — most cases resolve
+   instantly); unresolved cases flow to an LLM-assisted maintainer queue — **never to
+   the parent**, who has no triage duties. Every overturned verdict becomes a
+   regression test (see KPIs).
 6. **Memory.** Mastery per topic updates on an FSRS spaced-repetition schedule; weak
    topics resurface automatically until they stay warm.
-7. **Kingdom.** Effort (not grades) earns coins; the kid decorates their kingdom and
-   exports a share card to show friends. No social backend in v1 — the pride without the
-   network.
+7. **Kingdom.** Coins are earned through a flexible, bounded incentive model — effort,
+   verified performance (exercise results, parent-confirmed test outcomes, improvement
+   deltas), and revisiting rusty topics; reward weights adapt per kid to steer practice
+   where it is needed. The kid decorates their kingdom and exports a share card to show
+   friends. No social backend in v1 — the pride without the network.
 
 ## The core insight
 
@@ -43,10 +48,15 @@ the disputed-verdict escape rate as a first-class KPI.
 
 ## Personas
 
-**The Parent (operator).** Photographs schoolwork, confirms extraction, watches the
-weak-topics dashboard. Time budget: under one minute per session. Value sought: knows
-what the kid is weak at without grading anything or nagging anyone. The parent is the
-bottleneck of the whole loop — the app is dead if photographing dies.
+**The Parent (operator).** Photographs schoolwork, confirms extraction, and reads a
+one-glance progress overview: what the kid currently struggles with, how mastery is
+trending, and — when something is not working — a concrete intervention hint (mission
+completion dropped off, a topic is not improving despite practice, frustration
+patterns, a broken ingestion streak). Time budget: under one minute per session.
+Value sought: knows what the kid is weak at without grading anything or nagging
+anyone, and knows when to step in without watching every session. The parent is the
+bottleneck of the whole loop — the app is dead if photographing dies, so the app
+itself signals when the loop is breaking instead of dying silently.
 
 **The Kid (learner, 9–10).** Owns the kingdom. Does missions on a shared tablet, logs in
 with avatar + PIN. Reads German comfortably at grade level, writes slowly — all answers
@@ -61,10 +71,13 @@ preferred. Written parental consent before onboarding.
 
 1. **Verdicts are sacred.** Every exercise a kid sees has a machine-checked answer key;
    grading is exact arithmetic; disputes are cheap to file and expensive to ignore.
-2. **Effort economy, not grades economy.** Coins come from first-try correctness,
-   completed missions, streaks — never from test grades. Kingdoms must not become
-   visible status rankings of academic performance; a struggling kid's kingdom grows
-   with their effort like everyone else's.
+2. **Flexible, bounded incentives.** Coins reward effort, verified performance
+   (including parent-confirmed test outcomes and improvement deltas), and revisiting
+   rusty topics. Reward weights adapt per kid to steer practice where it is needed:
+   an LLM proposes policy adjustments, hard bounds and the deterministic ledger
+   dispose. Improvement earns more than level (a struggling kid has the most earning
+   headroom), and daily caps bound farming; kingdoms must not become status rankings
+   of academic performance.
 3. **LLM proposes, the deterministic core disposes.** Models extract, classify, draft
    exercises. Scheduling, economy, grading, and state changes are deterministic code.
 4. **Piggyback on existing rituals.** Tests already come home for signature; homework
