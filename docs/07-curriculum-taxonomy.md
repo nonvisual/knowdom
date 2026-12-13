@@ -61,14 +61,20 @@ invents members of it.
 ## Authoring process (v0.1, Phase 0)
 
 1. Bootstrap: LLM drafts the topic set from the KMK Bildungsstandards for grade 4 plus
-   the pilot's Bundesland Lehrplan (Bundesland decision is an open question in docs/03).
+   the Brandenburg Lehrplan ([DEC-011](09-decision-log.md#dec-011--brandenburg-curriculum-for-the-pilot)).
 2. Human review: the founder reviews every topic, merges duplicates, fixes prereq edges.
 3. Freeze as v0.1; pilot usage only reveals additions (as new minor versions).
 4. Unmappable extraction items (no fitting topic) are flagged to a taxonomy backlog
    instead of forcing a bad mapping — the parent sees "no topic yet" rather than wrong
    data.
 
-## Seed outline (v0.1 draft structure)
+## Original seed outline (historical draft)
+
+Use the [Brandenburg fourth-grade curriculum review proposal](13-brandenburg-grade-4-mathematics.md)
+for the candidate `taxonomy/v0.1` scope under
+[DEC-012](09-decision-log.md#dec-012--review-the-full-fourth-grade-mathematics-taxonomy-for-m1).
+The table below records the original draft IDs so changes in scope can be
+reviewed explicitly.
 
 | Domain | Topics (draft) | Prereq sketch |
 | --- | --- | --- |
@@ -78,7 +84,7 @@ invents members of it.
 | D Brueche und Dezimalzahlen | D1 Bruchteile und Anschauung, D2 Brueche am Zahlenstrahl, D3 Gleichnamig machen, Erweitern/Kuerzen (Intro), D4 Dezimalzahlen (Hundertstel), D5 Bruch <-> Dezimal (Intro), D6 Gleichnamige Brueche addieren und subtrahieren | D1 <- A1; D2 <- D1; D3 <- D1; D4 <- A1, B4; D5 <- D2, D4; D6 <- D1 |
 | E Sachrechnen / Textaufgaben | E1 Ein-Schritt-Textaufgaben, E2 Zwei-Schritt-Textaufgaben | E1 <- A2..A5, B-domain; E2 <- E1 |
 
-## Zahlenraum constraints (grade 4, defaults for v0.1)
+## Original Zahlenraum proposals (historical draft)
 
 | Constraint | Value |
 | --- | --- |

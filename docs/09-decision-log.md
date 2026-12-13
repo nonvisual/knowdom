@@ -342,3 +342,45 @@ Each entry must include:
 - **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
   [vertical milestones](12-mvp-vertical-milestones.md),
   [MVP scope](06-mvp-scope.md).
+
+### DEC-011 — Brandenburg curriculum for the pilot
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; selected Brandenburg in the
+  issue #12 implementation discussion).
+- **Context:** The pilot needs one state curriculum to review the mapping from
+  photographed schoolwork to Knowdom's versioned topics.
+- **Options considered:** Choose a pilot Bundesland or defer the choice and leave
+  the M1 taxonomy subset unreviewed.
+- **Decision:** Use Brandenburg as the pilot Bundesland.
+- **Rationale:** Align the topic set to the selected pilot curriculum. The
+  photographed and parent-confirmed item still determines the first practice
+  topic.
+- **Consequences:** Review the M1 subset against the Brandenburg provisions of
+  the joint Berlin-Brandenburg framework and the KMK primary standards. This
+  choice leaves individual topic entries and prerequisite edges subject to
+  maintainer review before freezing the subset.
+- **References:** [Issue #12](https://github.com/nonvisual/knowdom/issues/12),
+  [curriculum taxonomy](07-curriculum-taxonomy.md). DEC-012 expands the review
+  from the first-photo subset to the whole grade-level curriculum.
+
+### DEC-012 — Review the full fourth-grade mathematics taxonomy for M1
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; expanded the scope in the
+  issue #12 implementation discussion).
+- **Context:** The first-photo fixture only needs written addition, but the
+  taxonomy also defines the topics that Knowdom can recognize from other
+  photographed schoolwork.
+- **Options considered:** Review only the first-photo topic and its
+  prerequisites, or review the full fourth-grade mathematics topic set.
+- **Decision:** Use the whole fourth-grade mathematics curriculum for the
+  taxonomy, with Brandenburg as selected in DEC-011.
+- **Rationale:** Make the taxonomy useful across the range of fourth-grade
+  schoolwork rather than limiting the eligible topics to one demonstration.
+- **Consequences:** Review all topics before freezing `taxonomy/v0.1`. This
+  expands curriculum coverage, not the first-photo journey or the
+  exercise types required in M1. DEC-008 still governs the first mission:
+  one parent-confirmed fixture topic seeds one verified practice block.
+- **References:** [Issue #12](https://github.com/nonvisual/knowdom/issues/12),
+  [Brandenburg curriculum review proposal](13-brandenburg-grade-4-mathematics.md).
