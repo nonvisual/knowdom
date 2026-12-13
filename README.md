@@ -49,10 +49,43 @@ running Compose and all database clients if you change the default port.
 Stop the foreground services with Ctrl+C, then run `uv run --locked knowdom db stop`.
 This removes the database container and keeps its named volume. Running `db start`
 again from the same checkout reuses that data. Migrations run explicitly through
-`knowdom migrate`; `migrate downgrade` rolls back to base and **deletes the queue
-schema and its data**. Use it only on a disposable database. When upgrading
+`knowdom migrate`; `migrate downgrade` rolls back to base and **deletes queue and
+parent auth data**. Use it only on a disposable database. When upgrading
 Procrastinate, preserve the schema used by revision `0002_queue` and add a new
 revision for the upstream schema changes.
+
+### Synthetic parent sign-in (F-005/F-010)
+
+After migrating local Postgres, provision a test parent and start the API with
+a local signing key. The provisioner requires an interactive password prompt
+and an email ending in `.test`, and prints the new family ID.
+
+```sh
+uv run --locked knowdom local-parent parent@example.test
+export KNOWDOM_PARENT_AUTH_KEY="$(openssl rand -hex 32)"
+uv run --locked knowdom api
+```
+
+Keep the same signing key in the API environment across restarts if you want
+existing access tokens to remain valid. With no key, the bootstrap API starts
+but authentication is disabled. Local sign-in uses no external credentials
+or email delivery. Keep the synthetic stack on the default loopback addresses.
+
+Under `/api/v1`:
+
+| Route | Request and result |
+| --- | --- |
+| `POST /auth/login` | JSON `email` and `password`; returns a bearer access token and a refresh token. |
+| `POST /auth/refresh` | JSON `refresh_token`; returns a fresh pair. Replace the old refresh token and serialize refresh attempts. Reuse revokes the whole session. |
+| `POST /auth/logout` | Bearer access token; revokes the stored session and returns `204`. |
+| `GET /families/{family_id}` | Bearer access token; returns `family_id` for the parent's own family. |
+
+Access tokens last up to 15 minutes. A session expires seven days after
+sign-in regardless of refresh. Protected routes use `401` for invalid or
+missing credentials, `403` for the wrong role, and identical `404` responses
+for foreign and absent families.
+
+### Verification
 
 Run `uv run --locked knowdom check` for the fast gate: Python and frontend lint,
 architecture rules, strict type checks, frontend API type drift and locale key
@@ -95,7 +128,9 @@ data after restart. The smoke uses its own Compose project, ports, and volume an
 removes those resources afterward.
 
 Run `uv run --locked knowdom test-postgres` to prove concurrent writes contend on
-a real Postgres constraint and test data is isolated. The `isolated_postgres()`
+a real Postgres constraint, test data is isolated, and parent authentication enforces
+family scope, token expiry, logout, and refresh replay even under concurrency.
+The `isolated_postgres()`
 context manager starts a disposable Compose project with its own loopback port
 and volume, applies migrations, and removes the project and volume on exit.
 It ignores the developer database configuration.

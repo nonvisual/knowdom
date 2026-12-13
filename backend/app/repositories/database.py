@@ -16,7 +16,9 @@ class Readiness(StrEnum):
     QUEUE_SCHEMA_MISSING = "queue_schema_missing"
 
 
-def make_engine(url: str, *, readiness_probe: bool = False) -> Engine:
+def make_engine(
+    url: str, *, readiness_probe: bool = False, hide_parameters: bool = False
+) -> Engine:
     settings: dict[str, int | str] = {"connect_timeout": 2}
     if readiness_probe:
         settings["options"] = "-c statement_timeout=2000"
@@ -24,6 +26,7 @@ def make_engine(url: str, *, readiness_probe: bool = False) -> Engine:
         make_url(url).set(drivername="postgresql+psycopg"),
         poolclass=NullPool,
         connect_args=settings,
+        hide_parameters=hide_parameters,
     )
 
 

@@ -419,3 +419,25 @@ Each entry must include:
 - **References:** [PR #55](https://github.com/nonvisual/knowdom/pull/55),
   [acceptance and immutable pins](https://github.com/nonvisual/knowdom/issues/18#issuecomment-7675696702),
   [#26 handoff](https://github.com/nonvisual/knowdom/issues/26#issuecomment-7675700290).
+
+### DEC-015 — Parent session policy for M1 local authentication
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (maintainer; approved in the #27 implementation conversation).
+- **Context:** ADR-007 specifies parent email/password, short-lived JWTs and refresh.
+  #27 needs concrete lifetime, revocation, and local provisioning rules.
+- **Options considered:** A fixed or sliding session lifetime; reusable or single-use
+  refresh credentials; local account provisioning or an email delivery flow.
+- **Decision:** Use 15-minute access JWTs and single-use refresh tokens with a fixed
+  seven-day stored session lifetime. Logout or replay of a consumed refresh token
+  revokes that session. Return `401` for missing or invalid credentials, `403` for
+  a valid principal of the wrong role, and the same `404` for another family's
+  resource as for an absent one. Provision synthetic parent accounts locally.
+  Email is a sign-in identifier; this flow sends no mail.
+- **Rationale:** Exercise the actual authentication and family boundaries without
+  external credentials or a sign-in bypass. Bound sessions and reject replay.
+- **Consequences:** No local mail sink is needed for #27. Recovery, mail delivery,
+  kid PIN and pairing remain separate. The change requires Tier 3 human review.
+- **References:** [#27](https://github.com/nonvisual/knowdom/issues/27),
+  [ADR-007](03-system-design.md#adr-007--auth-parent-jwt-kid-pin),
+  [M1 contracts](14-m1-first-photo-contracts.md).

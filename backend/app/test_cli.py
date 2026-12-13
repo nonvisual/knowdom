@@ -107,6 +107,10 @@ def verify_services(env: dict[str, str], engine: Engine) -> None:
         wait_for("migrated readiness", lambda: serves(ready, 200, b'"ready"'))
         run("migrate", "downgrade")
         require(not inspect(engine).has_schema(QUEUE_SCHEMA), "Downgrade left queue objects behind")
+        require(
+            not inspect(engine).has_table("parent_sessions"),
+            "Downgrade left parent sessions behind",
+        )
         wait_for("readiness after downgrade", lambda: serves(ready, 503, b"migration_required"))
         run("migrate", "upgrade")
         wait_for("readiness after re-upgrade", lambda: serves(ready, 200, b'"ready"'))
