@@ -120,8 +120,8 @@ topics).
 **Decision.** `specs/ArtifactPipeline.tla` (ingestion state machine: upload -> extract ->
 confirm -> gaps -> schedule, with retries and idempotency; invariants: no
 photo-derived exercise without confirmed artifact, no duplicate grants from
-re-ingested photos; the application also gates the first mission on confirmed
-schoolwork, including the permitted manual-entry fallback) and
+re-ingested photos; the application also gates the first mission on a
+parent-confirmed photograph) and
 `specs/EconomyLedger.tla` (earn/spend/refund with idempotency
 keys; invariants: balance >= 0, `cumulative_spend <= cumulative_earn` where
 `cumulative_earn` includes the initial grant recorded as an earn-type entry, hard
@@ -179,8 +179,9 @@ to forget.
    ~87 DPI on A4, marginal for a 9-year-old's handwriting and teacher marks), WebP,
    deterministic grayscale/contrast pass (a pure function of the input bytes, so
    dedupe hashes are stable). Cuts vision token usage 50–75% and shrinks what leaves
-   the device (privacy bonus). The server still strips EXIF authoritatively; dedupe
-   hashes the received (preprocessed) bytes.
+   the device (privacy bonus). Strip EXIF on-device before upload; the server
+   also strips it authoritatively. Dedupe hashes the received (preprocessed)
+   bytes. These automatic format/size steps are not parent crop/mask controls.
 3. **Batch drafting (post-pilot).** If enabled, one `exercise_drafter` call returns
    5–8 exercise drafts with solution plans in a single JSON response. Verification stays per-exercise and
    in-process (verifier cost is zero), so batching amortizes call overhead without
@@ -347,23 +348,29 @@ into the XState machine or an event handler — see docs/05, banned patterns").
 
 ### Ingestion (F-001, F-002, F-026)
 
-Onboarding's first task is a schoolwork photo. If local masking or extraction
-cannot work safely, the parent manually enters that schoolwork instead; this
-is not permission to start with unrelated exercises. The kid may sign in and
-see a waiting state, but no first mission is assembled before the parent
-confirms photographed or manually entered schoolwork (DEC-005).
+Onboarding's first task is a schoolwork photo. M1 asks the parent to frame the
+sheet without visible identifiers, preview the whole page and retake an
+unsuitable shot; there is no crop/mask editor or problem-entry fallback. M2
+adds optional crop/mask editing entirely on-device before upload. If the
+parent cannot produce an identifier-free, legible photo, no upload or first
+mission occurs. The kid may sign in and see a waiting state until the parent
+confirms a photographed result (DEC-005, superseded in part by DEC-006).
 
-`photo -> client-side preprocess (deterministic: resize to the bake-off-decided
-resolution, WebP, pure-function contrast pass — a function of input bytes, so dedupe
-hashes are stable) -> parent previews the whole page, crops/masks visible names,
-class, teacher and other identifiers locally; if uncertain, manual entry ->
-EXIF strip + content hash (on received redacted bytes) -> dedupe check ->
+`photo -> optional on-device crop/mask (M2 only) -> parent previews the
+entire resulting page and confirms no visible names, class, teacher or
+other identifiers (retake if unsafe) -> on-device
+EXIF strip and deterministic preprocess (resize to the bake-off-decided
+resolution, WebP, pure-function contrast pass; hashes of processed bytes are
+stable) -> upload processed bytes only -> server EXIF strip + content hash
+(on received bytes) -> dedupe check ->
 store (absolute upload-time retention deadline) ->
 extraction job -> EU-region vision LLM (closed-set topic IDs; prompt also forbids
 transcribing personal names) -> Pydantic validation + repair-retry (<= 2) ->
 deterministic PII-pattern scrubber over the raw draft before persistence -> parent
-review UI (grouped by proposed verdict; manual-entry mode for failed, incomplete,
-or uncertain extraction) -> confirm -> gap computation (deterministic: confirmed failures ->
+review UI (grouped by proposed verdict; lightweight corrections to extracted
+fields, retake/reprocess or discard for failed, incomplete or uncertain
+extraction; never type missing problems) -> confirm -> gap computation
+(deterministic: confirmed failures ->
 topics; partial-credit items -> gaps at reduced severity; prereq analysis over DAG)
 -> next mission plan -> photo bytes and raw drafts deleted within 24h (retention job,
 tested)`.
@@ -375,9 +382,12 @@ than seven days after upload; enforce expiry on access and in the retention
 sweep so a stalled worker cannot extend it. Cancel/ignore jobs on family erasure:
 a worker must re-check family existence and artifact status before committing
 results, and an erased family's late output cannot recreate rows or objects.
-Never upload an unmasked original as a fallback; store and send only the
-parent-reviewed redacted version. Prompt-level "do not transcribe names" and
-post-extraction scrubbing are defense in depth, not pre-provider redaction.
+Never upload a photo with visible identifiers. Store and send only the
+parent-reviewed identifier-free version; M1 achieves this by framing/retaking,
+M2 can also crop/mask locally. The app does not claim automatic PII detection.
+Prompt-level "do not transcribe names" and post-extraction scrubbing are
+defense in depth, not pre-upload redaction. Temporary photo storage is
+permitted only within the F-026 retention window, never as an archive.
 
 Multi-page tests upload as a `Document` group (one review session per document).
 Homework has no teacher marks: the system computes correctness (transcribed answer
@@ -393,7 +403,8 @@ assessment (teacher mark where applicable, computed answer for homework), and
 closed-set topic mapping; the parent sees the complete item count and proposed
 topics before confirming. Missing pages/items, uncertain marks/answers, unmapped
 topics, or a failed extraction block one-action confirmation: show the uncertainty,
-allow correction or manual entry, or discard, never silently count absent items
+allow corrections to extracted fields, retake/reprocess or discard; never
+require typing missing problems and never silently count absent items
 as correct. Confirmation records a small receipt with document ID, confirmed
 item count, topic IDs/names and whether they inform the next *unstarted* mission
 (today if no mission was started, otherwise tomorrow). The receipt and later
@@ -403,7 +414,7 @@ parent-visible practice result link back to the same confirmed document.
 accepted-unchanged as a proxy for accuracy. By artifact tier and pipeline
 resolution report detected and omitted items (including missing pages), wrong
 answer transcriptions, incorrect teacher marks and topic mappings, abstentions,
-manual-entry share and item count, and median active review time including
+retake/reprocess share and item count, and median active review time including
 correction. Keep denominators (labeled documents/items, reviewed items, marked
 items) and uncertainty intervals visible; do not score abstentions as correct.
 Count uploads per eligible schoolwork opportunity as well as uploads per week;
@@ -488,9 +499,8 @@ days separately from default and extra mission completions. Streaks count
 scheduled school days and freeze
 for vacation and illness. Difficulty ramps read difficulty bands from taxonomy data
 (docs/07). **Cold start:** the first mission draws its topics from the first
-parent-confirmed photographed schoolwork (or confirmed manual entry if safe
-photo processing fails); its attempts seed baseline mastery. No generic
-placement mission exists. The first confirmation with no gaps produces a
+parent-confirmed photographed schoolwork; its attempts seed baseline mastery.
+No generic placement mission exists. The first confirmation with no gaps produces a
 light mixed-review block from verified templates, informed by confirmed
 topics, rather than a dead end.
 Confirmed-correct items from schoolwork boost FSRS stability (capped at one step per

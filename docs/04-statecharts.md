@@ -12,7 +12,7 @@ stateDiagram-v2
     KidPinEntry --> WaitingForFirstWork : PIN ok, no confirmed schoolwork
     KidPinEntry --> KingdomHome : PIN ok, schoolwork confirmed
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
-    WaitingForFirstWork --> KingdomHome : parent confirms photographed or manually entered schoolwork
+    WaitingForFirstWork --> KingdomHome : parent confirms photographed schoolwork
     KingdomHome --> MissionBriefing : idempotent start/resume default or optional extra
     MissionBriefing --> WarmUp : begin with due topics
     MissionBriefing --> Practice : no warm-up due
@@ -40,12 +40,12 @@ stateDiagram-v2
 
 Invariants:
 
-- Onboarding prompts the parent to photograph schoolwork. If safe upload or
-  extraction is impossible, the parent can manually enter that schoolwork.
-  Until a parent confirms one of these paths, the kid sees
+- Onboarding prompts the parent to photograph schoolwork with identifiers
+  outside the frame. M1 offers retake only; M2 also offers local crop/mask
+  before upload. If no safe legible photo can be made, the kid sees
   `WaitingForFirstWork`; there is no generic placement mission, no gap
   computed from unconfirmed work, and no active first mission. The first
-  mission targets topics from confirmed schoolwork. Confirmed work with
+  mission targets topics from parent-confirmed photographed work. Confirmed work with
   no errors can seed a light mixed review; later gapless days work likewise.
 - The default mission is deterministic for (kid, date). The kid may start additional
   bounded missions after completing the previous mission; each has a distinct
@@ -93,7 +93,7 @@ stateDiagram-v2
     Confirmed --> GapsComputed : deterministic gap + prereq analysis
     GapsComputed --> MissionPlanUpdated
     ExtractionFailed --> AwaitingRetry : transient failure and retry budget available
-    ExtractionFailed --> Discarded : terminal failure, surface manual entry
+    ExtractionFailed --> Discarded : terminal failure, surface retake
     AwaitingRetry --> Extracting
     AwaitingRetry --> Discarded : upload+7 days
     Confirmed --> PhotoDeleted : retention job
@@ -105,9 +105,9 @@ stateDiagram-v2
 Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothesis):
 
 - Artifact-derived exercises and gaps require recorded confirmation of the
-  source. Manual-entry practice can proceed without a photo only when safe
-  upload or extraction cannot work and the parent confirms that schoolwork.
-  No first mission can start without parent-confirmed schoolwork.
+  photographed source. No first mission can start without parent-confirmed
+  photographed schoolwork. M1 uploads only identifier-free, unedited shots;
+  M2 can locally crop/mask before uploading only the processed version.
 - Re-ingesting the same content hash creates no second artifact, no second gaps, and
   never re-grants coins (idempotency under retry and crash at every state).
 - Delete photo bytes and raw drafts within 24 hours of confirmation or discard.
@@ -122,9 +122,9 @@ Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothes
   topics inform the next unstarted mission and its parent-visible result.
 - Family erasure is terminal for queued/running jobs: a late extraction result
   cannot recreate deleted rows or objects. Identifiers visible on the sheet must
-  be removed before provider transfer, otherwise use manual entry.
-- `ExtractionFailed` after final retry surfaces to the parent as manual entry, never as
-  silent loss.
+  be absent before upload; otherwise retake or (from M2) crop/mask locally.
+- `ExtractionFailed` after final retry surfaces to the parent as a retake or
+  discard, never as silent loss or a request to type missing problems.
 
 ## 3. Economy ledger (F-024) — TLA+-specified
 

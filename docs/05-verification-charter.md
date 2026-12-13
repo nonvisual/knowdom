@@ -72,8 +72,8 @@ in PR evidence when its module changes:
 | PBT-004 | Zahlenraum constraints hold (operand bounds, denominator set, decimal places, units) — from taxonomy data, not hardcoded | generation + taxonomy |
 | PBT-005 | Exercises are solvable: subtraction results non-negative where required; unit conversions in grade-4 set | generation + verify |
 | PBT-006 | Extraction output is schema-valid AND topic IDs are a subset of the active taxonomy version; incomplete or uncertain items cannot become one-action confirmable, and every receipt names confirmed topics and next unstarted practice date | llm + ingest |
-| PBT-007 | Ingestion idempotency: same photo hash -> same canonical gaps; no duplicate artifacts or grants under retry/crash replay; upload+7-day photo expiry holds under stalled extraction; late worker results after family erasure never recreate data | ingest |
-| PBT-008 | Scheduler: no first mission before parent-confirmed photographed schoolwork (or confirmed manual entry if safe photo processing fails); its topics come from that work, with verified mixed review if there are no gaps; workload cap and topic uniqueness per mission; warm-up only FSRS-due topics; default mission deterministic per (kid, date); optional missions have unique sequence IDs, require previous completion, and resume without regeneration; same-day extra attempts do not advance FSRS, and unfinished extras close at the Berlin day boundary | scheduling |
+| PBT-007 | Ingestion idempotency: same received photo hash -> same canonical gaps; no duplicate artifacts or grants under retry/crash replay; only parent-approved processed bytes can be transmitted/stored (M1 identifier-free framing, M2 optional on-device crop/mask); upload+7-day photo expiry holds under stalled extraction; late worker results after family erasure never recreate data | ingest |
+| PBT-008 | Scheduler: no first mission before parent-confirmed photographed schoolwork; its topics come from that photo, with verified mixed review if there are no gaps; workload cap and topic uniqueness per mission; warm-up only FSRS-due topics; default mission deterministic per (kid, date); optional missions have unique sequence IDs, require previous completion, and resume without regeneration; same-day extra attempts do not advance FSRS, and unfinished extras close at the Berlin day boundary | scheduling |
 | PBT-009 | Ledger invariants: balance >= 0; cumulative spend <= cumulative earn (includes the initial grant once); negative compensation capped at current balance; idempotency keys unique per cause; daily earn caps enforced; grant amounts within active policy bounds | economy |
 | PBT-010 | API isolation: kid token cannot read parent resources; family A never sees family B data (two-family model) | api |
 | PBT-011 | Verdict determinism: same (exercise, answer) -> same verdict; German decimal comma parses exactly; generated equivalence classes and near misses obey the exercise acceptance mode, unit rules, and formatting tolerance | grading |
@@ -116,8 +116,8 @@ fast-check (frontend):
 - `--flow F-001` runs the *whole loop*: synthetic photo upload -> usable draft ->
   parent confirmation and topic/timing receipt -> kid's next targeted exercise
   -> parent-visible practice result linked to that document. Include a separate
-  incomplete-draft/manual-entry path and assert no first mission before
-  confirmation. Until runtime exists this is a required
+  incomplete-draft/retake path, M2 local crop/mask before upload, and assert
+  no first mission before confirmation. Until runtime exists this is a required
   future flow, not completed evidence.
 - Console errors and unhandled rejections fail the flow; traces + screenshots + DOM
   snapshots attach as CI artifacts on failure — the agent inspects *why*, not just red.
@@ -209,16 +209,17 @@ process for audit-found cases.
 
 - Independently label *whole* consented documents by artifact type and resolution
   before comparing extraction output; include omitted items/pages, wrong
-  transcriptions/marks/topics, abstentions, manual entry, active review duration,
+  transcriptions/marks/topics, abstentions, retakes/reprocessing, active review duration,
   and captured/eligible schoolwork opportunities with explicit denominators.
 - Against Postgres, test concurrent starts, retry submissions, Berlin-midnight
   expiry, and atomic shared earn caps, including crash/replay. SQLite or pure-core
   properties do not substitute for concurrency proof.
 - Race a running extraction with family erasure and with absolute photo expiry;
   assert late results cannot persist and expired bytes are unreadable. Confirm
-  actual EU inference route and parent-reviewed local crop/mask before upload;
-  assert only the redacted version is stored or transferred (and manual entry
-  when the parent cannot confidently mask the sheet) before real photos are processed.
+  actual EU inference route, parent preview of an identifier-free photo (M1)
+  or local crop/mask (M2), and on-device EXIF stripping; assert only the
+  parent-approved processed version is transmitted, stored or sent to inference.
+  If the parent cannot produce a safe legible photo, no upload or mission occurs.
 
 ## Verification debt log
 

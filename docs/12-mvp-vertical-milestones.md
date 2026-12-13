@@ -4,9 +4,11 @@ Status: proposed delivery sequence. Scope and trust contracts remain in
 [docs/02](02-feature-map.md), [docs/05](05-verification-charter.md), and
 [docs/06](06-mvp-scope.md). [DEC-005](09-decision-log.md#dec-005--confirmed-schoolwork-before-first-mission)
 replaces the generic day-one placement rule: the first practice is based on
-parent-confirmed schoolwork. A photo is the normal onboarding action; manual
-entry of that same schoolwork is the fallback if safe upload or extraction
-cannot work. With neither, the kid sees a waiting state, not generic drills.
+parent-confirmed photographed schoolwork.
+[DEC-006](09-decision-log.md#dec-006--photo-only-capture-with-staged-on-device-pii-controls)
+removes problem entry: M1 uses an unedited photo framed without visible
+identifiers, M2 adds optional on-device cropping/masking. With no safe
+confirmed photo, the kid sees a waiting state, not generic drills.
 
 ## What counts as a milestone
 
@@ -35,10 +37,11 @@ horizontal milestone or a shortcut around that safety component.
 
 ## M1 — One photographed sheet produces the first targeted mission
 
-**Recorded journey:** The synthetic parent onboards, pairs the tablet, locally
-masks a visible identifier on a single-page marked arithmetic sheet, previews
-the entire page, and uploads only the redacted image. The extraction job
-returns a complete, legible, unambiguous draft with one mapped incorrect
+**Recorded journey:** The synthetic parent onboards, pairs the tablet, takes
+an unedited photo of a single-page marked arithmetic sheet already free of
+visible identifiers, previews the whole page and confirms it is safe to
+upload. If framing is unsuitable, they retake it; M1 has no crop/mask editor.
+The extraction job returns a complete, legible, unambiguous draft with one mapped incorrect
 item. The parent sees the item/topic, confirms in one action, and gets a
 document-linked receipt with the next unstarted practice date. The kid signs
 in with PIN, completes a bounded mission with verified numeric exercises
@@ -50,11 +53,10 @@ Before confirmation, the kid sees a waiting state; uploading alone never
 creates practice or mastery.
 
 - **Deliver together:** F-005 onboarding, consent, pairing, moderated kingdom
-  name and initial ledger grant; F-001 single-page redacted capture, EXIF
-  removal, deduplication and queued
-  extraction; F-002 complete-draft gate, confirmation, linked receipt and
-  a basic manual-entry path when safe upload/extraction is impossible;
-  F-025 versioned reviewed taxonomy; F-027 strict extraction schema, bounded
+  name and initial ledger grant; F-001 single-page identifier-free capture,
+  parent preview/retake, on-device plus server EXIF removal, deduplication
+  and queued extraction; F-002 complete-draft gate, confirmation and linked
+  receipt; F-025 versioned reviewed taxonomy; F-027 strict extraction schema, bounded
   retry and EU-only provider boundary (deterministic fake provider for E2E);
   F-026 complete retention/absolute expiry; F-009 full family-scoped
   export/erasure and late-worker exclusion; F-022 confirmed-topic first
@@ -63,36 +65,42 @@ creates practice or mastery.
   F-028 frozen-rule replay, remediation/child notice, maintainer path and
   corpus closure; F-024/F-030 ledger/default-policy bounds and daily cap;
   F-015 animation after committed mission reward; F-029 complete `de`/`en`
-  keys on shipped routes. No generic placement,
-  photo-free practice, or raw model response is shown.
+  keys on shipped routes. No crop/mask editor, problem entry, generic
+  placement, photo-free practice, or raw model response is shown. M1 uses
+  synthetic sheets only; identifier-free framing is parent-confirmed, not
+  automatically verified by the app.
 - **Exit proof:** `knowdom check` (<30s),
   `knowdom verify-exercise --suite all`, `knowdom tlc` (ArtifactPipeline +
   EconomyLedger), and an automated photo -> receipt -> targeted practice ->
-  linked result browser flow with
-  its required recording. Exercise/verdict/dispute properties, injection
+  linked result browser flow with its required recording.
+  Exercise/verdict/dispute properties, injection
   corpus and remediation, PIN lockout and auth/family isolation, idempotent
-  starts/submits/grants, no unconfirmed gap, duplicate/EXIF/redacted-byte
+  starts/submits/grants, no unconfirmed gap, duplicate/EXIF/received-byte
   handling, seven-day stalled expiry, 24-hour purge and erasure racing a
-  running job have executable
-  tests. Demonstrate the waiting state and a path from confirmed manual
-  entry to targeted practice when masking fails. The complete `--flow F-001`
-  (including incomplete drafts) exits M2.
+  running job have executable tests. Demonstrate the waiting state and
+  retake before upload when a synthetic identifier appears. The complete
+  `--flow F-001` (including incomplete drafts and crop/mask) exits M2.
 
 ## M2 — Realistic schoolwork still produces trustworthy practice
 
-**Recorded journey:** A synthetic multi-page marked worksheet has both
-correct and incorrect items, partial credit, and one ambiguous/missing item.
-The parent cannot one-click confirm the incomplete draft; they correct it,
-enter a missing item manually or discard, then confirm one document. The
+**Recorded journey:** A synthetic multi-page marked worksheet has a visible
+identifier, both correct and incorrect items, partial credit, and one
+ambiguous/missing extraction item. Before any upload, the parent crops or
+masks the identifier **on-device**, previews the whole processed page, then
+uploads only that version. The parent cannot one-click confirm the incomplete
+draft; they retake/reprocess the sheet (or discard), correct an extracted
+mark/topic if necessary, then confirm one complete document. The
 receipt lists the confirmed topics. The kid practices the resulting topics
 using all four structured answer types and vetted word-problem templates;
-the parent sees a linked result. A sheet that cannot be safely masked uses
-manual entry of its schoolwork, not a generic placement mission. Parent
+the parent sees a linked result. If no legible identifier-free image can be
+made, the upload stops; there is no request to type problems. Parent
 password and locked kid PIN recovery are also demonstrable without losing
 the photo-linked history.
 
-- **Finish:** F-002 multi-page completeness, correction/manual path,
-  partial credit and correct-item mastery signal; F-008 both recovery paths;
+- **Finish:** F-001 optional on-device crop/mask and processed-byte-only
+  transfer; F-002 multi-page completeness, extracted-field correction and
+  retake/reprocess path, partial credit and correct-item mastery signal;
+  F-008 both recovery paths;
   F-013 MCQ/numeric/fraction/value+unit inputs and latency; F-020/F-021
   verified parameterized drills and vetted word-problem templates across
   the reviewed taxonomy, acceptance modes, readability/near-miss/unit and
@@ -100,12 +108,14 @@ the photo-linked history.
   started mission. M1 privacy, erasure, dispute, and reward guarantees apply
   to every additional item and answer type.
 - **Exit proof:** Full `knowdom e2e --flow F-001` including incomplete-draft
-  and manual fallback, plus prior journeys and a recording of this
+  retake and local crop/mask, plus prior journeys and a recording of this
   multi-page-to-linked-result path. Run `knowdom check`, exercise suite and
   both TLC specs. PBT-002's 1,000 sampled cases, human-reviewed template
   golden cases, PBT-003–007/011/017, family scoping and recovery tests cover
   missing items, partial credit, acceptance policies and all answer formats.
-  No inferred omissions silently become confirmed gaps.
+  Verify that the original with visible identifiers is never transmitted,
+  stored or sent to inference. No inferred omissions silently become
+  confirmed gaps.
 
 ## M3 — Photos drive safe practice across days and extra missions
 
@@ -175,7 +185,7 @@ evidence; it does not waive the pilot's separate real-world gates.
 | M1 | F-009, F-014, F-024, F-025, F-026, F-027, F-028, F-029 | First-photo safety, erasure, trust, and locale foundations cannot be deferred. |
 | M2 | F-002, F-008, F-010, F-013, F-020, F-021 | M1's single clean item expands to incomplete/multi-page review, recovery, all answer types and vetted templates. |
 | M3 | F-011, F-012, F-015, F-022, F-023, F-030 | M1's verified targeted mission expands to FSRS, extra missions, prerequisite diagnosis and streaks. |
-| M4 | F-001, F-005, F-007, F-032, F-033 | M1's photo/consent path gains eligible-opportunity reporting and install guidance, plus signals, digest and reminders. |
+| M4 | F-001, F-005, F-007, F-032, F-033 | M1's photo/consent path gains eligible-opportunity reporting and install guidance after M2's crop/mask; also signals, digest and reminders. |
 | Stubbed at M4 | F-016, F-017 | Placeholder only; no spending or editor behavior. |
 
 This accounts for every **MVP** and **Stub** ID in docs/02. Its **Later**

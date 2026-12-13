@@ -75,11 +75,15 @@ replay uses the frozen acceptance rule, not permissive value equivalence.
 ## E. Photo-first cold start
 
 [DEC-005](09-decision-log.md#dec-005--confirmed-schoolwork-before-the-first-mission)
-supersedes D-02's generic placement choice. The historical review disposition
-above remains unchanged as an audit record. Current onboarding requires a
-schoolwork photo, with manual entry of that schoolwork only if safe capture or
-extraction is impossible; the first mission waits for parent confirmation.
-Gapless mixed review remains available only after that first confirmation.
+supersedes D-02's generic placement choice. Its manual-entry fallback was
+subsequently superseded by
+[DEC-006](09-decision-log.md#dec-006--photo-only-capture-with-staged-on-device-pii-controls):
+onboarding starts with a photo; retake an unsuitable shot, and M2 adds optional
+on-device crop/mask controls. The first mission waits for confirmation of the
+photographed schoolwork; only then can gapless mixed review begin. Historical
+D-15's manual-entry fallback is likewise superseded. The historical rows above
+remain intact as an audit record; no parent types missing worksheet problems
+for the MVP.
 
 ## Maintenance
 

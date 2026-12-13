@@ -176,3 +176,41 @@ Each entry must include:
 - **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
   [feature map](02-feature-map.md), [statecharts](04-statecharts.md),
   [MVP scope](06-mvp-scope.md), [vertical milestones](12-mvp-vertical-milestones.md).
+
+### DEC-006 — Photo-only capture with staged on-device PII controls
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project owner; clarified the M1/M2 capture
+  flow in the MVP milestone discussion).
+- **Context:** Typing worksheet problems is too much parent friction. A
+  parent should take a photo; deleting it after extraction does not make
+  sending visible identifiers to a provider acceptable. Photo retention
+  may be temporary during extraction and review, not permanent.
+- **Options considered:** Parent manually enters problems when masking is
+  hard; ship crop/mask editing in the first milestone; or start with an
+  identifier-free, unedited photo and add local crop/mask editing in M2.
+  Store no image bytes at all, or allow bounded temporary storage.
+- **Decision:** M1 requires a photo taken with visible identifiers outside
+  the frame, previewed and confirmed by the parent before upload; it has
+  no crop/mask editing and no problem-entry fallback. If the photo is
+  unsuitable, retake it; if no safe photo can be taken, do not upload or
+  start the first mission. M2 adds optional on-device cropping/masking
+  **before any image upload**; only the processed image can leave the
+  device. Parent review may correct extracted fields, but never requires
+  typing missing problems: retake/reprocess or discard an incomplete
+  extraction. Strip EXIF on-device before transfer and again server-side.
+  Temporary server-side photo storage is permitted under F-026's existing
+  deletion deadlines; no permanent photo archive.
+- **Rationale:** Preserve the photographed, personalized loop while
+  minimizing parent work and never relying on deletion *after* provider
+  transfer as a substitute for pre-upload PII removal.
+- **Consequences:** Supersedes DEC-005's manual-entry fallback, DEC-003's
+  manual-entry fallback, and historical D-15's fallback only; their
+  photo-first confirmation and EU-region/retention safeguards remain.
+  M1 demos use synthetic, already identifier-free sheets. M2 tests that
+  unprocessed originals never reach storage, logs, or inference. Real
+  documents still require consent, parent preview, and verified EU
+  processing; unsafely framed sheets cannot enter the pipeline.
+- **References:** [PR #10](https://github.com/nonvisual/knowdom/pull/10),
+  [feature map](02-feature-map.md), [MVP scope](06-mvp-scope.md),
+  [milestones](12-mvp-vertical-milestones.md).
