@@ -54,8 +54,9 @@ schema and its data**. Use it only on a disposable database. When upgrading
 Procrastinate, preserve the schema used by revision `0002_queue` and add a new
 revision for the upstream schema changes.
 
-Run `uv run --locked knowdom check` for the fast gate: Python lint, strict Python
-and TypeScript checks, and a frontend build. It prints its duration and fails if
+Run `uv run --locked knowdom check` for the fast gate: Python lint, backend import
+and source boundaries, strict Python and TypeScript checks, and a frontend build.
+It prints its duration and fails if
 it takes 30 seconds or more. GitHub Actions runs the same command and publishes
 the duration in the job summary.
 

@@ -4,20 +4,18 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response
 
 from app.config import database_url
-from app.migrations import migration_heads
-from app.repositories.database import Readiness, database_readiness, make_engine
+from app.services.readiness import ReadinessProbe
 
 
 def create_app() -> FastAPI:
-    engine = make_engine(database_url(), readiness_probe=True)
-    heads = migration_heads()
+    probe = ReadinessProbe(database_url())
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
             yield
         finally:
-            engine.dispose()
+            probe.close()
 
     app = FastAPI(lifespan=lifespan)
 
@@ -27,9 +25,9 @@ def create_app() -> FastAPI:
 
     @app.get("/ready")
     def ready(response: Response) -> dict[str, str]:
-        result = database_readiness(engine, heads)
-        if result is not Readiness.READY:
+        result = probe.status()
+        if result != "ready":
             response.status_code = 503
-        return {"status": result.value}
+        return {"status": result}
 
     return app

@@ -1,0 +1,17 @@
+[importlinter]
+root_package = app
+
+[importlinter:contract:service-direction]
+name = Repositories must not import services or API; services must not import API
+type = layers
+layers =
+    app.api
+    app.services
+    app.repositories
+
+[importlinter:contract:api-readiness]
+name = API must go through a service for database access
+type = forbidden
+source_modules = app.api
+forbidden_modules = app.repositories
+allow_indirect_imports = True
