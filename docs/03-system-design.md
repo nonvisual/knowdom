@@ -890,8 +890,8 @@ classification for auth/migrations/deps.
    actual cost per usable draft at pipeline resolution.
 2. FSRS implementation (reference Python lib vs vendored) — decide by code quality and
    test coverage, Tier 2.
-3. Bundesland / Lehrplan alignment for taxonomy v1 (must match the pilot kid's school;
-   pilot families should share it).
+3. Review the taxonomy against the Brandenburg Lehrplan selected in
+   [DEC-013](09-decision-log.md#dec-013--brandenburg-for-mvp-with-future-parent-curriculum-selection).
 4. Git hosting workflow details: GitHub Actions + merge queue config, branch protection,
    issue templates (repo currently targets `github.com/nonvisual/knowledom`).
 5. Deployment vendor/plan and EU processing-route proof for every service (above);

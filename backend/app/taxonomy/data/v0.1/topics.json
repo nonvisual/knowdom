@@ -1,0 +1,42 @@
+{
+  "version": "taxonomy/v0.1",
+  "jurisdiction": "DE-BB",
+  "grade_band": 4,
+  "curriculum_level": "C",
+  "source": "docs/13-brandenburg-grade-4-mathematics.md",
+  "topics": [
+    {
+      "id": "A1",
+      "domain": "number_operations",
+      "name_de": "Zahlverständnis",
+      "name_en": "Number sense",
+      "prereqs": [],
+      "pages": [38]
+    },
+    {
+      "id": "A3",
+      "domain": "number_operations",
+      "name_de": "Halbschriftliche Strategien",
+      "name_en": "Semi-written strategies",
+      "prereqs": [],
+      "pages": [39]
+    },
+    {
+      "id": "A4",
+      "domain": "number_operations",
+      "name_de": "Schriftliche Addition",
+      "name_en": "Column addition",
+      "prereqs": ["A1", "A3"],
+      "pages": [39],
+      "keywords": ["schriftlich addieren", "Übertrag", "Stellenwerttafel"],
+      "m1_numeric": {
+        "zahlraum": 100000,
+        "term_operands": {"min": 2, "max": 3},
+        "digits": {"min": 2, "max": 5},
+        "acceptance_mode": "value_equivalent",
+        "units": []
+      }
+    }
+  ],
+  "reserved_ids": ["A7", "D2", "D3", "D4", "D5", "D6"]
+}

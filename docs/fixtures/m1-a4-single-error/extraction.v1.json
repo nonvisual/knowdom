@@ -1,0 +1,20 @@
+{
+  "schema_version": "vision-extraction.v1",
+  "curriculum_id": "DE-BB",
+  "taxonomy_version": "taxonomy/v0.1",
+  "coverage": "complete",
+  "items": [
+    {
+      "ordinal": 1,
+      "page": 1,
+      "layout": "column",
+      "operation": "addition",
+      "operands": [47, 28],
+      "observed_answer": "65",
+      "observed_mark": "incorrect",
+      "topic_id": "A4",
+      "legibility": "clear"
+    }
+  ],
+  "issues": []
+}

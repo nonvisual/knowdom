@@ -51,8 +51,10 @@ invents members of it.
 
 - Semantic versioning per release (`taxonomy/v0.1`, `v1.0`, ...); source of truth is a
   directory in-repo (`backend/app/taxonomy/data/`), loaded and served by F-025.
-- Global active version per deployment; a version bump is a **Tier 3 PR** (it changes
-  what every kid gets scheduled).
+- The MVP configures one pilot curriculum and active version. Keep both values
+  with topic-bearing records so a future parent selection applies to new work
+  ([DEC-013](09-decision-log.md#dec-013--brandenburg-for-mvp-with-future-parent-curriculum-selection)).
+  Activating a new version is a **Tier 3 PR**.
 - Bumps ship with a migration mapping: existing `GapRecord`/`MasteryState` rows must
   resolve to topics in the new version (validated in CI; orphaned mastery rows block the
   release).
@@ -61,7 +63,8 @@ invents members of it.
 ## Authoring process (v0.1, Phase 0)
 
 1. Bootstrap: LLM drafts the topic set from the KMK Bildungsstandards for grade 4 plus
-   the pilot's Bundesland Lehrplan (Bundesland decision is an open question in docs/03).
+   the Brandenburg Lehrplan. See the [Brandenburg curriculum crosswalk](13-brandenburg-grade-4-mathematics.md)
+   for the proposed v0.1 data and the M1 subset.
 2. Human review: the founder reviews every topic, merges duplicates, fixes prereq edges.
 3. Freeze as v0.1; pilot usage only reveals additions (as new minor versions).
 4. Unmappable extraction items (no fitting topic) are flagged to a taxonomy backlog
