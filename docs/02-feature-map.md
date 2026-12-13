@@ -17,23 +17,23 @@ Rules:
 Legend: **MVP** = in v1 scope; **Stub** = present in v1 as a flagged placeholder with no
 behavior; **Later** = designed for, out of v1; **Removed** = parked.
 
-## Parent-facing
+## MVP v1
+
+These features ship with working behavior in v1.
+
+### Parent-facing
 
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
 | F-001 | PhotoIngest | MVP | Upload a photo of a test/homework/class-work page; EXIF stripped; dedupe by hash; job enqueued. |
 | F-002 | ExtractionReview | MVP | Parent sees a concise extraction summary and confirms the accepted draft in one action; corrections are optional and available per item, not required before confirmation. Partial-credit items become gaps at reduced severity. Confirmation gates changes to the kid's record; failed extractions surface manual entry, never silent loss. |
-| F-003 | WeakTopicsDashboard | Later | Parent dashboard for weak and rusty topics, including LLM-proposed weak-topic identification validated against confirmed gaps and practice history; mastery trends and prerequisite explanations. Not needed for the MVP: the F-032 digest provides the pilot's weekly summary. |
-| F-004 | ProgressTimeline | Later | Mastery history view; deferred with the F-003 dashboard. The F-032 digest covers the pilot's weekly summary. |
 | F-005 | ConsentGate | MVP | Onboarding: parent account, kid profile, consent record, PIN setup, initial kingdom grant. Plus: one-time tablet pairing code, parent-approved kingdom name (suggest-from-list + blocklist + length cap), PWA install guidance (push channel, iOS 16.4+). |
-| F-006 | DisputeTriage | Later | LLM-assisted classification for unresolved disputes (close vs escalate) after the MVP. F-028 retains immediate deterministic re-adjudication and maintainer handling of unresolved cases in MVP; parents have no triage duties. |
 | F-007 | InterventionSignals | MVP | Proactive parent alerts with concrete suggested actions when something is off: broken ingestion streak, mission completion dropping, a topic not improving despite practice (prerequisite gap?), retry/frustration spikes, rising dispute rate. Deterministic, versioned thresholds; in-app alerts feeding the F-032 weekly digest. |
 | F-008 | AccountRecovery | MVP | Parent password reset via email; kid PIN-lockout recovery via parent re-auth — no support path needed. |
 | F-009 | DataErasureExport | MVP | Full family data export (JSON) and erasure, tested — the pilot-blocking legal path (docs/06 checklist). |
 | F-032 | WeeklyDigest | MVP | LLM-written weekly progress summary from structured data: mastery deltas, missions completed, points earned, weak topics, intervention signals, recommendations. Figures come from deterministic templates; the LLM writes only connective prose, in the parent's locale; the structured snapshot is stored as the audit trail. |
-| F-044 | ParentWeeklyReport | Later | Email/print delivery channel for the F-032 weekly digest. |
 
-## Kid-facing
+### Kid-facing
 
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
@@ -43,12 +43,8 @@ behavior; **Later** = designed for, out of v1; **Removed** = parked.
 | F-013 | ExerciseRunner | MVP | Renders one exercise with structured answer input: multiple choice, numeric, fraction keypad, value+unit. Records attempts and latency. |
 | F-014 | VerdictFeedback | MVP | Correct/incorrect verdict with one guided retry, then a step-by-step reveal; **Report Verdict button** files a dispute (reason picker, rate-limited) with full context attached. |
 | F-015 | RewardMoment | MVP | Coin animation on mission completion and weekly streak milestones (streaks count scheduled school days and freeze during vacation/illness); deterministic grant rules from the default RewardPolicy (adaptive tuning deferred — ADR-009 scope note). |
-| F-016 | DecorationShop | Stub | Placeholder UI behind a feature flag; purchase endpoint disabled in v1. Spending is deferred (docs/06 scope cut); the economy design in ADR-009 is unchanged and waiting to be unstubbed. |
-| F-017 | KingdomEditor | Stub | Placeholder UI behind a feature flag; layout editing deferred together with spending. |
-| F-018 | ShareCardExport | Later | Headless render pipeline deferred; visual kingdom presentation and export return after the MVP. Kingdom names are parent-approved at F-005 regardless. |
-| F-042 | KingdomMapRustyRegions | Later | Rusty topics appear as visibly rusting regions that warm-ups polish. |
 
-## System (not user-visible, but tracked here because they carry guarantees)
+### System (not user-visible, but tracked here because they carry guarantees)
 
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
@@ -65,12 +61,47 @@ behavior; **Later** = designed for, out of v1; **Removed** = parked.
 | F-030 | RewardPolicy | MVP | Versioned, bounded incentive weights (effort, performance, test milestones, improvement deltas, revisits). v1 ships the default policy plus the deterministic bounds validator; the `reward_tuner` LLM adaptation is deferred to post-pilot. Improvement premium over level. |
 | F-031 | PracticeReflection | MVP | The LLM reflects on the kid's history (attempts, mastery trends, prerequisite DAG) and proposes the next practice plan — e.g., division-with-remainder failing -> recap division, or multiplication even earlier. The proposal is validated (closed-set topics, DAG relevance, workload caps) before shaping the next mission; the deterministic FSRS+DAG plan (F-022/F-023) is the fallback. |
 | F-033 | Notifications | MVP | The loop's delivery channel: parent web push when the PWA is installed (iOS 16.4+) with email fallback, weekly "any new schoolwork?" nudge, kid after-school reminder at a parent-controlled time. i18n-templated, opt-out per channel. |
+
+## V1 placeholders (no working behavior)
+
+These are present in v1 only as feature-flagged stubs; the actual features are
+deferred. They do not imply MVP spending or kingdom customization.
+
+| ID | Name | Status | Summary |
+| --- | --- | --- | --- |
+| F-016 | DecorationShop | Stub | Placeholder UI behind a feature flag; purchase endpoint disabled in v1. Spending is deferred (docs/06 scope cut); the economy design in ADR-009 is unchanged and waiting to be unstubbed. |
+| F-017 | KingdomEditor | Stub | Placeholder UI behind a feature flag; layout editing deferred together with spending. |
+
+## Future / later
+
+These features are designed for but do not ship in v1.
+
+### Parent-facing
+
+| ID | Name | Status | Summary |
+| --- | --- | --- | --- |
+| F-003 | WeakTopicsDashboard | Later | Parent dashboard for weak and rusty topics, including LLM-proposed weak-topic identification validated against confirmed gaps and practice history; mastery trends and prerequisite explanations. Not needed for the MVP: the F-032 digest provides the pilot's weekly summary. |
+| F-004 | ProgressTimeline | Later | Mastery history view; deferred with the F-003 dashboard. The F-032 digest covers the pilot's weekly summary. |
+| F-006 | DisputeTriage | Later | LLM-assisted classification for unresolved disputes (close vs escalate) after the MVP. F-028 retains immediate deterministic re-adjudication and maintainer handling of unresolved cases in MVP; parents have no triage duties. |
+| F-044 | ParentWeeklyReport | Later | Email/print delivery channel for the F-032 weekly digest. |
+
+### Kid-facing
+
+| ID | Name | Status | Summary |
+| --- | --- | --- | --- |
+| F-018 | ShareCardExport | Later | Headless render pipeline deferred; visual kingdom presentation and export return after the MVP. Kingdom names are parent-approved at F-005 regardless. |
+| F-042 | KingdomMapRustyRegions | Later | Rusty topics appear as visibly rusting regions that warm-ups polish. |
+
+### System
+
+| ID | Name | Status | Summary |
+| --- | --- | --- | --- |
 | F-045 | OfflineCache | Later | PWA caching of missions for the kitchen-table tablet with bad wifi. |
 
 ## Golden E2E flows (runtime verification drives these)
 
-- `--flow F-001` Ingest: photo -> extraction draft -> parent confirms -> gaps appear on dashboard.
+- `--flow F-001` Ingest: photo -> extraction draft -> parent confirms -> gaps become available for mission planning.
 - `--flow F-012` Mission: kid PIN login -> daily mission -> exercises -> verdicts -> complete -> reward -> home stats updated -> optional extra mission.
 - `--flow F-014` Dispute: exercise verdict -> report -> deterministic re-adjudication -> overturn -> remediation visible to kid (no parent action at any step).
 - `--flow F-024` Economy: complete mission -> earn -> treasury updates (earning and treasury in v1).
-- `--flow F-005` Onboarding: consent -> kid profile -> PIN -> starter kingdom.
+- `--flow F-005` Onboarding: consent -> kid profile -> PIN -> starter grant and simple home.
