@@ -1,8 +1,9 @@
 # System Design
 
-Status: v1.0. Architecture and decisions of record. Each ADR states its decision,
-rationale, and revisit conditions. Implementation follows Phase 0 in
-[docs/06-mvp-scope.md](06-mvp-scope.md).
+Status: v1.0 core architecture; deployment/platform selection pending owner decision.
+Each ADR states its decision, rationale, and revisit conditions. The hosting labels
+in the context diagram are candidates, not an approved deployment. Implementation
+follows Phase 0 in [docs/06-mvp-scope.md](06-mvp-scope.md).
 
 ## Context
 
@@ -12,14 +13,14 @@ flowchart LR
     P[Parent phone - photo review, signals, weekly digest]
     K[Kid tablet - missions, kingdom]
   end
-  SPA[React SPA - static hosting]
-  API[FastAPI - Render]
+  SPA[React SPA - static hosting candidate]
+  API[FastAPI - EU compute candidate]
   W[Worker - procrastinate on Postgres]
-  Q[(Postgres - Supabase EU)]
+  Q[(Postgres - EU region candidate)]
   LLMP[LLM provider port - EU region]
   V[SymPy verifier - in-process]
   subgraph Ephemeral
-    PH[Photo object storage - retention window]
+    PH[EU photo object storage - retention window]
   end
   P --> SPA --> API
   K --> SPA
@@ -670,20 +671,200 @@ co-located; file size limits per AGENTS.md.
 
 ## Runtime and deployment
 
-Render: API service + worker service + static site for the SPA. Supabase Postgres (EU).
-Secrets via environment; `.env.example` documents every variable; no secrets in code or
-CI logs (gitleaks in CI). Local dev: local Postgres via Docker or a Supabase branch —
-the queue is Postgres-only (ADR-003); SQLite is used only for pure-core unit tests.
-Seeded demo family + deterministic fake-LLM provider fixture (the same fixture drives
-E2E and evidence recordings). M1 must start locally through documented
-`knowdom` commands with frontend, API, worker and persistent Postgres
-(DEC-010); the full synthetic journey, including restart/re-entry, works
-without an OpenAI key or external email account. Configure auth email in
-local development to an inspectable local mail sink; token issuance,
-expiry, one-time consumption, PIN and family authorization still execute
-normally. Reject the local mail adapter in real-family deployments. The
-live OpenAI adapter's separately verified EU-route/synthetic-image smoke
-test is an additional M1 gate, not a local startup dependency.
+**Platform decision pending.** Separate the synthetic-data proof of concept (PoC)
+from the later consented-family pilot. The PoC should have **$0 fixed hosting cost**,
+using local development or free tiers; paid always-on services are not a prerequisite
+for demonstrating the loop. Render + Supabase Pro is a *later pilot candidate*, not
+an approved vendor choice. Do not equate any vendor's EU *primary region* with
+EU-only processing.
+
+### Cheapest PoC options (synthetic data only)
+
+| Setup | Fixed hosting cost | What it demonstrates / limitation |
+| --- | --- | --- |
+| Local Postgres + API + worker + frontend, fake-LLM fixture and local mail sink | $0 fixed hosting cost | Full synthetic-data demo and verification without cloud deployment; only reachable from the developer machine unless explicitly shared. |
+| Free Render Frankfurt web service + free static site; free Supabase Postgres in the **specific Frankfurt region** | $0 within free quotas | Shareable synthetic-data demo. Render sleeps after 15 minutes idle (roughly one-minute restart); Supabase pauses after one week idle, has 500 MB database space and **no automatic backups**. Render has no free always-on background worker. Run job processing only during active demo requests or locally; do not claim retention jobs, reminders or worker reliability are verified by this topology. Never store PoC state or photos on Render's ephemeral filesystem. |
+| Oracle Cloud Always Free VM in an EU home region, with Postgres, API, worker and frontend on one VM | $0 if an eligible VM is available and all usage stays within free quotas | Potentially a complete always-on **synthetic-data** PoC; higher setup/security/backup burden, limited capacity and no SLA. Check EU home-region and VM availability before committing; do not treat an unprovisioned free VM as guaranteed. |
+
+Render's free Postgres is another $0 option for a short demonstration, but expires
+after 30 days and has no backups. Render's free web-service quota is shared across
+the workspace (750 instance-hours/month); bandwidth/build limits and external
+traffic restrictions also apply. Keep synthetic fixtures, no real child/family
+data, and no real worksheet photos on the free-hosted PoC. Static SPA assets may
+use a global CDN only if they contain no family or child data.
+
+**Static site ≠ static product.** Vite builds the React frontend to static files,
+which can call the live FastAPI service; the API still needs Postgres, job
+processing, private photo handling and scheduled retention. A static-site-only
+deployment cannot implement the schoolwork-to-practice loop.
+
+For a complete low-cost hosted stack without relying on free-instance availability,
+evaluate **one small EU VPS** running frontend, FastAPI, Postgres and worker behind
+HTTPS. **OVHcloud Germany VPS-1 is a candidate, not a selection**: the advertised
+starting price is €4.53/month including German VAT for 2 vCores, 4 GB RAM and
+40 GB NVMe, with a daily backup; confirm the chosen EU location, commitment,
+renewal price and checkout total. Independent hands-on review finds good
+entry-level value but self-managed operations, limited backup history and
+standard support intended for autonomous customers. The included backup is
+replicated within the same datacentre, not an independent disaster-recovery
+copy. Other EU VPS plans remain alternatives; compare available configurations
+and benchmark the *whole* workload before choosing. Docker Compose can define
+the app, worker, Postgres and web proxy on one host; Coolify is an optional
+self-hosted deployment UI, not a substitute for backups or security management.
+Avoid a separate object store initially only if a private, non-CDN photo path
+on encrypted local storage can pass the actual retention, erasure, backup and
+EU-processing gates. A single VM is a single point of failure, requires OS
+patching, monitoring and off-host backups, and is **not** an approved pilot
+deployment until those gates pass. The base VM price excludes independent
+backups, domain, transactional email and model inference.
+
+### Vision inference candidates (researched 2026-12-13; M1 selects OpenAI)
+
+If a VPS hosts the app, database and worker, worksheet image understanding
+remains a **separate, usage-billed API service**. OVHcloud offers *both* VPS
+and inference, but its AI Endpoints product does not run on the VPS or inherit
+the VPS backup, location or processing terms. One vendor may simplify billing
+and vendor review; each service and its data path still need separate
+verification. Prices below are published token rates, not cost per worksheet:
+image tokens, output length, retries, tax and currency affect the bill.
+
+| Candidate | Published image-capable route and price | What remains to establish |
+| --- | --- | --- |
+| [OVHcloud AI Endpoints — Mistral Small 3.2](https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/mistral-small-3-2-24b-instruct-2506/) | Image input and JSON schema output; $0.10/M input and $0.31/M output tokens. [OVHcloud says](https://www.ovhcloud.com/en/public-cloud/ai-endpoints/) AI Endpoints are hosted and run in the EU and retain only billing data. | Verify model availability, image request route, contract/DPA, logs and subprocessors; measure handwritten answers, teacher marks and omissions. A same-vendor VPS is not proof of a private connection to inference. |
+| [Hetzner Inference API — GLM 5.3 Flash](https://www.hetzner.com/ai/inference-api) | Image input; €0.10/M input and €0.40/M output tokens excluding VAT, no base fee. [Hetzner documents](https://docs.hetzner.com/ai/inference-api/data-protection/) processing on its own servers in Germany/Finland and no stored prompt/response content. | Newer service with a small model catalog; verify account terms and extraction quality. EU location is not selectable between its two sites. |
+| [Scaleway Generative APIs — Serverless](https://www.scaleway.com/en/docs/generative-apis/faq/) | Token-billed vision/OCR models hosted in European data centers; model-dependent rates. | Select an actual available vision model, check price, privacy terms and quality. Serverless and hourly-billed dedicated deployments are different products. |
+| [Mistral regional inference](https://docs.mistral.ai/inference/regional-inference) | `api.eu.mistral.ai` for supported EU-region models; 10% regional price uplift. | Confirm the exact image model is listed on the EU endpoint and supports the needed request format; regional Files API is unavailable and some control-plane metadata may leave the region. |
+| [OpenAI EU API](https://developers.openai.com/api/docs/guides/data-residency) | EU project/endpoint may be available to eligible organizations; subscription credits do not confer eligibility. | Confirm project eligibility, image-model/endpoint EU *processing* support and contractual terms before considering real photos. |
+
+OVHcloud offers more than one [vision-capable model](https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/).
+For a synthetic-worksheet bake-off, compare Mistral Small 3.2 against
+[Qwen3.5 9B](https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/qwen-3-5-9b/),
+[Qwen3-VL 30B-A3B](https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/qwen3-vl-30b-a3b/)
+and [Nemotron 3 Omni 30B](https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/nemotron3-omni-30b/).
+At the published USD rates, an *illustrative*, not measured, small-photo
+request with 2,000 billed input tokens (image plus prompt) and 500 output
+tokens costs about $0.00036, $0.00033, $0.00059 and $0.00067 respectively.
+The image token count varies with model and resolution: record actual usage,
+retries and omissions before estimating cost per usable worksheet.
+
+Azure OpenAI EU Data Zone and Vertex EU remain possible enterprise/regional
+alternatives, not presumed equivalent to EU-only processing. Do not select by
+model publisher's nationality or an EU-facing URL alone: identify the actual
+operator, inference route, retained content, operational metadata and
+subprocessors. An open-weight model developed outside the EU can still be
+operated entirely in the EU by an EU provider.
+
+**Evaluation path:** DEC-009 selects OpenAI API extraction for M1, subject
+to verified EU processing and a synthetic-image live smoke test; the other
+candidates are research, not automatic fallbacks. Compare complete synthetic
+worksheets at the actual preprocessing resolutions, recording item omissions,
+handwriting and mark errors, structured-output failures, latency, retries
+and cost per usable draft. Then, only after consent/pre-upload identifier
+removal and vendor-processing gates, run an independently labeled bake-off
+on consented real worksheets. If the requested OpenAI route cannot clear
+the legal filter, block live photo inference and escalate the provider
+choice to the owner; do not revert to manual problem entry or silently
+switch vendors. Do not infer worksheet cost from text-token rates alone or
+treat a cheap VPS as inference capacity.
+
+Eligible paid **ChatGPT Pro 100** subscribers can claim an API grant of **up to
+$100 per monthly billing period** for the linked API organization, including
+Responses image-understanding usage. The subscription must have been paid for
+at least seven days; the first grant is prorated, unused credits expire each
+period, and the grant must be activated and visible in API billing. This corrects
+the earlier assumption that Pro credits cannot cover API usage. It does **not**
+automatically enable EU processing: verify that the linked API organization is
+eligible to create an EU-resident project, use that project's key with
+`eu.api.openai.com`, and check the chosen model and image-understanding endpoint
+support EU *processing*, not just storage. OpenAI says to contact sales for
+residency eligibility and that newer eligible models incur a 10% EU uplift.
+System data may still be processed outside the region. Use synthetic worksheets
+for experiments; for real worksheet extraction DEC-006 requires identifiers
+absent before upload. If the EU path is unavailable, disable live image
+inference and escalate to the owner; do not require parents to type problems
+or silently substitute another provider. Credits do not waive privacy
+requirements.
+
+### Later real-data pilot comparison (researched 2026-12-13)
+
+Prices are public list prices, approximate monthly fixed floors in provider billing
+currencies, before tax, usage overages, email, model inference, domain, and any
+separate storage. The OVHcloud VPS candidate above is a lower fixed-cost
+alternative to these managed-service combinations; its backup and operator
+costs are not included in its base VM price. Confirm pricing and workload size
+before provisioning.
+
+| Candidate | Fixed pilot floor | Benefit | Unresolved cost / privacy / operations |
+| --- | --- | --- | --- |
+| Render Frankfurt API + worker; Supabase Frankfurt Pro Postgres and Storage; Render static site | ~$39/month ($7 + $7 + $25) | Managed database, daily backups, few components | Database crosses vendors over TLS; Supabase Storage uses a global CDN even for private/signed objects, so photo processing/cache geography is **not established**. DPA, logs, backups and subprocessors need review. No direct browser-to-Storage photo access until resolved. |
+| Render Frankfurt API + worker + paid Render Postgres; separate EU object storage; static site | ~$20/month ($7 + $7 + $6) **plus database and photo storage** | Private regional network for API/worker/database; paid Postgres has region-local PITR | Small $6 DB has only 256 MB RAM; benchmark queue + app before choosing. Database storage is separately billed (Render lists $0.30/GB/month). Select an EU object store and verify its processing path, backups and deletion. Example: Hetzner EU bucket adds ~€6.49/month before tax; S3 Frankfurt is usage-priced with no storage minimum but more IAM/configuration work. |
+| Single-cloud EU-region compute + Postgres + object storage | Quote after workload sizing | Fewer cross-vendor data paths and finer infrastructure controls | More provisioning, IAM, operations and likely higher fixed database cost; EU region alone still does not settle support/subprocessor transfers. |
+
+Pricing sources: [Render compute and Postgres](https://render.com/pricing),
+[Render free-instance limits](https://render.com/docs/free),
+[Supabase pricing](https://supabase.com/pricing),
+[Supabase regions](https://supabase.com/docs/guides/platform/regions),
+[Supabase Storage CDN](https://supabase.com/docs/guides/storage/cdn/fundamentals),
+[OpenAI Pro API credit benefit](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions),
+[OpenAI API data residency](https://developers.openai.com/api/docs/guides/data-residency),
+[Oracle Always Free resource limits](https://docs.oracle.com/iaas/Content/FreeTier/resourceref.htm),
+[Hetzner EU shared compute](https://www.hetzner.com/cloud/regular-performance/),
+[Render Postgres backups](https://render.com/docs/postgresql-backups),
+[Hetzner Object Storage](https://www.hetzner.com/storage/object-storage/overview/),
+[AWS S3 pricing](https://aws.amazon.com/s3/pricing/).
+VPS candidate and operational evidence:
+[OVHcloud Germany VPS plans](https://www.ovhcloud.com/de/vps/vps-deutschland/),
+[independent VPS hands-on review](https://www.techradar.com/pro/ovhcloud-vps-hosting-review),
+[VPSBenchmarks provider trials](https://www.vpsbenchmarks.com/hosters/ovhcloud),
+[Docker Compose](https://docs.docker.com/compose/),
+[Coolify Compose deployment](https://coolify.io/docs/applications/build-packs/docker-compose).
+The static bundle may use a global CDN only if it contains no family or child data;
+all authenticated responses must be non-cacheable. No image, extracted text, parent
+email, child identifier or token may be placed in static assets, cacheable paths,
+logs, traces, public previews, build artifacts, or third-party analytics;
+private in-app parent previews remain on-device in the capture flow.
+
+**Decision gates before real pilot data:**
+
+1. Owner chooses the platform and budget ceiling; record rationale and alternatives
+   in [the human decision log](09-decision-log.md), then replace the candidate
+   labels, this comparison, and the README stack summary with the approved setup.
+2. Verify each vendor's actual processing route and DPA/subprocessors for the
+   photo, derived records, logs, support, backups, email, push, and inference.
+   EU primary storage does not prove EU-only processing; obtain legal/privacy
+   review before asserting compliance. If the photo route cannot be verified,
+   disable real-photo upload; DEC-006 removed the manual-entry fallback.
+3. Decide and verify a private EU photo path that does not distribute bytes to
+   global caches; do not issue browser-accessible signed image URLs before proving
+   caching/residency. Prefer a non-versioned bucket and authorized API-streamed
+   previews with `Cache-Control: no-store`, subject to owner approval and a tested
+   processing path. Verify deletion including CDN, versions, browser caches and
+   provider backups. Prove the seven-day
+   absolute expiry and 24-hour post-confirmation deletion on the selected platform.
+4. Choose an EU-compatible transactional email route for recovery, digest and
+   fallback reminders (including DNS/SPF/DKIM, webhook and deletion policy);
+   verify push endpoint/subprocessor implications and provide opt-out. A
+   provider's marketing claim of EU hosting is not the processing-route proof.
+5. Test backup/restore and family erasure together: a restore must not resurrect
+   erased families or expired photo bytes. Define the backup retention and
+   deletion disclosures with legal review, plus a no-PII observability policy.
+6. Exercise real Postgres concurrency, worker restart/idempotency and API/worker
+   memory use on the chosen pilot plan; upgrade if tests show it insufficient.
+   Only deploy pilot data once these gates and the Phase-4 legal checklist pass.
+
+Secrets via environment; `.env.example` documents every variable; no secrets in
+code or CI logs (gitleaks in CI). Local dev uses local Postgres via Docker;
+ADR-003's queue needs Postgres and SQLite is only for pure-core unit tests.
+Seeded demo family and deterministic fake-LLM fixtures drive E2E and evidence
+recordings. M1 must start locally through documented `knowdom` commands with
+frontend, API, worker and persistent Postgres (DEC-010); the full synthetic
+journey, including restart/re-entry, works without an OpenAI key or external
+email account. Configure auth email in local development to an inspectable
+local mail sink; token issuance, expiry, one-time consumption, PIN and family
+authorization still execute normally. Reject the local mail adapter in
+real-family deployments. The live OpenAI adapter's separately verified
+EU-route/synthetic-image smoke test is an additional M1 gate, not a local
+startup dependency.
 
 ## Security notes
 
@@ -701,10 +882,16 @@ classification for auth/migrations/deps.
    labeled complete real documents across ADR-008 pipeline resolutions before
    pilot use. If the requested OpenAI route cannot meet the legal filter,
    do not send photos or silently substitute another provider; escalate the
-   provider choice to the owner.
+   provider choice to the owner. Use the candidate comparison above to
+   inform a future owner decision if replacement becomes necessary; measure
+   omissions, handwriting, teacher marks, structured-output failures and
+   actual cost per usable draft at pipeline resolution.
 2. FSRS implementation (reference Python lib vs vendored) — decide by code quality and
    test coverage, Tier 2.
 3. Bundesland / Lehrplan alignment for taxonomy v1 (must match the pilot kid's school;
    pilot families should share it).
 4. Git hosting workflow details: GitHub Actions + merge queue config, branch protection,
    issue templates (repo currently targets `github.com/nonvisual/knowledom`).
+5. Deployment vendor/plan and EU processing-route proof for every service (above);
+   resolve before provisioning pilot infrastructure, not before the local
+   synthetic M1 checkpoint (DEC-010).
