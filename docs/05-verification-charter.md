@@ -59,6 +59,9 @@ ritual; AGENTS.md prime directive).
 regression past 30s is a bug against this charter. Slow suites (full Playwright, TLC
 deep runs, coverage) are separate CI jobs, never the local gate.
 
+The independent CI **Tests** job executes the available suites even if lint or audit
+fails (DEC-011). The fast check still runs the fast test profile locally.
+
 ### Property-based testing catalog
 
 Hypothesis (backend) — each property has an ID, is registered in the suite, and appears
@@ -177,6 +180,8 @@ Reviewing a PR means reviewing evidence, not prose:
 
 - [ ] Acceptance criteria map to tests or explicit evidence; the independent reviewer
       inspected the actual CI results for the current head SHA.
+- [ ] Independent Tests job logs show the expected suites executed; review explains
+      any missing or skipped coverage.
 - [ ] `knowdom check` duration < 30s, green
 - [ ] UI: independent verification subagent’s local Playwright recording linked on the PR, with flow ID, tested SHA, and outcome
 - [ ] State: statechart section link; TLC output if `specs/` changed

@@ -1,0 +1,5 @@
+const germanNumber = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 20 });
+
+export function formatMathNumber(value: number): string {
+  return germanNumber.format(value);
+}

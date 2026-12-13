@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.config import database_url
 from app.migrations import migrate
-from app.verification import audit, check
+from app.verification import audit, check, test
 
 
 def compose_command() -> list[str]:
@@ -32,7 +32,9 @@ def main() -> int:
     commands.add_parser("worker", help="run Procrastinate in the foreground")
     commands.add_parser("frontend", help="run Vite in the foreground")
     commands.add_parser("check", help="run the timed fast verification gate")
+    commands.add_parser("test", help="run the Python and frontend test suites")
     commands.add_parser("audit", help="scan Git history and locked dependencies")
+    commands.add_parser("api-types", help="regenerate frontend types from the FastAPI OpenAPI schema")
     fixtures = commands.add_parser("check-fixtures", help="prove verification stages reject isolated fixtures")
     fixtures.add_argument("group", choices=["fast", "audit"])
     commands.add_parser("smoke", help="verify local bootstrap in an isolated Compose project")
@@ -77,14 +79,18 @@ def main() -> int:
                 )
             case "check":
                 check()
+            case "test":
+                test()
             case "audit":
                 audit()
+            case "api-types":
+                subprocess.run([sys.executable, "-m", "tools.frontend_api_types"], check=True)
             case "check-fixtures":
                 from app.test_verification import prove_fixtures
 
                 prove_fixtures(args.group)
             case "smoke":
-                from app.test_bootstrap import run_smoke
+                from app.test_cli import run_smoke
 
                 run_smoke()
     except subprocess.CalledProcessError as error:

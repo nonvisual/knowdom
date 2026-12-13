@@ -10,10 +10,17 @@ source text with regular expressions.
 
 Put translations in shared locale catalogs, keep German math notation
 independent of interface language, and use the existing bootstrap page as the
-two-locale smoke route. Add a Zod-validated client for the existing health
-probe; no product routes or new state patterns. Use Vitest with Vite's normal
-transform rather than a second React build system.
+two-locale smoke route. Generate TypeScript types from the FastAPI OpenAPI schema
+and check for drift. Use a Zod-validated client for the existing health probe
+instead of trusting a type assertion on the response. No product routes or new
+state patterns. Use Vitest with Vite's normal transform rather than a second React
+build system.
 
 Proof: render the bootstrap component in both locales, check fixed German
 notation and response validation, exercise negative lint/locale/hygiene
 fixtures, and rerun the clean gate and infrastructure smoke.
+
+Maintainer follow-up (DEC-011): CI runs Python tests, frontend tests, and the
+Postgres-backed smoke in a Tests job independent of lint and audit. Confirm the
+actual commands and test counts from its logs. Update the reviewer contract to
+require explicit accounting for missing or unexecuted tests.
