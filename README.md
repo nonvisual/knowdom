@@ -56,17 +56,26 @@ revision for the upstream schema changes.
 
 Run `uv run --locked knowdom check` for the fast gate: Python and frontend lint,
 architecture rules, strict type checks, frontend API type drift and locale key
-checks, source hygiene, focused tests, and a frontend build. It prints its
+checks, source hygiene, unit and property tests, and a frontend build. It prints its
 duration and fails if it takes 30 seconds or more. GitHub Actions runs the same
 command and publishes the duration in the job summary.
 
-`uv run --locked knowdom test` runs the Python and frontend suites. CI runs
-them, `knowdom smoke`, and the F-029 browser check in a separate Tests job so a
-failed lint or audit does not prevent test execution.
+`uv run --locked knowdom test` runs the Python and frontend suites without lint
+or build checks. Both commands run Hypothesis and fast-check with 25 examples per
+property and a printed seed (23 by default). To replay CI's seed locally, run
+`uv run --locked knowdom test --seed 237`. CI compares sample fingerprints across
+the fast gate and a replay at that seed. Use `frozen_clock(instant)` and inject
+`random.Random(seed)` to make time and randomness explicit in Python tests.
 
-To run F-029 locally, install Chromium with `npm --prefix frontend exec --
-playwright install chromium` and run `uv run --locked knowdom e2e --flow F-029`.
-The recording and screenshots are saved under `frontend/test-results/`.
+Install Chromium with `npm --prefix frontend exec -- playwright install chromium`
+and run `uv run --locked knowdom e2e --flow smoke` for the synthetic browser smoke
+or `--flow F-029` for the locale flow. Each run starts its own local frontend.
+Console errors and uncaught page exceptions fail the run. Recordings and failure
+traces, screenshots, and DOM snapshots are in `frontend/test-results/<flow>/`;
+the HTML report is in `frontend/playwright-report/<flow>/`. Run
+`uv run --locked knowdom check-fixtures browser` to prove the deliberate
+console error and unhandled rejection fail and leave the expected artifacts.
+The CI Tests job publishes the browser evidence for the tested commit.
 
 Run `uv run --locked knowdom api-types` after changing the FastAPI schema to
 regenerate the frontend API types. The bootstrap page uses German by default;
@@ -84,6 +93,12 @@ Run `uv run --locked knowdom smoke` to exercise credential-free
 startup, migration round trip, failure reporting, graceful shutdown, and persisted
 data after restart. The smoke uses its own Compose project, ports, and volume and
 removes those resources afterward.
+
+Run `uv run --locked knowdom test-postgres` to prove concurrent writes contend on
+a real Postgres constraint and test data is isolated. The `isolated_postgres()`
+context manager starts a disposable Compose project with its own loopback port
+and volume, applies migrations, and removes the project and volume on exit.
+It ignores the developer database configuration.
 
 ## Documentation index
 

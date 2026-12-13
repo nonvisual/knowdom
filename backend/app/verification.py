@@ -1,19 +1,35 @@
+import os
+import socket
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from time import monotonic
 
+DEFAULT_PROPERTY_SEED = 23
 
-def test() -> None:
+
+def test(seed: int) -> None:
+    if not 0 <= seed <= 2**31 - 1:
+        raise ValueError("Property seed must be between 0 and 2147483647.")
+    print(f"Property replay: knowdom check --seed {seed}", flush=True)
     stages = (
         [sys.executable, "-m", "tools.python_tests"],
-        ["npm", "--prefix", "frontend", "test"],
+        [
+            sys.executable, "-m", "pytest", "backend", "-q", "-rP",
+            "--hypothesis-profile=fast", f"--hypothesis-seed={seed}",
+        ],
+        [
+            "npm", "--prefix", "frontend", "test", "--",
+            "--reporter=default", "--silent=false", "--no-color",
+        ],
     )
-    results = [subprocess.run(stage, check=False) for stage in stages]
+    env = {**os.environ, "KNOWDOM_PROPERTY_SEED": str(seed)}
+    results = [subprocess.run(stage, check=False, env=env) for stage in stages]
     if any(result.returncode for result in results):
         raise RuntimeError("One or more test suites failed; see their output above.")
 
 
-def check() -> None:
+def check(seed: int) -> None:
     start = monotonic()
     try:
         subprocess.run([sys.executable, "-m", "tools.repository_hygiene"], check=True)
@@ -23,12 +39,30 @@ def check() -> None:
         subprocess.run(["mypy", "backend", "tools"], check=True)
         subprocess.run([sys.executable, "-m", "tools.frontend_api_types", "--verify"], check=True)
         subprocess.run(["npm", "--prefix", "frontend", "run", "check"], check=True)
-        test()
+        test(seed)
     finally:
         elapsed = monotonic() - start
         print(f"knowdom check duration: {elapsed:.2f} seconds (target: <30)", flush=True)
     if elapsed >= 30:
         raise RuntimeError("The fast gate took 30 seconds or longer. Fix the feedback loop.")
+
+
+def e2e(flow: str) -> None:
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key in {"CI", "HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH"}
+    }
+    with TemporaryDirectory(prefix="knowdom-browser-") as cache:
+        env.update(
+            KNOWDOM_E2E_FLOW=flow,
+            KNOWDOM_FRONTEND_PORT=str(port),
+            KNOWDOM_E2E_CACHE=cache,
+        )
+        subprocess.run(["npm", "--prefix", "frontend", "run", "test:browser"], env=env, check=True)
 
 
 def audit() -> None:

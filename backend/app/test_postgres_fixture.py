@@ -1,0 +1,32 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+from sqlalchemy import Column, Engine, Integer, MetaData, Table, select
+from sqlalchemy.dialects.postgresql import insert
+
+from app.integration_support import require
+from app.postgres_fixture import isolated_postgres
+
+
+def claim_marker(engine: Engine, marker: Table, concurrent: Barrier) -> int | None:
+    with engine.begin() as connection:
+        concurrent.wait()
+        statement = insert(marker).values(id=23).on_conflict_do_nothing().returning(marker.c.id)
+        return connection.execute(statement).scalar_one_or_none()
+
+
+def run_postgres_smoke() -> None:
+    marker = Table("harness_marker", MetaData(), Column("id", Integer, primary_key=True))
+    with isolated_postgres() as first, isolated_postgres() as second:
+        marker.create(first)
+        marker.create(second)
+        concurrent = Barrier(2, timeout=5)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            claims = [pool.submit(claim_marker, first, marker, concurrent) for _ in range(2)]
+            outcomes = [claim.result() for claim in claims]
+        require(outcomes.count(23) == outcomes.count(None) == 1, "Expected exactly one insert")
+        with first.connect() as connection:
+            require(connection.execute(select(marker.c.id)).scalars().all() == [23], "Insert lost")
+        with second.connect() as connection:
+            require(not connection.execute(select(marker.c.id)).first(), "Fixture data leaked")
+    print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")

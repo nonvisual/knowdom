@@ -1,4 +1,4 @@
-"""Reproduce the fast-gate and audit failure evidence without altering the checkout."""
+"""Reproduce verification failures without altering source files."""
 
 import base64
 import hashlib
@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from zipfile import is_zipfile
 
 GIT = ["git", "-c", "user.name=Knowdom fixture", "-c", "user.email=fixture@example.invalid"]
 FAST_FIXTURES = (
@@ -118,7 +119,10 @@ def fast_fixtures(root: Path, fixture: Path) -> None:
         if (root / folder).is_dir():
             shutil.copytree(
                 root / folder, fixture / folder,
-                ignore=shutil.ignore_patterns("node_modules", "dist", "__pycache__", "*.egg-info"),
+                ignore=shutil.ignore_patterns(
+                    "node_modules", "dist", "__pycache__", "*.egg-info",
+                    "test-results", "playwright-report", ".vite",
+                ),
             )
     for config in ("pyproject.toml", ".importlinter"):
         if (root / config).is_file():
@@ -183,9 +187,41 @@ def audit_fixtures(root: Path, fixture: Path) -> None:
 
 def prove_fixtures(group: str) -> None:
     root = Path.cwd()
+    if group == "browser":
+        browser_fixtures(root)
+        return
     with TemporaryDirectory(prefix="knowdom-failure-fixtures-") as directory:
         fixture = Path(directory)
         if group == "fast":
             fast_fixtures(root, fixture)
         else:
             audit_fixtures(root, fixture)
+
+
+def browser_fixtures(root: Path) -> None:
+    for flow, error in (
+        ("smoke-console-error", "console.error: synthetic browser proof"),
+        ("smoke-page-error", "page error: synthetic browser proof"),
+    ):
+        result = subprocess.run(
+            [sys.executable, "-m", "app.cli", "e2e", "--flow", flow],
+            cwd=root, capture_output=True, text=True, timeout=120,
+        )
+        lines = {line.strip() for line in result.stdout.splitlines()}
+        if result.returncode != 1 or not {"Error: Browser errors detected:", error} <= lines:
+            raise RuntimeError(f"{flow} did not fail as expected:\n{result.stdout}{result.stderr}")
+        artifacts = root / "frontend/test-results" / flow
+        report = root / "frontend/playwright-report" / flow / "index.html"
+        for name in ("test-failed-1.png", "video.webm"):
+            if not any(path.stat().st_size for path in artifacts.rglob(name)):
+                raise RuntimeError(f"{flow} did not produce {name}")
+        if not any(is_zipfile(path) for path in artifacts.rglob("trace.zip")):
+            raise RuntimeError(f"{flow} did not produce a readable trace")
+        if not any(
+            "<h1>Lernen mit Knowdom</h1>" in path.read_text(encoding="utf-8")
+            for path in artifacts.rglob("dom-0.html")
+        ):
+            raise RuntimeError(f"{flow} did not produce a DOM snapshot of the rendered page")
+        if not report.is_file() or not report.stat().st_size:
+            raise RuntimeError(f"{flow} did not produce an HTML report")
+        print(f"PASS: {flow} exited 1 with {error!r}; artifacts in {artifacts}")
