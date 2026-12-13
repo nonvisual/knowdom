@@ -30,6 +30,14 @@ and relevant issue/PR links. Reversals or material changes get a new entry that
 supersedes the earlier one; do not rewrite history. Routine implementation choices
 within an already recorded decision do not need an entry.
 
+## Pull request review
+
+Use the read-only reviewer defined in
+[`.opencode/agents/reviewer.md`](.opencode/agents/reviewer.md) and follow
+[docs/10-pr-review-agent.md](docs/10-pr-review-agent.md). Reviewers may inspect code,
+run approved verification commands, and post their report as a PR comment; they must
+never edit source, commit, push, merge, or silently repair findings.
+
 ## What this is
 
 Knowdom — a learning companion for Grundschule kids. Photos of schoolwork become
