@@ -161,6 +161,8 @@ not an accepted root cause.
 
 Reviewing a PR means reviewing evidence, not prose:
 
+- [ ] Acceptance criteria map to tests or explicit evidence; the independent reviewer
+      inspected the actual CI results for the current head SHA.
 - [ ] `knowdom check` duration < 30s, green
 - [ ] UI: independent verification subagent’s local Playwright recording linked on the PR, with flow ID, tested SHA, and outcome
 - [ ] State: statechart section link; TLC output if `specs/` changed
@@ -169,6 +171,12 @@ Reviewing a PR means reviewing evidence, not prose:
 - [ ] Core logic: Hypothesis seeds + coverage delta for touched modules
 - [ ] Grading/economy/verifier touched: Tier 3 label + human approval
 - [ ] New correction encoding: rule added to Step 2 table if this is the second offense
+
+For the full issue-to-PR workflow, role boundaries, and auto-merge prerequisites, see
+[docs/11-autonomous-development.md](11-autonomous-development.md). Tier 1 auto-merge
+requires an enforceable required reviewer status check and protected-branch/merge-queue
+configuration; a posted review comment alone is not sufficient. Until those controls are
+configured and verified, Tier 1 eligibility is policy intent, not an active automation.
 
 ### Independent UI recording
 

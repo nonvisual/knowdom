@@ -40,6 +40,13 @@ Use the read-only reviewer defined in
 run approved verification commands, and post their report as a PR comment; they must
 never edit source, commit, push, merge, or silently repair findings.
 
+## Issue implementation
+
+For issue-to-PR work, follow [docs/11-autonomous-development.md](docs/11-autonomous-development.md).
+Use the issue planner when scoping an issue, implement only approved scope, and rely on
+deterministic gates plus independent review. Work issues sequentially unless stable
+interfaces and independently verifiable tasks justify parallel work.
+
 ## What this is
 
 Knowdom — a learning companion for Grundschule kids. Photos of schoolwork become
@@ -118,31 +125,14 @@ knowdom tlc                          # TLA+ model check (specs/)
 If `knowdom check` takes longer than 30 seconds, fixing the feedback loop is the task of
 the day — agents iterate against this gate, slow gates mean unverified agents.
 
-## PR evidence (artifact review, not diff review)
+## PR evidence and merge policy
 
-Your PR description must contain the evidence, not claims:
-
-- UI change: an independent verification subagent drives the local UI against
-  synthetic fixtures and records the changed flow via `knowdom e2e --flow <F-ID>`.
-  Attach the video to the PR or link the recording artifact from the PR, with the
-  tested commit SHA (see docs/05).
-- State change: link to the statechart section you changed + TLC output if specs touched
-- LLM boundary change: PBT run output including the injection corpus
-- Schema change: migration + round-trip test output
-- Core logic change: Hypothesis run with seeds + coverage delta
-- Verdict/grading change: Tier 3. Always. Human approval required regardless of size.
-
-## Auto-merge tiers (CI classifies mechanically, not by your description)
-
-| Tier | Criteria (checked by CI script) | Policy |
-| --- | --- | --- |
-| 1 (~70%) | Only UI feature modules **outside trust-critical folders** (`features/mission`, `features/exercise`), tests, docs, i18n additions; diff < 300 lines; adds/updates tests; all gates green; independent review agent pass | Auto-merge via merge queue |
-| 2 (~20%) | Shared utilities, API routes, refactors 300–800 lines, trust-critical frontend folders, exercise template data; all gates green | Cooldown + human skim of CI artifacts |
-| 3 (~10%) | `auth/`, account/data-erasure flows, DB migrations, CI/CD, verification gates themselves, economy/grading/verifier code, `specs/`, taxonomy version bumps, `docs/09-decision-log.md`, any diff > 800 lines | Human approval, no exceptions |
-
-Blast-radius notes specific to this product: anything a kid sees a verdict through, and
-anything the economy or the ledger touches, is Tier 3 — a wrong "wrong" in front of a
-9-year-old is a product-ending event, not a bug.
+Follow the artifact checklist and risk tiers in
+[docs/05-verification-charter.md](docs/05-verification-charter.md). Auto-merge is
+restricted to mechanically classified Tier 1 PRs after every required deterministic
+gate and the independent reviewer check passes. A reviewer comment alone is not an
+enforceable status check; do not treat it as one. Until repository/CI settings provide
+that required check and enforce the merge policy, do not claim auto-merge is active.
 
 ## North star
 
