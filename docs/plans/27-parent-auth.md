@@ -1,6 +1,6 @@
 # #27 — Scoped parent authentication (F-005/F-010)
 
-Implement ADR-007 and DEC-014 in one API-only PR against the [reviewed M1.01
+Implement ADR-007 and DEC-015 in one API-only PR against the [reviewed M1.01
 pins on #27](https://github.com/nonvisual/knowdom/issues/27).
 
 1. Add a reversible Postgres migration for family, parent, session and refresh

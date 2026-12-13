@@ -403,7 +403,24 @@ Each entry must include:
   [PR #17](https://github.com/nonvisual/knowdom/pull/17),
   [M1 contracts](14-m1-first-photo-contracts.md).
 
-### DEC-014 — Parent session policy for M1 local authentication
+### DEC-014 — Accept the exact M1.01 handoff
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (project maintainer).
+- **Context:** DEC-013 chose Brandenburg, pending review of the exact fixture,
+  taxonomy subset, and boundary contracts for downstream implementation.
+- **Options considered:** Accept the pinned revision or keep the handoff pending
+  for revisions.
+- **Decision and rationale:** Accept the exact revision merged in PR #55. It
+  fixes a reproducible synthetic worksheet and contract, including
+  `DE-BB / taxonomy/v0.1 / A4` with prerequisite definitions `A1` and `A3`.
+- **Consequences:** Dependent work links to those immutable pins before coding.
+  Changes to the worksheet, expected payload, or `A4` require a reviewed revision.
+- **References:** [PR #55](https://github.com/nonvisual/knowdom/pull/55),
+  [acceptance and immutable pins](https://github.com/nonvisual/knowdom/issues/18#issuecomment-7675696702),
+  [#26 handoff](https://github.com/nonvisual/knowdom/issues/26#issuecomment-7675700290).
+
+### DEC-015 — Parent session policy for M1 local authentication
 
 - **Date:** 2026-12-13
 - **Decision owner:** Vladimir Fux (maintainer; approved in the #27 implementation conversation).

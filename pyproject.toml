@@ -36,6 +36,9 @@ where = ["backend"]
 include = ["app", "app.*"]
 namespaces = false
 
+[tool.setuptools.package-data]
+"app.taxonomy.data" = ["*/topics.json"]
+
 [tool.ruff]
 target-version = "py312"
 
