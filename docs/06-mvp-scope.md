@@ -13,6 +13,7 @@ parent keeps photographing**. Everything else exists to make that loop worth rep
 | F-025 TaxonomyService | Given the active taxonomy version, when any component requests topics, then IDs, prereqs, and Zahlenraum constraints are served and closed-set validated. |
 | F-020/F-021 Generation + Verification | Given confirmed gaps, when generating a mission, then 100% of exercises pass the SymPy verifier (PBT-002 over 1,000 samples), MCQ well-formed, Zahlenraum constraints hold; rejection rate KPI recorded. |
 | F-022/F-023 Scheduler + PrereqDiagnosis | Given mastery states and gaps, when assembling today's mission, then warm-up = FSRS-due topics only, workload <= 12, no topic twice, deterministic per (kid, date) (PBT-008). |
+| F-010/F-011 KidLogin + KingdomHome | Given the kid profile, when the PIN is entered (exponential lockout after 5 wrong attempts), then the session opens scoped to kid endpoints only; KingdomHome shows today's mission CTA and streak status; a closed mid-mission session resumes the same mission (deterministic per (kid, date)). |
 | F-012/F-013 DailyMission + ExerciseRunner | Given a mission, when the kid answers, then verdicts are deterministic (PBT-011), one retry with hint, then reveal with steps; attempts + latency persisted. |
 | F-014 VerdictFeedback + Report Verdict | Given any verdict, when Report is pressed, then a VerdictDispute opens with frozen context and enters deterministic re-adjudication immediately (no parent action). |
 | F-006/F-028 Dispute pipeline | Given a kid files a dispute and the answer is symbolically equivalent to the key, when re-adjudication runs, then the verdict is overturned automatically (no parent or model decision involved), remediation runs (PBT-014 invariants), a kid-facing correction notice is queued, and a corpus regression test exists before close; LLM triage can only close or escalate (PBT-018). |
@@ -22,6 +23,7 @@ parent keeps photographing**. Everything else exists to make that loop worth rep
 | F-018 ShareCardExport | Given any valid kingdom, when exporting, then a share-card image renders (PBT-013) containing kingdom name only — no real names, no photos, no PII. |
 | F-026 PhotoRetention | Given confirmed/discarded artifacts past the retention window, when the retention job runs, then photo bytes are gone (tested) and derived data remains. |
 | F-029 I18nLayer | Given either locale, when any route renders, then no missing keys (PBT-015); math content uses fixed German notation under both locales. |
+| F-027 LlmBoundary | Given any model response crossing the boundary, when validation runs, then it passes the strict Pydantic schema (bounded field lengths) or triggers repair-retry (<= 2) then failure; no model SDK call exists outside `services/llm/` (import-linter + AST check in CI); outputs never mutate state, economy, or grading. |
 
 ## Out of scope (explicit, again)
 
