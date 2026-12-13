@@ -27,6 +27,7 @@ product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
 | [docs/06-mvp-scope.md](docs/06-mvp-scope.md) | MVP cut, acceptance criteria, KPIs (including the verifier escape rate), pilot plan, risk register. |
 | [docs/07-curriculum-taxonomy.md](docs/07-curriculum-taxonomy.md) | The frozen grade-4 math topic ontology: schema, versioning, seed outline, Zahlenraum constraints. |
 | [docs/08-open-decisions.md](docs/08-open-decisions.md) | Decision register: every review finding and the decision taken, with veto path. |
+| [docs/09-decision-log.md](docs/09-decision-log.md) | Human-owned, high-impact decisions and their rationale. |
 | [docs/reviews/](docs/reviews/) | Reviews of record, kept verbatim as the audit trail. |
 
 ## Stack (decided in docs/03)

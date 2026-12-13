@@ -18,6 +18,18 @@ repeat it. Do not add sentences to this file where a check can exist.
 Never disable, skip, or weaken a verification gate to make CI pass. If a gate is wrong,
 change the gate in a Tier 3 PR (see below) with written justification.
 
+## Human-owned decisions
+
+Decisive product, architecture, scope, safety/privacy/legal, security, verification,
+grading/economy, or other high-impact decisions belong to an authorized human maintainer.
+Agents may investigate and recommend options, but must not choose or implement a new
+decision in these areas without explicit human direction. Record each human decision in
+[docs/09-decision-log.md](docs/09-decision-log.md) before implementing it. Include the
+date, decision owner, context, options considered, decision and rationale, consequences,
+and relevant issue/PR links. Reversals or material changes get a new entry that
+supersedes the earlier one; do not rewrite history. Routine implementation choices
+within an already recorded decision do not need an entry.
+
 ## What this is
 
 Knowdom — a learning companion for Grundschule kids. Photos of schoolwork become
