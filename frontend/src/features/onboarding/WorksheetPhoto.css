@@ -1,0 +1,25 @@
+.worksheet-photo {
+  width: 100%;
+}
+
+.worksheet-preview {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--kd-color-border);
+}
+
+.worksheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kd-space-2);
+}
+
+.worksheet-secondary {
+  color: var(--kd-color-primary-hover);
+  background: var(--kd-color-primary-subtle);
+}
+
+.worksheet-secondary:hover:enabled {
+  color: white;
+}

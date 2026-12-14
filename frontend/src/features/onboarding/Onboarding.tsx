@@ -8,6 +8,7 @@ import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import { KingdomArtwork } from "./KingdomArtwork";
 import { TabletSetup } from "./TabletSetup";
+import { WorksheetPhoto } from "./WorksheetPhoto";
 import "./Onboarding.css";
 
 const accessKey = "knowdom.synthetic.parent";
@@ -37,6 +38,11 @@ export function Onboarding({ locale, initial }: { locale: Locale; initial: Promi
 
   async function loadScreen() {
     setScreen(await restoreOnboarding());
+  }
+
+  function requireSignIn() {
+    sessionStorage.removeItem(accessKey);
+    setScreen({ status: "sign_in" });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -70,8 +76,7 @@ export function Onboarding({ locale, initial }: { locale: Locale; initial: Promi
       }
     } catch (failure) {
       if (failure instanceof RequestError && failure.status === 401) {
-        sessionStorage.removeItem(accessKey);
-        setScreen({ status: "sign_in" });
+        requireSignIn();
         setError("sign_in");
       } else if (failure instanceof RequestError && failure.status === 409) {
         await loadScreen();
@@ -190,11 +195,10 @@ export function Onboarding({ locale, initial }: { locale: Locale; initial: Promi
                 </svg>
                 <p>{t(locale, "onboarding.photoInstructions")}</p>
               </div>
+              <WorksheetPhoto locale={locale} kidId={screen.kid_id}
+                token={() => sessionStorage.getItem(accessKey)} onUnauthorized={requireSignIn} />
               <TabletSetup locale={locale} token={() => sessionStorage.getItem(accessKey)}
-                onUnauthorized={() => {
-                  sessionStorage.removeItem(accessKey);
-                  setScreen({ status: "sign_in" });
-                }} />
+                onUnauthorized={requireSignIn} />
             </div>
           )}
         </section>

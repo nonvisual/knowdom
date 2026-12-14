@@ -106,6 +106,18 @@ jobs:
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow smoke
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - run: uv run --locked knowdom e2e --flow F-001
+        id: worksheet-flow
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - name: Retain F-001 photo approval recording and screenshots
+        if: ${{ !cancelled() && steps.worksheet-flow.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: F-001-playwright-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            frontend/test-results/F-001/**/worksheet-*.png
+            frontend/test-results/F-001/**/video.webm
+          if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-005
         id: onboarding-flow
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
