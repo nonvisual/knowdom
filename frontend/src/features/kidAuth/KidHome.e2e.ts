@@ -152,5 +152,6 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   await viewResult.click();
   await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
   await expect(page.getByRole("definition").last()).toHaveText(String(earned));
-  await page.screenshot({ path: testInfo.outputPath("runner-parent-result.png"), fullPage: true });
+  const resultPanel = page.getByRole("heading", { name: "Practice result", exact: true }).locator("..");
+  await resultPanel.screenshot({ path: testInfo.outputPath("runner-parent-result.png") });
 });
