@@ -59,7 +59,7 @@ def e2e(flow: str) -> None:
         for key, value in os.environ.items()
         if key in {"CI", "HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH"}
     }
-    stack = onboarding_browser() if flow == "F-005" else nullcontext(dict[str, str]())
+    stack = onboarding_browser() if flow in {"F-005", "F-010"} else nullcontext(dict[str, str]())
     with TemporaryDirectory(prefix="knowdom-browser-") as cache, stack as browser_env:
         env.update(
             KNOWDOM_E2E_FLOW=flow,

@@ -70,6 +70,7 @@ def test_f005_onboarding_disabled_by_default(monkeypatch: MonkeyPatch) -> None:
     with TestClient(create_app()) as client:
         response = client.get("/api/v1/parent/onboarding")
         assert response.status_code == 404 and response.json() == {"code": "not_found"}
+        assert client.get("/api/v1/kid/session").status_code == 404
 
 
 def verify_parent_auth_postgres(url: str) -> None:

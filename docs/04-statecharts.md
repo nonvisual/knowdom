@@ -6,6 +6,12 @@ these charts; PRs that change state first change this file.
 
 ## 1. Kid mission loop (F-010, F-011, F-012, F-013, F-014, F-015)
 
+For tablet setup, the parent issues a one-time code and the tablet exchanges it
+for a remembered pairing. Pairing leads to `KidPinEntry`; a valid PIN opens a
+child-only session. An idle or explicit lock ends that session without removing
+the pairing or altering practice state. See [DEC-018](09-decision-log.md#dec-018--remember-the-tablet-lock-the-child-session)
+for the synthetic M1 policy and cooldown.
+
 ```mermaid
 stateDiagram-v2
     [*] --> KidPinEntry

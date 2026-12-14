@@ -11,9 +11,12 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
+from app.auth_errors import ERROR_STATUS, AuthError, AuthErrorResponse
 from app.config import database_url, parent_auth_key
 from app.core.economy.ledger import IdempotencyConflict
 from app.determinism import Clock
+from app.kid_routes import KID_COOKIE, TABLET_COOKIE, kid_router
+from app.services.kid_auth import KidAuth
 from app.services.onboarding import (
     CONSENT_VERSION,
     KINGDOM_NAMES,
@@ -24,24 +27,7 @@ from app.services.onboarding import (
 from app.services.parent_auth import Credentials, ParentAuth, Principal, Role
 from app.services.readiness import ReadinessProbe
 
-AuthErrorCode = Literal[
-    "unauthorized", "forbidden", "not_found", "invalid_request", "idempotency_conflict",
-]
-ERROR_STATUS: dict[AuthErrorCode, int] = {
-    "unauthorized": 401, "forbidden": 403, "not_found": 404,
-    "invalid_request": 422, "idempotency_conflict": 409,
-}
 bearer = HTTPBearer(auto_error=False)
-
-
-class AuthError(Exception):
-    def __init__(self, code: AuthErrorCode) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-class AuthErrorResponse(BaseModel):
-    code: AuthErrorCode
 
 
 class HealthResponse(BaseModel):
@@ -117,12 +103,18 @@ def auth_service(request: Request) -> ParentAuth:
 
 
 def current_principal(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     auth: Annotated[ParentAuth, Depends(auth_service)],
 ) -> Principal:
-    if credentials is None or len(credentials.credentials) > 1024:
-        raise AuthError("unauthorized")
-    principal = auth.authenticate(credentials.credentials)
+    principal = None
+    if credentials is not None:
+        if len(credentials.credentials) <= 1024:
+            principal = auth.authenticate(credentials.credentials)
+    elif kid_auth := _available_kid_auth(request):
+        principal = kid_auth.status(
+            request.cookies.get(TABLET_COOKIE, ""), request.cookies.get(KID_COOKIE, ""),
+        ).principal
     if principal is None:
         raise AuthError("unauthorized")
     return principal
@@ -130,6 +122,11 @@ def current_principal(
 
 def parent_principal(principal: Annotated[Principal, Depends(current_principal)]) -> Principal:
     return require_role(principal, Role.PARENT)
+
+
+def _available_kid_auth(request: Request) -> KidAuth | None:
+    service: KidAuth | None = request.app.state.kid_auth
+    return service
 
 
 def _auth_router() -> APIRouter:
@@ -231,6 +228,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     signing_key = parent_auth_key()
     auth = ParentAuth(url, signing_key, auth_clock) if signing_key is not None else None
     onboarding = Onboarding(url, auth_clock) if getenv("KNOWDOM_SYNTHETIC_ONBOARDING") == "1" else None
+    kid_auth = KidAuth(url, signing_key, auth_clock) if onboarding and signing_key is not None else None
     probe = ReadinessProbe(url)
 
     @asynccontextmanager
@@ -243,11 +241,15 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
                 auth.close()
             if onboarding is not None:
                 onboarding.close()
+            if kid_auth is not None:
+                kid_auth.close()
 
     app = FastAPI(lifespan=lifespan)
     app.state.parent_auth = auth
+    app.state.kid_auth = kid_auth
     app.include_router(_auth_router())
     app.include_router(_onboarding_router(onboarding))
+    app.include_router(kid_router(kid_auth, parent_principal))
 
     @app.exception_handler(AuthError)
     async def auth_error(_: Request, error: AuthError) -> JSONResponse:

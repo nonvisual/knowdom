@@ -13,10 +13,17 @@ const locale = bootstrapLocale(search);
 document.documentElement.lang = locale;
 const app = createRoot(root);
 if (import.meta.env.DEV && import.meta.env.VITE_KNOWDOM_SYNTHETIC_ONBOARDING === "1") {
-  void import("./features/onboarding/Onboarding").then(({ Onboarding, restoreOnboarding }) => {
-    const initial = restoreOnboarding();
-    app.render(<Suspense><Onboarding locale={locale} initial={initial} /></Suspense>);
-  });
+  if (location.pathname === "/kid") {
+    void import("./features/kidAuth/KidAuth").then(({ KidAuth, restoreKidSession }) => {
+      const initial = restoreKidSession();
+      app.render(<Suspense><KidAuth locale={locale} initial={initial} /></Suspense>);
+    });
+  } else {
+    void import("./features/onboarding/Onboarding").then(({ Onboarding, restoreOnboarding }) => {
+      const initial = restoreOnboarding();
+      app.render(<Suspense><Onboarding locale={locale} initial={initial} /></Suspense>);
+    });
+  }
 } else {
   app.render(<Bootstrap search={search} />);
 }

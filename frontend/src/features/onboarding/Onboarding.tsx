@@ -7,6 +7,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import { KingdomArtwork } from "./KingdomArtwork";
+import { TabletSetup } from "./TabletSetup";
 import "./Onboarding.css";
 
 const accessKey = "knowdom.synthetic.parent";
@@ -189,6 +190,11 @@ export function Onboarding({ locale, initial }: { locale: Locale; initial: Promi
                 </svg>
                 <p>{t(locale, "onboarding.photoInstructions")}</p>
               </div>
+              <TabletSetup locale={locale} token={() => sessionStorage.getItem(accessKey)}
+                onUnauthorized={() => {
+                  sessionStorage.removeItem(accessKey);
+                  setScreen({ status: "sign_in" });
+                }} />
             </div>
           )}
         </section>

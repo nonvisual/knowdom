@@ -490,3 +490,29 @@ Each entry must include:
   The change requires Tier 3 human review.
 - **References:** [#29](https://github.com/nonvisual/knowdom/issues/29),
   [F-005](02-feature-map.md), [DEC-015](#dec-015--parent-session-policy-for-m1-local-authentication).
+
+### DEC-018 — Remember the tablet; lock the child session
+
+- **Date:** 2026-12-14
+- **Decision owner:** Vladimir Fux (maintainer, in the #30 implementation discussion).
+- **Context:** A child on a shared home tablet needs to practice independently
+  for more than 15 minutes and return the next day without a parent.
+- **Options considered:** A fixed 15-minute session, persistent unlocked sign-in,
+  or a remembered tablet with a separate PIN-locked session.
+- **Decision and rationale:** Adopt the remembered-tablet model with a four-digit
+  PIN, a short-lived single-use pairing code, and a 15-minute inactivity lock.
+  Active practice can continue beyond 15 minutes. Explicit lock ends the child
+  session; signing in again does not reset practice. The tablet stays paired
+  across visits. A parent must be able to remove a tablet before real-family use.
+- **M1 parameters:** Keep this slice synthetic-only and PIN setup one-time. A new
+  pairing code replaces the previous unused code and expires after 10 minutes.
+  The tablet credential can only unlock using the PIN; its 30-day expiry rolls
+  forward on successful unlock. Child sessions have a 60-minute overall limit.
+  The fifth wrong PIN starts a 30-second per-child cooldown across paired tablets,
+  doubling after each further failure up to 15 minutes. An accepted PIN resets
+  the failure count.
+- **Consequences:** Parent and child access remain separate. PIN recovery,
+  device management for real families, and practice UI are follow-on work.
+  Tier 3 human review is required.
+- **References:** [#30](https://github.com/nonvisual/knowdom/issues/30),
+  [ADR-007](03-system-design.md#adr-007--auth-parent-jwt-kid-pin).

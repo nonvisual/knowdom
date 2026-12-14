@@ -21,14 +21,19 @@ const onboardingSchema = z.discriminatedUnion("status", [
 ]);
 
 export class RequestError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly code?: string) {
     super(`Request failed: HTTP ${status}`);
   }
 }
 
-async function request(path: string, init?: RequestInit): Promise<unknown> {
+export async function request(path: string, init?: RequestInit): Promise<unknown> {
   const response = await fetch(path, { ...init, cache: "no-store" });
-  if (!response.ok) throw new RequestError(response.status);
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => undefined);
+    const error = z.object({ code: z.string() }).safeParse(body);
+    throw new RequestError(response.status, error.success ? error.data.code : undefined);
+  }
+  if (response.status === 204) return undefined;
   return response.json();
 }
 
