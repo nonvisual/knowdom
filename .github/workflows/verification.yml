@@ -77,6 +77,7 @@ jobs:
       - run: npm ci --prefix frontend
         id: frontend
       - run: uv run --locked knowdom test
+      - run: uv run --locked knowdom verify-exercise --suite all
       - run: uv run --locked knowdom smoke
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.frontend.outcome == 'success' }}
       - run: uv run --locked knowdom test-postgres
