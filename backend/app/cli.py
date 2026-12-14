@@ -43,7 +43,8 @@ def main() -> int:
         )
     browser = commands.add_parser("e2e", help="run the selected synthetic Playwright flow")
     browser.add_argument(
-        "--flow", required=True, choices=["F-029", "smoke", "smoke-console-error", "smoke-page-error"]
+        "--flow", required=True,
+        choices=["F-005", "F-029", "smoke", "smoke-console-error", "smoke-page-error"],
     )
     commands.add_parser("audit", help="scan Git history and locked dependencies")
     commands.add_parser("api-types", help="regenerate frontend types from the FastAPI OpenAPI schema")
@@ -70,10 +71,15 @@ def main() -> int:
                 migrate(database_url(), args.action)
                 print(f"Migration {args.action} complete.")
             case "api":
+                host = os.environ.get("KNOWDOM_API_HOST", "127.0.0.1")
+                if os.environ.get("KNOWDOM_SYNTHETIC_ONBOARDING") == "1" and host not in (
+                    "127.0.0.1", "::1", "localhost",
+                ):
+                    raise ValueError("Synthetic onboarding requires a loopback API host.")
                 uvicorn.run(
                     "app.api:create_app",
                     factory=True,
-                    host=os.environ.get("KNOWDOM_API_HOST", "127.0.0.1"),
+                    host=host,
                     port=int(os.environ.get("KNOWDOM_API_PORT", "8000")),
                 )
             case "local-parent":
@@ -91,6 +97,11 @@ def main() -> int:
                 asyncio.run(run_worker(database_url()))
             case "frontend":
                 os.chdir(Path("frontend"))
+                host = os.environ.get("KNOWDOM_FRONTEND_HOST", "127.0.0.1")
+                if os.environ.get("VITE_KNOWDOM_SYNTHETIC_ONBOARDING") == "1" and host not in (
+                    "127.0.0.1", "::1", "localhost",
+                ):
+                    raise ValueError("Synthetic onboarding requires a loopback frontend host.")
                 os.execvp(
                     "node",
                     [
@@ -98,7 +109,7 @@ def main() -> int:
                         "node_modules/vite/bin/vite.js",
                         "--strictPort",
                         "--host",
-                        os.environ.get("KNOWDOM_FRONTEND_HOST", "127.0.0.1"),
+                        host,
                         "--port",
                         os.environ.get("KNOWDOM_FRONTEND_PORT", "5173"),
                     ],

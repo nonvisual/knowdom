@@ -1,23 +1,35 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from os import getenv
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, FastAPI, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from app.config import database_url, parent_auth_key
+from app.core.economy.ledger import IdempotencyConflict
 from app.determinism import Clock
+from app.services.onboarding import (
+    CONSENT_VERSION,
+    KINGDOM_NAMES,
+    FamilyProfile,
+    Onboarding,
+    OnboardingUnavailable,
+)
 from app.services.parent_auth import Credentials, ParentAuth, Principal, Role
 from app.services.readiness import ReadinessProbe
 
-AuthErrorCode = Literal["unauthorized", "forbidden", "not_found", "invalid_request"]
+AuthErrorCode = Literal[
+    "unauthorized", "forbidden", "not_found", "invalid_request", "idempotency_conflict",
+]
 ERROR_STATUS: dict[AuthErrorCode, int] = {
-    "unauthorized": 401, "forbidden": 403, "not_found": 404, "invalid_request": 422,
+    "unauthorized": 401, "forbidden": 403, "not_found": 404,
+    "invalid_request": 422, "idempotency_conflict": 409,
 }
 bearer = HTTPBearer(auto_error=False)
 
@@ -53,6 +65,32 @@ class SessionTokens(BaseModel):
 
 class FamilyResponse(BaseModel):
     family_id: UUID
+
+
+class OnboardingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kingdom_name: str = Field(max_length=24)
+    consent: StrictBool
+    consent_version: StrictInt
+
+
+class PendingOnboarding(BaseModel):
+    status: Literal["pending"] = "pending"
+
+
+class CompletedOnboarding(BaseModel):
+    status: Literal["photo_prompt"] = "photo_prompt"
+    kid_id: UUID
+    kingdom_name: str
+    consent_version: int
+    consent_granted_at: datetime
+
+    @classmethod
+    def from_profile(cls, profile: FamilyProfile) -> "CompletedOnboarding":
+        return cls(
+            kid_id=profile.kid_id, kingdom_name=profile.kingdom_name,
+            consent_version=profile.consent_version, consent_granted_at=profile.consent_granted_at,
+        )
 
 
 def require_role(principal: Principal, role: Role) -> Principal:
@@ -140,10 +178,59 @@ def _auth_router() -> APIRouter:
     return router
 
 
+def _onboarding_router(onboarding: Onboarding | None) -> APIRouter:
+    router = APIRouter(
+        prefix="/api/v1", responses=dict.fromkeys((401, 403, 404), {"model": AuthErrorResponse}),
+    )
+
+    def enabled() -> Onboarding:
+        if onboarding is None:
+            raise AuthError("not_found")
+        return onboarding
+
+    @router.get("/parent/onboarding")
+    def read_onboarding(
+        service: Annotated[Onboarding, Depends(enabled)],
+        principal: Annotated[Principal, Depends(parent_principal)],
+        response: Response,
+    ) -> PendingOnboarding | CompletedOnboarding:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            profile = service.load(principal)
+        except OnboardingUnavailable as error:
+            raise AuthError("not_found") from error
+        return PendingOnboarding() if profile is None else CompletedOnboarding.from_profile(profile)
+
+    @router.post(
+        "/parent/onboarding", responses=dict.fromkeys((409, 422), {"model": AuthErrorResponse}),
+    )
+    def complete_onboarding(
+        service: Annotated[Onboarding, Depends(enabled)],
+        principal: Annotated[Principal, Depends(parent_principal)],
+        request_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+        payload: OnboardingRequest,
+        response: Response,
+    ) -> CompletedOnboarding:
+        if (not payload.consent or payload.consent_version != CONSENT_VERSION
+                or payload.kingdom_name not in KINGDOM_NAMES):
+            raise AuthError("invalid_request")
+        try:
+            profile = service.complete(principal, payload.kingdom_name, request_key)
+        except IdempotencyConflict as error:
+            raise AuthError("idempotency_conflict") from error
+        except OnboardingUnavailable as error:
+            raise AuthError("not_found") from error
+        response.headers["Cache-Control"] = "no-store"
+        return CompletedOnboarding.from_profile(profile)
+
+    return router
+
+
 def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     url = database_url()
     signing_key = parent_auth_key()
     auth = ParentAuth(url, signing_key, auth_clock) if signing_key is not None else None
+    onboarding = Onboarding(url, auth_clock) if getenv("KNOWDOM_SYNTHETIC_ONBOARDING") == "1" else None
     probe = ReadinessProbe(url)
 
     @asynccontextmanager
@@ -154,10 +241,13 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
             probe.close()
             if auth is not None:
                 auth.close()
+            if onboarding is not None:
+                onboarding.close()
 
     app = FastAPI(lifespan=lifespan)
     app.state.parent_auth = auth
     app.include_router(_auth_router())
+    app.include_router(_onboarding_router(onboarding))
 
     @app.exception_handler(AuthError)
     async def auth_error(_: Request, error: AuthError) -> JSONResponse:

@@ -2,7 +2,7 @@ import de from "./de.json";
 import en from "./en.json";
 
 type MessageKey = keyof typeof de;
-type Locale = "de" | "en";
+export type Locale = "de" | "en";
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = { de, en };
 

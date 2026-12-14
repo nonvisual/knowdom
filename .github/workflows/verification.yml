@@ -106,6 +106,26 @@ jobs:
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow smoke
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - run: uv run --locked knowdom e2e --flow F-005
+        id: onboarding-flow
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - name: Check that F-005 produced all visual evidence
+        if: ${{ !cancelled() && steps.onboarding-flow.outcome == 'success' }}
+        shell: bash
+        run: |
+          for file in onboarding-consent.png onboarding-photo-prompt.png video.webm; do
+            test -n "$(find frontend/test-results/F-005 -name "$file" -type f -size +0c -print -quit)"
+          done
+      - name: Retain F-005 Playwright recording and screenshots
+        if: ${{ !cancelled() && steps.onboarding-flow.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: F-005-playwright-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            frontend/test-results/F-005/**/onboarding-consent.png
+            frontend/test-results/F-005/**/onboarding-photo-prompt.png
+            frontend/test-results/F-005/**/video.webm
+          if-no-files-found: error
       - run: uv run --locked knowdom check-fixtures browser
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain synthetic browser smoke and deliberate-failure evidence

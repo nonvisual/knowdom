@@ -463,3 +463,30 @@ Each entry must include:
   Compensation does not reopen daily earning headroom; spending stays disabled.
 - **References:** [#28](https://github.com/nonvisual/knowdom/issues/28),
   [ADR-009](03-system-design.md#adr-009--flexible-bounded-reward-policy-replaces-the-effort-only-economy).
+
+### DEC-017 — Synthetic-only onboarding consent and kingdom names
+
+- **Date:** 2026-12-13
+- **Decision owner:** Vladimir Fux (maintainer; approved in the #29 implementation conversation).
+- **Context:** F-005 needs concrete, reviewable consent and moderation rules to create a
+  child profile and grant its starter coins.
+- **Options considered:** Approved names only or moderated free text; synthetic-only
+  consent or consent for real families; re-sign in after refresh or restore the short-lived
+  access token from tab storage.
+- **Decision:** Enable #29 only through explicit local-test flags. Require an unchecked
+  version 1 checkbox with the wording below. Persist the consent version, time and checkbox
+  method. Allow only `amber-castle` (Bernsteinburg / Amber Castle), `cloudwood` (Wolkenwald /
+  Cloudwood), and `silver-grove` (Silberhain / Silver Grove); cap option IDs at 24 characters.
+  Keep the existing 15-minute access token in tab session storage; discard the refresh token
+  and require sign-in again after access expires.
+  - **DE:** Ich bestätige, dass ich dieses Kinderprofil einrichten darf, und stimme der
+    Verwendung synthetischer Schuldaten für diesen Test zu.
+  - **EN:** I confirm that I am authorized to set up this child profile and agree to the
+    use of synthetic schoolwork data for this test.
+- **Rationale:** Prove consent, name validation and refresh persistence with synthetic data,
+  without relying on a free-text blocklist or storing long-lived credentials in the browser.
+- **Consequences:** No real-family consent, or free-text names and blocklist, until separately
+  approved. This supersedes the free-text moderation design for the synthetic M1 slice only.
+  The change requires Tier 3 human review.
+- **References:** [#29](https://github.com/nonvisual/knowdom/issues/29),
+  [F-005](02-feature-map.md), [DEC-015](#dec-015--parent-session-policy-for-m1-local-authentication).
