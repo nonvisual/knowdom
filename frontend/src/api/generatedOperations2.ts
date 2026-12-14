@@ -4,8 +4,9 @@
  */
 
 import type { components } from "./generated";
+import type { operations as MoreOperations } from "./generatedOperations3";
 
-export interface operations {
+export interface operations extends MoreOperations {
     upload_api_v1_kids__kid_id__documents_post: {
         parameters: {
             query?: never;
@@ -390,7 +391,7 @@ export interface operations {
             };
         };
     };
-    health_health_get: {
+    practice_api_v1_kid_practice_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -405,29 +406,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HealthResponse"];
+                    "application/json": components["schemas"]["Practice"];
                 };
             };
-        };
-    };
-    ready_ready_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["AuthErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthErrorResponse"];
                 };
             };
         };

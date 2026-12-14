@@ -1,0 +1,108 @@
+from collections.abc import Callable
+from datetime import date
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, Response
+from pydantic import BaseModel
+
+from app.auth_errors import AuthError, AuthErrorResponse
+from app.repositories.first_mission import MissionSnapshot
+from app.services.first_mission import (
+    FirstMission,
+    FirstMissionUnavailable,
+    PracticeStatus,
+    WaitingForConfirmation,
+)
+from app.services.parent_auth import Principal
+
+
+class MissionBlock(BaseModel):
+    topic_id: str
+    exercise_ids: tuple[UUID, ...]
+
+
+class MissionSummary(BaseModel):
+    mission_id: UUID
+    source_receipt_id: UUID
+    practice_date: date
+    status: str
+    blocks: tuple[MissionBlock]
+
+    @classmethod
+    def from_snapshot(cls, snapshot: MissionSnapshot) -> "MissionSummary":
+        return cls(
+            mission_id=snapshot.id, source_receipt_id=snapshot.receipt_id,
+            practice_date=snapshot.practice_date, status=snapshot.status,
+            blocks=(MissionBlock(topic_id=snapshot.topic_id, exercise_ids=snapshot.exercise_ids),),
+        )
+
+
+class Practice(BaseModel):
+    status: PracticeStatus
+    mission: MissionSummary | None
+
+
+class TreasuryBalance(BaseModel):
+    balance: int
+
+
+def first_mission_router(
+    missions: FirstMission | None, kid_principal: Callable[..., Principal],
+) -> APIRouter:
+    router = APIRouter(
+        prefix="/api/v1/kid", responses=dict.fromkeys((401, 403, 404), {"model": AuthErrorResponse}),
+    )
+
+    def enabled() -> FirstMission:
+        if missions is None:
+            raise AuthError("not_found")
+        return missions
+
+    @router.get("/practice")
+    def practice(
+        kid: Annotated[Principal, Depends(kid_principal)],
+        service: Annotated[FirstMission, Depends(enabled)], response: Response,
+    ) -> Practice:
+        try:
+            status, mission = service.practice(kid)
+        except FirstMissionUnavailable as error:
+            raise AuthError("not_found") from error
+        response.headers["Cache-Control"] = "no-store"
+        return Practice(status=status, mission=None if mission is None else MissionSummary.from_snapshot(mission))
+
+    @router.post(
+        "/missions", status_code=201,
+        responses={200: {"model": MissionSummary}, 409: {"model": AuthErrorResponse}},
+    )
+    def start(
+        kid: Annotated[Principal, Depends(kid_principal)],
+        service: Annotated[FirstMission, Depends(enabled)], response: Response,
+        request_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+        tablet: Annotated[str, Header(alias="X-Knowdom-Tablet")],
+    ) -> MissionSummary:
+        if tablet != "1":
+            raise AuthError("forbidden")
+        try:
+            mission, created = service.start(kid)
+        except FirstMissionUnavailable as error:
+            raise AuthError("not_found") from error
+        except WaitingForConfirmation as error:
+            raise AuthError("waiting_for_confirmation") from error
+        response.headers["Cache-Control"] = "no-store"
+        response.status_code = 201 if created else 200
+        return MissionSummary.from_snapshot(mission)
+
+    @router.get("/treasury")
+    def treasury(
+        kid: Annotated[Principal, Depends(kid_principal)],
+        service: Annotated[FirstMission, Depends(enabled)], response: Response,
+    ) -> TreasuryBalance:
+        try:
+            balance = service.balance(kid)
+        except FirstMissionUnavailable as error:
+            raise AuthError("not_found") from error
+        response.headers["Cache-Control"] = "no-store"
+        return TreasuryBalance(balance=balance)
+
+    return router

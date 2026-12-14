@@ -126,8 +126,8 @@ erasure dependency chain (or explicit cleanup) in the same PR.
   A correct item can seed practice without a fabricated error gap.
   The receipt keeps the graded item after temporary content is deleted. Its
   topic and incorrect verdict are the durable gap input; a correct verdict
-  contributes only the confirmed topic. Before the mission-start slice exists,
-  the next unstarted practice date is the current date in Europe/Berlin.
+  contributes only the confirmed topic. For M1's first mission the receipt's
+  eligibility date is the current date in Europe/Berlin when confirmed.
 - **Replay:** mutations carry an `Idempotency-Key` scoped by authenticated
   principal/family and operation. Same key and same normalized input returns
   the committed outcome; same key with changed input is `idempotency_conflict`.
@@ -196,6 +196,12 @@ provisional reward. Same-topic attempts do not create extra FSRS advances on
 the same Berlin day. Atomic ledger application enforces source uniqueness,
 policy bounds and the daily cap, including doubled/retried submissions.
 F-028 disputes replay the frozen rule; compensation is append-only.
+
+The child home exposes waiting, ready, or the saved mission summary. Starting
+persists the selected receipt, Berlin practice date, ordered exercise identities,
+and private verifier snapshots in one transaction. Re-entry and repeated start
+return the persisted mission. The exercise runner and attempt submission are
+separate slices. The child's treasury shows the committed balance.
 
 Prove both correct and incorrect confirmed inputs yield one 12-exercise topic
 block and the parent result joins back to the same receipt/document. Cover

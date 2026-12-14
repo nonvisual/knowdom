@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.services.family_data import FamilyData, ReauthenticationFailed
+from app.services.generation.a4 import A4Draft
 from app.services.parent_auth import Principal
 from app.services.worksheet_review import ConfirmedItem
 
@@ -67,12 +68,32 @@ class ExportedLedgerEntry(BaseModel):
     balance_after: int
 
 
+class ExportedExercise(BaseModel):
+    id: UUID
+    parameters: A4Draft
+    rule_version: str
+    template_version: str
+    verifier_version: str
+
+
+class ExportedMission(BaseModel):
+    id: UUID
+    kid_id: UUID
+    source_receipt_id: UUID
+    practice_date: date
+    status: str
+    started_at: datetime
+    topic_id: str
+    exercises: list[ExportedExercise]
+
+
 class FamilyExport(BaseModel):
     family_id: UUID
     parents: list[ExportedParent]
     kids: list[ExportedKid]
     documents: list[ExportedDocument]
     ledger_entries: list[ExportedLedgerEntry]
+    missions: list[ExportedMission]
 
 
 def family_data_router(
