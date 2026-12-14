@@ -4,6 +4,10 @@ import {
   completeOnboarding, kingdomNames, readOnboarding, RequestError, signIn,
 } from "../../api/onboarding";
 import { t, type Locale } from "../../shared/i18n/messages";
+import "../../shared/ui/theme.css";
+import "../../shared/ui/forms.css";
+import { KingdomArtwork } from "./KingdomArtwork";
+import "./Onboarding.css";
 
 const accessKey = "knowdom.synthetic.parent";
 type Screen = Awaited<ReturnType<typeof readOnboarding>> | { status: "sign_in" | "unavailable" };
@@ -83,53 +87,112 @@ export function Onboarding({ locale, initial }: { locale: Locale; initial: Promi
     cloudwood: t(locale, "onboarding.name.cloudwood"),
     "silver-grove": t(locale, "onboarding.name.silver-grove"),
   };
+  const steps = [
+    t(locale, "onboarding.stepAccount"),
+    t(locale, "onboarding.stepKingdom"),
+    t(locale, "onboarding.stepPhoto"),
+  ];
+  const step = screen.status === "photo_prompt" ? 2 : screen.status === "pending" ? 1 : 0;
+  const heading = {
+    sign_in: t(locale, "onboarding.loginHeading"),
+    pending: t(locale, "onboarding.heading"),
+    photo_prompt: t(locale, "onboarding.photoHeading"),
+    unavailable: t(locale, "onboarding.unavailableHeading"),
+  }[screen.status];
 
-  if (screen.status === "unavailable") {
-    return <main>
-      <p role="alert">{t(locale, "onboarding.error")}</p>
-      <button onClick={loadScreen}>{t(locale, "onboarding.retry")}</button>
-    </main>;
-  }
-  if (screen.status === "photo_prompt") {
-    return <main>
-      <h1>{t(locale, "onboarding.photoHeading")}</h1>
-      <p>{names[screen.kingdom_name]}</p>
-      <p>{t(locale, "onboarding.photoInstructions")}</p>
-    </main>;
-  }
-  return <main>
-    <h1>{screen.status === "sign_in" ? t(locale, "onboarding.loginHeading") : t(locale, "onboarding.heading")}</h1>
-    {error && <p role="alert">{error === "sign_in" ? t(locale, "onboarding.loginError") : t(locale, "onboarding.error")}</p>}
-    {screen.status === "sign_in" ? (
-      <form key="sign-in" onSubmit={submit}>
-        <fieldset disabled={busy}>
-          <p><label>
-            {t(locale, "onboarding.email")}
-            <input name="email" type="email" required autoComplete="username" />
-          </label></p>
-          <p><label>
-            {t(locale, "onboarding.password")}
-            <input name="password" type="password" required autoComplete="current-password" />
-          </label></p>
-          <button>{t(locale, "onboarding.signIn")}</button>
-        </fieldset>
-      </form>
-    ) : (
-      <form key="profile" onSubmit={submit}>
-        <fieldset disabled={busy}>
-          <p><label>
-            {t(locale, "onboarding.kingdomName")}
-            <select name="kingdom" defaultValue="" required>
-              <option value="" disabled>{t(locale, "onboarding.chooseName")}</option>
-              {kingdomNames.map((name) => (
-                <option key={name} value={name}>{names[name]}</option>
-              ))}
-            </select>
-          </label></p>
-          <p><label><input name="consent" type="checkbox" required />{t(locale, "onboarding.consentV1")}</label></p>
-          <button>{t(locale, "onboarding.create")}</button>
-        </fieldset>
-      </form>
-    )}
-  </main>;
+  return (
+    <main className="kd-theme onboarding">
+      <div className="onboarding-shell">
+        <div className="onboarding-landscape">
+          <div className="onboarding-brand">
+            <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+              <path d="M3 25V9l6 4 7-8 7 8 6-4v16Z" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinejoin="round" />
+              <path d="M10 20h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <span>{t(locale, "onboarding.brand")}</span>
+          </div>
+          <KingdomArtwork />
+        </div>
+        <section className="onboarding-content" aria-labelledby="onboarding-title">
+          <ol className="onboarding-progress" aria-label={t(locale, "onboarding.progress")}>
+            {steps.map((label, index) => (
+              <li key={label} aria-current={index === step ? "step" : undefined}
+                data-complete={index < step}>
+                <span aria-hidden="true">{index + 1}</span>{label}
+              </li>
+            ))}
+          </ol>
+          <div className="onboarding-intro">
+            <span className="kd-badge">{t(locale, "onboarding.testMode")}</span>
+            <h1 className="kd-display-heading" id="onboarding-title">{heading}</h1>
+            {screen.status === "sign_in" && <p>{t(locale, "onboarding.loginIntro")}</p>}
+            {screen.status === "pending" && <p>{t(locale, "onboarding.profileIntro")}</p>}
+          </div>
+          {error && (
+            <p className="kd-form-error" role="alert">
+              {error === "sign_in" ? t(locale, "onboarding.loginError") : t(locale, "onboarding.error")}
+            </p>
+          )}
+          {screen.status === "unavailable" && (
+            <>
+              <p className="kd-form-error" role="alert">{t(locale, "onboarding.error")}</p>
+              <button className="kd-button onboarding-action" onClick={loadScreen}>
+                {t(locale, "onboarding.retry")}
+              </button>
+            </>
+          )}
+          {screen.status === "sign_in" && (
+            <form key="sign-in" onSubmit={submit}>
+              <fieldset className="kd-fieldset kd-form-stack" disabled={busy}>
+                <label className="kd-field kd-field-label">
+                  {t(locale, "onboarding.email")}
+                  <input className="kd-text-input" name="email" type="email" required autoComplete="username" />
+                </label>
+                <label className="kd-field kd-field-label">
+                  {t(locale, "onboarding.password")}
+                  <input className="kd-text-input" name="password" type="password" required autoComplete="current-password" />
+                </label>
+                <button className="kd-button onboarding-action">{t(locale, "onboarding.signIn")}</button>
+              </fieldset>
+            </form>
+          )}
+          {screen.status === "pending" && (
+            <form key="profile" onSubmit={submit}>
+              <fieldset className="kd-fieldset kd-form-stack" disabled={busy}>
+                <fieldset className="kd-fieldset onboarding-names">
+                  <legend className="kd-field-label">{t(locale, "onboarding.kingdomName")}</legend>
+                  {kingdomNames.map((name) => (
+                    <label className="kd-choice-card onboarding-name" key={name}>
+                      <input className="kd-check-control" type="radio" name="kingdom" value={name} required />
+                      <span className={`onboarding-name-mark ${name}`} aria-hidden="true" />
+                      <span>{names[name]}</span>
+                    </label>
+                  ))}
+                </fieldset>
+                <label className="kd-panel-subtle onboarding-consent">
+                  <input className="kd-check-control" name="consent" type="checkbox" required />
+                  <span>{t(locale, "onboarding.consentV1")}</span>
+                </label>
+                <button className="kd-button onboarding-action">{t(locale, "onboarding.create")}</button>
+              </fieldset>
+            </form>
+          )}
+          {screen.status === "photo_prompt" && (
+            <div className="onboarding-photo">
+              <span className="onboarding-kingdom">{names[screen.kingdom_name]}</span>
+              <div className="kd-panel-subtle onboarding-photo-note">
+                <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+                  <path d="M10 5h12l5 5v17H10ZM22 5v6h5M14 16h9m-9 4h9m-9 4h6M5 5v22"
+                    fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
+                    strokeLinejoin="round" />
+                </svg>
+                <p>{t(locale, "onboarding.photoInstructions")}</p>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
 }

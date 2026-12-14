@@ -113,7 +113,7 @@ jobs:
         if: ${{ !cancelled() && steps.onboarding-flow.outcome == 'success' }}
         shell: bash
         run: |
-          for file in onboarding-consent.png onboarding-photo-prompt.png video.webm; do
+          for file in onboarding-sign-in.png onboarding-consent.png onboarding-photo-prompt.png onboarding-mobile.png video.webm; do
             test -n "$(find frontend/test-results/F-005 -name "$file" -type f -size +0c -print -quit)"
           done
       - name: Retain F-005 Playwright recording and screenshots
@@ -122,8 +122,10 @@ jobs:
         with:
           name: F-005-playwright-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
+            frontend/test-results/F-005/**/onboarding-sign-in.png
             frontend/test-results/F-005/**/onboarding-consent.png
             frontend/test-results/F-005/**/onboarding-photo-prompt.png
+            frontend/test-results/F-005/**/onboarding-mobile.png
             frontend/test-results/F-005/**/video.webm
           if-no-files-found: error
       - run: uv run --locked knowdom check-fixtures browser
@@ -157,7 +159,7 @@ jobs:
           curl --fail --silent --show-error --location --remote-name \
             https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
           sha256sum --check <<'SUMS'
-          60f4f0a3d591b159868005c3a00c76859b4cd709a8a7817a414b6e9380f0875f  tla2tools.jar
+          a44d1d017b5f3c3c3e55434793e4ab35e740d08f3da2327b4733a184f90ed8b6  tla2tools.jar
           SUMS
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           echo "KNOWDOM_TLA2TOOLS_JAR=$RUNNER_TEMP/tla2tools.jar" >> "$GITHUB_ENV"

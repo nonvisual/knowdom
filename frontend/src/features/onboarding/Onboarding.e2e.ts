@@ -7,11 +7,13 @@ test("a parent consents, creates a profile and returns to the photo prompt @F-00
   if (!email || !password) throw new Error("Missing synthetic parent fixture");
 
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Eltern anmelden" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("onboarding-sign-in.png") });
   await page.getByLabel("E-Mail").fill(email);
   await page.getByLabel("Passwort").fill(password);
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page.getByRole("heading", { name: "Kinderprofil erstellen" })).toBeVisible();
-  await page.getByLabel("Name des Königreichs").selectOption("cloudwood");
+  await page.getByRole("radio", { name: "Wolkenwald" }).check();
   const consent = page.getByRole("checkbox");
   await expect(consent).not.toBeChecked();
   await page.getByRole("button", { name: "Profil erstellen" }).click();
@@ -29,4 +31,8 @@ test("a parent consents, creates a profile and returns to the photo prompt @F-00
   await page.goto("/?lang=en");
   await expect(page.getByRole("heading", { name: "Take your first schoolwork photo" })).toBeVisible();
   await expect(page.getByText("Cloudwood")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const prompt = page.getByRole("heading", { name: "Take your first schoolwork photo" });
+  await expect(prompt).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("onboarding-mobile.png") });
 });
