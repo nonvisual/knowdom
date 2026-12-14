@@ -8,7 +8,7 @@ from hypothesis import strategies as st
 from jsonschema import Draft202012Validator
 
 from app.services.extraction import extract_worksheet
-from app.services.llm.fake import configured_model_provider
+from app.services.llm.configuration import configured_model_provider
 from app.services.llm.provider import (
     ExtractionScope,
     MalformedExtraction,
@@ -98,13 +98,13 @@ def test_f027_fake_rejects_unpinned_digest_and_version(
             page, received_sha256="0" * 64, curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1"
         )
     with pytest.raises(UnsupportedFixture):
-        configured_model_provider("fake").vision_extractor(
+        configured_model_provider("fake", {}).vision_extractor(
             page, received_sha256=PINNED_DIGEST,
             scope=ExtractionScope("DE-BB", "taxonomy/v0.2", SCOPE.topics),
         )
 
 
-@pytest.mark.parametrize("configured", [None, "openai", "typo"])
+@pytest.mark.parametrize("configured", [None, "typo"])
 def test_f027_provider_requires_explicit_fake_configuration(
     monkeypatch: pytest.MonkeyPatch, configured: str | None
 ) -> None:
@@ -118,6 +118,16 @@ def test_f027_provider_requires_explicit_fake_configuration(
             received_sha256=PINNED_DIGEST,
             curriculum_id="DE-BB",
             taxonomy_version="taxonomy/v0.1",
+        )
+
+
+def test_f027_extraction_uses_the_openai_route_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("KNOWDOM_VISION_PROVIDER", "openai")
+    monkeypatch.delenv("KNOWDOM_OPENAI_VISION_ENDPOINT", raising=False)
+    with pytest.raises(ProviderUnavailable, match="reviewed EU processing route"):
+        extract_worksheet(
+            PAGE, received_sha256=PINNED_DIGEST,
+            curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1",
         )
 
 

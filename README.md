@@ -45,6 +45,15 @@ It accepts only the pinned synthetic worksheet and taxonomy, using the trusted
 received-byte digest. The provider returns a validated draft payload; the
 photo upload and review flow are separate slices.
 
+The OpenAI adapter reads `KNOWDOM_OPENAI_VISION_ENDPOINT`,
+`KNOWDOM_OPENAI_VISION_PROJECT`, `KNOWDOM_OPENAI_VISION_MODEL` and
+`KNOWDOM_OPENAI_VISION_SECRET_REF` when `KNOWDOM_VISION_PROVIDER=openai`.
+The secret reference names an environment variable that holds the project API key.
+The EU Chat Completions endpoint, project, model and secret reference must
+exactly match a route backed by independently reviewed evidence in the adapter.
+The reviewed route list is empty pending [provider verification (#45)](https://github.com/nonvisual/knowdom/issues/45).
+Setting environment variables alone cannot enable image egress.
+
 The database listens on `127.0.0.1:55432` by default. See
 [`.env.example`](.env.example) for overrides. API and worker both use
 `KNOWDOM_DATABASE_URL`, read independently from their own environments; point both
