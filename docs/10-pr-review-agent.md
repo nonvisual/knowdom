@@ -8,7 +8,10 @@ not a coding agent. Its OpenCode definition and tool permissions are in
 
 1. **Establish intent before inspecting implementation.** Read the PR title/body and
    linked issue, ticket, ADR, spec, or design document. Summarize in 2–3 sentences what
-   problem is being solved, why, and the intended behavior. If no source of intent or
+   problem is being solved, why, and the intended behavior. Check that the PR
+   [describes what changes, why, and any decision needed](11-autonomous-development.md#write-the-pull-request-description)
+   in plain language. If those points are hard to find or understand, ask the author
+   to clarify them in the description. If no source of intent or
    acceptance criteria exists, state that gap and use `NEEDS_HUMAN_REVIEW` when it
    prevents a reliable assessment.
 2. **Compare scope to intent.** Trace changes against the stated request and acceptance

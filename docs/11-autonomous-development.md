@@ -54,9 +54,8 @@ to duplicate the primary coding agent.
    relevant targeted checks. Include UI recordings, TLC output, schema round-trip proof,
    Hypothesis seeds/coverage, or LLM injection-corpus results when applicable. Report
    failures and unavailable checks honestly.
-6. **Prepare the PR.** Link the issue; state the feature ID, intent, scope, acceptance
-   criteria, criterion-to-test/evidence mapping, risk tier, commands/results, and tested
-   head SHA. Keep unrelated changes out.
+6. **Prepare the PR.** Follow [the writing guide below](#write-the-pull-request-description).
+   Keep unrelated changes out.
 7. **Review independently.** The reviewer checks intent against the issue and design,
    tests counterfactually where practical, and inspects actual CI evidence for the
    reviewed SHA. Blockers return to the implementer. Any head change invalidates review
@@ -64,6 +63,46 @@ to duplicate the primary coding agent.
 8. **Merge by tier.** The tier is derived mechanically from changed paths, size, and
    required proof—not labels, PR text, or agent-selected classifications. Merge only
    when all applicable checks and approvals are satisfied.
+
+## Write the pull request description
+
+Use the [template](../.github/PULL_REQUEST_TEMPLATE.md) for every PR. If your tool
+asks for a PR body, fill in the template yourself. Write for a teammate who has
+not read the issue or the code.
+
+- **What and why:** Use a short title that tells the reader what changes. Start the
+  description with two or three short sentences: what changes, what problem it
+  solves, and why that matters. Explain the effect for people using or maintaining
+  the app. A link to the issue cannot replace the explanation.
+- **Decision needed:** Say `None` if no specific decision or approval is needed.
+  Otherwise say who needs to act, what they need to decide or approve, and why.
+  If there is a choice, give your recommendation and the main trade-off. Put any
+  required human approval before the checks.
+- **Checks:** Give a short account of what you checked and what passed, failed, or
+  could not run. Keep the issue link, feature ID where applicable, scope, acceptance
+  criteria and how each was checked, risk tier, commands and results, and tested
+  commit in the PR or linked evidence. Use the
+  [verification checklist](05-verification-charter.md#pr-evidence-checklist-artifact-review).
+  Keep required UI screenshots visible. Link detailed logs instead of pasting them.
+
+Use everyday words, active voice, and one idea per sentence. Explain any necessary
+technical term or abbreviation the first time you use it. For example, write
+“Sending the same photo again starts no second job” instead of “Upload replay is
+idempotent.” Remove prompts and repetition. Before posting or updating, read the
+title and first two sections alone: can you tell what changes, why it is worth
+doing, and whether someone needs to act?
+
+### Example
+
+**Title:** Stop duplicate worksheet uploads
+
+**What and why:** Sending the same worksheet photo twice starts only one job.
+Parents can retry after a dropped connection without creating a second copy.
+
+**Decision needed:** A maintainer needs to approve the database change before merge.
+
+**Checks:** In the [test run](https://github.com/nonvisual/knowdom/actions/runs/49326568799),
+two uploads arrived at the same time and the app queued only one job.
 
 ## Merge and escalation policy
 
@@ -98,3 +137,6 @@ disclosure keeps detailed workflow guidance out of unrelated task context.
 - [GitHub: automatically merging a pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request)
 - [GitHub: managing a merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
 - [Google Engineering Practices: small CLs](https://google.github.io/eng-practices/review/developer/small-cls.html)
+- [Google Engineering Practices: write what changed and why](https://google.github.io/eng-practices/review/developer/cl-descriptions.html)
+- [GitHub: help others review your changes](https://docs.github.com/en/pull-requests/concepts/helping-others-review-your-changes)
+- [GOV.UK: use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language)
