@@ -1,6 +1,5 @@
 from app.services.llm.provider import (
     ExtractionScope,
-    ModelProvider,
     SanitizedPage,
     UnsupportedFixture,
 )
@@ -41,9 +40,3 @@ class FakeVisionAdapter:
         ):
             raise UnsupportedFixture("No synthetic extraction matches this worksheet and taxonomy.")
         return _PAYLOAD
-
-
-def configured_model_provider(vision_provider: str | None) -> ModelProvider:
-    if vision_provider == "fake":
-        return ModelProvider(FakeVisionAdapter())
-    raise ValueError("Set KNOWDOM_VISION_PROVIDER=fake for synthetic worksheet extraction.")

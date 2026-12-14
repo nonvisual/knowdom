@@ -1,6 +1,6 @@
 import os
 
-from app.services.llm.fake import configured_model_provider
+from app.services.llm.configuration import configured_model_provider
 from app.services.llm.provider import ExtractionScope, SanitizedPage
 from app.services.llm.schemas import VisionExtraction
 from app.taxonomy.catalog import load_taxonomy
@@ -13,7 +13,7 @@ def extract_worksheet(
     curriculum_id: str,
     taxonomy_version: str,
 ) -> VisionExtraction:
-    provider = configured_model_provider(os.environ.get("KNOWDOM_VISION_PROVIDER"))
+    provider = configured_model_provider(os.environ.get("KNOWDOM_VISION_PROVIDER"), os.environ)
     taxonomy = load_taxonomy(curriculum_id, taxonomy_version)
     scope = ExtractionScope(
         taxonomy.jurisdiction, taxonomy.version, {topic.id: topic.name_de for topic in taxonomy.topics}
