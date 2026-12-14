@@ -10,6 +10,7 @@ from sqlalchemy import Engine
 
 from app.api import create_app
 from app.family_data_integration import ERASE, EXPORT
+from app.kid_auth_integration import COOKIE_ORIGIN, GUARD, _code, _pair, _unlock
 from app.onboarding_integration import PATH as ONBOARDING
 from app.onboarding_integration import PAYLOAD
 from app.photo_extraction_integration import ScriptedAdapter
@@ -41,13 +42,25 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
         config.setenv("KNOWDOM_DATABASE_URL", url)
         config.setenv("KNOWDOM_PARENT_AUTH_KEY", token_hex(32))
         config.setenv("KNOWDOM_SYNTHETIC_ONBOARDING", "1")
-        with TestClient(create_app(auth_clock=lambda: now)) as client:
+        app = create_app(auth_clock=lambda: now)
+        with TestClient(app) as client, TestClient(app, base_url=COOKIE_ORIGIN) as tablet:
             owner = bearer(login(client, email, password).access_token)
             other = bearer(login(client, other_email, password).access_token)
             profile = client.post(ONBOARDING, json=PAYLOAD,
                                   headers={**owner, "Idempotency-Key": str(uuid4())})
             assert profile.status_code == 200
             kid = profile.json()["kid_id"]
+            pin = f"{uuid4().int % 10_000:04d}"
+            assert client.put("/api/v1/parent/kid-pin", headers=owner, json={"pin": pin}).status_code == 204
+            assert _pair(tablet, _code(client, owner)) == 204
+            assert _unlock(tablet, pin) == 200
+            practice_path = "/api/v1/kid/practice"
+            missions_path = "/api/v1/kid/missions"
+            assert client.get(practice_path, headers=owner).status_code == 403
+            assert tablet.get(practice_path).json() == {"status": "waiting_for_confirmation", "mission": None}
+            assert tablet.post(missions_path, headers={
+                **GUARD, "Idempotency-Key": str(uuid4()),
+            }).status_code == 409
 
             def upload(content: bytes) -> tuple[str, UUID]:
                 result = client.post(f"/api/v1/kids/{kid}/documents", content=content, headers={
@@ -97,10 +110,30 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert client.get(path, headers=owner).json()["receipt"] == receipt.model_dump(mode="json")
             assert client.get(path, headers=owner).json()["draft"] is None
             assert client.get(old_path, headers=owner).json()["receipt"] is None
+            assert tablet.get(practice_path).json() == {"status": "ready", "mission": None}
+
+            def start() -> tuple[int, object]:
+                result = tablet.post(missions_path, headers={**GUARD, "Idempotency-Key": str(uuid4())})
+                return result.status_code, result.json()
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first_start = pool.submit(start)
+                second_start = pool.submit(start)
+                first_result = first_start.result(timeout=10)
+                second_result = second_start.result(timeout=10)
+            assert sorted((first_result[0], second_result[0])) == [200, 201]
+            assert first_result[1] == second_result[1] == tablet.get(practice_path).json()["mission"]
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 100}
             exported = client.post(EXPORT, headers=owner, json={"password": password}).json()
             assert [doc["receipt"]["id"] for doc in exported["documents"]
                     if doc["receipt"] is not None] == [str(receipt.receipt_id)]
             assert [entry["cause_type"] for entry in exported["ledger_entries"]] == ["starter"]
+            mission, = exported["missions"]
+            assert mission["source_receipt_id"] == str(receipt.receipt_id)
+            assert len({exercise["id"] for exercise in mission["exercises"]}) == 12
+            operands = {tuple(sorted(exercise["parameters"]["operands"])) for exercise in mission["exercises"]}
+            assert len(operands) == 12 and (28, 47) not in operands
+            assert "answer_key" not in str(mission)
 
             expired_path, expired_photo = upload(synthetic_photo((42, 24, 2)))
             extraction.process(family, expired_photo, ModelProvider(ScriptedAdapter(lambda: fixture)))

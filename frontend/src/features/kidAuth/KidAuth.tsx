@@ -2,6 +2,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import "./KidAuth.css";
+import { KidHome } from "./KidHome";
 import { restoreKidSession, useKidAuth } from "./useKidAuth";
 
 export { restoreKidSession };
@@ -9,7 +10,8 @@ export { restoreKidSession };
 export function KidAuth({ locale, initial }: {
   locale: Locale; initial: ReturnType<typeof restoreKidSession>;
 }) {
-  const { screen, selected, setSelected, busy, message, submit, lock, retry, watchExpiry } = useKidAuth(initial);
+  const { screen, selected, setSelected, busy, message, submit, lock, retry, watchExpiry, onUnauthorized } =
+    useKidAuth(initial);
   const unpaired = screen.status === "unpaired";
   const messages = {
     "tablet.error": t(locale, "tablet.error"),
@@ -54,6 +56,7 @@ export function KidAuth({ locale, initial }: {
         )}
         {screen.status === "unlocked" && <>
           <p ref={watchExpiry} role="status">{t(locale, "tablet.unlocked")}</p>
+          <KidHome locale={locale} initial={screen.home} onUnauthorized={onUnauthorized} />
           <button className="kd-button" disabled={busy} onClick={() => void lock()}>
             {t(locale, "tablet.lock")}
           </button>

@@ -2,15 +2,18 @@ import { use, useCallback, useState, type FormEvent } from "react";
 
 import { lockKid, pairTablet, readKidSession, unlockKid, type KidSession } from "../../api/kidAuth";
 import { RequestError } from "../../api/onboarding";
+import type { KidHomeView } from "../../api/firstMission";
+import { restoreKidHome } from "./useKidHome";
 
-type Screen = KidSession | { status: "unavailable" };
+type Screen = (KidSession & { home?: KidHomeView }) | { status: "unavailable" };
 type Message = "tablet.error" | "tablet.badCode" | "tablet.badPin" | "tablet.pinLocked";
 
 const locked: KidSession = { status: "locked", kid_id: null, expires_at: null };
 
 export async function restoreKidSession(): Promise<Screen> {
   try {
-    return await readKidSession();
+    const session = await readKidSession();
+    return session.status === "unlocked" ? { ...session, home: await restoreKidHome() } : session;
   } catch {
     return { status: "unavailable" };
   }
@@ -41,7 +44,7 @@ export function useKidAuth(initial: Promise<Screen>) {
     try {
       if (screen.status === "unpaired") await pairTablet({ code: value.trim() });
       else await unlockKid({ pin: value });
-      setScreen(await readKidSession());
+      setScreen(await restoreKidSession());
     } catch (error) {
       if (error instanceof RequestError && error.code === "pairing_required") {
         setSelected(false);
@@ -76,5 +79,8 @@ export function useKidAuth(initial: Promise<Screen>) {
     setScreen(await restoreKidSession());
   }
 
-  return { screen, selected, setSelected, busy, message, submit, lock, retry, watchExpiry };
+  return {
+    screen, selected, setSelected, busy, message, submit, lock, retry, watchExpiry,
+    onUnauthorized: () => setScreen(locked),
+  };
 }

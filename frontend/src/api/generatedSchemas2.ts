@@ -5,6 +5,109 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** Reauthenticate */
+        Reauthenticate: {
+            /** Password */
+            password: string;
+        };
+        /** RefreshRequest */
+        RefreshRequest: {
+            /** Refresh Token */
+            refresh_token: string;
+        };
+        /** SessionTokens */
+        SessionTokens: {
+            /**
+             * Token Type
+             * @default bearer
+             * @constant
+             */
+            token_type: "bearer";
+            /** Access Token */
+            access_token: string;
+            /** Refresh Token */
+            refresh_token: string;
+        };
+        /** TreasuryBalance */
+        TreasuryBalance: {
+            /** Balance */
+            balance: number;
+        };
+        /** UnsafePhotoResponse */
+        UnsafePhotoResponse: {
+            /**
+             * Code
+             * @default unsafe_or_invalid_photo
+             * @constant
+             */
+            code: "unsafe_or_invalid_photo";
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
+        /** VisionExtraction */
+        VisionExtraction: {
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "vision-extraction.v1";
+            /** Curriculum Id */
+            curriculum_id: string;
+            /** Taxonomy Version */
+            taxonomy_version: string;
+            /**
+             * Coverage
+             * @enum {string}
+             */
+            coverage: "complete" | "incomplete";
+            /** Items */
+            items: components["schemas"]["ExtractedItem"][];
+            /** Issues */
+            issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
+        };
+        /** WorksheetReceipt */
+        WorksheetReceipt: {
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Kid Id
+             * Format: uuid
+             */
+            kid_id: string;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+            /**
+             * Next Practice Date
+             * Format: date
+             */
+            next_practice_date: string;
+            /** Confirmed Items */
+            confirmed_items: [
+                components["schemas"]["ConfirmedItem"]
+            ];
+        };
         /** WorksheetResponse */
         WorksheetResponse: {
             /**

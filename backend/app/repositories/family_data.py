@@ -64,6 +64,21 @@ def export_json(connection: Connection, family: UUID) -> str:
                     'committed_at', committed_at, 'balance_after', balance_after
                 )
                 FROM public.economy_entry WHERE family_id = :family ORDER BY id
+            ),
+            'missions', ARRAY(
+                SELECT jsonb_build_object(
+                    'id', m.id, 'kid_id', m.kid_id, 'source_receipt_id', m.source_receipt_id,
+                    'practice_date', m.practice_date, 'status', m.status, 'started_at', m.started_at,
+                    'topic_id', m.topic_id, 'exercises', ARRAY(
+                        SELECT jsonb_build_object(
+                            'id', e.id, 'parameters', e.parameters, 'rule_version', e.rule_version,
+                            'template_version', e.template_version, 'verifier_version', e.verifier_version
+                        )
+                        FROM public.mission_exercises e WHERE e.mission_id = m.id ORDER BY e.ordinal
+                    )
+                )
+                FROM public.missions m JOIN public.kids k ON k.id = m.kid_id
+                WHERE k.family_id = :family ORDER BY m.practice_date, m.id
             )
         ) AS text)
     """), {"family": family}).scalar_one()

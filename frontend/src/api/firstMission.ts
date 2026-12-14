@@ -1,0 +1,36 @@
+import { z } from "zod";
+
+import type { paths } from "./generated";
+import { request } from "./onboarding";
+
+type Start = paths["/api/v1/kid/missions"]["post"];
+const mission = z.object({
+  mission_id: z.uuid(),
+  source_receipt_id: z.uuid(),
+  practice_date: z.iso.date(),
+  status: z.enum(["started", "completed", "expired"]),
+  blocks: z.array(z.object({ topic_id: z.literal("A4"), exercise_ids: z.array(z.uuid()).length(12) })).length(1),
+});
+const practice = z.object({
+  status: z.enum(["waiting_for_confirmation", "ready", "started", "completed", "expired"]),
+  mission: mission.nullable(),
+});
+const treasury = z.object({ balance: z.int().nonnegative() });
+
+export async function readKidHome() {
+  const [view, funds] = await Promise.all([
+    request("/api/v1/kid/practice").then((value) => practice.parse(value)),
+    request("/api/v1/kid/treasury").then((value) => treasury.parse(value)),
+  ]);
+  return { ...view, balance: funds.balance };
+}
+
+export async function startFirstMission(key: string) {
+  const headers = { "X-Knowdom-Tablet": "1", "Idempotency-Key": key } satisfies Start["parameters"]["header"];
+  return mission.parse(await request("/api/v1/kid/missions", {
+    method: "POST",
+    headers,
+  }));
+}
+
+export type KidHomeView = Awaited<ReturnType<typeof readKidHome>>;

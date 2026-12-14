@@ -16,9 +16,11 @@ from app.config import database_url, parent_auth_key
 from app.core.economy.ledger import IdempotencyConflict
 from app.determinism import Clock
 from app.family_data_routes import family_data_router
+from app.first_mission_routes import first_mission_router
 from app.kid_routes import KID_COOKIE, TABLET_COOKIE, kid_router
 from app.photo_routes import photo_router
 from app.services.family_data import FamilyData
+from app.services.first_mission import FirstMission
 from app.services.kid_auth import KidAuth
 from app.services.onboarding import (
     CONSENT_VERSION,
@@ -130,6 +132,10 @@ def parent_principal(principal: Annotated[Principal, Depends(current_principal)]
     return require_role(principal, Role.PARENT)
 
 
+def kid_principal(principal: Annotated[Principal, Depends(current_principal)]) -> Principal:
+    return require_role(principal, Role.KID)
+
+
 def _available_kid_auth(request: Request) -> KidAuth | None:
     service: KidAuth | None = request.app.state.kid_auth
     return service
@@ -238,6 +244,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     photo_uploads = PhotoUploads(url, auth_clock) if onboarding and signing_key is not None else None
     family_data = FamilyData(url, auth_clock) if auth is not None else None
     worksheet_review = WorksheetReview(url, auth_clock) if photo_uploads is not None else None
+    missions = FirstMission(url, auth_clock) if kid_auth is not None else None
     probe = ReadinessProbe(url)
 
     @asynccontextmanager
@@ -258,6 +265,8 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
                 family_data.close()
             if worksheet_review is not None:
                 worksheet_review.close()
+            if missions is not None:
+                missions.close()
 
     app = FastAPI(lifespan=lifespan)
     app.state.parent_auth = auth
@@ -268,6 +277,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     app.include_router(photo_router(photo_uploads, parent_principal))
     app.include_router(family_data_router(family_data, parent_principal))
     app.include_router(worksheet_review_router(worksheet_review, parent_principal))
+    app.include_router(first_mission_router(missions, kid_principal))
 
     @app.exception_handler(AuthError)
     async def auth_error(_: Request, error: AuthError) -> JSONResponse:

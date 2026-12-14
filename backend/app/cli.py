@@ -55,7 +55,7 @@ def main() -> int:
     browser.add_argument(
         "--flow", required=True,
         choices=[
-            "F-001", "F-002", "F-005", "F-010", "F-029", "smoke", "smoke-console-error", "smoke-page-error",
+            "F-001", "F-002", "F-005", "F-010", "F-012", "F-029", "smoke", "smoke-console-error", "smoke-page-error",
         ],
     )
     commands.add_parser("audit", help="scan Git history and locked dependencies")
