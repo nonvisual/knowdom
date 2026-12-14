@@ -7,6 +7,10 @@ from sqlalchemy.dialects.postgresql import insert
 from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
 from app.onboarding_integration import verify_onboarding_postgres
+from app.photo_extraction_integration import (
+    verify_photo_extraction_postgres,
+    verify_photo_retention_upgrade,
+)
 from app.photo_upload_integration import (
     verify_photo_backup,
     verify_photo_upload_postgres,
@@ -42,5 +46,7 @@ def run_postgres_smoke() -> None:
         verify_onboarding_postgres(first)
         verify_kid_auth_postgres(first)
         verify_photo_upload_postgres(first)
+        verify_photo_extraction_postgres(first, first_env)
+        verify_photo_retention_upgrade(second)
         verify_photo_backup(first_env, second, second_env)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")

@@ -40,10 +40,13 @@ A 503 reports `database_unavailable`, `migration_required`, or
 `queue_schema_missing`. The worker exits nonzero if its startup preflight fails.
 Local startup requires no OpenAI or external-mail credentials.
 
-For the F-027 extraction service, explicitly set `KNOWDOM_VISION_PROVIDER=fake`.
-It accepts only the pinned synthetic worksheet and taxonomy, using the trusted
-received-byte digest. The provider returns a validated draft payload; the
-photo upload and review flow are separate slices.
+For F-027 synthetic extraction, start the worker with
+`KNOWDOM_VISION_PROVIDER=fake uv run --locked knowdom worker`. It uses the
+received-byte digest to match the pinned worksheet and stores the validated
+draft. One hour after upload, the worker can no longer read the photo or
+publish a draft. The cleanup sweep discards unreviewed uploads and removes
+the temporary photo and draft. Use `uv run --locked knowdom local-photo-inbox`
+to inspect the local ready and expiry notices. This does not send email or push.
 
 The OpenAI adapter reads `KNOWDOM_OPENAI_VISION_ENDPOINT`,
 `KNOWDOM_OPENAI_VISION_PROJECT`, `KNOWDOM_OPENAI_VISION_MODEL` and
@@ -165,12 +168,13 @@ Use the local Compose database's logical backup command:
 uv run --locked knowdom db backup > knowdom-local.dump
 ```
 
-The custom-format dump keeps metadata and the empty byte-table schema. In-flight
-photos have no payload after restore and cannot resume extraction. Restore into an
+The custom-format dump keeps metadata and excludes temporary photo and draft
+payloads. In-flight photos have no payload after restore and cannot resume extraction. Restore into an
 empty database with `pg_restore`. Physical volume snapshots, base backups and WAL
 archives can still contain the bytes; keep this synthetic database out of those
 backups. To remove photos from an older logical dump, restore into an isolated
-database, re-dump with `--exclude-table-data=public.temporary_photo_bytes`, verify
+database, re-dump excluding `public.temporary_photo_bytes` and any
+`public.temporary_photo_drafts` with `--exclude-table-data`, verify
 the replacement, and retire the original dump and its copies.
 
 ### Verification

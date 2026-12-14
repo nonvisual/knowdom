@@ -1,6 +1,10 @@
+import asyncio
 import logging
+from datetime import UTC, datetime
+from uuid import UUID
 
 from procrastinate import App, PsycopgConnector
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.migrations import migration_heads
 from app.repositories.database import (
@@ -9,16 +13,35 @@ from app.repositories.database import (
     database_readiness,
     make_engine,
 )
+from app.repositories.photo_upload import EXTRACTION_QUEUE, EXTRACTION_TASK
+from app.services.extraction import synthetic_worker_provider
+from app.services.photo_extraction import PhotoExtraction
 
 logger = logging.getLogger(__name__)
 
 
+def _utc_clock() -> datetime:
+    return datetime.now(UTC)
+
+
+async def _sweep_until_stopped(extraction: PhotoExtraction, stopped: asyncio.Event) -> None:
+    while not stopped.is_set():
+        try:
+            await asyncio.to_thread(extraction.sweep)
+        except SQLAlchemyError:
+            logger.warning("Photo cleanup is temporarily unavailable")
+        try:
+            await asyncio.wait_for(stopped.wait(), timeout=5)
+        except TimeoutError:
+            pass
+
+
 async def run_worker(url: str) -> None:
-    engine = make_engine(url, readiness_probe=True)
+    probe = make_engine(url, readiness_probe=True)
     try:
-        readiness = database_readiness(engine, migration_heads())
+        readiness = database_readiness(probe, migration_heads())
     finally:
-        engine.dispose()
+        probe.dispose()
     if readiness is not Readiness.READY:
         raise RuntimeError(f"Worker is not ready: {readiness.value}. Check Postgres and migrations.")
 
@@ -30,6 +53,25 @@ async def run_worker(url: str) -> None:
             timeout=5,
         )
     )
-    async with app.open_async():
-        logger.info("Starting the Procrastinate worker")
-        await app.run_worker_async(queues=["default"], concurrency=1, shutdown_graceful_timeout=5)
+    engine = make_engine(url, hide_parameters=True)
+    extraction = PhotoExtraction(engine, _utc_clock)
+    provider = synthetic_worker_provider()
+    queues = ["default"]
+    if provider is not None:
+        queues.append(EXTRACTION_QUEUE)
+
+        @app.task(name=EXTRACTION_TASK, queue=EXTRACTION_QUEUE)
+        async def extract_photo(family_id: str, photo_id: str) -> None:
+            await asyncio.to_thread(extraction.process, UUID(family_id), UUID(photo_id), provider)
+
+    stopped = asyncio.Event()
+    try:
+        async with app.open_async(), asyncio.TaskGroup() as tasks:
+            tasks.create_task(_sweep_until_stopped(extraction, stopped))
+            try:
+                logger.info("Starting the Procrastinate worker")
+                await app.run_worker_async(queues=queues, concurrency=1, shutdown_graceful_timeout=5)
+            finally:
+                stopped.set()
+    finally:
+        engine.dispose()

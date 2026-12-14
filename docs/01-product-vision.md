@@ -144,9 +144,8 @@ preferred. Written parental consent before onboarding.
   records are a first-class entity, captured at onboarding (F-005)).
 - Photographs of schoolwork can contain names, class, teacher names, grades. Therefore:
    EXIF stripped on-device and on ingest, visible identifiers absent from the
-   uploaded image, photos deleted within 24 hours of confirmation/discard and
-  no later than seven days after upload even if extraction stalls; derived
-  structured data only thereafter.
+   uploaded image, temporary photos and drafts expire one hour after upload
+   even if extraction stalls; only derived structured data remains after purge.
 - A DPIA-lite is written before the pilot (see [docs/06](06-mvp-scope.md) checklist).
 - LLM inference: verified EU-region processing (zero-data-retention alone is
   insufficient), behind a swappable provider port (ADR-002). Supabase EU region

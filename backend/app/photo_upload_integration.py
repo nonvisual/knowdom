@@ -155,7 +155,7 @@ def _assert_photo(
     with engine.connect() as connection:
         row = connection.execute(select(PHOTO).where(PHOTO.c.id == photo_id)).one()
         assert row.family_id == family and row.received_sha256 == sha256(received).hexdigest()
-        assert row.uploaded_at == uploaded_at and row.expires_at == uploaded_at + timedelta(days=7)
+        assert row.uploaded_at == uploaded_at and row.expires_at == uploaded_at + timedelta(hours=1)
         content = connection.execute(
             select(BYTES.c.content).where(BYTES.c.photo_id == photo_id)
         ).scalar_one()
@@ -219,6 +219,8 @@ def verify_photo_backup(
             assert connection.execute(select(PHOTO.c.id)).first() is not None
             assert connection.execute(select(JOB.c.task_name)).first() is not None
             assert connection.execute(select(BYTES.c.photo_id)).first() is None
+            drafts = table("temporary_photo_drafts", column("document_id"), schema="public")
+            assert connection.execute(select(drafts.c.document_id)).first() is None
     finally:
         restored.dispose()
-    print("PASS: logical backup restored photo metadata and queue without temporary image bytes")
+    print("PASS: logical backup restored photo metadata and queue without temporary bytes or drafts")

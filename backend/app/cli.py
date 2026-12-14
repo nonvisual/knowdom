@@ -34,6 +34,7 @@ def main() -> int:
     parent = commands.add_parser("local-parent", help="provision a synthetic parent on local Postgres")
     parent.add_argument("email")
     commands.add_parser("worker", help="run Procrastinate in the foreground")
+    commands.add_parser("local-photo-inbox", help="show synthetic photo notices on local Postgres")
     commands.add_parser("frontend", help="run Vite in the foreground")
     fast = commands.add_parser("check", help="run the timed fast verification gate")
     suites = commands.add_parser("test", help="run the Python and frontend test suites")
@@ -71,6 +72,7 @@ def main() -> int:
                     operation = [
                         "exec", "-T", "postgres", "pg_dump", "--username=knowdom", "--dbname=knowdom",
                         "--format=custom", "--exclude-table-data=public.temporary_photo_bytes",
+                        "--exclude-table-data=public.temporary_photo_drafts",
                     ]
                 subprocess.run([*compose_command(), *operation], check=True)
             case "migrate":
@@ -102,6 +104,19 @@ def main() -> int:
 
                 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
                 asyncio.run(run_worker(database_url()))
+            case "local-photo-inbox":
+                from app.repositories.database import make_engine
+                from app.repositories.photo_extraction import list_notices
+
+                engine = make_engine(database_url(), hide_parameters=True)
+                try:
+                    if engine.url.host not in ("127.0.0.1", "::1", "localhost") or engine.url.query:
+                        raise ValueError("The synthetic inbox requires a local Postgres URL.")
+                    with engine.connect() as connection:
+                        for document, code, created_at in list_notices(connection):
+                            print(f"{created_at.isoformat()} {code} {document}")
+                finally:
+                    engine.dispose()
             case "frontend":
                 os.chdir(Path("frontend"))
                 host = os.environ.get("KNOWDOM_FRONTEND_HOST", "127.0.0.1")

@@ -536,3 +536,24 @@ Each entry must include:
 - **References:** [#33](https://github.com/nonvisual/knowdom/issues/33),
   [DEC-006](#dec-006--photo-only-capture-with-staged-on-device-pii-controls),
   [M1 contracts](14-m1-first-photo-contracts.md).
+
+### DEC-020 — One-hour worksheet review window and local expiry notices
+
+- **Date:** 2026-12-14
+- **Decision owner:** Vladimir Fux (maintainer, in the #35 implementation discussion).
+- **Context:** The reviewed M1 contract allowed seven days from upload. M1 can
+  test the upload-and-review flow in one sitting and needs an inspectable expiry notice.
+- **Options considered:** Keep seven days or expire one hour after upload;
+  use a local test inbox or wire up external notification delivery.
+- **Decision:** Expire unreviewed worksheets one hour after upload, including
+  when extraction stalls or retries. Use the same hard deadline for temporary
+  bytes and raw drafts. Record one notice per expired worksheet in the local
+  synthetic test inbox.
+- **Rationale:** Limit temporary retention and keep M1 delivery simple.
+- **Consequences:** Extraction time counts toward the hour. A parent who misses
+  the window must capture a new photo. The local notice does not send email or
+  push. This supersedes the seven-day worksheet retention rule in D-09 and the
+  reviewed M1.01 contract; confirmed evidence keeps its existing lifecycle.
+- **References:** [#35](https://github.com/nonvisual/knowdom/issues/35),
+  [approval context](https://github.com/nonvisual/knowdom/issues/35#issuecomment-7707021457),
+  [M1 contracts](14-m1-first-photo-contracts.md).

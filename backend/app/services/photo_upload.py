@@ -9,7 +9,7 @@ from app.repositories.database import make_engine
 from app.services.parent_auth import Principal
 from app.services.photo_sanitization import sanitize_photo
 
-PHOTO_LIFETIME = timedelta(days=7)
+PHOTO_LIFETIME = timedelta(hours=1)
 
 
 class UploadNotFound(Exception):
