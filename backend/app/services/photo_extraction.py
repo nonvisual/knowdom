@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine
 
 from app.determinism import Clock
-from app.repositories import onboarding, photo_extraction
+from app.repositories import family_data, onboarding, photo_extraction
 from app.repositories.photo_extraction import PhotoWork
 from app.services.extraction import extraction_scope
 from app.services.llm.provider import (
@@ -90,7 +90,8 @@ class PhotoExtraction:
             return None if payload is None else VisionExtraction.model_validate_json(payload)
 
     def sweep(self) -> None:
-        with self._engine.connect() as connection:
+        with self._engine.begin() as connection:
+            family_data.reap_erased_jobs(connection)
             due = photo_extraction.due_photos(connection, self._clock())
         for family, photo in due:
             with self._locked(family, photo) as (connection, work):

@@ -4,6 +4,7 @@
  */
 
 import type { operations } from "./generatedOperations";
+export type { components } from "./generatedComponents";
 export type { operations } from "./generatedOperations";
 
 export interface paths {
@@ -212,6 +213,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export */
+        post: operations["export_api_v1_data_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Erase */
+        post: operations["erase_api_v1_data_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -248,209 +283,4 @@ export interface paths {
     };
 }
 export type webhooks = Record<string, never>;
-export interface components {
-    schemas: {
-        /** Applied */
-        Applied: {
-            /**
-             * Ok
-             * @default true
-             * @constant
-             */
-            ok: true;
-        };
-        /** AuthErrorResponse */
-        AuthErrorResponse: {
-            /**
-             * Code
-             * @enum {string}
-             */
-            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked";
-        };
-        /** CompletedOnboarding */
-        CompletedOnboarding: {
-            /**
-             * Status
-             * @default photo_prompt
-             * @constant
-             */
-            status: "photo_prompt";
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /** Kingdom Name */
-            kingdom_name: string;
-            /** Consent Version */
-            consent_version: number;
-            /**
-             * Consent Granted At
-             * Format: date-time
-             */
-            consent_granted_at: string;
-        };
-        /** DuplicatePhoto */
-        DuplicatePhoto: {
-            /**
-             * Code
-             * @default duplicate_photo
-             * @constant
-             */
-            code: "duplicate_photo";
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Photo Id
-             * Format: uuid
-             */
-            photo_id: string;
-        };
-        /** FamilyResponse */
-        FamilyResponse: {
-            /**
-             * Family Id
-             * Format: uuid
-             */
-            family_id: string;
-        };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
-        };
-        /** HealthResponse */
-        HealthResponse: {
-            /**
-             * Status
-             * @constant
-             */
-            status: "ok";
-        };
-        /** KidSession */
-        KidSession: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "unpaired" | "locked" | "unlocked";
-            /** Kid Id */
-            kid_id?: string | null;
-            /** Expires At */
-            expires_at?: string | null;
-        };
-        /** LoginRequest */
-        LoginRequest: {
-            /** Email */
-            email: string;
-            /** Password */
-            password: string;
-        };
-        /** OnboardingRequest */
-        OnboardingRequest: {
-            /** Kingdom Name */
-            kingdom_name: string;
-            /** Consent */
-            consent: boolean;
-            /** Consent Version */
-            consent_version: number;
-        };
-        /** PairingCode */
-        PairingCode: {
-            /** Code */
-            code: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /** PairingRequest */
-        PairingRequest: {
-            /** Code */
-            code: string;
-        };
-        /** PendingOnboarding */
-        PendingOnboarding: {
-            /**
-             * Status
-             * @default pending
-             * @constant
-             */
-            status: "pending";
-        };
-        /** PinRequest */
-        PinRequest: {
-            /** Pin */
-            pin: string;
-        };
-        /** QueuedPhoto */
-        QueuedPhoto: {
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Photo Id
-             * Format: uuid
-             */
-            photo_id: string;
-            /**
-             * Status
-             * @default extraction_queued
-             * @constant
-             */
-            status: "extraction_queued";
-        };
-        /** RefreshRequest */
-        RefreshRequest: {
-            /** Refresh Token */
-            refresh_token: string;
-        };
-        /** SessionTokens */
-        SessionTokens: {
-            /**
-             * Token Type
-             * @default bearer
-             * @constant
-             */
-            token_type: "bearer";
-            /** Access Token */
-            access_token: string;
-            /** Refresh Token */
-            refresh_token: string;
-        };
-        /** UnsafePhotoResponse */
-        UnsafePhotoResponse: {
-            /**
-             * Code
-             * @default unsafe_or_invalid_photo
-             * @constant
-             */
-            code: "unsafe_or_invalid_photo";
-        };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
-        };
-    };
-    responses: never;
-    parameters: never;
-    requestBodies: never;
-    headers: never;
-    pathItems: never;
-}
 export type $defs = Record<string, never>;

@@ -1,0 +1,95 @@
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import Connection, text
+
+from app.repositories.database import QUEUE_SCHEMA
+from app.repositories.photo_upload import EXTRACTION_TASK
+
+
+def active_password_hash(
+    connection: Connection, family: UUID, parent: UUID, session: UUID, now: datetime,
+) -> str | None:
+    password_hash: str | None = connection.execute(text("""
+        SELECT p.password_hash
+        FROM public.parents p JOIN public.parent_sessions s ON s.parent_id = p.id
+        WHERE p.family_id = :family AND p.id = :parent AND s.id = :session
+          AND s.revoked_at IS NULL AND s.expires_at > :now
+        FOR SHARE OF s
+    """), {"family": family, "parent": parent, "session": session, "now": now}).scalar_one_or_none()
+    return password_hash
+
+
+def export_json(connection: Connection, family: UUID) -> str:
+    payload: str = connection.execute(text("""
+        SELECT CAST(jsonb_build_object(
+            'family_id', CAST(:family AS uuid),
+            'parents', ARRAY(
+                SELECT jsonb_build_object('id', id, 'email', email)
+                FROM public.parents WHERE family_id = :family ORDER BY id
+            ),
+            'kids', ARRAY(
+                SELECT jsonb_build_object('id', k.id, 'kingdom_name', k.kingdom_name, 'consent',
+                    ARRAY(
+                        SELECT jsonb_build_object(
+                            'version', version, 'granted_at', granted_at, 'method', method
+                        )
+                        FROM public.consent_records WHERE kid_id = k.id ORDER BY granted_at, id
+                    ))
+                FROM public.kids k WHERE family_id = :family ORDER BY k.id
+            ),
+            'documents', ARRAY(
+                SELECT jsonb_build_object(
+                    'id', id, 'kid_id', kid_id, 'curriculum_id', curriculum_id,
+                    'taxonomy_version', taxonomy_version, 'status', status,
+                    'notices', ARRAY(
+                        SELECT jsonb_build_object('code', code, 'created_at', created_at)
+                        FROM public.local_photo_notices WHERE document_id = d.id
+                        ORDER BY created_at, code
+                    )
+                )
+                FROM public.documents d WHERE family_id = :family ORDER BY id
+            ),
+            'ledger_entries', ARRAY(
+                SELECT jsonb_build_object(
+                    'kid_id', kid_id, 'cause_type', cause_type, 'cause_id', cause_id,
+                    'reward_policy_version', reward_policy_version, 'amount', amount,
+                    'committed_at', committed_at, 'balance_after', balance_after
+                )
+                FROM public.economy_entry WHERE family_id = :family ORDER BY id
+            )
+        ) AS text)
+    """), {"family": family}).scalar_one()
+    return payload
+
+
+def erase(connection: Connection, family: UUID) -> None:
+    args = {"family": str(family), "task": EXTRACTION_TASK}
+    connection.exec_driver_sql(f"SET LOCAL search_path TO {QUEUE_SCHEMA}")
+    connection.execute(text(f"""
+        SELECT id FROM {QUEUE_SCHEMA}.procrastinate_jobs
+        WHERE task_name = :task AND args->>'family_id' = :family
+        ORDER BY id
+        FOR UPDATE
+    """), args)
+    connection.execute(text(f"""
+        UPDATE {QUEUE_SCHEMA}.procrastinate_jobs
+        SET args = '{{}}'::jsonb, lock = NULL
+        WHERE task_name = :task AND args->>'family_id' = :family AND status = 'doing'
+    """), args)
+    connection.execute(text(f"""
+        DELETE FROM {QUEUE_SCHEMA}.procrastinate_jobs
+        WHERE task_name = :task AND args->>'family_id' = :family
+    """), args)
+    connection.execute(text("DELETE FROM public.economy_treasury WHERE family_id = :family"),
+                       {"family": family})
+    connection.execute(text("DELETE FROM public.families WHERE id = :family"), {"family": family})
+
+
+def reap_erased_jobs(connection: Connection) -> None:
+    connection.exec_driver_sql(f"SET LOCAL search_path TO {QUEUE_SCHEMA}")
+    connection.execute(text(f"""
+        DELETE FROM {QUEUE_SCHEMA}.procrastinate_jobs
+        WHERE task_name = :task AND args = '{{}}'::jsonb
+          AND (status <> 'doing' OR worker_id IS NULL)
+    """), {"task": EXTRACTION_TASK})
