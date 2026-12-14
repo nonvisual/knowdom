@@ -83,7 +83,16 @@ not read the issue or the code.
   criteria and how each was checked, risk tier, commands and results, and tested
   commit in the PR or linked evidence. Use the
   [verification checklist](05-verification-charter.md#pr-evidence-checklist-artifact-review).
-  Keep required UI screenshots visible. Link detailed logs instead of pasting them.
+  Link detailed logs instead of pasting them.
+- **UI screenshots:** For UI changes, show the screenshots and link the Playwright
+  recording in this section. If both are in a workflow artifact, include a direct
+  link to that artifact for the current PR head, not just the Actions run. Name
+  the flow and say which files the archive contains. If the artifact is still
+  pending when you open the PR, link the run and say the download is pending.
+  The PR author updates the description with the direct link once CI publishes
+  it and verifies that the archive contains the screenshots and recording.
+  After a push, refresh the evidence for the new head. If CI finishes without
+  publishing the artifact, state what is missing and why.
 
 Use everyday words, active voice, and one idea per sentence. Explain any necessary
 technical term or abbreviation the first time you use it. For example, write
