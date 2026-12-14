@@ -128,6 +128,7 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   }
 
   await expect(reward).toBeVisible();
+  await expect(reward).toHaveCSS("opacity", "1");
   const earned = Number((await reward.textContent())?.split(": ")[1]);
   expect(earned).toBeGreaterThan(0);
   await kid.screenshot({ path: testInfo.outputPath("runner-reward.png") });
