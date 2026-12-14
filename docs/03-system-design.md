@@ -348,7 +348,7 @@ into the XState machine or an event handler — see docs/05, banned patterns").
 | `TaxonomyVersion` / `Topic` / `TopicEdge` | F-025: versioned ontology + prerequisite DAG |
 | `GapRecord` | kid FK, topic FK, source artifact FK, severity (recency-weighted failure count), opened/closed (closes at FSRS stability threshold) |
 | `Exercise` | topic FK, type (mcq/numeric/fraction/quantity), payload, acceptance spec (equality mode, unit set, formatting tolerance), answer key (verifier-derived only), difficulty band, verifier trace, provenance (template/llm), verification status |
-| `ExerciseAttempt` | exercise FK, kid FK, answer, verdict, phase (first/retry/reveal), latency |
+| `ExerciseAttempt` | exercise FK, kid FK, answer (single response or complete ordered-field record), verdict, phase (first/retry/reveal), latency |
 | `MissionSession` / `MissionExercise` | F-012: assembled mission (lazily, immutable once started), per-exercise outcome, FSRS rating emitted |
 | `MasteryState` | kid FK, topic FK, FSRS state (confirmed-correct school items boost stability, capped at one step per artifact), last review |
 | `LedgerEntry` | kid FK, type (earn/spend/refund), idempotency key, amount, active policy version ref, cause ref (attempt/mission/decoration/confirmed artifact) |
@@ -563,6 +563,13 @@ deterministic FSRS+DAG plan runs unchanged. The deterministic prerequisite walk
 it (e.g., place-value errors behind chronic multiplication slips).
 
 ### Grading & verdict (F-013, F-014)
+
+For [staged numeric exercises](15-staged-answers.md), freeze the layout,
+per-field acceptance rules and composite key on `Exercise`. The verifier
+checks the decomposition and derives every key before publication.
+Navigation never submits an attempt. Grade the complete record together;
+all fields must pass. Freeze that record and all field rules for disputes.
+Only exercise resolution feeds scheduling and rewards.
 
 Answer -> deterministic check (exact rational / unit-aware compare / MCQ index) ->
 verdict. Incorrect: one retry with hint derived from the solution plan; then reveal with

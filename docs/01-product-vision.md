@@ -37,6 +37,8 @@ and let the kid build a kingdom that grows with how they practice.
    template owns the problem-to-plan mapping and the LLM fills variety slots — SymPy
    can verify arithmetic but not that German prose matches a plan, so the mapping is
    made structural instead of checked (the honest boundary, docs/03).
+   Some exercises require working: in [guided division](15-staged-answers.md)
+   the child enters partial quotients before giving the final answer.
 5. **Verdict.** Answers are auto-graded by the deterministic core. Incorrect answers get
    one retry with a hint, then a step-by-step reveal. A **report button** lets the kid
    dispute any verdict. Disputes are re-adjudicated deterministically first (exact

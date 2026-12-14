@@ -84,6 +84,10 @@ constraints. The catalog does not authorize exercises for publication.
 
 ## Seed outline (v0.1 draft structure)
 
+This historical outline and its default ranges below are not the M2 coverage
+list. Use the [Level C crosswalk](13-brandenburg-grade-4-mathematics.md) and
+[M2 method matrix](16-m2-mathematics.md). A7 and D2–D6 remain reserved.
+
 | Domain | Topics (draft) | Prereq sketch |
 | --- | --- | --- |
 | A Zahlen und Operationen | A1 Zahlverstaendnis (ZR 1.000 -> 1.000.000, Stellenwerte), A2 Kopfrechnen, A3 Halbschriftliche Strategien, A4 Schriftliche Addition, A5 Schriftliche Subtraktion, A6 Schriftliche Multiplikation, A7 Schriftliche Division, A8 Runden und Ueberschlagen | A4 <- A1,A3; A5 <- A1,A3; A6 <- A2,A4; A7 <- A6; A8 <- A1 |

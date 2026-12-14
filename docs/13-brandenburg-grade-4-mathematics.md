@@ -4,7 +4,8 @@ Status: Brandenburg is confirmed for the MVP. This crosswalk and the
 [proposed `taxonomy/v0.1` subset](../backend/app/taxonomy/data/v0.1/topics.json)
 come from [PR #17](https://github.com/nonvisual/knowdom/pull/17). The subset
 contains `A4` and its prerequisites `A1` and `A3`; the broader crosswalk is a
-reference for later curriculum work.
+reference for the [M2 mathematics backlog](16-m2-mathematics.md). Curriculum
+coverage and the active runtime subset are tracked separately.
 
 [DEC-013](09-decision-log.md#dec-013--brandenburg-for-mvp-with-future-parent-curriculum-selection)
 selects Brandenburg. The [official
@@ -73,6 +74,9 @@ data. They are review checks across tasks rather than seven replacement topic ID
 - Distinguish written division (`A7`, Level D, p. 41) from Level C division
   contexts and strategies (`A11`, `A3`). Keep `A7` reserved for written
   division; do not make it an active Level C mapping.
+  [Guided partial quotients](15-staged-answers.md) practise A3. The supplied
+  split is a template choice, not a curriculum requirement or evidence that
+  the child can independently select a strategy.
 - Keep `D1` for familiar fractions with quantities in Level C. Reserve the
   existing `D2`–`D6` IDs for their original meanings; general fraction
   arithmetic and decimal procedures belong to later coverage. Familiar

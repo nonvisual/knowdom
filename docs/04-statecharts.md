@@ -23,13 +23,15 @@ stateDiagram-v2
     MissionBriefing --> WarmUp : begin with due topics
     MissionBriefing --> Practice : no warm-up due
     WarmUp --> ExercisePrompt
-    ExercisePrompt --> VerdictPending : answer submitted
+    ExercisePrompt --> ExercisePrompt : confirm or edit staged row
+    ExercisePrompt --> VerdictPending : complete answer submitted
     VerdictPending --> VerdictCorrect : checker ok
-    VerdictPending --> VerdictIncorrect : checker fail
+    VerdictPending --> VerdictIncorrect : first submission fails
     VerdictCorrect --> ExercisePrompt : next exercise
     VerdictIncorrect --> RetryWithHint : first failure
-    RetryWithHint --> VerdictCorrect : retry ok
-    RetryWithHint --> Reveal : retry fail
+    RetryWithHint --> RetryWithHint : confirm or edit staged row
+    RetryWithHint --> VerdictPending : complete retry submitted
+    VerdictPending --> Reveal : retry fails
     Reveal --> ExercisePrompt : next exercise
     WarmUp --> Practice : warm-up block done
     ExercisePrompt --> Practice : block transitions (fixed per mission plan)
@@ -41,7 +43,12 @@ stateDiagram-v2
     RewardMoment --> KingdomHome
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
     ExercisePrompt --> KidPinEntry : app closed mid-mission (same-day resume)
+    RetryWithHint --> KidPinEntry : lock or close
+    VerdictPending --> KidPinEntry : lock or close
+    MissionBriefing --> RetryWithHint : resume persisted first failure
     ExercisePrompt --> KingdomHome : unfinished extra expires at Berlin midnight
+    RetryWithHint --> KingdomHome : unfinished extra expires
+    VerdictPending --> KingdomHome : submission rejected after extra expiry
 ```
 
 Invariants:
@@ -64,6 +71,12 @@ Invariants:
   ledger grant. At Europe/Berlin midnight unfinished extras close, reject late
   submissions, and no longer block the new day's default; their partial attempt
   history remains. Same-day extra attempts never advance FSRS or due dates.
+- In the [staged layout](15-staged-answers.md), track the active row and draft
+  inside the prompt or retry. Confirming a valid entry unlocks the next row;
+  editing a dependency invalidates the total. Only a complete submission
+  enters `VerdictPending`. Keep the phase there: first failure goes to
+  `VerdictIncorrect`, retry failure to `Reveal`, either success to
+  `VerdictCorrect`. Discard drafts on lock; recover the persisted phase on resume.
 - No verdict is ever displayed without a persisted `ExerciseAttempt` and verifier trace.
 - The Report Verdict control is reachable in `VerdictCorrect`, `VerdictIncorrect`,
   `RetryWithHint`, and `Reveal` states (disputing a correct verdict is allowed — a wrong
