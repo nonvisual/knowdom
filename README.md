@@ -188,6 +188,11 @@ property and a printed seed (23 by default). To replay CI's seed locally, run
 the fast gate and a replay at that seed. Use `frozen_clock(instant)` and inject
 `random.Random(seed)` to make time and randomness explicit in Python tests.
 
+Run `uv run --locked knowdom verify-exercise --suite all` to check the A4
+column-addition template against the reviewed worksheet and exercise examples.
+The suite also checks 1,000 seeded practice blocks against the draft schema,
+taxonomy bounds, and an independent exact-arithmetic answer oracle.
+
 Install Chromium with `npm --prefix frontend exec -- playwright install chromium`
 and run `uv run --locked knowdom e2e --flow smoke` for the synthetic browser smoke
 or `--flow F-029` for the locale flow. `--flow F-001`, `--flow F-005`, and

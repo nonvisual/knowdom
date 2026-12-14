@@ -13,7 +13,14 @@ from sqlalchemy.exc import DBAPIError
 from app.config import database_url
 from app.migrations import migrate
 from app.tlc import tlc
-from app.verification import DEFAULT_PROPERTY_SEED, audit, check, e2e, test
+from app.verification import (
+    DEFAULT_PROPERTY_SEED,
+    audit,
+    check,
+    e2e,
+    test,
+    verify_exercises,
+)
 
 
 def compose_command() -> list[str]:
@@ -37,6 +44,8 @@ def main() -> int:
     commands.add_parser("frontend", help="run Vite in the foreground")
     fast = commands.add_parser("check", help="run the timed fast verification gate")
     suites = commands.add_parser("test", help="run the Python and frontend test suites")
+    exercises = commands.add_parser("verify-exercise", help="verify exercise templates and keys")
+    exercises.add_argument("--suite", required=True, choices=["all"])
     for command in (fast, suites):
         command.add_argument(
             "--seed", type=int, default=DEFAULT_PROPERTY_SEED, help="property replay seed (0 to 2147483647)"
@@ -125,6 +134,8 @@ def main() -> int:
                 check(args.seed)
             case "test":
                 test(args.seed)
+            case "verify-exercise":
+                verify_exercises()
             case "e2e":
                 e2e(args.flow)
             case "tlc":
