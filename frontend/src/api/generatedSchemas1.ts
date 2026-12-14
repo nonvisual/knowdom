@@ -5,6 +5,21 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas1 {
+        /** A4Draft */
+        A4Draft: {
+            /**
+             * Layout
+             * @constant
+             */
+            layout: "column";
+            /**
+             * Operation
+             * @constant
+             */
+            operation: "addition";
+            /** Operands */
+            operands: number[];
+        };
         /** Applied */
         Applied: {
             /**
@@ -20,7 +35,7 @@ export interface Schemas1 {
              * Code
              * @enum {string}
              */
-            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed";
+            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation";
         };
         /** CompletedOnboarding */
         CompletedOnboarding: {
@@ -152,6 +167,21 @@ export interface Schemas1 {
             notices: components["schemas"]["ExportedNotice"][];
             receipt: components["schemas"]["ExportedReceipt"] | null;
         };
+        /** ExportedExercise */
+        ExportedExercise: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            parameters: components["schemas"]["A4Draft"];
+            /** Rule Version */
+            rule_version: string;
+            /** Template Version */
+            template_version: string;
+            /** Verifier Version */
+            verifier_version: string;
+        };
         /** ExportedKid */
         ExportedKid: {
             /**
@@ -189,6 +219,40 @@ export interface Schemas1 {
             committed_at: string;
             /** Balance After */
             balance_after: number;
+        };
+        /** ExportedMission */
+        ExportedMission: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kid Id
+             * Format: uuid
+             */
+            kid_id: string;
+            /**
+             * Source Receipt Id
+             * Format: uuid
+             */
+            source_receipt_id: string;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Status */
+            status: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Topic Id */
+            topic_id: string;
+            /** Exercises */
+            exercises: components["schemas"]["ExportedExercise"][];
         };
         /** ExportedNotice */
         ExportedNotice: {
@@ -277,6 +341,8 @@ export interface Schemas1 {
             documents: components["schemas"]["ExportedDocument"][];
             /** Ledger Entries */
             ledger_entries: components["schemas"]["ExportedLedgerEntry"][];
+            /** Missions */
+            missions: components["schemas"]["ExportedMission"][];
         };
         /** FamilyResponse */
         FamilyResponse: {
@@ -318,6 +384,37 @@ export interface Schemas1 {
             /** Password */
             password: string;
         };
+        /** MissionBlock */
+        MissionBlock: {
+            /** Topic Id */
+            topic_id: string;
+            /** Exercise Ids */
+            exercise_ids: string[];
+        };
+        /** MissionSummary */
+        MissionSummary: {
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Source Receipt Id
+             * Format: uuid
+             */
+            source_receipt_id: string;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Status */
+            status: string;
+            /** Blocks */
+            blocks: [
+                components["schemas"]["MissionBlock"]
+            ];
+        };
         /** OnboardingRequest */
         OnboardingRequest: {
             /** Kingdom Name */
@@ -356,6 +453,15 @@ export interface Schemas1 {
             /** Pin */
             pin: string;
         };
+        /** Practice */
+        Practice: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
+            mission: components["schemas"]["MissionSummary"] | null;
+        };
         /** QueuedPhoto */
         QueuedPhoto: {
             /**
@@ -374,103 +480,5 @@ export interface Schemas1 {
              * @constant
              */
             status: "extraction_queued";
-        };
-        /** Reauthenticate */
-        Reauthenticate: {
-            /** Password */
-            password: string;
-        };
-        /** RefreshRequest */
-        RefreshRequest: {
-            /** Refresh Token */
-            refresh_token: string;
-        };
-        /** SessionTokens */
-        SessionTokens: {
-            /**
-             * Token Type
-             * @default bearer
-             * @constant
-             */
-            token_type: "bearer";
-            /** Access Token */
-            access_token: string;
-            /** Refresh Token */
-            refresh_token: string;
-        };
-        /** UnsafePhotoResponse */
-        UnsafePhotoResponse: {
-            /**
-             * Code
-             * @default unsafe_or_invalid_photo
-             * @constant
-             */
-            code: "unsafe_or_invalid_photo";
-        };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
-        };
-        /** VisionExtraction */
-        VisionExtraction: {
-            /**
-             * Schema Version
-             * @constant
-             */
-            schema_version: "vision-extraction.v1";
-            /** Curriculum Id */
-            curriculum_id: string;
-            /** Taxonomy Version */
-            taxonomy_version: string;
-            /**
-             * Coverage
-             * @enum {string}
-             */
-            coverage: "complete" | "incomplete";
-            /** Items */
-            items: components["schemas"]["ExtractedItem"][];
-            /** Issues */
-            issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
-        };
-        /** WorksheetReceipt */
-        WorksheetReceipt: {
-            /**
-             * Receipt Id
-             * Format: uuid
-             */
-            receipt_id: string;
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /**
-             * Confirmed At
-             * Format: date-time
-             */
-            confirmed_at: string;
-            /**
-             * Next Practice Date
-             * Format: date
-             */
-            next_practice_date: string;
-            /** Confirmed Items */
-            confirmed_items: [
-                components["schemas"]["ConfirmedItem"]
-            ];
         };
 }

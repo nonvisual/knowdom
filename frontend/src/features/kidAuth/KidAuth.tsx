@@ -2,19 +2,22 @@ import { use, useCallback, useState, type FormEvent } from "react";
 
 import { lockKid, pairTablet, readKidSession, unlockKid, type KidSession } from "../../api/kidAuth";
 import { RequestError } from "../../api/onboarding";
+import { type KidHomeView } from "../../api/firstMission";
 import { t, type Locale } from "../../shared/i18n/messages";
 import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import "./KidAuth.css";
+import { KidHome, restoreKidHome } from "./KidHome";
 
-type Screen = KidSession | { status: "unavailable" };
+type Screen = (KidSession & { home?: KidHomeView }) | { status: "unavailable" };
 type Message = "tablet.error" | "tablet.badCode" | "tablet.badPin" | "tablet.pinLocked";
 
 const locked: KidSession = { status: "locked", kid_id: null, expires_at: null };
 
 export async function restoreKidSession(): Promise<Screen> {
   try {
-    return await readKidSession();
+    const session = await readKidSession();
+    return session.status === "unlocked" ? { ...session, home: await restoreKidHome() } : session;
   } catch {
     return { status: "unavailable" };
   }
@@ -45,7 +48,7 @@ export function KidAuth({ locale, initial }: { locale: Locale; initial: Promise<
     try {
       if (screen.status === "unpaired") await pairTablet({ code: value.trim() });
       else await unlockKid({ pin: value });
-      setScreen(await readKidSession());
+      setScreen(await restoreKidSession());
     } catch (error) {
       if (error instanceof RequestError && error.code === "pairing_required") {
         setSelected(false);
@@ -120,6 +123,7 @@ export function KidAuth({ locale, initial }: { locale: Locale; initial: Promise<
         )}
         {screen.status === "unlocked" && <>
           <p ref={watchExpiry} role="status">{t(locale, "tablet.unlocked")}</p>
+          <KidHome locale={locale} initial={screen.home} onUnauthorized={() => setScreen(locked)} />
           <button className="kd-button" disabled={busy} onClick={() => void lock()}>
             {t(locale, "tablet.lock")}
           </button>
