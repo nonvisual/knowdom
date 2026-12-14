@@ -1,0 +1,106 @@
+from collections.abc import Callable
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.auth_errors import AuthError, AuthErrorResponse
+from app.services.family_data import FamilyData, ReauthenticationFailed
+from app.services.parent_auth import Principal
+
+
+class Reauthenticate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=1, max_length=128)
+
+
+class ExportedParent(BaseModel):
+    id: UUID
+    email: str
+
+
+class ExportedConsent(BaseModel):
+    version: int
+    granted_at: datetime
+    method: str
+
+
+class ExportedKid(BaseModel):
+    id: UUID
+    kingdom_name: str
+    consent: list[ExportedConsent]
+
+
+class ExportedNotice(BaseModel):
+    code: str
+    created_at: datetime
+
+
+class ExportedDocument(BaseModel):
+    id: UUID
+    kid_id: UUID
+    curriculum_id: str
+    taxonomy_version: str
+    status: str
+    notices: list[ExportedNotice]
+
+
+class ExportedLedgerEntry(BaseModel):
+    kid_id: UUID
+    cause_type: str
+    cause_id: UUID
+    reward_policy_version: int
+    amount: int
+    committed_at: datetime
+    balance_after: int
+
+
+class FamilyExport(BaseModel):
+    family_id: UUID
+    parents: list[ExportedParent]
+    kids: list[ExportedKid]
+    documents: list[ExportedDocument]
+    ledger_entries: list[ExportedLedgerEntry]
+
+
+def family_data_router(
+    service: FamilyData | None, parent_principal: Callable[..., Principal],
+) -> APIRouter:
+    router = APIRouter(
+        prefix="/api/v1/data", responses=dict.fromkeys((401, 403, 422), {"model": AuthErrorResponse}),
+    )
+
+    def enabled() -> FamilyData:
+        if service is None:
+            raise AuthError("unauthorized")
+        return service
+
+    @router.post("/export")
+    def export(
+        payload: Reauthenticate, response: Response,
+        principal: Annotated[Principal, Depends(parent_principal)],
+        data: Annotated[FamilyData, Depends(enabled)],
+    ) -> FamilyExport:
+        try:
+            result = data.export(principal, payload.password)
+        except ReauthenticationFailed as error:
+            raise AuthError("unauthorized") from error
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Disposition"] = 'attachment; filename="knowdom-family.json"'
+        return FamilyExport.model_validate_json(result)
+
+    @router.post("/delete", status_code=204)
+    def erase(
+        payload: Reauthenticate, principal: Annotated[Principal, Depends(parent_principal)],
+        data: Annotated[FamilyData, Depends(enabled)],
+    ) -> Response:
+        try:
+            data.erase(principal, payload.password)
+        except ReauthenticationFailed as error:
+            raise AuthError("unauthorized") from error
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+    return router

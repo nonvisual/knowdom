@@ -47,9 +47,18 @@ def api_types(*, verify: bool) -> None:
         source = generated.read_text(encoding="utf-8")
         types, operations = source.split("export interface operations", maxsplit=1)
         header = source[:source.index("export ")]
+        paths, components = types[len(header):].split("export interface components", maxsplit=1)
+        components, definitions = components.split("export type $defs", maxsplit=1)
         files = {
-            target: header + 'import type { operations } from "./generatedOperations";\n'
-            'export type { operations } from "./generatedOperations";\n\n' + types[len(header):],
+            target: (
+                header + 'import type { operations } from "./generatedOperations";\n'
+                'export type { components } from "./generatedComponents";\n'
+                'export type { operations } from "./generatedOperations";\n\n'
+                + paths + "export type $defs" + definitions
+            ),
+            target.with_name("generatedComponents.ts"): (
+                header + "export interface components" + components
+            ),
             **operation_files(target, header, operations),
         }
         for path, content in files.items():

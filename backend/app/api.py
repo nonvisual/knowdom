@@ -15,8 +15,10 @@ from app.auth_errors import ERROR_STATUS, AuthError, AuthErrorResponse
 from app.config import database_url, parent_auth_key
 from app.core.economy.ledger import IdempotencyConflict
 from app.determinism import Clock
+from app.family_data_routes import family_data_router
 from app.kid_routes import KID_COOKIE, TABLET_COOKIE, kid_router
 from app.photo_routes import photo_router
+from app.services.family_data import FamilyData
 from app.services.kid_auth import KidAuth
 from app.services.onboarding import (
     CONSENT_VERSION,
@@ -232,6 +234,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     onboarding = Onboarding(url, auth_clock) if getenv("KNOWDOM_SYNTHETIC_ONBOARDING") == "1" else None
     kid_auth = KidAuth(url, signing_key, auth_clock) if onboarding and signing_key is not None else None
     photo_uploads = PhotoUploads(url, auth_clock) if onboarding and signing_key is not None else None
+    family_data = FamilyData(url, auth_clock) if auth is not None else None
     probe = ReadinessProbe(url)
 
     @asynccontextmanager
@@ -248,6 +251,8 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
                 kid_auth.close()
             if photo_uploads is not None:
                 photo_uploads.close()
+            if family_data is not None:
+                family_data.close()
 
     app = FastAPI(lifespan=lifespan)
     app.state.parent_auth = auth
@@ -256,6 +261,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     app.include_router(_onboarding_router(onboarding))
     app.include_router(kid_router(kid_auth, parent_principal))
     app.include_router(photo_router(photo_uploads, parent_principal))
+    app.include_router(family_data_router(family_data, parent_principal))
 
     @app.exception_handler(AuthError)
     async def auth_error(_: Request, error: AuthError) -> JSONResponse:

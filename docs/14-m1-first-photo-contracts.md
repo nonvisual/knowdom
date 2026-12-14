@@ -89,11 +89,25 @@ exercise/attempt bodies and use illustrative reward amounts, not policy defaults
 | `POST /kid/missions/{mission_id}/exercises/{exercise_id}/attempts` | `201` attempt/verdict or `200` persisted replay | `409 mission_closed`, `409 idempotency_conflict`, `422 invalid_answer` |
 | `GET /documents/{document_id}/result` | `200` linked result when committed; before completion `200` with `status: pending` on a confirmed document | `404 not_found` for unconfirmed, erased or unauthorized scope |
 | `GET /kid/treasury` | `200` committed balance and the kid's ledger view | `401 unauthorized` |
+| `POST /data/export` | `200` JSON download with family, parent, kid, consent, document, notice and reward history | `401 unauthorized` for invalid session or password; `403 forbidden` for kid credentials |
+| `POST /data/delete` | `204` after family erasure commits | Same as export; retry with a deleted session returns `401` |
 
 Errors use `{ "code": <enum> }` and may add only documented typed fields.
 No error echoes image bytes, personal data or model text. Erasure and exports
 use the parent-authorized F-009 family scope; exports omit temporary photos
 and raw drafts.
+
+Both data operations require an active parent session and the current password
+in the request body (`{"password": "…"}`). The session supplies the family
+scope; the request accepts no target ID. Exports also omit credentials,
+digests and replay keys. Erasure takes the same family lock as extraction
+publication and removes the family and its owned rows, including temporary
+database objects. Queued and finished jobs are deleted. An already claimed
+job loses its family and photo identifiers immediately; the worker can still
+acknowledge it by queue ID, and the sweep removes that anonymous record once
+it finishes or its worker is gone. The worker must recheck the family under the lock before writing
+anything. Each feature adding family data must extend the export and the
+erasure dependency chain (or explicit cleanup) in the same PR.
 
 ## Transaction, replay and privacy invariants
 

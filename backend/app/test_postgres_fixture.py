@@ -4,6 +4,7 @@ from threading import Barrier
 from sqlalchemy import Column, Engine, Integer, MetaData, Table, select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.family_data_integration import verify_family_data_postgres
 from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
 from app.onboarding_integration import verify_onboarding_postgres
@@ -45,6 +46,7 @@ def run_postgres_smoke() -> None:
         run_economy_postgres(first)
         verify_onboarding_postgres(first)
         verify_kid_auth_postgres(first)
+        verify_family_data_postgres(first)
         verify_photo_upload_postgres(first)
         verify_photo_extraction_postgres(first, first_env)
         verify_photo_retention_upgrade(second)
