@@ -516,3 +516,23 @@ Each entry must include:
   Tier 3 human review is required.
 - **References:** [#30](https://github.com/nonvisual/knowdom/issues/30),
   [ADR-007](03-system-design.md#adr-007--auth-parent-jwt-kid-pin).
+
+### DEC-019 — Keep local synthetic upload bytes out of logical backups
+
+- **Date:** 2026-12-14
+- **Decision owner:** Vladimir Fux (maintainer, in the #33 implementation conversation).
+- **Context:** F-001/F-026 needs temporary storage and an atomic extraction enqueue.
+- **Options considered:** Same-database binary storage, a separate local volume, or
+  private EU object storage.
+- **Decision:** Use a dedicated PostgreSQL table for sanitized image bytes in the
+  local synthetic flow. Provide a logical backup path that excludes its data, and
+  verify the exclusion by restoring a dump.
+- **Rationale:** Commit the temporary bytes, artifact and queue job together without
+  an additional service. Excluding the byte table preserves durable metadata without
+  retaining image payloads in the logical backup.
+- **Consequences:** Physical snapshots and archived WAL cannot exclude a logged table.
+  Keep the synthetic database out of those backups. Real-family image storage and
+  applicable backup and retention controls require separate approval.
+- **References:** [#33](https://github.com/nonvisual/knowdom/issues/33),
+  [DEC-006](#dec-006--photo-only-capture-with-staged-on-device-pii-controls),
+  [M1 contracts](14-m1-first-photo-contracts.md).

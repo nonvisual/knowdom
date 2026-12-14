@@ -143,6 +143,31 @@ separate Secure, HttpOnly, SameSite=Strict cookies.
 | `GET /kid/session` | Returns `unpaired`, `locked`, or `unlocked`; includes child ID and session deadline only while unlocked. Checking status does not extend the session. |
 | `POST /kid/lock` | `204`; revokes the active child session without clearing the pairing. |
 
+### Synthetic photo uploads and backups (F-001/F-026)
+
+The local synthetic API accepts `POST /api/v1/kids/{kid_id}/documents` with the
+parent's bearer token, a UUID `Idempotency-Key`, and a single PNG or WebP image in
+the request body (`Content-Type: image/png` or `image/webp`). `X-Photo-Attestation: 1`
+means the parent approved this exact final image as identifier-free, with all
+relevant work and marks legible. The server verifies the image format, limits the
+body to 10 MiB and the decoded image to 16 megapixels, and stores only sanitized
+bytes. A successful response is `202`; the same key and bytes replay the response,
+while another key for an existing photo returns `409 duplicate_photo`.
+
+Use the local Compose database's logical backup command:
+
+```sh
+uv run --locked knowdom db backup > knowdom-local.dump
+```
+
+The custom-format dump keeps metadata and the empty byte-table schema. In-flight
+photos have no payload after restore and cannot resume extraction. Restore into an
+empty database with `pg_restore`. Physical volume snapshots, base backups and WAL
+archives can still contain the bytes; keep this synthetic database out of those
+backups. To remove photos from an older logical dump, restore into an isolated
+database, re-dump with `--exclude-table-data=public.temporary_photo_bytes`, verify
+the replacement, and retire the original dump and its copies.
+
 ### Verification
 
 Run `uv run --locked knowdom check` for the fast gate: Python and frontend lint,

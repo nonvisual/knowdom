@@ -32,4 +32,4 @@ async def run_worker(url: str) -> None:
     )
     async with app.open_async():
         logger.info("Starting the Procrastinate worker")
-        await app.run_worker_async(concurrency=1, shutdown_graceful_timeout=5)
+        await app.run_worker_async(queues=["default"], concurrency=1, shutdown_graceful_timeout=5)

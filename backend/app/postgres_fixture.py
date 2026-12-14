@@ -11,7 +11,7 @@ from app.repositories.database import make_engine
 
 
 @contextmanager
-def isolated_postgres() -> Iterator[Engine]:
+def isolated_postgres() -> Iterator[tuple[Engine, dict[str, str]]]:
     with isolated_stack() as env:
         subprocess.run(
             [sys.executable, "-m", "app.cli", "db", "start"], env=env, check=True, timeout=90
@@ -20,6 +20,6 @@ def isolated_postgres() -> Iterator[Engine]:
         migrate(url, "upgrade")
         engine = make_engine(url)
         try:
-            yield engine
+            yield engine, env
         finally:
             engine.dispose()
