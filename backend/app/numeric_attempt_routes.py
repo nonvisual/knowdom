@@ -1,0 +1,120 @@
+from collections.abc import Callable
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.auth_errors import AuthError, AuthErrorResponse
+from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
+from app.services.generation.a4 import A4Draft
+from app.services.numeric_attempts import AttemptRejected, NumericAttempts, Progress
+from app.services.parent_auth import Principal
+
+
+class SubmitAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answer: Annotated[str, Field(min_length=1, max_length=MAX_ANSWER_LENGTH, strict=True)]
+    phase: Annotated[int, Field(ge=1, le=2, strict=True)]
+
+
+class NumericPrompt(BaseModel):
+    exercise_id: UUID
+    phase: int
+    parameters: A4Draft
+
+
+class CommittedReward(BaseModel):
+    amount: int
+    balance_after: int
+
+
+class MissionProgress(BaseModel):
+    status: str
+    prompt: NumericPrompt | None
+    reward: CommittedReward | None
+
+    @classmethod
+    def from_progress(cls, progress: Progress) -> "MissionProgress":
+        prompt = progress.prompt
+        reward = progress.reward
+        return cls(
+            status=progress.status,
+            prompt=None if prompt is None else NumericPrompt(
+                exercise_id=prompt.exercise_id, phase=prompt.phase,
+                parameters=A4Draft.model_validate_json(prompt.parameters),
+            ),
+            reward=None if reward is None else CommittedReward(
+                amount=reward.amount, balance_after=reward.balance_after,
+            ),
+        )
+
+
+class NumericAttemptResponse(BaseModel):
+    attempt_id: UUID
+    mission_id: UUID
+    exercise_id: UUID
+    ordinal: int
+    answer: str
+    verdict: Verdict
+    rule_version: str
+    submitted_at: datetime
+    reveal_answer: str | None
+    progress: MissionProgress
+
+
+def numeric_attempt_router(
+    attempts: NumericAttempts | None, kid_principal: Callable[..., Principal],
+) -> APIRouter:
+    router = APIRouter(
+        prefix="/api/v1/kid/missions",
+        responses=dict.fromkeys((401, 403, 404, 422), {"model": AuthErrorResponse}),
+    )
+
+    def enabled() -> NumericAttempts:
+        if attempts is None:
+            raise AuthError("not_found")
+        return attempts
+
+    @router.get("/{mission_id}/progress")
+    def progress(
+        mission_id: UUID, kid: Annotated[Principal, Depends(kid_principal)],
+        service: Annotated[NumericAttempts, Depends(enabled)], response: Response,
+    ) -> MissionProgress:
+        try:
+            result = service.progress(kid, mission_id)
+        except AttemptRejected as error:
+            raise AuthError(error.code) from error
+        response.headers["Cache-Control"] = "no-store"
+        return MissionProgress.from_progress(result)
+
+    @router.post(
+        "/{mission_id}/exercises/{exercise_id}/attempts", status_code=201,
+        responses={200: {"model": NumericAttemptResponse}, 409: {"model": AuthErrorResponse}},
+    )
+    def submit(
+        mission_id: UUID, exercise_id: UUID, body: SubmitAnswer, response: Response,
+        kid: Annotated[Principal, Depends(kid_principal)],
+        service: Annotated[NumericAttempts, Depends(enabled)],
+        key: Annotated[UUID, Header(alias="Idempotency-Key")],
+        tablet: Annotated[str, Header(alias="X-Knowdom-Tablet")],
+    ) -> NumericAttemptResponse:
+        if tablet != "1":
+            raise AuthError("forbidden")
+        try:
+            result = service.submit(kid, mission_id, exercise_id, body.phase, body.answer, key)
+        except AttemptRejected as error:
+            raise AuthError(error.code) from error
+        attempt = result.attempt
+        response.headers["Cache-Control"] = "no-store"
+        response.status_code = 201 if result.created else 200
+        return NumericAttemptResponse(
+            attempt_id=attempt.id, mission_id=mission_id, exercise_id=attempt.exercise_id,
+            ordinal=attempt.phase, answer=attempt.answer, verdict=attempt.verdict,
+            rule_version=result.rule_version, submitted_at=attempt.submitted_at,
+            reveal_answer=result.reveal, progress=MissionProgress.from_progress(result.progress),
+        )
+
+    return router

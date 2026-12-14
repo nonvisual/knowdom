@@ -5,6 +5,120 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** NumericAttemptResponse */
+        NumericAttemptResponse: {
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Exercise Id
+             * Format: uuid
+             */
+            exercise_id: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Answer */
+            answer: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "correct" | "incorrect";
+            /** Rule Version */
+            rule_version: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Reveal Answer */
+            reveal_answer: string | null;
+            progress: components["schemas"]["MissionProgress"];
+        };
+        /** NumericPrompt */
+        NumericPrompt: {
+            /**
+             * Exercise Id
+             * Format: uuid
+             */
+            exercise_id: string;
+            /** Phase */
+            phase: number;
+            parameters: components["schemas"]["A4Draft"];
+        };
+        /** OnboardingRequest */
+        OnboardingRequest: {
+            /** Kingdom Name */
+            kingdom_name: string;
+            /** Consent */
+            consent: boolean;
+            /** Consent Version */
+            consent_version: number;
+        };
+        /** PairingCode */
+        PairingCode: {
+            /** Code */
+            code: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** PairingRequest */
+        PairingRequest: {
+            /** Code */
+            code: string;
+        };
+        /** PendingOnboarding */
+        PendingOnboarding: {
+            /**
+             * Status
+             * @default pending
+             * @constant
+             */
+            status: "pending";
+        };
+        /** PinRequest */
+        PinRequest: {
+            /** Pin */
+            pin: string;
+        };
+        /** Practice */
+        Practice: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
+            mission: components["schemas"]["MissionSummary"] | null;
+        };
+        /** QueuedPhoto */
+        QueuedPhoto: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
+            /**
+             * Status
+             * @default extraction_queued
+             * @constant
+             */
+            status: "extraction_queued";
+        };
         /** Reauthenticate */
         Reauthenticate: {
             /** Password */
@@ -27,6 +141,13 @@ export interface Schemas2 {
             access_token: string;
             /** Refresh Token */
             refresh_token: string;
+        };
+        /** SubmitAnswer */
+        SubmitAnswer: {
+            /** Answer */
+            answer: string;
+            /** Phase */
+            phase: number;
         };
         /** TreasuryBalance */
         TreasuryBalance: {

@@ -68,12 +68,23 @@ class ExportedLedgerEntry(BaseModel):
     balance_after: int
 
 
+class ExportedAttempt(BaseModel):
+    id: UUID
+    phase: int
+    answer: str
+    verdict: str
+    submitted_at: datetime
+    review_date: date | None
+    review_rating: str | None
+
+
 class ExportedExercise(BaseModel):
     id: UUID
     parameters: A4Draft
     rule_version: str
     template_version: str
     verifier_version: str
+    attempts: list[ExportedAttempt]
 
 
 class ExportedMission(BaseModel):
@@ -83,6 +94,7 @@ class ExportedMission(BaseModel):
     practice_date: date
     status: str
     started_at: datetime
+    completed_at: datetime | None
     topic_id: str
     exercises: list[ExportedExercise]
 

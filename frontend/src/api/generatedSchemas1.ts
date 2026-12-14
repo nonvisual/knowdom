@@ -35,7 +35,14 @@ export interface Schemas1 {
              * Code
              * @enum {string}
              */
-            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation";
+            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "invalid_answer" | "mission_closed" | "exercise_not_current";
+        };
+        /** CommittedReward */
+        CommittedReward: {
+            /** Amount */
+            amount: number;
+            /** Balance After */
+            balance_after: number;
         };
         /** CompletedOnboarding */
         CompletedOnboarding: {
@@ -133,6 +140,29 @@ export interface Schemas1 {
              */
             photo_id: string;
         };
+        /** ExportedAttempt */
+        ExportedAttempt: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Phase */
+            phase: number;
+            /** Answer */
+            answer: string;
+            /** Verdict */
+            verdict: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Review Date */
+            review_date: string | null;
+            /** Review Rating */
+            review_rating: string | null;
+        };
         /** ExportedConsent */
         ExportedConsent: {
             /** Version */
@@ -181,6 +211,8 @@ export interface Schemas1 {
             template_version: string;
             /** Verifier Version */
             verifier_version: string;
+            /** Attempts */
+            attempts: components["schemas"]["ExportedAttempt"][];
         };
         /** ExportedKid */
         ExportedKid: {
@@ -249,6 +281,8 @@ export interface Schemas1 {
              * Format: date-time
              */
             started_at: string;
+            /** Completed At */
+            completed_at: string | null;
             /** Topic Id */
             topic_id: string;
             /** Exercises */
@@ -391,6 +425,13 @@ export interface Schemas1 {
             /** Exercise Ids */
             exercise_ids: string[];
         };
+        /** MissionProgress */
+        MissionProgress: {
+            /** Status */
+            status: string;
+            prompt: components["schemas"]["NumericPrompt"] | null;
+            reward: components["schemas"]["CommittedReward"] | null;
+        };
         /** MissionSummary */
         MissionSummary: {
             /**
@@ -414,71 +455,5 @@ export interface Schemas1 {
             blocks: [
                 components["schemas"]["MissionBlock"]
             ];
-        };
-        /** OnboardingRequest */
-        OnboardingRequest: {
-            /** Kingdom Name */
-            kingdom_name: string;
-            /** Consent */
-            consent: boolean;
-            /** Consent Version */
-            consent_version: number;
-        };
-        /** PairingCode */
-        PairingCode: {
-            /** Code */
-            code: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /** PairingRequest */
-        PairingRequest: {
-            /** Code */
-            code: string;
-        };
-        /** PendingOnboarding */
-        PendingOnboarding: {
-            /**
-             * Status
-             * @default pending
-             * @constant
-             */
-            status: "pending";
-        };
-        /** PinRequest */
-        PinRequest: {
-            /** Pin */
-            pin: string;
-        };
-        /** Practice */
-        Practice: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
-            mission: components["schemas"]["MissionSummary"] | null;
-        };
-        /** QueuedPhoto */
-        QueuedPhoto: {
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Photo Id
-             * Format: uuid
-             */
-            photo_id: string;
-            /**
-             * Status
-             * @default extraction_queued
-             * @constant
-             */
-            status: "extraction_queued";
         };
 }

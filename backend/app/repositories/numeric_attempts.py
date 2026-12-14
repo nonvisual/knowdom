@@ -1,0 +1,150 @@
+from dataclasses import dataclass
+from datetime import date, datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import Connection, text
+
+from app.core.numeric_grading import ReviewRating, Verdict
+
+
+@dataclass(frozen=True)
+class ExerciseRule:
+    id: UUID
+    status: str
+    topic: str
+    curriculum: str
+    taxonomy: str
+    key: str
+    acceptance: str
+    version: str
+
+
+@dataclass(frozen=True)
+class Attempt:
+    id: UUID
+    exercise_id: UUID
+    phase: int
+    answer: str
+    verdict: Verdict
+    submitted_at: datetime
+
+
+@dataclass(frozen=True)
+class Prompt:
+    exercise_id: UUID
+    parameters: str
+    phase: int
+
+
+@dataclass(frozen=True)
+class Reward:
+    amount: int
+    balance_after: int
+
+
+def rule(
+    connection: Connection, family: UUID, kid: UUID, mission: UUID, exercise: UUID,
+) -> ExerciseRule | None:
+    row = connection.execute(text("""
+        SELECT e.id, m.status, m.topic_id, d.curriculum_id, d.taxonomy_version,
+               e.answer_key, CAST(e.acceptance AS text), e.rule_version
+        FROM public.mission_exercises e
+        JOIN public.missions m ON m.id = e.mission_id
+        JOIN public.kids k ON k.id = m.kid_id
+        JOIN public.worksheet_receipts r ON r.id = m.source_receipt_id
+        JOIN public.documents d ON d.id = r.document_id
+        WHERE k.family_id = :family AND k.id = :kid AND m.id = :mission AND e.id = :exercise
+    """), {"family": family, "kid": kid, "mission": mission, "exercise": exercise}).one_or_none()
+    return None if row is None else ExerciseRule(*row)
+
+
+def mission_status(connection: Connection, family: UUID, kid: UUID, mission: UUID) -> str | None:
+    status: str | None = connection.execute(text("""
+        SELECT m.status FROM public.missions m JOIN public.kids k ON k.id = m.kid_id
+        WHERE k.family_id = :family AND k.id = :kid AND m.id = :mission
+    """), {"family": family, "kid": kid, "mission": mission}).scalar_one_or_none()
+    return status
+
+
+def prompt(connection: Connection, mission: UUID) -> Prompt | None:
+    row = connection.execute(text("""
+        SELECT e.id, CAST(e.parameters AS text), CASE WHEN a.id IS NULL THEN 1 ELSE 2 END
+        FROM public.mission_exercises e
+        LEFT JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
+        WHERE e.mission_id = :mission AND (a.id IS NULL OR a.verdict = 'incorrect')
+          AND NOT EXISTS (
+              SELECT 1 FROM public.mission_attempts b WHERE b.exercise_id = e.id AND b.phase = 2
+          )
+        ORDER BY e.ordinal LIMIT 1
+    """), {"mission": mission}).one_or_none()
+    return None if row is None else Prompt(*row)
+
+
+def request_replay(connection: Connection, kid: UUID, key: UUID) -> Attempt | None:
+    row = connection.execute(text("""
+        SELECT a.id, a.exercise_id, a.phase, a.answer, a.verdict, a.submitted_at
+        FROM public.mission_attempt_requests r JOIN public.mission_attempts a ON a.id = r.attempt_id
+        WHERE r.kid_id = :kid AND r.request_key = :key
+    """), {"kid": kid, "key": key}).one_or_none()
+    return None if row is None else Attempt(*row)
+
+
+def phase_replay(connection: Connection, exercise: UUID, phase: int) -> Attempt | None:
+    row = connection.execute(text("""
+        SELECT id, exercise_id, phase, answer, verdict, submitted_at
+        FROM public.mission_attempts WHERE exercise_id = :exercise AND phase = :phase
+    """), {"exercise": exercise, "phase": phase}).one_or_none()
+    return None if row is None else Attempt(*row)
+
+
+def record_request(connection: Connection, kid: UUID, key: UUID, attempt: UUID) -> None:
+    connection.execute(text("""
+        INSERT INTO public.mission_attempt_requests (kid_id, request_key, attempt_id)
+        VALUES (:kid, :key, :attempt)
+    """), {"kid": kid, "key": key, "attempt": attempt})
+
+
+def save(
+    connection: Connection, exercise: UUID, phase: int, answer: str, verdict: Verdict, now: datetime,
+) -> Attempt:
+    attempt = Attempt(uuid4(), exercise, phase, answer, verdict, now)
+    connection.execute(text("""
+        INSERT INTO public.mission_attempts (id, exercise_id, phase, answer, verdict, submitted_at)
+        VALUES (:id, :exercise, :phase, :answer, :verdict, :now)
+    """), {"id": attempt.id, "exercise": exercise, "phase": phase, "answer": answer,
+           "verdict": verdict, "now": now})
+    return attempt
+
+
+def record_daily_review(
+    connection: Connection, kid: UUID, rule: ExerciseRule, day: date, attempt: UUID,
+    rating: ReviewRating,
+) -> None:
+    connection.execute(text("""
+        INSERT INTO public.mission_topic_reviews (
+            kid_id, curriculum_id, taxonomy_version, topic_id, review_date, attempt_id, rating
+        ) VALUES (:kid, :curriculum, :taxonomy, :topic, :day, :attempt, :rating)
+        ON CONFLICT DO NOTHING
+    """), {"kid": kid, "curriculum": rule.curriculum, "taxonomy": rule.taxonomy,
+           "topic": rule.topic, "day": day, "attempt": attempt, "rating": rating})
+
+
+def complete(connection: Connection, mission: UUID, now: datetime) -> int:
+    connection.execute(text("""
+        UPDATE public.missions SET status = 'completed', completed_at = :now WHERE id = :mission
+    """), {"mission": mission, "now": now})
+    mistakes: int = connection.execute(text("""
+        SELECT count(*) FROM public.mission_attempts a
+        JOIN public.mission_exercises e ON e.id = a.exercise_id
+        WHERE e.mission_id = :mission AND a.verdict = 'incorrect'
+    """), {"mission": mission}).scalar_one()
+    return mistakes
+
+
+def reward(connection: Connection, family: UUID, kid: UUID, mission: UUID) -> Reward | None:
+    row = connection.execute(text("""
+        SELECT amount, balance_after FROM public.economy_entry
+        WHERE family_id = :family AND kid_id = :kid
+          AND cause_type = 'mission_complete' AND cause_id = :mission
+    """), {"family": family, "kid": kid, "mission": mission}).one_or_none()
+    return None if row is None else Reward(*row)

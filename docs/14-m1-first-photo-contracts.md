@@ -86,6 +86,7 @@ exercise/attempt bodies and use illustrative reward amounts, not policy defaults
 | `POST /documents/{document_id}/discard` | `200` discarded document; no receipt | `409 already_confirmed` |
 | `GET /kid/practice` | `200` waiting/ready view or started mission summary | `401 unauthorized` for invalid, expired or consumed credentials as applicable |
 | `POST /kid/missions` | `201` started mission or `200` persisted replay; date is server-resolved | `409 waiting_for_confirmation` |
+| `GET /kid/missions/{mission_id}/progress` | `200` current prompt and phase, or the completed status and committed reward | `404 not_found` for another child or family |
 | `POST /kid/missions/{mission_id}/exercises/{exercise_id}/attempts` | `201` attempt/verdict or `200` persisted replay | `409 mission_closed`, `409 idempotency_conflict`, `422 invalid_answer` |
 | `GET /documents/{document_id}/result` | `200` linked result when committed; before completion `200` with `status: pending` on a confirmed document | `404 not_found` for unconfirmed, erased or unauthorized scope |
 | `GET /kid/treasury` | `200` committed balance and the kid's ledger view | `401 unauthorized` |
@@ -202,6 +203,17 @@ persists the selected receipt, Berlin practice date, ordered exercise identities
 and private verifier snapshots in one transaction. Re-entry and repeated start
 return the persisted mission. The exercise runner and attempt submission are
 separate slices. The child's treasury shows the committed balance.
+
+Numeric attempt submissions carry `answer` and `phase` (1 for the first try,
+2 for the retry). German decimal commas and grouped thousands are parsed
+exactly; malformed input creates no attempt. The frozen integer rule compares
+by value, and the persisted answer is an integer or a reduced fraction.
+The same phase and normalized input replay the same recorded verdict; changing
+input for a used key or phase conflicts. A second incorrect attempt reveals
+the saved answer. The first resolved attempt for a topic on a Berlin date
+records the daily scheduling input; subsequent attempts keep their own
+verdicts without recording another daily review. The final resolved exercise
+and its ledger grant commit together.
 
 Prove both correct and incorrect confirmed inputs yield one 12-exercise topic
 block and the parent result joins back to the same receipt/document. Cover

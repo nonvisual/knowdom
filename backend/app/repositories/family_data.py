@@ -69,10 +69,21 @@ def export_json(connection: Connection, family: UUID) -> str:
                 SELECT jsonb_build_object(
                     'id', m.id, 'kid_id', m.kid_id, 'source_receipt_id', m.source_receipt_id,
                     'practice_date', m.practice_date, 'status', m.status, 'started_at', m.started_at,
+                    'completed_at', m.completed_at,
                     'topic_id', m.topic_id, 'exercises', ARRAY(
                         SELECT jsonb_build_object(
                             'id', e.id, 'parameters', e.parameters, 'rule_version', e.rule_version,
-                            'template_version', e.template_version, 'verifier_version', e.verifier_version
+                            'template_version', e.template_version, 'verifier_version', e.verifier_version,
+                            'attempts', ARRAY(
+                                SELECT jsonb_build_object(
+                                    'id', a.id, 'phase', a.phase, 'answer', a.answer,
+                                    'verdict', a.verdict, 'submitted_at', a.submitted_at,
+                                    'review_date', r.review_date, 'review_rating', r.rating
+                                )
+                                FROM public.mission_attempts a
+                                LEFT JOIN public.mission_topic_reviews r ON r.attempt_id = a.id
+                                WHERE a.exercise_id = e.id ORDER BY a.phase
+                            )
                         )
                         FROM public.mission_exercises e WHERE e.mission_id = m.id ORDER BY e.ordinal
                     )

@@ -3,6 +3,7 @@ from random import Random
 
 from sympy import Add, Integer
 
+from app.core.numeric_grading import NUMERIC_INTEGER_RULE
 from app.services.generation.a4 import (
     A4_TEMPLATE_VERSION,
     A4Draft,
@@ -12,7 +13,7 @@ from app.services.generation.a4 import (
 from app.taxonomy.catalog import NumericConstraints
 
 A4_VERIFIER_VERSION = "exact-arithmetic.v1"
-A4_RULE_VERSION = "numeric-integer.v1"
+A4_RULE_VERSION = NUMERIC_INTEGER_RULE
 A4_BLOCK_SIZE = 12
 _CANDIDATE_LIMIT = 4 * A4_BLOCK_SIZE
 
