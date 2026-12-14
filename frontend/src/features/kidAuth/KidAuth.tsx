@@ -7,7 +7,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import "./KidAuth.css";
-import { KidHome, restoreKidHome } from "./KidHome";
+import { KidHome, restoreKidHome, type MissionRunner } from "./KidHome";
 
 type Screen = (KidSession & { home?: KidHomeView }) | { status: "unavailable" };
 type Message = "tablet.error" | "tablet.badCode" | "tablet.badPin" | "tablet.pinLocked";
@@ -23,7 +23,9 @@ export async function restoreKidSession(): Promise<Screen> {
   }
 }
 
-export function KidAuth({ locale, initial }: { locale: Locale; initial: Promise<Screen> }) {
+export function KidAuth({ locale, initial, Runner }: {
+  locale: Locale; initial: Promise<Screen>; Runner: MissionRunner;
+}) {
   const [screen, setScreen] = useState(use(initial));
   const [selected, setSelected] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -123,7 +125,8 @@ export function KidAuth({ locale, initial }: { locale: Locale; initial: Promise<
         )}
         {screen.status === "unlocked" && <>
           <p ref={watchExpiry} role="status">{t(locale, "tablet.unlocked")}</p>
-          <KidHome locale={locale} initial={screen.home} onUnauthorized={() => setScreen(locked)} />
+          <KidHome locale={locale} initial={screen.home} Runner={Runner}
+            onUnauthorized={() => { setSelected(false); setScreen(locked); }} />
           <button className="kd-button" disabled={busy} onClick={() => void lock()}>
             {t(locale, "tablet.lock")}
           </button>
