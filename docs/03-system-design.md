@@ -1,9 +1,7 @@
 # System Design
 
-Status: v1.0 core architecture; deployment/platform selection pending owner decision.
-Each ADR states its decision, rationale, and revisit conditions. The hosting labels
-in the context diagram are candidates, not an approved deployment. Implementation
-follows Phase 0 in [docs/06-mvp-scope.md](06-mvp-scope.md).
+Status: v1.0 core architecture. The diagram shows the [hosted pilot target](#hosted-pilot-f-001f-026),
+not a live deployment. See [MVP scope](06-mvp-scope.md) for rollout gates.
 
 ## Context
 
@@ -13,15 +11,20 @@ flowchart LR
     P[Parent phone - photo review, signals, weekly digest]
     K[Kid tablet - missions, kingdom]
   end
-  SPA[React SPA - static hosting candidate]
-  API[FastAPI - EU compute candidate]
+  subgraph OVHcloud Germany VPS-1
+  SPA[React SPA]
+  API[FastAPI]
   W[Worker - procrastinate on Postgres]
-  Q[(Postgres - EU region candidate)]
-  LLMP[LLM provider port - EU region]
+  Q[(Postgres)]
   V[SymPy verifier - in-process]
-  subgraph Ephemeral
-    PH[EU photo object storage - retention window]
   end
+  LLMP[LLM provider port - EU region]
+  subgraph Scaleway Paris
+    PH[Private temporary photos and drafts]
+    B[Private encrypted backups]
+  end
+  Q -->|Filtered logical export| B
+  API --> PH
   P --> SPA --> API
   K --> SPA
   API --> Q
@@ -680,11 +683,9 @@ co-located; file size limits per AGENTS.md.
 
 ## Runtime and deployment
 
-**Platform decision pending.** Separate the synthetic-data proof of concept (PoC)
-from the later consented-family pilot. The PoC should have **$0 fixed hosting cost**,
-using local development or free tiers; paid always-on services are not a prerequisite
-for demonstrating the loop. Render + Supabase Pro is a *later pilot candidate*, not
-an approved vendor choice. Do not equate any vendor's EU *primary region* with
+**Local synthetic proof of concept (PoC): $0 fixed hosting cost.** DEC-010 and
+DEC-019 keep M1 runnable locally with temporary PostgreSQL tables. The hosted
+pilot design below applies separately. An EU region alone does not establish
 EU-only processing.
 
 ### Cheapest PoC options (synthetic data only)
@@ -707,25 +708,43 @@ which can call the live FastAPI service; the API still needs Postgres, job
 processing, private photo handling and scheduled retention. A static-site-only
 deployment cannot implement the schoolwork-to-practice loop.
 
-For a complete low-cost hosted stack without relying on free-instance availability,
-evaluate **one small EU VPS** running frontend, FastAPI, Postgres and worker behind
-HTTPS. **OVHcloud Germany VPS-1 is a candidate, not a selection**: the advertised
-starting price is €4.53/month including German VAT for 2 vCores, 4 GB RAM and
-40 GB NVMe, with a daily backup; confirm the chosen EU location, commitment,
-renewal price and checkout total. Independent hands-on review finds good
-entry-level value but self-managed operations, limited backup history and
-standard support intended for autonomous customers. The included backup is
-replicated within the same datacentre, not an independent disaster-recovery
-copy. Other EU VPS plans remain alternatives; compare available configurations
-and benchmark the *whole* workload before choosing. Docker Compose can define
-the app, worker, Postgres and web proxy on one host; Coolify is an optional
-self-hosted deployment UI, not a substitute for backups or security management.
-Avoid a separate object store initially only if a private, non-CDN photo path
-on encrypted local storage can pass the actual retention, erasure, backup and
-EU-processing gates. A single VM is a single point of failure, requires OS
-patching, monitoring and off-host backups, and is **not** an approved pilot
-deployment until those gates pass. The base VM price excludes independent
-backups, domain, transactional email and model inference.
+### Hosted pilot (F-001/F-026)
+
+[DEC-024](09-decision-log.md#dec-024--keep-pilot-worksheets-outside-ovhcloud-system-backups)
+selects **OVHcloud VPS-1 in Germany** (2 vCores, 4 GB RAM, 40 GB NVMe).
+Run the frontend, FastAPI, Postgres and worker behind HTTPS on one host with
+Docker Compose. The operator owns patching, monitoring and recovery from loss
+of this single server.
+
+The [daily OVHcloud backup](https://www.ovhcloud.com/de/vps/vps-backup/)
+copies the system disk. [PostgreSQL table exclusions](https://www.postgresql.org/docs/current/app-pgdump.html)
+only filter logical exports. Database files and transaction logs can still
+contain deleted bytes. Use two private Scaleway Paris buckets with separate
+access and retention rules:
+
+- **Temporary content:** Stream approved photos and raw extraction drafts to
+  encrypted, non-versioned storage. Keep only opaque references and lifecycle
+  metadata in Postgres and jobs until confirmation. Keep payloads out of proxy
+  buffers on disk, temporary files, swap and logs. Under [DEC-020](14-m1-first-photo-contracts.md),
+  block reads and commits one hour after upload, even on retry. Purge both
+  payloads at that deadline or an earlier scheduled terminal purge. Enforce
+  expiry in the app independently of bucket cleanup.
+- **Recovery:** Encrypt filtered logical exports of durable data before upload.
+  Keep temporary payloads out of exports. Before reopening a restored service,
+  reconcile deletions and expired references, including queued jobs. Never
+  restore an erased family or restart extraction for a missing object.
+
+Object writes cannot commit in the same transaction as the job. Test interrupted
+uploads, orphan cleanup after database rollback, duplicate delivery, and late
+worker writes after erasure. With synthetic markers, verify both a mounted VPS
+backup and a restored export contain neither photo nor raw draft content.
+
+**Planning estimate (2026-12-14):** [VPS-1](https://www.ovhcloud.com/de/vps/vps-deutschland/)
+from €4.53 plus [Scaleway Standard Multi-AZ](https://www.scaleway.com/en/pricing/storage/)
+at €0.01606/GB-month before VAT for 1 GB temporary and 10 GB backup storage:
+**about €4.74/month including German VAT**. Excludes traffic, domain, email,
+inference and operator time. The [additional disk](https://www.ovhcloud.com/de/vps/options/)
+alternative starts at €2.56/month extra but preserves single-database writes.
 
 ### Vision inference candidates (researched 2026-12-13; M1 selects OpenAI)
 
@@ -798,7 +817,7 @@ requirements.
 
 Prices are public list prices, approximate monthly fixed floors in provider billing
 currencies, before tax, usage overages, email, model inference, domain, and any
-separate storage. The OVHcloud VPS candidate above is a lower fixed-cost
+separate storage. The OVHcloud VPS selected above is a lower fixed-cost
 alternative to these managed-service combinations; its backup and operator
 costs are not included in its base VM price. Confirm pricing and workload size
 before provisioning.
@@ -835,21 +854,20 @@ private in-app parent previews remain on-device in the capture flow.
 
 **Decision gates before real pilot data:**
 
-1. Owner chooses the platform and budget ceiling; record rationale and alternatives
-   in [the human decision log](09-decision-log.md), then replace the candidate
-   labels, this comparison, and the README stack summary with the approved setup.
+1. Confirm German availability, commitment, renewal and checkout total. Obtain
+   owner approval of the budget ceiling before provisioning.
 2. Verify each vendor's actual processing route and DPA/subprocessors for the
    photo, derived records, logs, support, backups, email, push, and inference.
    EU primary storage does not prove EU-only processing; obtain legal/privacy
    review before asserting compliance. If the photo route cannot be verified,
    disable real-photo upload; DEC-006 removed the manual-entry fallback.
-3. Decide and verify a private EU photo path that does not distribute bytes to
+3. Verify the private EU photo path does not distribute bytes to
    global caches; do not issue browser-accessible signed image URLs before proving
-   caching/residency. Prefer a non-versioned bucket and authorized API-streamed
+   caching/residency. Use the non-versioned bucket and authorized API-streamed
    previews with `Cache-Control: no-store`, subject to owner approval and a tested
    processing path. Verify deletion including CDN, versions, browser caches and
-   provider backups. Prove the seven-day
-   absolute expiry and 24-hour post-confirmation deletion on the selected platform.
+   provider backups. Prove the one-hour upload deadline and earlier terminal
+   purges on the selected platform, including when extraction stalls.
 4. Choose an EU-compatible transactional email route for recovery, digest and
    fallback reminders (including DNS/SPF/DKIM, webhook and deletion policy);
    verify push endpoint/subprocessor implications and provide opt-out. A
@@ -901,6 +919,6 @@ classification for auth/migrations/deps.
    [DEC-013](09-decision-log.md#dec-013--brandenburg-for-mvp-with-future-parent-curriculum-selection).
 4. Git hosting workflow details: GitHub Actions + merge queue config, branch protection,
    issue templates (repo currently targets `github.com/nonvisual/knowledom`).
-5. Deployment vendor/plan and EU processing-route proof for every service (above);
+5. Budget approval and EU processing-route proof for every service (above);
    resolve before provisioning pilot infrastructure, not before the local
    synthetic M1 checkpoint (DEC-010).

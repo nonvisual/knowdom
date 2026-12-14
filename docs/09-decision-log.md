@@ -622,3 +622,25 @@ Each entry must include:
   outside this exception.
 - **References:** [M1 milestone](https://github.com/nonvisual/knowdom/milestone/1),
   [verification charter](05-verification-charter.md#step-4--risk-based-auto-merge-gates).
+
+### DEC-024 — Keep pilot worksheets outside OVHcloud system backups
+
+- **Date:** 2026-12-14
+- **Decision owner:** Vladimir Fux (maintainer, hosting and backup discussion).
+- **Context:** F-001/F-026 requires temporary worksheets and raw extraction drafts
+  to expire. PostgreSQL dump filters cannot exclude tables from a VPS disk backup.
+- **Options considered:** Hetzner CX23 with optional backups disabled; OVHcloud
+  VPS-1 with PostgreSQL on an excluded additional disk; or VPS-1 with temporary
+  payloads in private EU object storage.
+- **Decision:** Target OVHcloud VPS-1 in Germany for the hosted pilot. Use separate
+  private Scaleway Paris buckets for temporary photos and drafts, and for encrypted
+  logical backups of durable data. Keep temporary payloads off the VPS disk.
+- **Rationale:** Usage-based storage costs less at pilot scale than renting another
+  disk. Deleting a worksheet does not depend on expiry of a whole-server backup.
+- **Consequences:** Verify cross-service failures, erasure and recovery before
+  launch. DEC-019 still governs local synthetic uploads. This selection neither
+  authorizes provisioning or real-family processing nor changes DEC-009 inference.
+  Revisit if processing, deletion, reliability or budget requirements cannot be met.
+- **References:** [Hosted pilot design](03-system-design.md#hosted-pilot-f-001f-026),
+  [local upload issue #33](https://github.com/nonvisual/knowdom/issues/33),
+  [family erasure issue #36](https://github.com/nonvisual/knowdom/issues/36).
