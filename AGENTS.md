@@ -39,7 +39,8 @@ Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) and
 for every PR, including ones opened by a command or tool. Start with what changes and
 why it matters. State any decision or approval needed before the checks.
 
-Use the read-only reviewer defined in
+Only after required CI passes on the current head and required artifacts are available,
+start the read-only reviewer defined in
 [`.opencode/agents/reviewer.md`](.opencode/agents/reviewer.md) and follow
 [docs/10-pr-review-agent.md](docs/10-pr-review-agent.md). Reviewers may inspect code,
 run approved verification commands, and post their report as a PR comment; they must

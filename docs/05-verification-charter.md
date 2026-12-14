@@ -41,6 +41,9 @@ Static gates (all blocking, all with instructive error messages that name the fi
 | Custom AST check: raw SQL outside repositories | Data access boundary | "Extend the repository" |
 | import-linter contracts (docs/03 table) | Layer boundaries incl. `core` imports nothing | Contract name + violating import |
 | ESLint: no direct `fetch` outside `src/api` | Frontend boundary | "Use the typed API client" |
+| ESLint: feature JSX/TSX views cannot import runtime API values or access browser storage | DEC-025 | Use a feature query/action or session owner; type-only imports are allowed |
+| ESLint: no React reducer or XState machine/actor construction in mission views | DEC-025 | Send events to the session runner |
+| ESLint: feature function complexity ≤ 20, nesting depth ≤ 3 | DEC-025 | Extract a named decision or use guard clauses |
 | ESLint: no `useEffect` in feature components | Footgun ban (Tan's) | "Move loading into the query loader, effects into the XState machine or an event handler" |
 | ESLint: no `any`, `tsc --strict` | Types | — |
 | CI: i18n key parity (`de` + `en`, no unused keys) | Internationalizability | Missing key listed with file |

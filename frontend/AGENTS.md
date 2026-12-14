@@ -27,6 +27,7 @@ Trace a changed action through failure, retry and reload. Who restores the sessi
 interprets the response and chooses the next screen? If the view coordinates all
 three, identify the misplaced decision and the owner that should handle it.
 
-`knowdom check` runs [ESLint](eslint.config.mjs) for import boundaries, direct
-network access and `useEffect` restrictions. A green lint result does not prove
-state ownership. Check the relevant behavior tests and the affected F-ID flow.
+`knowdom check` runs [ESLint](eslint.config.mjs) and its [fixtures](tools/frontend-rules.test.mjs).
+Feature JSX/TSX files are views: keep runtime API imports and browser storage in
+non-view modules. Mission views consume the runner rather than creating machines,
+actors or reducers. Lint cannot prove transition correctness; check the affected F-ID flow.

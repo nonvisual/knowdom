@@ -1,68 +1,11 @@
-import { useState, type FormEvent } from "react";
-
-import { issuePairing, setupPin } from "../../api/kidAuth";
-import { RequestError } from "../../api/onboarding";
 import { t, type Locale } from "../../shared/i18n/messages";
+import { useTabletSetup } from "./useTabletSetup";
 
 type Props = { locale: Locale; token: () => string | null; onUnauthorized: () => void };
-type Message =
-  | "tablet.pinReady" | "tablet.setFirst" | "tablet.copied" | "tablet.error" | "tablet.pinMismatch";
 
 export function TabletSetup({ locale, token, onUnauthorized }: Props) {
-  const [busy, setBusy] = useState(false);
-  const [pinReady, setPinReady] = useState(false);
-  const [message, setMessage] = useState<Message>();
-  const [code, setCode] = useState<string>();
-  const [visible, setVisible] = useState(false);
-
-  async function run(action: (access: string) => Promise<void>) {
-    const access = token();
-    if (!access) {
-      onUnauthorized();
-      return;
-    }
-    setBusy(true);
-    setMessage(undefined);
-    try {
-      await action(access);
-    } catch (error) {
-      if (error instanceof RequestError && error.status === 401) onUnauthorized();
-      else if (error instanceof RequestError && error.code === "pin_already_set") {
-        setPinReady(true);
-        setMessage("tablet.pinReady");
-      } else if (error instanceof RequestError && error.status === 404) setMessage("tablet.setFirst");
-      else setMessage("tablet.error");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const pin = String(data.get("pin"));
-    if (pin !== data.get("confirmation")) {
-      setMessage("tablet.pinMismatch");
-      return;
-    }
-    form.reset();
-    void run(async (access) => {
-      await setupPin(access, { pin });
-      setPinReady(true);
-      setMessage("tablet.pinReady");
-    });
-  }
-
-  async function copy(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setMessage("tablet.copied");
-    } catch {
-      setVisible(true);
-    }
-  }
-
+  const { busy, pinReady, message, code, visible, setVisible, generate, save, copy } =
+    useTabletSetup(token, onUnauthorized);
   const messages = {
     "tablet.pinReady": t(locale, "tablet.pinReady"),
     "tablet.setFirst": t(locale, "tablet.setFirst"),
@@ -89,12 +32,7 @@ export function TabletSetup({ locale, token, onUnauthorized }: Props) {
           <button className="kd-button">{t(locale, "tablet.savePin")}</button>
         </fieldset>
       </form>}
-      <p><button className="kd-button" disabled={busy} onClick={() => void run(async (access) => {
-        setVisible(false);
-        setCode(undefined);
-        setCode(await issuePairing(access));
-        setPinReady(true);
-      })}>{t(locale, "tablet.generate")}</button></p>
+      <p><button className="kd-button" disabled={busy} onClick={generate}>{t(locale, "tablet.generate")}</button></p>
       {code && <>
         <p>{t(locale, "tablet.codeReady")}</p>
         <button className="kd-button" onClick={() => void copy(code)}>{t(locale, "tablet.copy")}</button>

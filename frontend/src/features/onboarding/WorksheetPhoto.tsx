@@ -1,14 +1,8 @@
-import { useState, type ChangeEvent, type FormEvent } from "react";
-
-import { RequestError } from "../../api/onboarding";
-import { uploadApprovedPhoto } from "../../api/photoUpload";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { prepareWorksheet, worksheetImageTypes } from "./prepareWorksheet";
+import { worksheetImageTypes } from "./prepareWorksheet";
+import { useWorksheetPhoto } from "./useWorksheetPhoto";
 import { WorksheetReview } from "./WorksheetReview";
 import "./WorksheetPhoto.css";
-
-type Candidate = Awaited<ReturnType<typeof prepareWorksheet>>;
-type Stage = "choose" | "preparing" | "preview" | "sending" | "stopped" | "queued";
 
 export function WorksheetPhoto({ locale, kidId, token, onUnauthorized }: {
   locale: Locale;
@@ -16,68 +10,13 @@ export function WorksheetPhoto({ locale, kidId, token, onUnauthorized }: {
   token: () => string | null;
   onUnauthorized: () => void;
 }) {
-  const documentKey = `knowdom.worksheet.${kidId}`;
-  const [documentId, setDocumentId] = useState(() => sessionStorage.getItem(documentKey));
-  const [stage, setStage] = useState<Stage>(documentId ? "queued" : "choose");
-  const [candidate, setCandidate] = useState<Candidate>();
-  const [approved, setApproved] = useState(false);
-  const [error, setError] = useState<"photo.invalid" | "photo.uploadError" | "photo.duplicate">();
+  const { stage, documentId, candidate, approved, setApproved, error, clear, select, submit } =
+    useWorksheetPhoto(kidId, token, onUnauthorized);
   const errors = {
     "photo.invalid": t(locale, "photo.invalid"),
     "photo.uploadError": t(locale, "photo.uploadError"),
     "photo.duplicate": t(locale, "photo.duplicate"),
   };
-
-  function clear(next: "choose" | "stopped" | "queued") {
-    if (next !== "queued") {
-      sessionStorage.removeItem(documentKey);
-      setDocumentId(null);
-    }
-    setCandidate(undefined);
-    setApproved(false);
-    setError(undefined);
-    setStage(next);
-  }
-
-  async function select(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    if (!file || stage !== "choose") return;
-    setStage("preparing");
-    setError(undefined);
-    try {
-      setCandidate(await prepareWorksheet(file));
-      setStage("preview");
-    } catch {
-      setError("photo.invalid");
-      setStage("choose");
-    }
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (stage !== "preview" || !candidate || !approved) return;
-    const access = token();
-    if (!access) {
-      onUnauthorized();
-      return;
-    }
-    setStage("sending");
-    setError(undefined);
-    try {
-      const upload = await uploadApprovedPhoto(access, kidId, candidate);
-      sessionStorage.setItem(documentKey, upload.document_id);
-      setDocumentId(upload.document_id);
-      clear("queued");
-    } catch (failure) {
-      if (failure instanceof RequestError && failure.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      setError(failure instanceof RequestError && failure.code === "duplicate_photo"
-        ? "photo.duplicate" : "photo.uploadError");
-      setStage("preview");
-    }
-  }
 
   return (
     <div className="worksheet-photo kd-form-stack">
