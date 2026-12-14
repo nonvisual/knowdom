@@ -134,9 +134,41 @@ verdict and required checks, protect the target branch against bypass, and reval
 requirements at merge (preferably through the merge queue). This document does not claim
 those settings are already configured.
 
-Human review is also required for any escalation in the reviewer contract, any material
-decision-log change, and any issue whose intent or acceptance criteria cannot be
-assessed reliably. Never auto-merge a PR that changes the merge policy or its enforcement.
+Human review is also required for escalations in the reviewer contract, material
+decision-log changes, and issues whose intent or acceptance criteria cannot be assessed
+reliably. Never auto-merge a PR that changes the merge policy or its enforcement.
+
+### Remaining M1 issues (DEC-023)
+
+[DEC-023](09-decision-log.md#dec-023--one-time-merge-authorization-for-the-remaining-m1-issues)
+replaces separate human approval for Tiers 2 and 3 for issues
+**#36, #37, #39, #40, #41, #42, #43, #44, #45 and #46** only. The authorization is for
+the acceptance criteria approved at the time of the decision. It expires on issue closure
+and does not resume if reopened. Independent review covers the artifacts at every tier;
+Tier 2 retains its 30-minute cooldown. A new human-owned decision or expanded scope
+blocks automatic merge. The policy and its enforcement always require human approval.
+
+Before putting this exception into service:
+
+1. Require CI, up-to-date branch verification and an independent reviewer check in
+   GitHub. Give implementation and merge automation no ruleset bypass. Use the merge
+   queue if available; otherwise require strict up-to-date status checks.
+2. The reviewer check must come from a trusted integration that the implementer cannot
+   impersonate. Verify that the PR closes exactly one listed, still-authorized issue,
+   inspect the mechanical tier and required evidence, and require `APPROVE` for the
+   current head from the independent reviewer. Labels, PR prose, and verdict comments
+   from the implementation identity cannot establish eligibility.
+3. Before enabling automatic merge, exercise the live enforcement on test PRs. Verify
+   that missing or failed CI, a missing or stale review, an ineligible issue, and an
+   approval from the implementation identity cannot merge. Verify that an eligible PR
+   with all requirements satisfied can merge. Record the results with the enforcement
+   PR. Until this succeeds, use the default merge policy above.
+
+Take the remaining issues in dependency order, one PR at a time. Fix failed checks or
+review blockers and get a new review after the head changes. Missing external proof
+blocks only the issues that require it: #45 needs independently verified EU routing
+before its live synthetic smoke test, while #46 can complete its local journey
+independently. Both are required for M1 exit.
 
 ## References and rationale
 
