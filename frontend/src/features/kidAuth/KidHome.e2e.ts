@@ -1,13 +1,12 @@
 import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import type { BrowserContext, Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 
 const worksheet = new URL("../../../../docs/fixtures/m1-a4-single-error/worksheet.png", import.meta.url);
 
-test("the child waits for confirmation and resumes the same saved mission @F-012", async ({
-  page, context,
-}, testInfo) => {
+async function prepareMission(page: Page, context: BrowserContext, testInfo: TestInfo) {
   const { KNOWDOM_TEST_PARENT_EMAIL: email, KNOWDOM_TEST_PARENT_PASSWORD: password } = process.env;
   if (!email || !password) throw new Error("Missing synthetic parent fixture");
   const pin = String(randomInt(10_000)).padStart(4, "0");
@@ -57,17 +56,85 @@ test("the child waits for confirmation and resumes the same saved mission @F-012
   await kid.getByRole("button", { name: "Check for practice" }).click();
   await expect(start).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-ready.png") });
+  return { kid, pin, start };
+}
 
+test("the child waits for confirmation and resumes the same saved mission @F-012", async ({
+  page, context,
+}, testInfo) => {
+  const { kid, start } = await prepareMission(page, context, testInfo);
   const started = kid.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/kid/missions"));
   await start.click();
   const saved = await started;
   expect(saved.status()).toBe(201);
   const snapshot: unknown = await saved.json();
-  await expect(kid.getByText("Practice saved. Exercises: 12")).toBeVisible();
+  await expect(kid.getByRole("heading", { name: "Addition practice" })).toBeVisible();
   const resumed = kid.waitForResponse((response) => response.url().endsWith("/kid/practice"));
   await kid.reload();
   expect(await (await resumed).json()).toMatchObject({ status: "started", mission: snapshot });
   await expect(kid.getByText("Practice saved. Exercises: 12")).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-resumed.png") });
+});
+
+function additionTotal(calculation: string | null) {
+  if (!calculation) throw new Error("Missing addition prompt");
+  return calculation.split(" + ").reduce((sum, operand) => sum + Number(operand.replaceAll(".", "")), 0);
+}
+
+test("numeric practice resumes the retry, reveals the answer and shows a committed reward @F-013", async ({
+  page, context,
+}, testInfo) => {
+  const { kid, pin, start } = await prepareMission(page, context, testInfo);
+  const answer = kid.getByLabel("Your answer", { exact: true });
+  const submit = kid.getByRole("button", { name: "Check answer", exact: true });
+  const next = kid.getByRole("button", { name: "Continue", exact: true });
+  const calculation = kid.getByRole("img", { name: /^\d.* \+ \d/ });
+  const reward = kid.getByText(/^Coins earned: /);
+
+  await start.click();
+  await expect(calculation).toBeVisible();
+  const first = await calculation.getAttribute("aria-label");
+  await answer.fill("0");
+  await submit.click();
+  await expect(kid.getByText(/Try once more/)).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  await kid.getByRole("button", { name: "Lock tablet", exact: true }).click();
+  await kid.getByRole("button", { name: "My profile" }).click();
+  await kid.getByLabel("Four-digit PIN").fill(pin);
+  await kid.getByRole("button", { name: "Unlock", exact: true }).click();
+  await kid.getByRole("button", { name: "Continue practice" }).click();
+  await expect(calculation).toHaveAttribute("aria-label", first ?? "");
+  await expect(answer).toHaveValue("");
+  await expect(kid.getByText(/Carry any tens/)).toBeVisible();
+  await kid.screenshot({ path: testInfo.outputPath("runner-retry.png") });
+
+  await answer.fill("0");
+  await submit.click();
+  const germanNumber = new Intl.NumberFormat("de-DE");
+  await expect(kid.getByText(`The answer is: ${germanNumber.format(additionTotal(first))}`)).toBeVisible();
+  await expect(reward).toHaveCount(0);
+  await kid.screenshot({ path: testInfo.outputPath("runner-reveal.png") });
+  await next.click();
+
+  for (let exercise = 1; exercise < 12; exercise++) {
+    const total = additionTotal(await calculation.getAttribute("aria-label"));
+    await answer.fill(String(total));
+    await expect(reward).toHaveCount(0);
+    await submit.click();
+    await expect(kid.getByText("Correct!", { exact: true })).toBeVisible();
+    await expect(reward).toHaveCount(0);
+    await next.click();
+  }
+
+  await expect(reward).toBeVisible();
+  await expect(reward).toHaveCSS("opacity", "1");
+  const earned = Number((await reward.textContent())?.split(": ")[1]);
+  expect(earned).toBeGreaterThan(0);
+  await kid.screenshot({ path: testInfo.outputPath("runner-reward.png") });
+  await kid.getByRole("button", { name: "Back to the kingdom" }).click();
+  await expect(kid.getByText(`Coins: ${100 + earned}`, { exact: true })).toBeVisible();
+  await kid.reload();
+  await expect(kid.getByText(`Coins: ${100 + earned}`, { exact: true })).toBeVisible();
+  await expect(reward).toHaveCount(0);
 });

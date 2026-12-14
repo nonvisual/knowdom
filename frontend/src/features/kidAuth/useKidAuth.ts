@@ -81,6 +81,6 @@ export function useKidAuth(initial: Promise<Screen>) {
 
   return {
     screen, selected, setSelected, busy, message, submit, lock, retry, watchExpiry,
-    onUnauthorized: () => setScreen(locked),
+    onUnauthorized: () => { setSelected(false); setScreen(locked); },
   };
 }

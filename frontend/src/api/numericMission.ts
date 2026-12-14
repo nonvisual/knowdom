@@ -1,0 +1,61 @@
+import { z } from "zod";
+
+import type { paths } from "./generated";
+import { request, requestResponse } from "./onboarding";
+
+type Submit = paths["/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/attempts"]["post"];
+const phase = z.union([z.literal(1), z.literal(2)]);
+const reward = z.object({ amount: z.int().nonnegative(), balance_after: z.int().nonnegative() });
+const prompt = z.object({
+  exercise_id: z.uuid(),
+  phase,
+  parameters: z.object({
+    layout: z.literal("column"), operation: z.literal("addition"),
+    operands: z.array(z.int().min(10).max(99999)).min(2).max(3),
+  }),
+});
+const progress = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("started"), prompt, reward: z.null() }),
+  z.object({ status: z.literal("completed"), prompt: z.null(), reward: reward.nullable() }),
+  z.object({ status: z.literal("expired"), prompt: z.null(), reward: z.null() }),
+]);
+const verdict = z.object({
+  attempt_id: z.uuid(),
+  exercise_id: z.uuid(),
+  ordinal: phase,
+  verdict: z.enum(["correct", "incorrect"]),
+  reveal_answer: z.string().regex(/^[0-9]{1,6}$/).nullable(),
+  progress,
+}).refine(({ verdict, ordinal, reveal_answer }) =>
+  (verdict === "incorrect" && ordinal === 2) === (reveal_answer !== null));
+
+export type MissionProgress = z.infer<typeof progress>;
+export type NumericVerdict = z.infer<typeof verdict> & { created: boolean };
+export type NumericPrompt = z.infer<typeof prompt>;
+
+function missionPath(id: string) {
+  return `/api/v1/kid/missions/${encodeURIComponent(id)}`;
+}
+
+export async function readNumericMission(id: string): Promise<MissionProgress> {
+  return progress.parse(await request(`${missionPath(id)}/progress`));
+}
+
+export async function submitNumericAnswer(
+  id: string, exercise: NumericPrompt, answer: string, key: string,
+): Promise<NumericVerdict> {
+  const body: Submit["requestBody"]["content"]["application/json"] = { answer, phase: exercise.phase };
+  const response = await requestResponse(
+    `${missionPath(id)}/exercises/${encodeURIComponent(exercise.exercise_id)}/attempts`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Knowdom-Tablet": "1", "Idempotency-Key": key },
+      body: JSON.stringify(body),
+    },
+  );
+  const result = verdict.parse(await response.json());
+  if (result.exercise_id !== exercise.exercise_id || result.ordinal !== exercise.phase) {
+    throw new Error("Verdict does not match the submitted exercise and phase.");
+  }
+  return { ...result, created: response.status === 201 };
+}

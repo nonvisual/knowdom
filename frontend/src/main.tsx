@@ -14,9 +14,12 @@ document.documentElement.lang = locale;
 const app = createRoot(root);
 if (import.meta.env.DEV && import.meta.env.VITE_KNOWDOM_SYNTHETIC_ONBOARDING === "1") {
   if (location.pathname === "/kid") {
-    void import("./features/kidAuth/KidAuth").then(({ KidAuth, restoreKidSession }) => {
+    void Promise.all([
+      import("./features/kidAuth/KidAuth"),
+      import("./features/mission/NumericRunner"),
+    ]).then(([{ KidAuth, restoreKidSession }, { NumericRunner }]) => {
       const initial = restoreKidSession();
-      app.render(<Suspense><KidAuth locale={locale} initial={initial} /></Suspense>);
+      app.render(<Suspense><KidAuth locale={locale} initial={initial} Runner={NumericRunner} /></Suspense>);
     });
   } else {
     void import("./features/onboarding/Onboarding").then(({ Onboarding, restoreOnboarding }) => {

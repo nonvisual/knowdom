@@ -27,14 +27,19 @@ export class RequestError extends Error {
 }
 
 export async function request(path: string, init?: RequestInit): Promise<unknown> {
+  const response = await requestResponse(path, init);
+  if (response.status === 204) return undefined;
+  return response.json();
+}
+
+export async function requestResponse(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, { ...init, cache: "no-store" });
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => undefined);
     const error = z.object({ code: z.string() }).safeParse(body);
     throw new RequestError(response.status, error.success ? error.data.code : undefined);
   }
-  if (response.status === 204) return undefined;
-  return response.json();
+  return response;
 }
 
 export async function signIn(login: Login): Promise<string> {

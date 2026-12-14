@@ -2,12 +2,13 @@ import os
 import socket
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from tempfile import TemporaryDirectory
 from time import monotonic
 
 DEFAULT_PROPERTY_SEED = 23
-ONBOARDING_FLOWS = {"F-001", "F-002", "F-005", "F-010", "F-012"}
+ONBOARDING_FLOWS = {"F-001", "F-002", "F-005", "F-010", "F-012", "F-013"}
 
 
 def verify_exercises() -> None:
@@ -48,17 +49,23 @@ def check(seed: int) -> None:
     try:
         subprocess.run([sys.executable, "-m", "tools.repository_hygiene"], check=True)
         subprocess.run(["ruff", "check", "backend", "tools"], check=True)
-        subprocess.run(["lint-imports"], check=True)
-        subprocess.run([sys.executable, "-m", "tools.backend_boundaries"], check=True)
-        subprocess.run(["mypy", "backend", "tools"], check=True)
-        subprocess.run([sys.executable, "-m", "tools.frontend_api_types", "--verify"], check=True)
-        subprocess.run(["npm", "--prefix", "frontend", "run", "check"], check=True)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            frontend = executor.submit(check_frontend)
+            subprocess.run(["lint-imports"], check=True)
+            subprocess.run([sys.executable, "-m", "tools.backend_boundaries"], check=True)
+            subprocess.run(["mypy", "backend", "tools"], check=True)
+            frontend.result()
         test(seed)
     finally:
         elapsed = monotonic() - start
         print(f"knowdom check duration: {elapsed:.2f} seconds (target: <30)", flush=True)
     if elapsed >= 30:
         raise RuntimeError("The fast gate took 30 seconds or longer. Fix the feedback loop.")
+
+
+def check_frontend() -> None:
+    subprocess.run([sys.executable, "-m", "tools.frontend_api_types", "--verify"], check=True)
+    subprocess.run(["npm", "--prefix", "frontend", "run", "check"], check=True)
 
 
 def e2e(flow: str) -> None:
@@ -73,7 +80,7 @@ def e2e(flow: str) -> None:
         if key in {"CI", "HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH"}
     }
     stack = (
-        onboarding_browser(start_worker=flow in {"F-002", "F-012"})
+        onboarding_browser(start_worker=flow in {"F-002", "F-012", "F-013"})
         if flow in ONBOARDING_FLOWS else nullcontext(dict[str, str]())
     )
     with TemporaryDirectory(prefix="knowdom-browser-") as cache, stack as browser_env:

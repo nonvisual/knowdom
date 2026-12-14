@@ -16,6 +16,7 @@ export function useKidHome(initial: KidHomeView | undefined, onUnauthorized: () 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(!initial);
   const [key] = useState(() => crypto.randomUUID());
+  const [running, setRunning] = useState(false);
 
   async function update(start: boolean) {
     setBusy(true);
@@ -24,6 +25,7 @@ export function useKidHome(initial: KidHomeView | undefined, onUnauthorized: () 
       if (start && view) {
         const mission = await startFirstMission(key);
         setView({ ...view, mission, status: mission.status });
+        setRunning(mission.status === "started");
       } else {
         setView(await readKidHome());
       }
@@ -35,5 +37,10 @@ export function useKidHome(initial: KidHomeView | undefined, onUnauthorized: () 
     }
   }
 
-  return { view, busy, error, update };
+  function returnHome() {
+    setRunning(false);
+    void update(false);
+  }
+
+  return { view, busy, error, update, running, resume: () => setRunning(true), returnHome };
 }
