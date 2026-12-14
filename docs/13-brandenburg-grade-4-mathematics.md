@@ -73,6 +73,9 @@ data. They are review checks across tasks rather than seven replacement topic ID
 - Distinguish written division (`A7`, Level D, p. 41) from Level C division
   contexts and strategies (`A11`, `A3`). Keep `A7` reserved for written
   division; do not make it an active Level C mapping.
+  [Guided partial quotients](15-staged-answers.md) practise A3. The supplied
+  split is a template choice, not a curriculum requirement or evidence that
+  the child can independently select a strategy.
 - Keep `D1` for familiar fractions with quantities in Level C. Reserve the
   existing `D2`–`D6` IDs for their original meanings; general fraction
   arithmetic and decimal procedures belong to later coverage. Familiar

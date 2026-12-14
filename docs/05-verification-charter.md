@@ -97,7 +97,7 @@ fast-check (frontend):
 | ID | Property | Module |
 | --- | --- | --- |
 | PBT-016 | Session runner (XState) reachable states and transitions are a subset of docs/04 chart | features/mission |
-| PBT-017 | ExerciseRunner renders all four answer types for arbitrary valid exercise payloads | features/exercise |
+| PBT-017 | ExerciseRunner renders all four answer types for arbitrary valid exercise payloads; [staged numeric layouts](15-staged-answers.md) enforce entry order, invalidate dependent totals on edits and submit only complete answers | features/exercise |
 
 ### Corpora (curated adversarial datasets, versioned in-repo)
 

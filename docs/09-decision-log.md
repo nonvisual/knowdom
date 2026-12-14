@@ -557,3 +557,19 @@ Each entry must include:
 - **References:** [#35](https://github.com/nonvisual/knowdom/issues/35),
   [approval context](https://github.com/nonvisual/knowdom/issues/35#issuecomment-7707021457),
   [M1 contracts](14-m1-first-photo-contracts.md).
+
+### DEC-021 — Let children enter working before the final answer
+
+- **Date:** 2026-12-14
+- **Decision owner:** Vladimir Fux (maintainer, F-013 design request).
+- **Context:** A3 includes intermediate calculations. Seeing a worked solution
+  after a retry does not let a child practise producing those calculations.
+- **Options considered:** Final answer and reveal only, or an exercise that
+  requires the child to enter intermediate results before the final answer.
+- **Decision and rationale:** Support the second interaction in the design.
+  In halbschriftliche Division the partial quotients are part of the task.
+- **Consequences:** F-013 must distinguish required working from feedback.
+  The proposed M2 timing, supplied split and single combined verdict below
+  need maintainer approval before implementation.
+- **References:** [A3 curriculum](13-brandenburg-grade-4-mathematics.md),
+  [F-013 proposal](15-staged-answers.md).
