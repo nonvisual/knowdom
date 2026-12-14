@@ -71,6 +71,7 @@ in PR evidence when its module changes:
 | --- | --- | --- |
 | PBT-001 | Every generated exercise (either source) validates against the exercise schema | generation |
 | PBT-002 | Independent exact-arithmetic oracle agrees with the verifier-derived key on sampled cases. Drafts carry operands and structure only. Each template has human-reviewed golden cases | generation + verify |
+| M2 coverage | At M2 exit compare executed cases against the independently reviewed [topic and method matrix](16-m2-mathematics.md#coverage-test-required-for-m2-exit). Negative controls must detect a missing operation, substituted method, empty band or final-only replacement for guided working. | taxonomy + generation + runner |
 | PBT-003 | MCQ: exactly one correct option; distractors pairwise distinct | generation |
 | PBT-004 | Zahlenraum constraints hold (operand bounds, denominator set, decimal places, units) — from taxonomy data, not hardcoded | generation + taxonomy |
 | PBT-005 | Exercises are solvable: subtraction results non-negative where required; unit conversions in grade-4 set | generation + verify |

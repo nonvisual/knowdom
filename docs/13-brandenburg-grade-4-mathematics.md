@@ -4,7 +4,8 @@ Status: Brandenburg is confirmed for the MVP. This crosswalk and the
 [proposed `taxonomy/v0.1` subset](../backend/app/taxonomy/data/v0.1/topics.json)
 come from [PR #17](https://github.com/nonvisual/knowdom/pull/17). The subset
 contains `A4` and its prerequisites `A1` and `A3`; the broader crosswalk is a
-reference for later curriculum work.
+reference for the [M2 mathematics backlog](16-m2-mathematics.md). Curriculum
+coverage and the active runtime subset are tracked separately.
 
 [DEC-013](09-decision-log.md#dec-013--brandenburg-for-mvp-with-future-parent-curriculum-selection)
 selects Brandenburg. The [official

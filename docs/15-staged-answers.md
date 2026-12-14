@@ -3,7 +3,9 @@
 **Design proposal for M2.** [DEC-021](09-decision-log.md#dec-021--let-children-enter-working-before-the-final-answer)
 records the requested interaction. The contract below and its companion edits
 are for maintainer review. [M1](14-m1-first-photo-contracts.md) still uses one
-numeric answer for A4.
+numeric answer for A4. Division is the first worked example for the
+[M2 guided methods](16-m2-mathematics.md#arithmetic-work-packages).
+The three fields and exact split below are specific to this layout.
 
 ## What the child does
 

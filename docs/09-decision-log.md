@@ -573,3 +573,22 @@ Each entry must include:
   need maintainer approval before implementation.
 - **References:** [A3 curriculum](13-brandenburg-grade-4-mathematics.md),
   [F-013 proposal](15-staged-answers.md).
+
+### DEC-022 — Require explicit M2 mathematics coverage
+
+- **Date:** 2026-12-14
+- **Decision owner:** Vladimir Fux (maintainer, M2 follow-up to PR #70).
+- **Context:** M1 proves the journey with A4. The M2 tracker names input
+  types but does not say which operations and methods must work.
+- **Options considered:** Leave coverage implicit in template expansion or
+  enumerate the curriculum backlog and require evidence for each target.
+- **Decision and rationale:** Document all four operations, applicable mental,
+  semi-written and written methods, staged working and the remaining Brandenburg
+  Level C topics for M2. Require progression, grading, hints, common mistakes
+  and coverage tests so a working numeric input cannot stand in for a method.
+- **Consequences:** M2 needs multiple focused implementation issues and a
+  coverage report. M1 remains A4. Formal written division stays at Level D.
+  Review individual template rules and taxonomy activation before shipping.
+- **References:** [M2 #14](https://github.com/nonvisual/knowdom/issues/14),
+  [PR #70](https://github.com/nonvisual/knowdom/pull/70),
+  [M2 backlog](16-m2-mathematics.md).

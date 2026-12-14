@@ -151,6 +151,12 @@ from isolated slice tests or waive its integrated exit gate.
 
 ## M2 — Realistic schoolwork still produces trustworthy practice
 
+**Required mathematics coverage:** [M2-M01–M11](16-m2-mathematics.md)
+define the operation, method and topic backlog for [#14](https://github.com/nonvisual/knowdom/issues/14).
+Demonstrate addition, subtraction, multiplication and division in the recorded
+journey. Cover mental and semi-written methods for all four and written
+algorithms for addition, subtraction and multiplication in the full suite.
+
 **Recorded journey:** A synthetic multi-page marked worksheet has a visible
 identifier, both correct and incorrect items, partial credit, and one
 ambiguous/missing extraction item. The parent previews the original locally,
@@ -175,7 +181,7 @@ the photo-linked history.
   new-photo retake path, partial credit and correct-item mastery signal;
   F-008 both recovery paths;
   F-013 MCQ/numeric/fraction/value+unit inputs and latency, including
-  [staged A3 numeric entry](15-staged-answers.md); F-020/F-021
+  [staged working](15-staged-answers.md) for A3 and A4–A6; F-020/F-021
   verified parameterized drills and vetted word-problem templates across
   the reviewed taxonomy, acceptance modes, readability/near-miss/unit and
   Zahlenraum checks. Broaden F-022 topic selection without changing a
@@ -190,6 +196,9 @@ the photo-linked history.
   missing items, partial credit, acceptance policies and all answer formats.
   Include the A3 worked example, wrong parts with a correct total, retry,
   reveal and frozen dispute replay from the staged-answer acceptance table.
+  Attach the [coverage report](16-m2-mathematics.md#coverage-test-required-for-m2-exit).
+  Missing topics, methods or difficulty bands block M2 even if every input
+  type works and the overall sample count passes.
   Verify that the original with visible identifiers is never transmitted,
   stored or sent to inference; the discarded attempt has no receipt, and
   the confirmed new document alone links to the result. No inferred

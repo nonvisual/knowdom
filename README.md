@@ -256,6 +256,7 @@ It ignores the developer database configuration.
 | [docs/11-autonomous-development.md](docs/11-autonomous-development.md) | Issue-to-PR workflow, agent roles, progressive disclosure, and tiered merge prerequisites. |
 | [docs/12-mvp-vertical-milestones.md](docs/12-mvp-vertical-milestones.md) | Photo-first vertical MVP checkpoints: integrated demos, feature allocation, recordings, and exit evidence. |
 | [docs/15-staged-answers.md](docs/15-staged-answers.md) | Proposed F-013 guided input for partial quotients and a final answer. |
+| [docs/16-m2-mathematics.md](docs/16-m2-mathematics.md) | M2 mathematics backlog, methods, progression and coverage evidence. |
 | [docs/reviews/](docs/reviews/) | Reviews of record, kept verbatim as the audit trail. |
 
 ## Stack (decided in docs/03)
