@@ -2,6 +2,7 @@ import os
 import socket
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from tempfile import TemporaryDirectory
 from time import monotonic
@@ -48,17 +49,23 @@ def check(seed: int) -> None:
     try:
         subprocess.run([sys.executable, "-m", "tools.repository_hygiene"], check=True)
         subprocess.run(["ruff", "check", "backend", "tools"], check=True)
-        subprocess.run(["lint-imports"], check=True)
-        subprocess.run([sys.executable, "-m", "tools.backend_boundaries"], check=True)
-        subprocess.run(["mypy", "backend", "tools"], check=True)
-        subprocess.run([sys.executable, "-m", "tools.frontend_api_types", "--verify"], check=True)
-        subprocess.run(["npm", "--prefix", "frontend", "run", "check"], check=True)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            frontend = executor.submit(check_frontend)
+            subprocess.run(["lint-imports"], check=True)
+            subprocess.run([sys.executable, "-m", "tools.backend_boundaries"], check=True)
+            subprocess.run(["mypy", "backend", "tools"], check=True)
+            frontend.result()
         test(seed)
     finally:
         elapsed = monotonic() - start
         print(f"knowdom check duration: {elapsed:.2f} seconds (target: <30)", flush=True)
     if elapsed >= 30:
         raise RuntimeError("The fast gate took 30 seconds or longer. Fix the feedback loop.")
+
+
+def check_frontend() -> None:
+    subprocess.run([sys.executable, "-m", "tools.frontend_api_types", "--verify"], check=True)
+    subprocess.run(["npm", "--prefix", "frontend", "run", "check"], check=True)
 
 
 def e2e(flow: str) -> None:
