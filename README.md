@@ -40,6 +40,11 @@ A 503 reports `database_unavailable`, `migration_required`, or
 `queue_schema_missing`. The worker exits nonzero if its startup preflight fails.
 Local startup requires no OpenAI or external-mail credentials.
 
+For the F-027 extraction service, explicitly set `KNOWDOM_VISION_PROVIDER=fake`.
+It accepts only the pinned synthetic worksheet and taxonomy, using the trusted
+received-byte digest. The provider returns a validated draft payload; the
+photo upload and review flow are separate slices.
+
 The database listens on `127.0.0.1:55432` by default. See
 [`.env.example`](.env.example) for overrides. API and worker both use
 `KNOWDOM_DATABASE_URL`, read independently from their own environments; point both
