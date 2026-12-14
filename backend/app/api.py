@@ -30,6 +30,8 @@ from app.services.onboarding import (
 from app.services.parent_auth import Credentials, ParentAuth, Principal, Role
 from app.services.photo_upload import PhotoUploads
 from app.services.readiness import ReadinessProbe
+from app.services.worksheet_review import WorksheetReview
+from app.worksheet_review_routes import worksheet_review_router
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -235,6 +237,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     kid_auth = KidAuth(url, signing_key, auth_clock) if onboarding and signing_key is not None else None
     photo_uploads = PhotoUploads(url, auth_clock) if onboarding and signing_key is not None else None
     family_data = FamilyData(url, auth_clock) if auth is not None else None
+    worksheet_review = WorksheetReview(url, auth_clock) if photo_uploads is not None else None
     probe = ReadinessProbe(url)
 
     @asynccontextmanager
@@ -253,6 +256,8 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
                 photo_uploads.close()
             if family_data is not None:
                 family_data.close()
+            if worksheet_review is not None:
+                worksheet_review.close()
 
     app = FastAPI(lifespan=lifespan)
     app.state.parent_auth = auth
@@ -262,6 +267,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     app.include_router(kid_router(kid_auth, parent_principal))
     app.include_router(photo_router(photo_uploads, parent_principal))
     app.include_router(family_data_router(family_data, parent_principal))
+    app.include_router(worksheet_review_router(worksheet_review, parent_principal))
 
     @app.exception_handler(AuthError)
     async def auth_error(_: Request, error: AuthError) -> JSONResponse:

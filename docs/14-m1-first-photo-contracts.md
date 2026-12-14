@@ -124,6 +124,10 @@ erasure dependency chain (or explicit cleanup) in the same PR.
   gap/mastery inputs and receipt publication must have one logical commit
   boundary. Discard, expiry and confirmation race on the same terminal state.
   A correct item can seed practice without a fabricated error gap.
+  The receipt keeps the graded item after temporary content is deleted. Its
+  topic and incorrect verdict are the durable gap input; a correct verdict
+  contributes only the confirmed topic. Before the mission-start slice exists,
+  the next unstarted practice date is the current date in Europe/Berlin.
 - **Replay:** mutations carry an `Idempotency-Key` scoped by authenticated
   principal/family and operation. Same key and same normalized input returns
   the committed outcome; same key with changed input is `idempotency_conflict`.

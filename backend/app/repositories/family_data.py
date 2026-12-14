@@ -42,6 +42,13 @@ def export_json(connection: Connection, family: UUID) -> str:
                 SELECT jsonb_build_object(
                     'id', id, 'kid_id', kid_id, 'curriculum_id', curriculum_id,
                     'taxonomy_version', taxonomy_version, 'status', status,
+                    'receipt', (
+                        SELECT jsonb_build_object(
+                            'id', r.id, 'confirmed_at', r.confirmed_at,
+                            'next_practice_date', r.next_practice_date, 'confirmed_item', r.confirmed_item
+                        )
+                        FROM public.worksheet_receipts r WHERE r.document_id = d.id
+                    ),
                     'notices', ARRAY(
                         SELECT jsonb_build_object('code', code, 'created_at', created_at)
                         FROM public.local_photo_notices WHERE document_id = d.id

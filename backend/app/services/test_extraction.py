@@ -1,11 +1,13 @@
 import hashlib
 import json
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from jsonschema import Draft202012Validator
+from PIL import Image
 
 from app.services.extraction import extract_worksheet
 from app.services.llm.configuration import configured_model_provider
@@ -88,14 +90,37 @@ def test_f027_configured_fake_returns_the_pinned_payload(monkeypatch: pytest.Mon
         SCHEMA.validate(result.model_dump(mode="json"))
 
 
-def test_f027_fake_rejects_unpinned_digest_and_version(
+def test_f027_fake_accepts_reencoded_fixture_pixels_only() -> None:
+    provider = configured_model_provider("fake", {})
+    with Image.open(FIXTURE / "worksheet.png") as image:
+        encoded = BytesIO()
+        image.save(encoded, format="PNG", compress_level=0)
+        digest = hashlib.sha256(encoded.getvalue()).hexdigest()
+        assert digest != PINNED_DIGEST
+        result = provider.vision_extractor(
+            SanitizedPage("image/png", encoded.getvalue()), received_sha256=digest, scope=SCOPE,
+        )
+        assert result.model_dump(mode="json") == json.loads(GOLDEN)
+        pixel = image.getpixel((0, 0))
+        assert isinstance(pixel, tuple) and len(pixel) == 3
+        image.putpixel((0, 0), tuple(255 - channel for channel in pixel))
+        changed = BytesIO()
+        image.save(changed, format="PNG")
+    with pytest.raises(UnsupportedFixture):
+        provider.vision_extractor(
+            SanitizedPage("image/png", changed.getvalue()),
+            received_sha256=hashlib.sha256(changed.getvalue()).hexdigest(), scope=SCOPE,
+        )
+
+
+def test_f027_fake_rejects_unpinned_pixels_and_version(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("KNOWDOM_VISION_PROVIDER", "fake")
     page = SanitizedPage("image/png", (FIXTURE / "worksheet.png").read_bytes())
     with pytest.raises(UnsupportedFixture):
         extract_worksheet(
-            page, received_sha256="0" * 64, curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1"
+            PAGE, received_sha256="0" * 64, curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1"
         )
     with pytest.raises(UnsupportedFixture):
         configured_model_provider("fake", {}).vision_extractor(

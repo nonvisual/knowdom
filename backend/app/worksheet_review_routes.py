@@ -1,0 +1,116 @@
+from collections.abc import Callable
+from datetime import date, datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.auth_errors import AuthError, AuthErrorResponse
+from app.repositories.worksheet_review import StoredReceipt
+from app.services.llm.schemas import VisionExtraction
+from app.services.parent_auth import Principal
+from app.services.worksheet_review import ConfirmedItem, ReviewRejected, WorksheetReview
+
+
+class ConfirmWorksheet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    draft_revision: Annotated[int, Field(ge=1, strict=True)]
+
+
+class WorksheetReceipt(BaseModel):
+    receipt_id: UUID
+    document_id: UUID
+    kid_id: UUID
+    confirmed_at: datetime
+    next_practice_date: date
+    confirmed_items: tuple[ConfirmedItem]
+
+
+class WorksheetResponse(BaseModel):
+    document_id: UUID
+    kid_id: UUID
+    status: str
+    photo_status: str
+    draft_revision: int | None
+    draft: VisionExtraction | None
+    receipt: WorksheetReceipt | None
+    expires_at: datetime
+
+
+class DiscardedWorksheet(BaseModel):
+    document_id: UUID
+    status: Literal["discarded"] = "discarded"
+
+
+def _receipt(record: StoredReceipt, document: UUID, kid: UUID) -> WorksheetReceipt:
+    return WorksheetReceipt(
+        receipt_id=record.receipt_id, document_id=document, kid_id=kid,
+        confirmed_at=record.confirmed_at, next_practice_date=record.next_practice_date,
+        confirmed_items=(ConfirmedItem.model_validate_json(record.item),),
+    )
+
+
+def worksheet_review_router(
+    review: WorksheetReview | None, parent_principal: Callable[..., Principal],
+) -> APIRouter:
+    router = APIRouter(
+        prefix="/api/v1/documents",
+        responses=dict.fromkeys((401, 403, 404, 422), {"model": AuthErrorResponse}),
+    )
+
+    def enabled() -> WorksheetReview:
+        if review is None:
+            raise AuthError("not_found")
+        return review
+
+    @router.get("/{document_id}")
+    def read(
+        document_id: UUID, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)], response: Response,
+    ) -> WorksheetResponse:
+        try:
+            worksheet, draft, receipt = service.read(parent, document_id)
+        except ReviewRejected as error:
+            raise AuthError(error.code) from error
+        response.headers["Cache-Control"] = "no-store"
+        return WorksheetResponse(
+            document_id=document_id, kid_id=worksheet.kid_id,
+            status=worksheet.status, photo_status=worksheet.photo_status,
+            draft_revision=worksheet.revision, draft=draft,
+            receipt=None if receipt is None else _receipt(receipt, document_id, worksheet.kid_id),
+            expires_at=worksheet.upload_expiry,
+        )
+
+    @router.post(
+        "/{document_id}/confirm", responses=dict.fromkeys((409, 410), {"model": AuthErrorResponse}),
+    )
+    def confirm(
+        document_id: UUID, payload: ConfirmWorksheet, response: Response,
+        parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)],
+        key: Annotated[UUID, Header(alias="Idempotency-Key")],
+    ) -> WorksheetReceipt:
+        try:
+            worksheet, receipt = service.confirm(parent, document_id, key, payload.draft_revision)
+        except ReviewRejected as error:
+            raise AuthError(error.code) from error
+        response.headers["Cache-Control"] = "no-store"
+        return _receipt(receipt, document_id, worksheet.kid_id)
+
+    @router.post("/{document_id}/discard", responses={409: {"model": AuthErrorResponse}})
+    def discard(
+        document_id: UUID, response: Response,
+        parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)],
+        key: Annotated[UUID, Header(alias="Idempotency-Key")],
+    ) -> DiscardedWorksheet:
+        try:
+            service.discard(parent, document_id, key)
+        except ReviewRejected as error:
+            raise AuthError(error.code) from error
+        response.headers["Cache-Control"] = "no-store"
+        return DiscardedWorksheet(document_id=document_id)
+
+    return router

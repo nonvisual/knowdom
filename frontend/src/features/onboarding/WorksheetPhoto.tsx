@@ -4,6 +4,7 @@ import { RequestError } from "../../api/onboarding";
 import { uploadApprovedPhoto } from "../../api/photoUpload";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { prepareWorksheet, worksheetImageTypes } from "./prepareWorksheet";
+import { WorksheetReview } from "./WorksheetReview";
 import "./WorksheetPhoto.css";
 
 type Candidate = Awaited<ReturnType<typeof prepareWorksheet>>;
@@ -15,7 +16,9 @@ export function WorksheetPhoto({ locale, kidId, token, onUnauthorized }: {
   token: () => string | null;
   onUnauthorized: () => void;
 }) {
-  const [stage, setStage] = useState<Stage>("choose");
+  const documentKey = `knowdom.worksheet.${kidId}`;
+  const [documentId, setDocumentId] = useState(() => sessionStorage.getItem(documentKey));
+  const [stage, setStage] = useState<Stage>(documentId ? "queued" : "choose");
   const [candidate, setCandidate] = useState<Candidate>();
   const [approved, setApproved] = useState(false);
   const [error, setError] = useState<"photo.invalid" | "photo.uploadError" | "photo.duplicate">();
@@ -26,6 +29,10 @@ export function WorksheetPhoto({ locale, kidId, token, onUnauthorized }: {
   };
 
   function clear(next: "choose" | "stopped" | "queued") {
+    if (next !== "queued") {
+      sessionStorage.removeItem(documentKey);
+      setDocumentId(null);
+    }
     setCandidate(undefined);
     setApproved(false);
     setError(undefined);
@@ -57,7 +64,9 @@ export function WorksheetPhoto({ locale, kidId, token, onUnauthorized }: {
     setStage("sending");
     setError(undefined);
     try {
-      await uploadApprovedPhoto(access, kidId, candidate);
+      const upload = await uploadApprovedPhoto(access, kidId, candidate);
+      sessionStorage.setItem(documentKey, upload.document_id);
+      setDocumentId(upload.document_id);
       clear("queued");
     } catch (failure) {
       if (failure instanceof RequestError && failure.status === 401) {
@@ -115,7 +124,8 @@ export function WorksheetPhoto({ locale, kidId, token, onUnauthorized }: {
           </button>
         </>
       )}
-      {stage === "queued" && <p role="status">{t(locale, "photo.queued")}</p>}
+      {stage === "queued" && documentId && <WorksheetReview documentId={documentId}
+        locale={locale} token={token} onUnauthorized={onUnauthorized} onRetake={() => clear("choose")} />}
     </div>
   );
 }
