@@ -32,7 +32,12 @@ within an already recorded decision do not need an entry.
 Any PR that adds or materially changes a decision-log entry requires human review before
 merge.
 
-## Pull request review
+## Pull requests
+
+Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) and
+[writing guide](docs/11-autonomous-development.md#write-the-pull-request-description)
+for every PR, including ones opened by a command or tool. Start with what changes and
+why it matters. State any decision or approval needed before the checks.
 
 Use the read-only reviewer defined in
 [`.opencode/agents/reviewer.md`](.opencode/agents/reviewer.md) and follow
