@@ -41,12 +41,14 @@ const imports = {
       boundary: "{{from}} may not import {{to}}. Use the owning feature's entry point, API or shared layer as allowed.",
       dynamic: "Use a literal module path so the frontend import boundary can be checked.",
       http: "Send HTTP requests through the typed client in src/api.",
+      view: "Use a feature query or action in the view. Keep runtime API imports in the data layer.",
     },
   },
   create(context) {
     const root = context.options[0];
     const file = context.physicalFilename;
     const from = layer(relative(root, file));
+    const view = from.startsWith("feature:") && /\.[jt]sx$/.test(file);
 
     function checkImport(source) {
       if (!source) return;
@@ -68,6 +70,9 @@ const imports = {
       }
       const local = relative(root, destination);
       const to = local.startsWith(`..${sep}`) || local === ".." ? "outside src" : layer(local);
+      if (view && to === "api" && !typeOnly(source.parent)) {
+        context.report({ node: source, messageId: "view" });
+      }
       if (!permits(from, to)) {
         context.report({ node: source, messageId: "boundary", data: { from, to } });
       }
@@ -83,6 +88,15 @@ const imports = {
     };
   },
 };
+
+function typeOnly(node) {
+  if (node.type === "TSImportType" || node.importKind === "type" || node.exportKind === "type") {
+    return true;
+  }
+  return node.specifiers?.length > 0 && node.specifiers.every(
+    (specifier) => specifier.importKind === "type" || specifier.exportKind === "type",
+  );
+}
 
 const strings = {
   meta: {
