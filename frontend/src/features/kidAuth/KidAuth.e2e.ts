@@ -31,7 +31,9 @@ test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", 
   await expect(page.getByText("Code copied.")).toBeVisible();
   const code = await page.evaluate(() => navigator.clipboard.readText());
   await page.evaluate(() => navigator.clipboard.writeText(""));
-  await page.screenshot({ path: testInfo.outputPath("parent-pairing.png") });
+  await page.locator("details").filter({ hasText: "Set up a tablet" }).screenshot({
+    path: testInfo.outputPath("parent-pairing.png"),
+  });
 
   const tablet = await browser.newContext({
     baseURL: new URL(page.url()).origin,
