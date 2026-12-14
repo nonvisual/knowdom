@@ -39,7 +39,8 @@ Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) and
 for every PR, including ones opened by a command or tool. Start with what changes and
 why it matters. State any decision or approval needed before the checks.
 
-Use the read-only reviewer defined in
+Only after required CI passes on the current head and required artifacts are available,
+start the read-only reviewer defined in
 [`.opencode/agents/reviewer.md`](.opencode/agents/reviewer.md) and follow
 [docs/10-pr-review-agent.md](docs/10-pr-review-agent.md). Reviewers may inspect code,
 run approved verification commands, and post their report as a PR comment; they must
@@ -157,6 +158,6 @@ produce the volume, verification produces the trust.
 - Python: `uv` only, never `pip`. Type hints everywhere, mypy strict.
 - TypeScript: `tsc --strict`, no `any`, ESLint rules from the charter.
 - Tests co-located: `test_foo.py` beside `foo.py`, `foo.test.ts` beside `foo.ts`.
-- One pattern per concern: server state via the typed API client + TanStack Query;
-  session-runner state via XState; forms via the shared form module. If you need a new
-  pattern, that is a Tier 3 docs change first.
+- When planning, implementing or reviewing frontend changes, follow
+  [frontend/AGENTS.md](frontend/AGENTS.md) for state ownership and verification.
+  New patterns require a Tier 3 docs change first.

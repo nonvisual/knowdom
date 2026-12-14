@@ -1,8 +1,8 @@
-import { useState, type ComponentType } from "react";
+import type { ComponentType } from "react";
 
-import { readKidHome, startFirstMission, type KidHomeView } from "../../api/firstMission";
-import { RequestError } from "../../api/onboarding";
+import type { KidHomeView } from "../../api/firstMission";
 import { t, type Locale } from "../../shared/i18n/messages";
+import { useKidHome } from "./useKidHome";
 
 export type MissionRunner = ComponentType<{
   missionId: string;
@@ -11,48 +11,17 @@ export type MissionRunner = ComponentType<{
   onUnauthorized: () => void;
 }>;
 
-export async function restoreKidHome() {
-  try {
-    return await readKidHome();
-  } catch {
-    return undefined;
-  }
-}
-
 export function KidHome({ locale, initial, onUnauthorized, Runner }: {
   locale: Locale;
   initial: KidHomeView | undefined;
   onUnauthorized: () => void;
   Runner: MissionRunner;
 }) {
-  const [view, setView] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(!initial);
-  const [key] = useState(() => crypto.randomUUID());
-  const [running, setRunning] = useState(false);
-
-  async function update(start: boolean) {
-    setBusy(true);
-    setError(false);
-    try {
-      if (start && view) {
-        const mission = await startFirstMission(key);
-        setView({ ...view, mission, status: mission.status });
-        setRunning(mission.status === "started");
-      } else {
-        setView(await readKidHome());
-      }
-    } catch (failure) {
-      if (failure instanceof RequestError && failure.status === 401) onUnauthorized();
-      else setError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { view, busy, error, update, running, resume, returnHome } = useKidHome(initial, onUnauthorized);
 
   if (running && view?.mission) {
     return <Runner missionId={view.mission.mission_id} locale={locale}
-      onUnauthorized={onUnauthorized} onHome={() => { setRunning(false); void update(false); }} />;
+      onUnauthorized={onUnauthorized} onHome={returnHome} />;
   }
 
   return (
@@ -63,7 +32,7 @@ export function KidHome({ locale, initial, onUnauthorized, Runner }: {
         onClick={() => void update(true)}>{t(locale, "practice.start")}</button>}
       {view?.mission && <p>{t(locale, "practice.saved")} {view.mission.blocks[0].exercise_ids.length}</p>}
       {view?.status === "started" && <button className="kd-button" disabled={busy}
-        onClick={() => setRunning(true)}>{t(locale, "practice.resume")}</button>}
+        onClick={resume}>{t(locale, "practice.resume")}</button>}
       {error && <p role="alert">{t(locale, "practice.error")}</p>}
       {(error || !view || view.status === "waiting_for_confirmation") &&
         <button className="kd-button" disabled={busy} onClick={() => void update(false)}>

@@ -1,8 +1,5 @@
-import { useState } from "react";
-
-import { RequestError } from "../../api/onboarding";
-import { confirmWorksheet, discardWorksheet, readWorksheet, type Receipt, type Worksheet } from "../../api/worksheetReview";
 import { t, type Locale } from "../../shared/i18n/messages";
+import { useWorksheetReview } from "./useWorksheetReview";
 
 export function WorksheetReview({ documentId, locale, token, onUnauthorized, onRetake }: {
   documentId: string;
@@ -11,43 +8,15 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
   onUnauthorized: () => void;
   onRetake: () => void;
 }) {
-  const [document, setDocument] = useState<Worksheet>();
-  const [receipt, setReceipt] = useState<Receipt>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  const [confirmKeys] = useState(() => new Map<number, string>());
-  const [discardKey] = useState(() => crypto.randomUUID());
-  const confirmed = receipt ?? document?.receipt;
-  const revision = document?.draft_revision;
-  const item = document?.draft?.items[0];
+  const { document, confirmed, item, canConfirm, busy, error, confirm, refresh, discard } =
+    useWorksheetReview(documentId, token, onUnauthorized, onRetake);
   const calculation = item && `${item.operands.join(" + ")} = ${item.observed_answer ?? "?"}`;
-  const canConfirm = document?.draft?.coverage === "complete" && revision != null
-    && item?.legibility === "clear" && item.observed_answer !== null
-    && item.topic_id === "A4" && (item.observed_mark === "correct" || item.observed_mark === "incorrect");
   const marks = {
     correct: t(locale, "review.mark.correct"),
     incorrect: t(locale, "review.mark.incorrect"),
     uncertain: t(locale, "review.mark.uncertain"),
     unmarked: t(locale, "review.mark.unmarked"),
   };
-
-  async function run(action: (access: string) => Promise<void>) {
-    const access = token();
-    if (!access) {
-      onUnauthorized();
-      return;
-    }
-    setBusy(true);
-    setError(false);
-    try {
-      await action(access);
-    } catch (failure) {
-      if (failure instanceof RequestError && failure.status === 401) onUnauthorized();
-      else setError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   if (confirmed) {
     return (
@@ -77,20 +46,11 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
       )}
       <div className="worksheet-actions">
         {canConfirm && <button type="button" className="kd-button" disabled={busy}
-          onClick={() => void run(async (access) => {
-            const key = confirmKeys.get(revision) ?? crypto.randomUUID();
-            confirmKeys.set(revision, key);
-            setReceipt(await confirmWorksheet(access, documentId, key, revision));
-          })}>{t(locale, "review.confirm")}</button>}
+          onClick={confirm}>{t(locale, "review.confirm")}</button>}
         <button type="button" className="kd-button worksheet-secondary" disabled={busy}
-          onClick={() => void run(async (access) => {
-            setDocument(await readWorksheet(access, documentId));
-          })}>{t(locale, "review.checkStatus")}</button>
+          onClick={refresh}>{t(locale, "review.checkStatus")}</button>
         <button type="button" className="kd-button worksheet-secondary" disabled={busy}
-          onClick={() => void run(async (access) => {
-            await discardWorksheet(access, documentId, discardKey);
-            onRetake();
-          })}>{t(locale, "review.discard")}</button>
+          onClick={discard}>{t(locale, "review.discard")}</button>
       </div>
     </section>
   );

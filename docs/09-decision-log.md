@@ -644,3 +644,21 @@ Each entry must include:
 - **References:** [Hosted pilot design](03-system-design.md#hosted-pilot-f-001f-026),
   [local upload issue #33](https://github.com/nonvisual/knowdom/issues/33),
   [family erasure issue #36](https://github.com/nonvisual/knowdom/issues/36).
+
+### DEC-025 — Enforce frontend state boundaries in verification
+
+- **Date:** 2026-12-14
+- **Decision owner:** Vladimir Fux (maintainer, PR #76 discussion).
+- **Context:** Synthetic screens mix rendering with requests and session persistence.
+  The mission runner needs a single owner for progression.
+- **Options considered:** Instructions alone; linting state variable names; enforce
+  module boundaries and complexity limits with positive and negative fixtures.
+- **Decision and rationale:** Adopt the last option. Keep runtime API imports and
+  browser storage out of feature views, restrict competing mission state management
+  and bound complexity and nesting. Check observable syntax rather than guessing
+  intent from names. Keep detailed guidance local and request review after green CI.
+- **Consequences:** Separate existing view logic where needed. Reviewers still trace
+  behavior; lint cannot establish correct transitions or replace statechart tests.
+  This does not authorize new dependencies.
+- **References:** [PR #76](https://github.com/nonvisual/knowdom/pull/76),
+  [mission UI #41](https://github.com/nonvisual/knowdom/issues/41).
