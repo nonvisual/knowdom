@@ -11,6 +11,7 @@ from sqlalchemy import Engine
 from app.api import create_app
 from app.family_data_integration import ERASE, EXPORT
 from app.kid_auth_integration import COOKIE_ORIGIN, GUARD, _code, _pair, _unlock
+from app.numeric_attempt_integration import verify_numeric_attempts
 from app.onboarding_integration import PATH as ONBOARDING
 from app.onboarding_integration import PAYLOAD
 from app.photo_extraction_integration import ScriptedAdapter
@@ -134,6 +135,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             operands = {tuple(sorted(exercise["parameters"]["operands"])) for exercise in mission["exercises"]}
             assert len(operands) == 12 and (28, 47) not in operands
             assert "answer_key" not in str(mission)
+            verify_numeric_attempts(tablet, client, mission["id"], owner, password)
 
             expired_path, expired_photo = upload(synthetic_photo((42, 24, 2)))
             extraction.process(family, expired_photo, ModelProvider(ScriptedAdapter(lambda: fixture)))

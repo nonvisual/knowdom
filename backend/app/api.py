@@ -18,10 +18,12 @@ from app.determinism import Clock
 from app.family_data_routes import family_data_router
 from app.first_mission_routes import first_mission_router
 from app.kid_routes import KID_COOKIE, TABLET_COOKIE, kid_router
+from app.numeric_attempt_routes import numeric_attempt_router
 from app.photo_routes import photo_router
 from app.services.family_data import FamilyData
 from app.services.first_mission import FirstMission
 from app.services.kid_auth import KidAuth
+from app.services.numeric_attempts import NumericAttempts
 from app.services.onboarding import (
     CONSENT_VERSION,
     KINGDOM_NAMES,
@@ -245,6 +247,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     family_data = FamilyData(url, auth_clock) if auth is not None else None
     worksheet_review = WorksheetReview(url, auth_clock) if photo_uploads is not None else None
     missions = FirstMission(url, auth_clock) if kid_auth is not None else None
+    attempts = NumericAttempts(url, auth_clock) if kid_auth is not None else None
     probe = ReadinessProbe(url)
 
     @asynccontextmanager
@@ -267,6 +270,8 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
                 worksheet_review.close()
             if missions is not None:
                 missions.close()
+            if attempts is not None:
+                attempts.close()
 
     app = FastAPI(lifespan=lifespan)
     app.state.parent_auth = auth
@@ -278,6 +283,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     app.include_router(family_data_router(family_data, parent_principal))
     app.include_router(worksheet_review_router(worksheet_review, parent_principal))
     app.include_router(first_mission_router(missions, kid_principal))
+    app.include_router(numeric_attempt_router(attempts, kid_principal))
 
     @app.exception_handler(AuthError)
     async def auth_error(_: Request, error: AuthError) -> JSONResponse:
