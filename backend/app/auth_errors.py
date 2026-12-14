@@ -5,11 +5,14 @@ from pydantic import BaseModel
 AuthErrorCode = Literal[
     "unauthorized", "forbidden", "not_found", "invalid_request", "idempotency_conflict",
     "pin_already_set", "pairing_required", "invalid_pin", "pin_locked",
+    "draft_not_confirmable", "stale_draft", "photo_expired", "already_confirmed",
 ]
 ERROR_STATUS: dict[AuthErrorCode, int] = {
     "unauthorized": 401, "forbidden": 403, "not_found": 404,
     "invalid_request": 422, "idempotency_conflict": 409, "pin_already_set": 409,
     "pairing_required": 401, "invalid_pin": 401, "pin_locked": 429,
+    "draft_not_confirmable": 409, "stale_draft": 409, "photo_expired": 410,
+    "already_confirmed": 409,
 }
 
 

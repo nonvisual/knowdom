@@ -19,6 +19,7 @@ from app.photo_upload_integration import (
 from app.postgres_fixture import isolated_postgres
 from app.services.test_economy import run_economy_postgres
 from app.test_api import verify_parent_auth_postgres
+from app.worksheet_review_integration import verify_worksheet_review_postgres
 
 
 def claim_marker(engine: Engine, marker: Table, concurrent: Barrier) -> int | None:
@@ -47,6 +48,7 @@ def run_postgres_smoke() -> None:
         verify_onboarding_postgres(first)
         verify_kid_auth_postgres(first)
         verify_family_data_postgres(first)
+        verify_worksheet_review_postgres(first)
         verify_photo_upload_postgres(first)
         verify_photo_extraction_postgres(first, first_env)
         verify_photo_retention_upgrade(second)

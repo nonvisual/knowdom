@@ -8,13 +8,19 @@ from tempfile import TemporaryDirectory
 from app.api import create_app
 
 
-def operation_files(target: Path, header: str, operations: str) -> dict[Path, str]:
-    members = re.split(r"(?m)(?=^    \w+: \{)", operations.removeprefix(" {\n").removesuffix("}\n"))
+def split_members(body: str, boundary: str) -> list[str]:
     groups = [""]
-    for member in members:
+    for member in re.split(boundary, body):
         if groups[-1] and (groups[-1] + member).count("\n") > 480:
             groups.append("")
         groups[-1] += member
+    return groups
+
+
+def operation_files(target: Path, header: str, operations: str) -> dict[Path, str]:
+    groups = split_members(
+        operations.removeprefix(" {\n").removesuffix("}\n"), r"(?m)(?=^    \w+: \{)",
+    )
 
     files = {}
     for index, group in enumerate(groups, start=1):
@@ -28,6 +34,28 @@ def operation_files(target: Path, header: str, operations: str) -> dict[Path, st
             header + 'import type { components } from "./generated";\n' + next_import
             + f"\nexport interface operations{extends} {{\n{group}}}\n"
         )
+    return files
+
+
+def component_files(target: Path, header: str, components: str) -> dict[Path, str]:
+    body, tail = components.removeprefix(" {\n    schemas: {\n").split("\n    };\n", maxsplit=1)
+    groups = split_members(body + "\n", r"(?m)(?=^        /\*\*)")
+    imports = []
+    schemas = []
+    files = {}
+    for index, group in enumerate(groups, start=1):
+        basename = f"generatedSchemas{index}"
+        name = f"Schemas{index}"
+        imports.append(f'import type {{ {name} }} from "./{basename}";\n')
+        schemas.append(name)
+        reference = 'import type { components } from "./generatedComponents";\n' if 'components[' in group else ""
+        files[target.with_name(f"{basename}.ts")] = (
+            header + reference + f"export interface {name} {{\n{group}}}\n"
+        )
+    files[target.with_name("generatedComponents.ts")] = (
+        header + "".join(imports) + "\nexport interface components {\n"
+        + f"    schemas: {' & '.join(schemas)};\n" + tail
+    )
     return files
 
 
@@ -56,9 +84,7 @@ def api_types(*, verify: bool) -> None:
                 'export type { operations } from "./generatedOperations";\n\n'
                 + paths + "export type $defs" + definitions
             ),
-            target.with_name("generatedComponents.ts"): (
-                header + "export interface components" + components
-            ),
+            **component_files(target, header, components),
             **operation_files(target, header, operations),
         }
         for path, content in files.items():

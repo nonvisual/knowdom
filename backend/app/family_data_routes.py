@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.services.family_data import FamilyData, ReauthenticationFailed
 from app.services.parent_auth import Principal
+from app.services.worksheet_review import ConfirmedItem
 
 
 class Reauthenticate(BaseModel):
@@ -39,6 +40,13 @@ class ExportedNotice(BaseModel):
     created_at: datetime
 
 
+class ExportedReceipt(BaseModel):
+    id: UUID
+    confirmed_at: datetime
+    next_practice_date: date
+    confirmed_item: ConfirmedItem
+
+
 class ExportedDocument(BaseModel):
     id: UUID
     kid_id: UUID
@@ -46,6 +54,7 @@ class ExportedDocument(BaseModel):
     taxonomy_version: str
     status: str
     notices: list[ExportedNotice]
+    receipt: ExportedReceipt | None
 
 
 class ExportedLedgerEntry(BaseModel):
