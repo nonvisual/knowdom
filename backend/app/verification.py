@@ -10,6 +10,18 @@ DEFAULT_PROPERTY_SEED = 23
 ONBOARDING_FLOWS = {"F-001", "F-005", "F-010"}
 
 
+def verify_exercises() -> None:
+    print(f"A4 exercise suite: 1,000 property examples; seed {DEFAULT_PROPERTY_SEED}", flush=True)
+    subprocess.run(
+        [
+            sys.executable, "-m", "pytest", "backend/app/services/verification/test_a4.py",
+            "-v", "--hypothesis-profile=exercises", "--hypothesis-show-statistics",
+            f"--hypothesis-seed={DEFAULT_PROPERTY_SEED}",
+        ],
+        check=True,
+    )
+
+
 def test(seed: int) -> None:
     if not 0 <= seed <= 2**31 - 1:
         raise ValueError("Property seed must be between 0 and 2147483647.")
