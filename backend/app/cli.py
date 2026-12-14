@@ -44,7 +44,9 @@ def main() -> int:
     browser = commands.add_parser("e2e", help="run the selected synthetic Playwright flow")
     browser.add_argument(
         "--flow", required=True,
-        choices=["F-005", "F-010", "F-029", "smoke", "smoke-console-error", "smoke-page-error"],
+        choices=[
+            "F-001", "F-005", "F-010", "F-029", "smoke", "smoke-console-error", "smoke-page-error",
+        ],
     )
     commands.add_parser("audit", help="scan Git history and locked dependencies")
     commands.add_parser("api-types", help="regenerate frontend types from the FastAPI OpenAPI schema")

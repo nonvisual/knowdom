@@ -107,7 +107,7 @@ run `VITE_KNOWDOM_SYNTHETIC_ONBOARDING=1 uv run --locked knowdom frontend` and o
 the loopback URL printed by Vite. If the API uses a non-default port, set
 `KNOWDOM_API_PORT` in both terminals. Sign in with the synthetic parent account.
 The tab remembers the short-lived access token until it expires. This consent
-applies only to synthetic test data; the flow ends at the first-photo prompt.
+applies only to synthetic test data; onboarding continues to the first-photo prompt.
 
 Both routes require the parent's bearer access token and use only its family:
 
@@ -144,6 +144,11 @@ separate Secure, HttpOnly, SameSite=Strict cookies.
 | `POST /kid/lock` | `204`; revokes the active child session without clearing the pairing. |
 
 ### Synthetic photo uploads and backups (F-001/F-026)
+
+From the first-photo prompt, take or select a JPEG, PNG, or WebP of a synthetic
+worksheet. The browser prepares the final preview locally without camera metadata.
+Retake the photo or stop if the page is incomplete, illegible, or shows identifying
+details. Approving and uploading sends the exact image shown in the preview.
 
 The local synthetic API accepts `POST /api/v1/kids/{kid_id}/documents` with the
 parent's bearer token, a UUID `Idempotency-Key`, and a single PNG or WebP image in
@@ -185,9 +190,10 @@ the fast gate and a replay at that seed. Use `frozen_clock(instant)` and inject
 
 Install Chromium with `npm --prefix frontend exec -- playwright install chromium`
 and run `uv run --locked knowdom e2e --flow smoke` for the synthetic browser smoke
-or `--flow F-029` for the locale flow. `--flow F-005` and `--flow F-010` run
-onboarding and tablet sign-in respectively with their own local frontend, API,
-Postgres and synthetic parent. F-010 disables traces and uses selected
+or `--flow F-029` for the locale flow. `--flow F-001`, `--flow F-005`, and
+`--flow F-010` run photo approval, onboarding, and tablet sign-in respectively
+with their own local frontend, API, Postgres and synthetic parent.
+F-001 and F-010 disable traces; F-010 uses selected
 screenshots and masked inputs to keep credentials out of visual evidence.
 Console errors and uncaught page exceptions fail the run. Recordings and failure
 traces, screenshots, and DOM snapshots are in `frontend/test-results/<flow>/`;

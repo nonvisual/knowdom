@@ -56,10 +56,14 @@ to duplicate the primary coding agent.
    failures and unavailable checks honestly.
 6. **Prepare the PR.** Follow [the writing guide below](#write-the-pull-request-description).
    Keep unrelated changes out.
-7. **Review independently.** The reviewer checks intent against the issue and design,
-   tests counterfactually where practical, and inspects actual CI evidence for the
-   reviewed SHA. Blockers return to the implementer. Any head change invalidates review
-   and verification evidence that no longer applies.
+7. **Review independently after CI.** Start the reviewer once the required CI checks
+   pass on the current PR head and the required artifacts are available. While checks
+   are running, wait for their result; if they fail or evidence is missing, the
+   implementer investigates before requesting review. The reviewer checks intent
+   against the issue and design, tests counterfactually where practical, and
+   inspects actual CI evidence for the reviewed SHA. Blockers return to the
+   implementer. Any head change invalidates review and verification evidence that
+   no longer applies.
 8. **Merge by tier.** The tier is derived mechanically from changed paths, size, and
    required proof—not labels, PR text, or agent-selected classifications. Merge only
    when all applicable checks and approvals are satisfied.
