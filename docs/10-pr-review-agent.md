@@ -96,6 +96,15 @@ approved by a human in
 [the decision log](09-decision-log.md). These triggers do not prevent reporting concrete
 blockers in the same comment.
 
+For a PR that qualifies under the
+[M1 exception](11-autonomous-development.md#remaining-m1-issues-dec-023), the tier,
+size, authentication/authorization touch, or schema migration alone does not require
+`NEEDS_HUMAN_REVIEW`. Verify that the change follows the approved issue scope and
+recorded decisions, and inspect the evidence appropriate to each risk. Escalate
+scope expansion, a new human-owned decision, or changes to decision records, merge
+policy or its enforcement. An unresolved blocker or missing evidence still prevents
+`APPROVE`.
+
 ## PR comment format
 
 ```markdown

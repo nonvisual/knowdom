@@ -592,3 +592,33 @@ Each entry must include:
 - **References:** [M2 #14](https://github.com/nonvisual/knowdom/issues/14),
   [PR #70](https://github.com/nonvisual/knowdom/pull/70),
   [M2 backlog](16-m2-mathematics.md).
+
+### DEC-023 — One-time merge authorization for the remaining M1 issues
+
+- **Date:** 2026-12-14
+- **Decision owner:** Vladimir Fux (maintainer, approved in the M1 automation discussion).
+- **Context:** The remaining [M1 milestone](https://github.com/nonvisual/knowdom/milestone/1)
+  issues have a defined scope. Under DEC-004, many would still need a separate human
+  approval even after independent review and verification.
+- **Options considered:** Keep per-PR approval by tier, replace tiered approval
+  repository-wide, or authorize a fixed set of M1 issues once.
+- **Decision:** Authorize autonomous implementation and merge across Tiers 1–3 for
+  [#36](https://github.com/nonvisual/knowdom/issues/36),
+  [#37](https://github.com/nonvisual/knowdom/issues/37), and
+  [#39](https://github.com/nonvisual/knowdom/issues/39) through
+  [#46](https://github.com/nonvisual/knowdom/issues/46), inclusive, within their
+  existing acceptance criteria. The authorization expires per issue on closure,
+  even if reopened, and does not extend to other issues added to M1. Preserve
+  mechanical tier classification, all applicable verification and evidence, and
+  independent review of the current commit.
+- **Rationale:** Remove the need to repeat the merge decision on settled work while
+  still requiring independent evidence and reserving new decisions for the maintainer.
+- **Consequences:** This policy PR and changes to merge policy or its enforcement still
+  require human approval. New human-owned decisions and expanded issue scope require
+  separate approval. No M1 exception can be used until GitHub enforces and has been
+  tested against the conditions in the [merge policy](11-autonomous-development.md#merge-and-escalation-policy).
+  Issue [#45](https://github.com/nonvisual/knowdom/issues/45) still needs independent
+  EU-route verification before a live synthetic provider test. DEC-004 remains in force
+  outside this exception.
+- **References:** [M1 milestone](https://github.com/nonvisual/knowdom/milestone/1),
+  [verification charter](05-verification-charter.md#step-4--risk-based-auto-merge-gates).

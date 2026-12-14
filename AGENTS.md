@@ -133,10 +133,11 @@ the day — agents iterate against this gate, slow gates mean unverified agents.
 ## PR evidence and merge policy
 
 Follow the artifact checklist and risk tiers in
-[docs/05-verification-charter.md](docs/05-verification-charter.md). Auto-merge is
-restricted to mechanically classified Tier 1 PRs after every required deterministic
-gate and the independent reviewer check passes. A reviewer comment alone is not an
-enforceable status check; do not treat it as one. Until repository/CI settings provide
+[docs/05-verification-charter.md](docs/05-verification-charter.md). Auto-merge requires
+mechanical tier classification, all applicable deterministic gates and evidence, and
+the independent reviewer check. It is limited to Tier 1 and the fixed
+[M1 exception](docs/11-autonomous-development.md#remaining-m1-issues-dec-023).
+A reviewer comment alone is not an enforceable status check. Until repository/CI settings provide
 that required check and enforce the merge policy, do not claim auto-merge is active.
 
 ## North star
