@@ -5,6 +5,7 @@ import { request } from "./onboarding";
 
 type DocumentRoute = paths["/api/v1/documents/{document_id}"]["get"];
 type ConfirmRoute = paths["/api/v1/documents/{document_id}/confirm"]["post"];
+type ResultRoute = paths["/api/v1/documents/{document_id}/result"]["get"];
 
 const mark = z.enum(["correct", "incorrect", "unmarked", "uncertain"]);
 const draft = z.object({
@@ -29,6 +30,14 @@ const worksheet = z.object({
   draft: draft.nullable(),
   receipt: receipt.nullable(),
 });
+const practiceResult = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("pending") }),
+  z.object({
+    status: z.literal("completed"),
+    correct_exercise_count: z.int().min(0).max(12),
+    committed_reward_summary: z.object({ mission_completion_amount: z.int().nonnegative() }),
+  }),
+]);
 
 export type Worksheet = z.infer<typeof worksheet>;
 export type Receipt = z.infer<typeof receipt>;
@@ -39,6 +48,14 @@ function documentPath(id: DocumentRoute["parameters"]["path"]["document_id"]) {
 
 export async function readWorksheet(token: string, id: string): Promise<Worksheet> {
   return worksheet.parse(await request(documentPath(id), {
+    headers: { Authorization: `Bearer ${token}` },
+  }));
+}
+
+export async function readPracticeResult(
+  token: string, id: ResultRoute["parameters"]["path"]["document_id"],
+) {
+  return practiceResult.parse(await request(`${documentPath(id)}/result`, {
     headers: { Authorization: `Bearer ${token}` },
   }));
 }

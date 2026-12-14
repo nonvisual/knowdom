@@ -77,11 +77,57 @@ export interface Schemas2 {
             /** Code */
             code: string;
         };
+        /** ParentResult */
+        ParentResult: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "completed";
+            /**
+             * Result Id
+             * Format: uuid
+             */
+            result_id: string;
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Source Receipt Id
+             * Format: uuid
+             */
+            source_receipt_id: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Kid Id
+             * Format: uuid
+             */
+            kid_id: string;
+            /** Attempt Ids */
+            attempt_ids: string[];
+            /** Correct Exercise Count */
+            correct_exercise_count: number;
+            committed_reward_summary: components["schemas"]["CommittedRewardSummary"];
+        };
         /** PendingOnboarding */
         PendingOnboarding: {
             /**
              * Status
              * @default pending
+             * @constant
+             */
+            status: "pending";
+        };
+        /** PendingResult */
+        PendingResult: {
+            /**
+             * Status
              * @constant
              */
             status: "pending";

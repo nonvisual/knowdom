@@ -59,6 +59,7 @@ class ExportedDocument(BaseModel):
 
 
 class ExportedLedgerEntry(BaseModel):
+    id: str
     kid_id: UUID
     cause_type: str
     cause_id: UUID

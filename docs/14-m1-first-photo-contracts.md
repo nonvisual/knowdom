@@ -93,6 +93,13 @@ exercise/attempt bodies and use illustrative reward amounts, not policy defaults
 | `POST /data/export` | `200` JSON download with family, parent, kid, consent, document, notice and reward history | `401 unauthorized` for invalid session or password; `403 forbidden` for kid credentials |
 | `POST /data/delete` | `204` after family erasure commits | Same as export; retry with a deleted session returns `401` |
 
+The completed response has `status: completed`. The result uses the mission ID
+as its stable `result_id` and reports the number of exercises with a persisted
+correct verdict. Attempt IDs are ordered by exercise and attempt phase. The
+reward summary comes from the mission-completion ledger entry, whose ID is a
+decimal string. Family export includes the receipt, mission, attempts, and
+ledger entry; family erasure removes those sources.
+
 Errors use `{ "code": <enum> }` and may add only documented typed fields.
 No error echoes image bytes, personal data or model text. Erasure and exports
 use the parent-authorized F-009 family scope; exports omit temporary photos

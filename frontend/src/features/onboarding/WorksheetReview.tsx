@@ -1,4 +1,5 @@
 import { t, type Locale } from "../../shared/i18n/messages";
+import { PracticeResult } from "./PracticeResult";
 import { useWorksheetReview } from "./useWorksheetReview";
 
 export function WorksheetReview({ documentId, locale, token, onUnauthorized, onRetake }: {
@@ -26,6 +27,8 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
           {new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" })
             .format(new Date(confirmed.next_practice_date))}
         </time></p>
+        <PracticeResult documentId={documentId} locale={locale} token={token}
+          onUnauthorized={onUnauthorized} />
       </section>
     );
   }

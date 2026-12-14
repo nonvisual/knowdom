@@ -91,6 +91,11 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   const next = kid.getByRole("button", { name: "Continue", exact: true });
   const calculation = kid.getByRole("img", { name: /^\d.* \+ \d/ });
   const reward = kid.getByText(/^Coins earned: /);
+  const viewResult = page.getByRole("button", { name: "View practice result" });
+
+  await viewResult.click();
+  await expect(page.getByText("The practice for this worksheet is not complete yet.")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("runner-parent-pending.png") });
 
   await start.click();
   await expect(calculation).toBeVisible();
@@ -137,4 +142,16 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   await kid.reload();
   await expect(kid.getByText(`Coins: ${100 + earned}`, { exact: true })).toBeVisible();
   await expect(reward).toHaveCount(0);
+
+  await page.bringToFront();
+  await page.getByRole("button", { name: "Check for result" }).click();
+  await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
+  await expect(page.getByRole("definition").last()).toHaveText(String(earned));
+  await page.reload();
+  await page.getByRole("button", { name: "Check for draft" }).click();
+  await viewResult.click();
+  await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
+  await expect(page.getByRole("definition").last()).toHaveText(String(earned));
+  const resultPanel = page.getByRole("heading", { name: "Practice result", exact: true }).locator("..");
+  await resultPanel.screenshot({ path: testInfo.outputPath("runner-parent-result.png") });
 });
