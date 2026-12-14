@@ -4,6 +4,8 @@ import {
   completeOnboarding, kingdomNames, readOnboarding, RequestError, signIn,
 } from "../../api/onboarding";
 import { t, type Locale } from "../../shared/i18n/messages";
+import "../../shared/ui/theme.css";
+import "../../shared/ui/forms.css";
 import { KingdomArtwork } from "./KingdomArtwork";
 import "./Onboarding.css";
 
@@ -99,7 +101,7 @@ export function Onboarding({ locale, initial }: { locale: Locale; initial: Promi
   }[screen.status];
 
   return (
-    <main className="onboarding">
+    <main className="kd-theme onboarding">
       <div className="onboarding-shell">
         <div className="onboarding-landscape">
           <div className="onboarding-brand">
@@ -122,62 +124,64 @@ export function Onboarding({ locale, initial }: { locale: Locale; initial: Promi
             ))}
           </ol>
           <div className="onboarding-intro">
-            <span className="onboarding-tag">{t(locale, "onboarding.testMode")}</span>
-            <h1 id="onboarding-title">{heading}</h1>
+            <span className="kd-badge">{t(locale, "onboarding.testMode")}</span>
+            <h1 className="kd-display-heading" id="onboarding-title">{heading}</h1>
             {screen.status === "sign_in" && <p>{t(locale, "onboarding.loginIntro")}</p>}
             {screen.status === "pending" && <p>{t(locale, "onboarding.profileIntro")}</p>}
           </div>
           {error && (
-            <p className="onboarding-error" role="alert">
+            <p className="kd-form-error" role="alert">
               {error === "sign_in" ? t(locale, "onboarding.loginError") : t(locale, "onboarding.error")}
             </p>
           )}
           {screen.status === "unavailable" && (
             <>
-              <p role="alert">{t(locale, "onboarding.error")}</p>
-              <button className="onboarding-action" onClick={loadScreen}>{t(locale, "onboarding.retry")}</button>
+              <p className="kd-form-error" role="alert">{t(locale, "onboarding.error")}</p>
+              <button className="kd-button onboarding-action" onClick={loadScreen}>
+                {t(locale, "onboarding.retry")}
+              </button>
             </>
           )}
           {screen.status === "sign_in" && (
             <form key="sign-in" onSubmit={submit}>
-              <fieldset className="onboarding-fields" disabled={busy}>
-                <label className="onboarding-field">
+              <fieldset className="kd-fieldset kd-form-stack" disabled={busy}>
+                <label className="kd-field kd-field-label">
                   {t(locale, "onboarding.email")}
-                  <input name="email" type="email" required autoComplete="username" />
+                  <input className="kd-text-input" name="email" type="email" required autoComplete="username" />
                 </label>
-                <label className="onboarding-field">
+                <label className="kd-field kd-field-label">
                   {t(locale, "onboarding.password")}
-                  <input name="password" type="password" required autoComplete="current-password" />
+                  <input className="kd-text-input" name="password" type="password" required autoComplete="current-password" />
                 </label>
-                <button className="onboarding-action">{t(locale, "onboarding.signIn")}</button>
+                <button className="kd-button onboarding-action">{t(locale, "onboarding.signIn")}</button>
               </fieldset>
             </form>
           )}
           {screen.status === "pending" && (
             <form key="profile" onSubmit={submit}>
-              <fieldset className="onboarding-fields" disabled={busy}>
-                <fieldset className="onboarding-names">
-                  <legend>{t(locale, "onboarding.kingdomName")}</legend>
+              <fieldset className="kd-fieldset kd-form-stack" disabled={busy}>
+                <fieldset className="kd-fieldset onboarding-names">
+                  <legend className="kd-field-label">{t(locale, "onboarding.kingdomName")}</legend>
                   {kingdomNames.map((name) => (
-                    <label className="onboarding-name" key={name}>
-                      <input type="radio" name="kingdom" value={name} required />
+                    <label className="kd-choice-card onboarding-name" key={name}>
+                      <input className="kd-check-control" type="radio" name="kingdom" value={name} required />
                       <span className={`onboarding-name-mark ${name}`} aria-hidden="true" />
                       <span>{names[name]}</span>
                     </label>
                   ))}
                 </fieldset>
-                <label className="onboarding-consent">
-                  <input name="consent" type="checkbox" required />
+                <label className="kd-panel-subtle onboarding-consent">
+                  <input className="kd-check-control" name="consent" type="checkbox" required />
                   <span>{t(locale, "onboarding.consentV1")}</span>
                 </label>
-                <button className="onboarding-action">{t(locale, "onboarding.create")}</button>
+                <button className="kd-button onboarding-action">{t(locale, "onboarding.create")}</button>
               </fieldset>
             </form>
           )}
           {screen.status === "photo_prompt" && (
             <div className="onboarding-photo">
               <span className="onboarding-kingdom">{names[screen.kingdom_name]}</span>
-              <div className="onboarding-photo-note">
+              <div className="kd-panel-subtle onboarding-photo-note">
                 <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
                   <path d="M10 5h12l5 5v17H10ZM22 5v6h5M14 16h9m-9 4h9m-9 4h6M5 5v22"
                     fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"

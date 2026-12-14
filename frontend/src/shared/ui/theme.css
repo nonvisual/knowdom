@@ -1,0 +1,68 @@
+.kd-theme {
+  --kd-color-text: #203d37;
+  --kd-color-muted: #52635b;
+  --kd-color-surface: #fffdf6;
+  --kd-color-surface-raised: #fff;
+  --kd-color-surface-subtle: #f6f7ee;
+  --kd-color-border: #dedfd1;
+  --kd-color-control-border: #858e80;
+  --kd-color-primary: #285d49;
+  --kd-color-primary-hover: #194533;
+  --kd-color-on-primary: #fff;
+  --kd-color-primary-subtle: #e8f0e2;
+  --kd-color-focus: #876018;
+  --kd-color-error: #8d3023;
+  --kd-color-notice: #674122;
+  --kd-color-notice-surface: #f7e9cc;
+  --kd-font-body: system-ui, sans-serif;
+  --kd-font-display: Georgia, serif;
+  --kd-text-small: 0.875rem;
+  --kd-space-1: 0.25rem;
+  --kd-space-2: 0.5rem;
+  --kd-space-3: 0.75rem;
+  --kd-space-4: 1rem;
+  --kd-radius-small: 0.3rem;
+  --kd-radius-control: 0.6rem;
+  --kd-radius-panel: 0.8rem;
+  --kd-control-height: 2.9rem;
+  color: var(--kd-color-text);
+  font: 1rem/1.5 var(--kd-font-body);
+}
+
+.kd-theme,
+.kd-theme *,
+.kd-theme *::before,
+.kd-theme *::after {
+  box-sizing: border-box;
+}
+
+.kd-theme :focus-visible {
+  outline: 2px solid var(--kd-color-focus);
+  outline-offset: 3px;
+}
+
+.kd-display-heading {
+  font: 700 clamp(2.15rem, 4.2vw, 3.3rem)/1.07 var(--kd-font-display);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.kd-badge {
+  display: inline-block;
+  border-radius: var(--kd-radius-small);
+  padding: var(--kd-space-1) var(--kd-space-2);
+  color: var(--kd-color-notice);
+  background: var(--kd-color-notice-surface);
+  font-size: 0.66rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.kd-panel-subtle {
+  padding: var(--kd-space-4);
+  border: 1px solid var(--kd-color-border);
+  border-radius: var(--kd-radius-panel);
+  background: var(--kd-color-surface-subtle);
+}
