@@ -59,7 +59,7 @@ def export_json(connection: Connection, family: UUID) -> str:
             ),
             'ledger_entries', ARRAY(
                 SELECT jsonb_build_object(
-                    'kid_id', kid_id, 'cause_type', cause_type, 'cause_id', cause_id,
+                    'id', CAST(id AS text), 'kid_id', kid_id, 'cause_type', cause_type, 'cause_id', cause_id,
                     'reward_policy_version', reward_policy_version, 'amount', amount,
                     'committed_at', committed_at, 'balance_after', balance_after
                 )

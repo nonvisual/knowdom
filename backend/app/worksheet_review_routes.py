@@ -44,6 +44,27 @@ class DiscardedWorksheet(BaseModel):
     status: Literal["discarded"] = "discarded"
 
 
+class PendingResult(BaseModel):
+    status: Literal["pending"]
+
+
+class CommittedRewardSummary(BaseModel):
+    mission_completion_entry_id: str
+    mission_completion_amount: int
+
+
+class ParentResult(BaseModel):
+    status: Literal["completed"]
+    result_id: UUID
+    mission_id: UUID
+    source_receipt_id: UUID
+    document_id: UUID
+    kid_id: UUID
+    attempt_ids: tuple[UUID, ...]
+    correct_exercise_count: int
+    committed_reward_summary: CommittedRewardSummary
+
+
 def _receipt(record: StoredReceipt, document: UUID, kid: UUID) -> WorksheetReceipt:
     return WorksheetReceipt(
         receipt_id=record.receipt_id, document_id=document, kid_id=kid,
@@ -98,6 +119,28 @@ def worksheet_review_router(
             raise AuthError(error.code) from error
         response.headers["Cache-Control"] = "no-store"
         return _receipt(receipt, document_id, worksheet.kid_id)
+
+    @router.get("/{document_id}/result")
+    def result(
+        document_id: UUID, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)], response: Response,
+    ) -> PendingResult | ParentResult:
+        try:
+            committed = service.result(parent, document_id)
+        except ReviewRejected as error:
+            raise AuthError(error.code) from error
+        response.headers["Cache-Control"] = "no-store"
+        if committed is None:
+            return PendingResult(status="pending")
+        return ParentResult(
+            status="completed", result_id=committed.mission_id, mission_id=committed.mission_id,
+            source_receipt_id=committed.receipt_id, document_id=document_id, kid_id=committed.kid_id,
+            attempt_ids=committed.attempt_ids, correct_exercise_count=committed.correct_exercise_count,
+            committed_reward_summary=CommittedRewardSummary(
+                mission_completion_entry_id=committed.reward_entry_id,
+                mission_completion_amount=committed.reward_amount,
+            ),
+        )
 
     @router.post("/{document_id}/discard", responses={409: {"model": AuthErrorResponse}})
     def discard(

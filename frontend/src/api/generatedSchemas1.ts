@@ -44,6 +44,13 @@ export interface Schemas1 {
             /** Balance After */
             balance_after: number;
         };
+        /** CommittedRewardSummary */
+        CommittedRewardSummary: {
+            /** Mission Completion Entry Id */
+            mission_completion_entry_id: string;
+            /** Mission Completion Amount */
+            mission_completion_amount: number;
+        };
         /** CompletedOnboarding */
         CompletedOnboarding: {
             /**
@@ -228,6 +235,8 @@ export interface Schemas1 {
         };
         /** ExportedLedgerEntry */
         ExportedLedgerEntry: {
+            /** Id */
+            id: string;
             /**
              * Kid Id
              * Format: uuid

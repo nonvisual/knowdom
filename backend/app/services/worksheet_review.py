@@ -10,7 +10,7 @@ from sqlalchemy import Connection
 
 from app.core.worksheet_review import grade_addition
 from app.determinism import Clock
-from app.repositories import onboarding, worksheet_review
+from app.repositories import onboarding, parent_result, worksheet_review
 from app.repositories.database import make_engine
 from app.repositories.worksheet_review import StoredReceipt, Worksheet
 from app.services.llm.schemas import VisionExtraction
@@ -67,6 +67,16 @@ class WorksheetReview:
             receipt = worksheet_review.read_receipt(connection, principal.family_id, document)
             draft = None if worksheet.draft is None else VisionExtraction.model_validate_json(worksheet.draft)
             return worksheet, draft, receipt
+
+    def result(self, principal: Principal, document: UUID) -> parent_result.CommittedResult | None:
+        with self._engine.begin() as connection:
+            family = principal.family_id
+            if not onboarding.lock_family(connection, family):
+                raise ReviewRejected("not_found")
+            result, confirmed = parent_result.read(connection, family, document)
+            if not confirmed:
+                raise ReviewRejected("not_found")
+            return result
 
     def confirm(
         self, principal: Principal, document: UUID, key: UUID, revision: int,

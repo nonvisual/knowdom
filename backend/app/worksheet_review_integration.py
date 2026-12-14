@@ -78,6 +78,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             pending = client.get(old_path, headers=owner).json()
             assert pending["receipt"] is None and pending["draft"] is None
             assert client.get(old_path, headers=other).status_code == 404
+            assert client.get(f"{old_path}/result", headers=owner).json() == {"code": "not_found"}
             assert client.post(f"{old_path}/confirm", headers={**owner, **key},
                                json=confirmation).json() == {"code": "draft_not_confirmable"}
             extraction.process(family, old_photo, ModelProvider(ScriptedAdapter(lambda: incomplete)))
@@ -111,6 +112,9 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert client.get(path, headers=owner).json()["receipt"] == receipt.model_dump(mode="json")
             assert client.get(path, headers=owner).json()["draft"] is None
             assert client.get(old_path, headers=owner).json()["receipt"] is None
+            result_path = f"{path}/result"
+            assert client.get(result_path, headers=owner).json() == {"status": "pending"}
+            assert tablet.get(result_path).status_code == 403
             assert tablet.get(practice_path).json() == {"status": "ready", "mission": None}
 
             def start() -> tuple[int, object]:
@@ -137,6 +141,36 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert "answer_key" not in str(mission)
             verify_numeric_attempts(tablet, client, mission["id"], owner, password)
 
+            snapshot = client.post(EXPORT, headers=owner, json={"password": password}).json()
+            completed, = snapshot["missions"]
+            _, grant = snapshot["ledger_entries"]
+            result = client.get(result_path, headers=owner)
+            assert result.headers["cache-control"] == "no-store"
+            assert result.json() == {
+                "status": "completed", "result_id": completed["id"], "mission_id": completed["id"],
+                "source_receipt_id": str(receipt.receipt_id), "document_id": str(receipt.document_id),
+                "kid_id": kid, "correct_exercise_count": 11,
+                "attempt_ids": [
+                    attempt["id"] for exercise in completed["exercises"] for attempt in exercise["attempts"]
+                ],
+                "committed_reward_summary": {
+                    "mission_completion_entry_id": grant["id"], "mission_completion_amount": grant["amount"],
+                },
+            }
+            assert client.post(EXPORT, headers=owner, json={"password": password}).json() == snapshot
+            assert client.get(f"{old_path}/result", headers=owner).json() == {"code": "not_found"}
+            foreign = client.get(result_path, headers=other)
+            assert foreign.status_code == 404 and foreign.json() == {"code": "not_found"}
+
+            unrelated_path, unrelated_photo = upload(synthetic_photo((11, 12, 13)))
+            extraction.process(family, unrelated_photo, ModelProvider(ScriptedAdapter(lambda: fixture)))
+            assert client.post(f"{unrelated_path}/confirm", headers={
+                **owner, "Idempotency-Key": str(uuid4()),
+            }, json=confirmation).status_code == 200
+            assert client.get(f"{unrelated_path}/result", headers=owner).json() == {"status": "pending"}
+            with TestClient(create_app(auth_clock=lambda: now)) as restarted:
+                assert restarted.get(result_path, headers=owner).json() == result.json()
+
             expired_path, expired_photo = upload(synthetic_photo((42, 24, 2)))
             extraction.process(family, expired_photo, ModelProvider(ScriptedAdapter(lambda: fixture)))
             now += timedelta(hours=1)
@@ -147,5 +181,9 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert client.get(path, headers=fresh_owner).json()["receipt"] == receipt.model_dump(mode="json")
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204
             assert client.get(path, headers=fresh_owner).status_code == 401
+            assert client.get(result_path, headers=fresh_owner).status_code == 401
+            fresh_other = bearer(login(client, other_email, password).access_token)
+            assert client.get(result_path, headers=fresh_other).status_code == 404
             assert client.post(ERASE, headers=other, json={"password": password}).status_code == 401
     print("PASS: F-002 Postgres confirmation, scoped replay, retake, expiry and family erasure")
+    print("PASS: PBT-024 receipt-to-result family and document scope, restart and erasure")
