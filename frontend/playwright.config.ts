@@ -17,8 +17,8 @@ export default defineConfig({
     baseURL,
     viewport: { width: 1280, height: 720 },
     video: "on",
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
+    trace: flow === "F-010" ? "off" : "retain-on-failure",
+    screenshot: flow === "F-010" ? "off" : "only-on-failure",
   },
   webServer: {
     command: "uv run --locked knowdom frontend",

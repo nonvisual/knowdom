@@ -102,6 +102,33 @@ Both routes require the parent's bearer access token and use only its family:
 | `GET /api/v1/parent/onboarding` | Returns `pending` or the committed `photo_prompt` state, including kid ID, approved name ID, and consent version and timestamp. |
 | `POST /api/v1/parent/onboarding` | Send a UUID `Idempotency-Key` header and JSON `kingdom_name`, `consent: true`, and `consent_version: 1`. The valid name IDs are `amber-castle`, `cloudwood`, and `silver-grove`. Returns `photo_prompt` once the profile, consent and starter grant commit. Invalid input returns `422`; repeating the approved input returns the same committed result, and changing the name after completion returns `409`. |
 
+### Synthetic tablet pairing and child sign-in (F-005/F-010)
+
+Open **Set up a tablet** in the parent's first-photo prompt. Save a four-digit
+PIN, create a pairing code, and enter it at `/kid` in a separate tablet browser
+profile. The local browser slice uses separate profiles on loopback. The code
+expires after 10 minutes and can be used once; issuing a new code replaces any
+unused one. On subsequent visits the child chooses their profile and enters
+their PIN. The pairing is remembered for 30 days after the last successful
+unlock. The child can lock the session without removing the pairing, and the
+server enforces a 15-minute inactivity timeout and a one-hour overall limit.
+Practice is a separate slice. See [DEC-018](docs/09-decision-log.md#dec-018--remember-the-tablet-lock-the-child-session)
+for the PIN cooldown and production limits.
+
+Routes below are relative to `/api/v1`. Parent mutations require the existing
+bearer access token. Tablet mutations require `X-Knowdom-Tablet: 1` from the
+same-origin frontend. Tablet and child-session credentials travel only in
+separate Secure, HttpOnly, SameSite=Strict cookies.
+
+| Route | Request and result |
+| --- | --- |
+| `PUT /parent/kid-pin` | JSON `pin` (four ASCII digits as a string); `204` on setup, `409 pin_already_set` if already configured. |
+| `POST /parent/tablet-pairing` | Returns `code` and `expires_at`; `404` without a consented profile with a PIN. |
+| `POST /kid/tablet` | JSON `code`; `204` with the tablet cookie, or `401` if invalid, expired or consumed. |
+| `POST /kid/unlock` | JSON `pin`; starts a child session or returns `401 pairing_required`, `401 invalid_pin`, or `429 pin_locked`. |
+| `GET /kid/session` | Returns `unpaired`, `locked`, or `unlocked`; includes child ID and session deadline only while unlocked. Checking status does not extend the session. |
+| `POST /kid/lock` | `204`; revokes the active child session without clearing the pairing. |
+
 ### Verification
 
 Run `uv run --locked knowdom check` for the fast gate: Python and frontend lint,
@@ -119,8 +146,10 @@ the fast gate and a replay at that seed. Use `frozen_clock(instant)` and inject
 
 Install Chromium with `npm --prefix frontend exec -- playwright install chromium`
 and run `uv run --locked knowdom e2e --flow smoke` for the synthetic browser smoke
-or `--flow F-029` for the locale flow. `--flow F-005` runs onboarding with its own
-local frontend, API, Postgres and synthetic parent.
+or `--flow F-029` for the locale flow. `--flow F-005` and `--flow F-010` run
+onboarding and tablet sign-in respectively with their own local frontend, API,
+Postgres and synthetic parent. F-010 disables traces and uses selected
+screenshots and masked inputs to keep credentials out of visual evidence.
 Console errors and uncaught page exceptions fail the run. Recordings and failure
 traces, screenshots, and DOM snapshots are in `frontend/test-results/<flow>/`;
 the HTML report is in `frontend/playwright-report/<flow>/`. Run
@@ -148,6 +177,8 @@ removes those resources afterward.
 Run `uv run --locked knowdom test-postgres` to prove concurrent writes contend on
 a real Postgres constraint, test data is isolated, and parent authentication enforces
 family scope, token expiry, logout, and refresh replay even under concurrency.
+It also tests racing tablet pairing claims, PIN lockout across tablets, idle
+and absolute expiry, next-day unlock, and child role and family isolation.
 The `isolated_postgres()`
 context manager starts a disposable Compose project with its own loopback port
 and volume, applies migrations, and removes the project and volume on exit.

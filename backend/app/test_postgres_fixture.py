@@ -5,6 +5,7 @@ from sqlalchemy import Column, Engine, Integer, MetaData, Table, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.integration_support import require
+from app.kid_auth_integration import verify_kid_auth_postgres
 from app.onboarding_integration import verify_onboarding_postgres
 from app.postgres_fixture import isolated_postgres
 from app.services.test_economy import run_economy_postgres
@@ -35,4 +36,5 @@ def run_postgres_smoke() -> None:
         verify_parent_auth_postgres(first.url.render_as_string(hide_password=False))
         run_economy_postgres(first)
         verify_onboarding_postgres(first)
+        verify_kid_auth_postgres(first)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")
