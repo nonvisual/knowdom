@@ -157,6 +157,6 @@ produce the volume, verification produces the trust.
 - Python: `uv` only, never `pip`. Type hints everywhere, mypy strict.
 - TypeScript: `tsc --strict`, no `any`, ESLint rules from the charter.
 - Tests co-located: `test_foo.py` beside `foo.py`, `foo.test.ts` beside `foo.ts`.
-- One pattern per concern: server state via the typed API client + TanStack Query;
-  session-runner state via XState; forms via the shared form module. If you need a new
-  pattern, that is a Tier 3 docs change first.
+- When planning, implementing or reviewing frontend changes, follow
+  [frontend/AGENTS.md](frontend/AGENTS.md) for state ownership and verification.
+  New patterns require a Tier 3 docs change first.
