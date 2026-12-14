@@ -28,9 +28,9 @@ archives the results in `tlc-<head SHA>`.
 | Duplicate bytes are removed at intake; photos and raw drafts are gone by the retention deadlines; retry cannot extend the upload deadline | `RetentionDeadlines`, `ValidTransitions` |
 | Older attempts cannot commit; expiry, discard and family erasure cannot be undone by late work | `CurrentDraftTicket`, `BoundedRetries`, `ErasureIsTerminal`, `ValidTransitions` |
 
-The first capture fixes day zero and the first hash (renaming either changes
+The first capture fixes hour zero and the first hash (renaming either changes
 no behavior). A second capture uses the same or different bytes and may arrive
-through day eight, so replays can land before or after the first capture expires.
+through hour eight, so replays can land before or after the first capture expires.
 The clock runs through the last possible absolute upload deadline. Hash reservation
 and duplicate rejection are atomic at intake; the duplicate slot records only the
 rejection, not another stored artifact. A retake is discard followed by a

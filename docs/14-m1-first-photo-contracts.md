@@ -116,12 +116,12 @@ and raw drafts.
   This complements natural uniqueness (one receipt per document, one default
   mission per kid/Berlin day, one reward per eligible cause), including retries
   with different request keys. Resolve concurrent results from committed state.
-- **Expiry:** all transient reads fail at `uploaded_at + 7 days`, even for a
-  stalled job. Raw drafts and temporary bytes purge by the earlier of that
-  deadline or 24 hours after confirmation/discard. Expiry discards the
-  unconfirmed review, notifies once and cannot publish a receipt. A retry or
-  notification does not extend the clock. Purging temporary content after
-  confirmation leaves durable structured evidence and document-linked results.
+- **Expiry:** all transient reads and extraction commits fail at
+  `uploaded_at + 1 hour` (DEC-020), even for a stalled job. The sweep removes
+  temporary bytes and raw drafts at the earlier of that deadline or a scheduled
+  terminal purge. Expiry discards the unconfirmed review, records one notice
+  in the local M1 inbox and cannot publish a receipt. A retry or notification
+  does not extend the clock. Purge leaves confirmed evidence and linked results.
 - **Erasure:** fence worker commits and any temporary object publication against
   family deletion and photo expiry. Recheck the live family and eligible
   artifact in the write transaction; serialize deletion and publication so

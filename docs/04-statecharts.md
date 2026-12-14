@@ -91,25 +91,25 @@ stateDiagram-v2
     [*] --> Uploaded : photo received, EXIF stripped, hash recorded
     Uploaded --> ExtractionQueued : dedupe check passed
     Uploaded --> RejectedDuplicate : hash exists, delete received bytes immediately
-    Uploaded --> Discarded : upload+7 days if enqueue stalls
+    Uploaded --> Discarded : upload+1 hour if enqueue stalls
     RejectedDuplicate --> [*]
     ExtractionQueued --> Extracting : job started
-    ExtractionQueued --> Discarded : upload+7 days, no result
+    ExtractionQueued --> Discarded : upload+1 hour, no result
     Extracting --> Extracting : repair retry (<= 2)
-    Extracting --> Discarded : upload+7 days, ignore late result
+    Extracting --> Discarded : upload+1 hour, ignore late result
     Extracting --> ExtractionFailed : terminal failure after bounded retries
     Extracting --> AwaitingRetry : transient failure, retry budget available
     Extracting --> DraftReady : schema-valid draft (may be incomplete/uncertain)
     DraftReady --> AwaitingParentReview : parent notified
-    DraftReady --> Discarded : upload+7 days if notification stalls
+    DraftReady --> Discarded : upload+1 hour if notification stalls
     AwaitingParentReview --> Confirmed : complete usable draft, one-action confirm or extracted-field correction
-    AwaitingParentReview --> Discarded : parent rejects, chooses retake, or upload+7 days
+    AwaitingParentReview --> Discarded : parent rejects, chooses retake, or upload+1 hour
     Discarded --> Discarded : notify parent on expiry, once
     Confirmed --> GapsComputed : deterministic gap + prereq analysis
     GapsComputed --> MissionPlanUpdated
-    ExtractionFailed --> Discarded : surface retake or discard
+    ExtractionFailed --> Discarded : parent chooses discard/retake, or upload+1 hour
     AwaitingRetry --> Extracting
-    AwaitingRetry --> Discarded : upload+7 days
+    AwaitingRetry --> Discarded : upload+1 hour
     Confirmed --> PhotoDeleted : retention job
     Discarded --> PhotoDeleted
     PhotoDeleted --> [*]
@@ -132,10 +132,11 @@ Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothes
   The only same-artifact retries are bounded automatic extraction retries;
   they do not change its upload-time retention deadline.
 - Delete photo bytes and raw drafts within 24 hours of confirmation or discard.
-  Delete rejected duplicates immediately and auto-discard reviews at seven days
-  **from upload**. Photo bytes also have an absolute upload+7-day expiry, even
-  while extraction is queued, running, or retrying; reads after expiry fail and
-  the sweep deletes the bytes. Expiry never extends on worker retry.
+  Delete rejected duplicates immediately and auto-discard reviews at one hour
+  **from upload**. Temporary photos and drafts have the same hard deadline,
+  even while extraction is queued, running, or retrying. Reads fail at expiry;
+  the sweep deletes the payloads and records one local M1 expiry notice.
+  Expiry never extends on worker retry.
   PBT-006 checks that every draft item references the active taxonomy.
 - Only a complete, legible, unambiguous draft with closed-set topics offers
   one-action confirmation. Uncertain/incomplete drafts permit correction

@@ -401,10 +401,10 @@ there is no parent-initiated same-image reprocessing. A confirmed receipt
 and its later practice result reference only the new confirmed document,
 never the discarded attempt.
 
-Discard unreviewed drafts at seven days after upload and notify the parent. Delete
+Discard unreviewed drafts one hour after upload and notify the parent. Delete
 duplicate bytes immediately and purge discarded bytes and raw drafts within 24
 hours. Regardless of extraction or review state, photo bytes expire no later
-than seven days after upload; enforce expiry on access and in the retention
+than the one-hour upload deadline; enforce expiry on access and in the retention
 sweep so a stalled worker cannot extend it. Cancel/ignore jobs on family erasure:
 a worker must re-check family existence and artifact status before committing
 results, and an erased family's late output cannot recreate rows or objects.

@@ -1,0 +1,99 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+from uuid import UUID
+
+from sqlalchemy import Connection, Engine
+
+from app.determinism import Clock
+from app.repositories import onboarding, photo_extraction
+from app.repositories.photo_extraction import PhotoWork
+from app.services.extraction import extraction_scope
+from app.services.llm.provider import (
+    MAX_ATTEMPTS,
+    ExtractionError,
+    MalformedExtraction,
+    ModelProvider,
+    SanitizedPage,
+    TransientProviderError,
+)
+from app.services.llm.schemas import VisionExtraction
+
+
+class PhotoExtraction:
+    def __init__(self, engine: Engine, clock: Clock) -> None:
+        self._engine = engine
+        self._clock = clock
+
+    @contextmanager
+    def _locked(
+        self, family: UUID, photo: UUID,
+    ) -> Iterator[tuple[Connection, PhotoWork | None]]:
+        with self._engine.begin() as connection:
+            work = None
+            if onboarding.lock_family(connection, family):
+                work = photo_extraction.lock_photo(connection, family, photo)
+            yield connection, work
+
+    def process(self, family: UUID, photo: UUID, provider: ModelProvider) -> None:
+        repair = False
+        expected_status = "extraction_queued"
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            with self._locked(family, photo) as (connection, work):
+                if work is None:
+                    return
+                source = photo_extraction.take_input(
+                    connection, photo, work, self._clock(), attempt, expected_status,
+                )
+            if source is None:
+                return
+
+            draft = None
+            expected_status = "extraction_failed"
+            try:
+                if not work.readable(self._clock()):
+                    return
+                draft = provider.extract_once(
+                    SanitizedPage(source.media_type, source.content),
+                    received_sha256=source.received_sha256,
+                    scope=extraction_scope(source.curriculum_id, source.taxonomy_version),
+                    repair=repair,
+                )
+            except MalformedExtraction:
+                repair = True
+                if attempt < MAX_ATTEMPTS:
+                    expected_status = "extracting"
+            except TransientProviderError:
+                if attempt < MAX_ATTEMPTS:
+                    expected_status = "awaiting_retry"
+            except ExtractionError:
+                pass
+
+            with self._locked(family, photo) as (connection, current):
+                now = self._clock()
+                if (current is None or current.status != "extracting"
+                        or current.attempt != attempt or not current.readable(now)):
+                    return
+                if draft is not None:
+                    photo_extraction.publish_draft(
+                        connection, photo, current.document_id, draft.model_dump_json(), now,
+                    )
+                elif expected_status != current.status:
+                    photo_extraction.set_status(connection, photo, expected_status)
+            if draft is not None or expected_status == "extraction_failed":
+                return
+
+    def read_draft(self, family: UUID, photo: UUID) -> VisionExtraction | None:
+        with self._locked(family, photo) as (connection, work):
+            if work is None:
+                return None
+            payload = photo_extraction.read_draft(connection, work, self._clock())
+            return None if payload is None else VisionExtraction.model_validate_json(payload)
+
+    def sweep(self) -> None:
+        with self._engine.connect() as connection:
+            due = photo_extraction.due_photos(connection, self._clock())
+        for family, photo in due:
+            with self._locked(family, photo) as (connection, work):
+                now = self._clock()
+                if work is not None and not work.purged and not work.readable(now):
+                    photo_extraction.purge(connection, photo, work, now)

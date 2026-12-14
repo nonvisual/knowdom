@@ -1,49 +1,49 @@
 ---------------------------- MODULE ArtifactPipeline ----------------------------
 EXTENDS Integers, FiniteSets
 
-CONSTANTS LastUploadDay, AcceptTicket(_, _)
-VARIABLES artifacts, issued, day, erased
+CONSTANTS LastUploadHour, AcceptTicket(_, _)
+VARIABLES artifacts, issued, hour, erased
 
-vars == <<artifacts, issued, day, erased>>
+vars == <<artifacts, issued, hour, erased>>
 Captures == 1..2
 Hashes == 1..2
-NoDay == -1
+NoHour == -1
 MaxAttempts == 3
 Pending == {"Uploaded", "ExtractionQueued", "Extracting", "AwaitingRetry",
             "ExtractionFailed", "DraftReady", "AwaitingParentReview"}
 Drafts == {"Incomplete", "Correctable", "Usable"}
 
-Empty == [phase |-> "Empty", hash |-> 0, uploaded |-> NoDay, disposed |-> NoDay,
+Empty == [phase |-> "Empty", hash |-> 0, uploaded |-> NoHour, disposed |-> NoHour,
           photo |-> FALSE, draft |-> "None", draftTicket |-> 0,
           receipt |-> FALSE, gaps |-> 0, plans |-> 0, started |-> FALSE, grants |-> 0]
 
 Init ==
     /\ artifacts = [id \in Captures |-> Empty]
     /\ issued = [id \in Captures |-> 0]
-    /\ day = 0
+    /\ hour = 0
     /\ erased = FALSE
 
-UploadDeadline(a) == a.uploaded + 7
-PhotoReadable(a) == a.photo /\ day < UploadDeadline(a)
+UploadDeadline(a) == a.uploaded + 1
+PhotoReadable(a) == a.photo /\ hour < UploadDeadline(a)
 RawCleared(a) == ~a.photo /\ a.draft = "None" /\ a.draftTicket = 0
 ClearRaw(a) == [a EXCEPT !.photo = FALSE, !.draft = "None", !.draftTicket = 0]
-Disposition(a, phase) == [a EXCEPT !.phase = phase, !.disposed = day]
+Disposition(a, phase) == [a EXCEPT !.phase = phase, !.disposed = hour]
 
 WithHash(hash) ==
     {id \in Captures : artifacts[id].hash = hash /\ artifacts[id].phase # "RejectedDuplicate"}
 
 Update(id, a) ==
     /\ artifacts' = [artifacts EXCEPT ![id] = a]
-    /\ UNCHANGED <<issued, day, erased>>
+    /\ UNCHANGED <<issued, hour, erased>>
 
 Receive(id, hash) ==
     /\ ~erased
-    /\ day <= LastUploadDay
-    /\ IF id = 1 THEN day = 0 /\ hash = 1 ELSE artifacts[1] # Empty
+    /\ hour <= LastUploadHour
+    /\ IF id = 1 THEN hour = 0 /\ hash = 1 ELSE artifacts[1] # Empty
     /\ artifacts[id] = Empty
     /\ LET duplicate == WithHash(hash) # {}
        IN Update(id, [Empty EXCEPT !.phase = IF duplicate THEN "RejectedDuplicate" ELSE "Uploaded",
-                                   !.hash = hash, !.uploaded = day, !.photo = ~duplicate])
+                                    !.hash = hash, !.uploaded = hour, !.photo = ~duplicate])
 
 Enqueue(id, a) ==
     /\ a.phase = "Uploaded"
@@ -55,7 +55,7 @@ StartAttempt(id, a) ==
     /\ issued[id] < MaxAttempts
     /\ issued' = [issued EXCEPT ![id] = @ + 1]
     /\ artifacts' = [artifacts EXCEPT ![id].phase = "Extracting"]
-    /\ UNCHANGED <<day, erased>>
+    /\ UNCHANGED <<hour, erased>>
 
 FailAttempt(id, a, ticket) ==
     /\ a.phase = "Extracting"
@@ -105,35 +105,35 @@ GrantForMission(id, a) ==
     /\ Update(id, [a EXCEPT !.grants = IF @ = 0 THEN @ + 1 ELSE @])
 
 Purge(id, a) ==
-    /\ a.disposed # NoDay
+    /\ a.disposed # NoHour
     /\ ~RawCleared(a)
     /\ Update(id, ClearRaw(a))
 
-Sweep(a, nextDay) ==
-    LET expired == a.phase \in Pending /\ nextDay >= UploadDeadline(a)
+Sweep(a, nextHour) ==
+    LET expired == a.phase \in Pending /\ nextHour >= UploadDeadline(a)
         disposed == IF expired
-                       THEN [a EXCEPT !.phase = "Discarded", !.disposed = nextDay]
+                       THEN [a EXCEPT !.phase = "Discarded", !.disposed = nextHour]
                        ELSE a
     IN IF expired
-          \/ nextDay >= UploadDeadline(a)
-          \/ (a.disposed # NoDay /\ nextDay >= a.disposed + 1)
+          \/ nextHour >= UploadDeadline(a)
+          \/ (a.disposed # NoHour /\ nextHour >= a.disposed + 24)
           THEN ClearRaw(disposed)
           ELSE disposed
 
-AdvanceDay ==
-    /\ day < LastUploadDay + 7
-    /\ day' = day + 1
-    /\ artifacts' = [id \in Captures |-> Sweep(artifacts[id], day')]
+AdvanceHour ==
+    /\ hour < LastUploadHour + 1
+    /\ hour' = hour + 1
+    /\ artifacts' = [id \in Captures |-> Sweep(artifacts[id], hour')]
     /\ UNCHANGED <<issued, erased>>
 
 EraseFamily ==
     /\ ~erased
     /\ erased' = TRUE
     /\ artifacts' = [id \in Captures |-> Empty]
-    /\ UNCHANGED <<issued, day>>
+    /\ UNCHANGED <<issued, hour>>
 
 Next ==
-    \/ AdvanceDay
+    \/ AdvanceHour
     \/ EraseFamily
     \/ \E id \in Captures :
          LET a == artifacts[id] IN
@@ -174,9 +174,9 @@ RetentionDeadlines ==
     \A id \in Captures :
         LET a == artifacts[id] IN
         /\ ((a.phase = "RejectedDuplicate") => RawCleared(a))
-        /\ ((a.uploaded # NoDay /\ day >= UploadDeadline(a)) =>
+        /\ ((a.uploaded # NoHour /\ hour >= UploadDeadline(a)) =>
              RawCleared(a) /\ a.phase \notin Pending)
-        /\ ((a.disposed # NoDay /\ day >= a.disposed + 1) => RawCleared(a))
+        /\ ((a.disposed # NoHour /\ hour >= a.disposed + 24) => RawCleared(a))
 
 CurrentDraftTicket ==
     \A id \in Captures : artifacts[id].draftTicket \in {0, issued[id]}
@@ -189,7 +189,7 @@ ValidTransitions ==
     [][\A id \in Captures :
         LET before == artifacts[id]
             after == artifacts'[id]
-        IN /\ ((after.uploaded # NoDay /\ before.uploaded # NoDay) =>
+        IN /\ ((after.uploaded # NoHour /\ before.uploaded # NoHour) =>
                  after.uploaded = before.uploaded)
            /\ ((after.receipt /\ ~before.receipt) =>
                  before.phase = "AwaitingParentReview" /\ before.draft \in {"Usable", "Correctable"})
