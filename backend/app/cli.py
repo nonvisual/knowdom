@@ -27,7 +27,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="knowdom")
     commands = parser.add_subparsers(dest="command", required=True)
     db = commands.add_parser("db", help="start or stop local Postgres")
-    db.add_argument("action", choices=["start", "stop"])
+    db.add_argument("action", choices=["start", "stop", "backup"])
     migrations = commands.add_parser("migrate", help="upgrade to head or downgrade to base")
     migrations.add_argument("action", choices=["upgrade", "downgrade"])
     commands.add_parser("api", help="run FastAPI in the foreground")
@@ -65,6 +65,11 @@ def main() -> int:
                 operation = ["up", "-d", "--wait", "--wait-timeout", "45", "postgres"]
                 if args.action == "stop":
                     operation = ["down"]
+                if args.action == "backup":
+                    operation = [
+                        "exec", "-T", "postgres", "pg_dump", "--username=knowdom", "--dbname=knowdom",
+                        "--format=custom", "--exclude-table-data=public.temporary_photo_bytes",
+                    ]
                 subprocess.run([*compose_command(), *operation], check=True)
             case "migrate":
                 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")

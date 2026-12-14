@@ -1,10 +1,34 @@
 import argparse
 import json
+import re
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app.api import create_app
+
+
+def operation_files(target: Path, header: str, operations: str) -> dict[Path, str]:
+    members = re.split(r"(?m)(?=^    \w+: \{)", operations.removeprefix(" {\n").removesuffix("}\n"))
+    groups = [""]
+    for member in members:
+        if groups[-1] and (groups[-1] + member).count("\n") > 480:
+            groups.append("")
+        groups[-1] += member
+
+    files = {}
+    for index, group in enumerate(groups, start=1):
+        basename = "generatedOperations" if index == 1 else f"generatedOperations{index}"
+        next_import = ""
+        extends = ""
+        if index < len(groups):
+            next_import = f'import type {{ operations as MoreOperations }} from "./generatedOperations{index + 1}";\n'
+            extends = " extends MoreOperations"
+        files[target.with_name(f"{basename}.ts")] = (
+            header + 'import type { components } from "./generated";\n' + next_import
+            + f"\nexport interface operations{extends} {{\n{group}}}\n"
+        )
+    return files
 
 
 def api_types(*, verify: bool) -> None:
@@ -26,9 +50,7 @@ def api_types(*, verify: bool) -> None:
         files = {
             target: header + 'import type { operations } from "./generatedOperations";\n'
             'export type { operations } from "./generatedOperations";\n\n' + types[len(header):],
-            target.with_name("generatedOperations.ts"):
-                header + 'import type { components } from "./generated";\n\n'
-                + "export interface operations" + operations,
+            **operation_files(target, header, operations),
         }
         for path, content in files.items():
             if not verify:

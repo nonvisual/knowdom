@@ -7,6 +7,10 @@ from sqlalchemy.dialects.postgresql import insert
 from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
 from app.onboarding_integration import verify_onboarding_postgres
+from app.photo_upload_integration import (
+    verify_photo_backup,
+    verify_photo_upload_postgres,
+)
 from app.postgres_fixture import isolated_postgres
 from app.services.test_economy import run_economy_postgres
 from app.test_api import verify_parent_auth_postgres
@@ -21,7 +25,7 @@ def claim_marker(engine: Engine, marker: Table, concurrent: Barrier) -> int | No
 
 def run_postgres_smoke() -> None:
     marker = Table("harness_marker", MetaData(), Column("id", Integer, primary_key=True))
-    with isolated_postgres() as first, isolated_postgres() as second:
+    with isolated_postgres() as (first, first_env), isolated_postgres() as (second, second_env):
         marker.create(first)
         marker.create(second)
         concurrent = Barrier(2, timeout=5)
@@ -37,4 +41,6 @@ def run_postgres_smoke() -> None:
         run_economy_postgres(first)
         verify_onboarding_postgres(first)
         verify_kid_auth_postgres(first)
+        verify_photo_upload_postgres(first)
+        verify_photo_backup(first_env, second, second_env)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")

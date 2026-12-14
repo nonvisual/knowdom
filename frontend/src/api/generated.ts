@@ -195,6 +195,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kids/{kid_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_api_v1_kids__kid_id__documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -272,6 +289,25 @@ export interface components {
              * Format: date-time
              */
             consent_granted_at: string;
+        };
+        /** DuplicatePhoto */
+        DuplicatePhoto: {
+            /**
+             * Code
+             * @default duplicate_photo
+             * @constant
+             */
+            code: "duplicate_photo";
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
         };
         /** FamilyResponse */
         FamilyResponse: {
@@ -351,6 +387,25 @@ export interface components {
             /** Pin */
             pin: string;
         };
+        /** QueuedPhoto */
+        QueuedPhoto: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
+            /**
+             * Status
+             * @default extraction_queued
+             * @constant
+             */
+            status: "extraction_queued";
+        };
         /** RefreshRequest */
         RefreshRequest: {
             /** Refresh Token */
@@ -368,6 +423,15 @@ export interface components {
             access_token: string;
             /** Refresh Token */
             refresh_token: string;
+        };
+        /** UnsafePhotoResponse */
+        UnsafePhotoResponse: {
+            /**
+             * Code
+             * @default unsafe_or_invalid_photo
+             * @constant
+             */
+            code: "unsafe_or_invalid_photo";
         };
         /** ValidationError */
         ValidationError: {
