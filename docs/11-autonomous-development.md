@@ -48,7 +48,8 @@ tasks outside this issue-to-production workflow, the primary may work directly.
    authorized human must explicitly decide material product, architecture, scope,
    safety/privacy/legal, security, verification, grading/economy, or other high-impact
    choices. Record the decision in [the decision log](09-decision-log.md) before
-   implementation. If approval is absent, stop rather than implementing a proposal.
+  implementation. A recorded milestone grant can decide a bounded range in advance.
+  If approval is absent, stop that issue rather than implementing a proposal.
 4. **Implement narrowly.** The primary gives `implementer` the approved scope,
    acceptance criteria, and required checks. The implementer adds or updates tests
    alongside functional changes, runs the required local checks without weakening
@@ -145,17 +146,108 @@ Human review is also required for escalations in the reviewer contract, material
 decision-log changes, and issues whose intent or acceptance criteria cannot be assessed
 reliably. Never auto-merge a PR that changes the merge policy or its enforcement.
 
-### Remaining M1 issues (DEC-023)
+### Milestone runs (DEC-039)
 
-[DEC-023](09-decision-log.md#dec-023--one-time-merge-authorization-for-the-remaining-m1-issues)
-replaces separate human approval for Tiers 2 and 3 for issues
-**#36, #37, #39, #40, #41, #42, #43, #44, #45 and #46** only. The authorization is for
-the acceptance criteria approved at the time of the decision. It expires on issue closure
-and does not resume if reopened. Independent review covers the artifacts at every tier;
-Tier 2 retains its 30-minute cooldown. A new human-owned decision or expanded scope
-blocks automatic merge. The policy and its enforcement always require human approval.
+**Default: no grant.** A request to work through a milestone starts planning.
+Before implementation, collect unresolved decisions once and propose one
+authorization PR for the maintainer to review. Record the owner, run ID,
+repository, target branch, milestone number, ordered issue snapshot, dependencies,
+allowed tiers, decision limits, expiry and revocation path. Link the decision
+log to the frozen issue contents and [machine-readable scope](../.github/milestone_gate/).
+Only a human-approved grant on protected `main` counts. A planning request,
+label, issue edit, ledger entry or agent comment cannot authorize a merge.
 
-Before putting this exception into service:
+Use the following in the authorization PR, with a row per issue. Resolve
+open policy questions here rather than during each implementation. Explicit
+issue requirements for separate sign-off still apply.
+
+```text
+Run / owner / approval record:
+Repository / base / milestone ID / expiry (UTC):
+Issue | frozen criteria digest | depends on | permitted tiers | delegated limits | proof
+Reserved actions and outstanding human tests:
+Tracking issue / revocation procedure:
+```
+
+Only the maintainer grants or renews authority. On a stop request, immediately
+stop scheduling and cancel pending merges. The maintainer disables the merge
+integration before removing the protected grant. Do not rely on a queued
+revocation PR to invalidate an outstanding check.
+
+**Decide within bounds.** The primary chooses layouts, wording, implementation,
+tests, reversible architecture and product details inside the approved criteria.
+For example, choose a tablet layout without asking; choose a repeated-practice
+reward only within a pre-approved range and daily cap. Record the choice,
+alternatives and reason in the ledger. The planner flags gaps, the implementer
+implements and the reviewer independently checks the bounds.
+
+**Reserve for people:** scope expansion, irreversible or cross-cutting changes,
+new grading rules or economic limits, legal/privacy or security decisions,
+real child data, external sharing, spending, production destruction or release,
+changes to governance, grants, verification or enforcement. Never waive proof.
+For example, physical iPad evidence cannot be replaced by browser emulation.
+Pause only the affected work. Stop the entire run for revocation, expired
+authority or a compromised trust boundary. Re-evaluate the grant before each
+issue, on resume and immediately before merge. Close, removal from scope or
+changed criteria ends authority for that issue; reopening cannot renew it.
+
+**Execute and resume.** Keep one durable tracking issue per run with the
+[progress ledger](#progress-ledger). Work through it in dependency order:
+
+1. Reconcile against GitHub before choosing work. Resume an existing branch
+   or PR instead of duplicating it. Start new work from current `main`.
+2. Run steps 1–8 above. Watch the current head; route failing CI or reviewer
+   findings back to the implementer. After any push, obtain fresh checks,
+   artifacts and independent review. Resolve findings before proceeding.
+3. If a decision, missing evidence or unavailable enforcement blocks progress,
+   save the reason and exact unblock action. Leave the PR open. Skip its
+   dependents and work on the next independent issue, one active task at a time.
+4. Only after [protected activation](#protected-activation) may the grant replace
+   a separate Tier 2 artifact skim or Tier 3 approval for covered work. Retain
+   the Tier 2 cooldown, independent artifact inspection and mandatory reviewer
+   escalations. Verify the merged SHA and closure on GitHub before advancing.
+5. Continue until complete or no work is actionable. Report merged PRs,
+   evidence, decisions and one consolidated list of blockers and next actions.
+   Never count a closed but unmerged issue as delivered.
+
+### Progress ledger
+
+Checkpoint after each transition, push, review and blocker. Store only links,
+technical metadata and decisions; never store secrets or child data. Restore
+the latest JSON from the tracker after interruption and compare it to the
+grant, live issues, PRs and merged commits. Discard stale evidence and pause
+on inconsistent or missing scope. The ledger schedules work; it never
+establishes approval or proof.
+
+The primary saves the reconciled snapshot as `ledger.json` outside the
+checkout. Run `uv run --locked python -m app.milestone /path/to/ledger.json`
+from the repository root. Example (illustrative, not a grant):
+
+```json
+{
+  "run_id": "example",
+  "issues": [
+    {"id": 91, "depends_on": [], "state": "blocked", "blocker": "Awaiting content limits"},
+    {"id": 92, "depends_on": [91], "state": "pending"},
+    {"id": 87, "depends_on": [], "state": "pending"}
+  ]
+}
+```
+
+This returns `resume: 87`, with #91 blocked and #92 waiting. Set the selected
+issue to `active` before starting; an active issue takes precedence on restart.
+Record `pr` (number) and `head` (SHA) together when a PR exists, and append
+strings to `evidence` and `decisions`. A `blocked` issue needs a `blocker`;
+remove it when unblocked. Set `merged` only with verified PR and head, and
+link the merge commit in `evidence`. Publish each update back to the tracker.
+The command is read-only. A null `resume` means no runnable work; check the
+blocked and waiting lists before declaring completion.
+
+### Protected activation
+
+The eligibility check is a preflight. It has no merge authority. Keep
+autonomous merging disabled until a human approves the enforcement setup
+and verifies the following on a protected test target:
 
 1. Require CI, up-to-date branch verification and an independent reviewer check in
    GitHub. Give implementation and merge automation no ruleset bypass. Use the merge
@@ -170,12 +262,16 @@ Before putting this exception into service:
    approval from the implementation identity cannot merge. Verify that an eligible PR
    with all requirements satisfied can merge. Record the results with the enforcement
    PR. Until this succeeds, use the default merge policy above.
+4. Revoke a grant, edit an issue, change the base and expire the grant after a
+   successful preflight. Confirm each prevents merge. Require live revalidation
+   by the protected merge integration; a cached green check cannot detect these
+   changes. Test the human-reviewed path separately. If the integration cannot
+   enforce this, keep automatic merging off. Never use an administrator bypass.
 
-Take the remaining issues in dependency order, one PR at a time. Fix failed checks or
-review blockers and get a new review after the head changes. Missing external proof
-blocks only the issues that require it: #45 needs independently verified EU routing
-before its live synthetic smoke test, while #46 can complete its local journey
-independently. Both are required for M1 exit.
+### Remaining M1 issues (DEC-023)
+
+The historical grant for #36, #37 and #39–46 expired at first closure.
+DEC-039 does not revive or extend it to issues later assigned to M1.
 
 ## References and rationale
 
