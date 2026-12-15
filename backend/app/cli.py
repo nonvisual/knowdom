@@ -42,7 +42,7 @@ def main() -> int:
     parent.add_argument("email")
     commands.add_parser("worker", help="run Procrastinate in the foreground")
     commands.add_parser("local-photo-inbox", help="show synthetic photo notices on local Postgres")
-    commands.add_parser("disputes", help="list reports awaiting maintainer review")
+    commands.add_parser("disputes", help="list submitted exercise feedback")
     commands.add_parser("frontend", help="run Vite in the foreground")
     fast = commands.add_parser("check", help="run the timed fast verification gate")
     suites = commands.add_parser("test", help="run the Python and frontend test suites")
@@ -149,12 +149,12 @@ def main() -> int:
                 )
             case "disputes":
                 from app.repositories.database import make_engine
-                from app.repositories.verdict_disputes import maintainer_queue
+                from app.repositories.verdict_disputes import exercise_feedback
 
                 engine = make_engine(database_url(), hide_parameters=True)
                 try:
                     with engine.connect() as connection:
-                        for report in maintainer_queue(connection):
+                        for report in exercise_feedback(connection):
                             print(report)
                 finally:
                     engine.dispose()

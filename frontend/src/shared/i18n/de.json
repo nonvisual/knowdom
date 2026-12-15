@@ -81,7 +81,6 @@
   "report.rule": "Die Regel für die Antwort kam mir falsch vor.",
   "report.send": "Meldung senden",
   "report.sent": "Meldung gesendet. Du kannst weiterüben.",
-  "report.limit": "Du hast schon drei offene Meldungen. Du kannst weiterüben.",
   "report.error": "Die Meldung konnte nicht gesendet werden. Versuche es noch einmal.",
   "runner.error": "Das hat nicht geklappt. Versuche es noch einmal.",
   "runner.retryRequest": "Erneut senden",

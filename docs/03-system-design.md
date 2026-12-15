@@ -616,6 +616,11 @@ a trigger.
 
 ### Dispute pipeline (F-014 report button, F-028; F-006 later)
 
+For M1, the report is exercise feedback. The app records the reason with the
+frozen attempt, once per attempt, and the existing `knowdom disputes` command
+lists the feedback. The resolution design below is deferred by
+[DEC-027](09-decision-log.md#dec-027--collect-exercise-feedback-without-resolving-reports-in-m1).
+
 Parents never triage disputes (the parent is the bottleneck; the parent's minute is
 spent photographing). The pipeline:
 

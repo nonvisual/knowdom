@@ -131,7 +131,7 @@ def numeric_attempt_router(
 
     @router.post(
         "/{mission_id}/attempts/{attempt_id}/dispute", status_code=201,
-        responses={200: {"model": VerdictReportResponse}, 429: {"model": AuthErrorResponse}},
+        responses={200: {"model": VerdictReportResponse}},
     )
     def report(
         mission_id: UUID, attempt_id: UUID, body: ReportVerdict, response: Response,

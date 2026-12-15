@@ -15,7 +15,6 @@ export function VerdictReport({ mission, attempt, locale, onUnauthorized }: {
     wording: t(locale, "report.wording"),
     rule: t(locale, "report.rule"),
   };
-  const errorMessage = report.atLimit ? t(locale, "report.limit") : t(locale, "report.error");
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     report.mutate(new FormData(event.currentTarget).get("reason"));
@@ -26,7 +25,7 @@ export function VerdictReport({ mission, attempt, locale, onUnauthorized }: {
     <details>
       <summary>{t(locale, "report.open")}</summary>
       <form className="kd-form-stack" onSubmit={submit}>
-        <fieldset className="kd-form-stack" disabled={report.isPending || report.atLimit}>
+        <fieldset className="kd-form-stack" disabled={report.isPending}>
           <legend>{t(locale, "report.reason")}</legend>
           {verdictReasons.map((reason) => (
             <label key={reason}><input name="reason" type="radio" value={reason} required />
@@ -35,7 +34,7 @@ export function VerdictReport({ mission, attempt, locale, onUnauthorized }: {
           ))}
           <button className="kd-button">{t(locale, "report.send")}</button>
         </fieldset>
-        {report.isError && <p role="alert">{errorMessage}</p>}
+        {report.isError && <p role="alert">{t(locale, "report.error")}</p>}
       </form>
     </details>
   );

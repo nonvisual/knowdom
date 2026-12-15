@@ -677,3 +677,24 @@ Each entry must include:
   unaffected by the cap.
 - **References:** [#42](https://github.com/nonvisual/knowdom/issues/42),
   [#43](https://github.com/nonvisual/knowdom/issues/43).
+
+### DEC-027 — Collect exercise feedback without resolving reports in M1
+
+- **Date:** 2026-12-15
+- **Decision owner:** Vladimir Fux (maintainer, directed in the #43 implementation discussion).
+- **Context:** The child can already report an exercise verdict. The proposed human
+  resolution workflow adds work that is unnecessary for collecting feedback.
+- **Options considered:** Build manual resolution, wait for model-assisted processing,
+  or collect feedback now and leave processing for later.
+- **Decision and rationale:** M1 collects feedback so exercises can be improved.
+  Keep the existing reason and frozen attempt context and accept one report per
+  attempt. Remove the open-case cap because nobody is expected to close cases.
+  Do not build human adjudication, progress or coin corrections, child outcome
+  notices, or case closure. This supersedes DEC-026 and the M1 resolution portion
+  of DEC-003; the frozen rule still governs deterministic comparison.
+- **Consequences:** Reports can inform improvements without changing any child's
+  past results. Future processing should be model-driven; its scope and authority
+  need a separate decision. This does not authorize model calls or model changes to
+  grading, progress, or rewards.
+- **References:** [#43](https://github.com/nonvisual/knowdom/issues/43),
+  [#42](https://github.com/nonvisual/knowdom/issues/42).
