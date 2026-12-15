@@ -1,17 +1,20 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from itertools import count
 from pathlib import Path
 from threading import Barrier
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from pydantic import TypeAdapter
 from pytest import MonkeyPatch
 from sqlalchemy import Engine, MetaData, Table
 from sqlalchemy.exc import IntegrityError
 
 from app.api import create_app
 from app.core.arithmetic import answer_for
+from app.core.progress import ProgressArchive, SavedProgress
 from app.family_data_integration import ERASE
 from app.first_mission_routes import MissionSummary
 from app.kid_auth_integration import COOKIE_ORIGIN, GUARD, _code, _pair, _unlock
@@ -26,6 +29,7 @@ from app.photo_extraction_integration import ScriptedAdapter
 from app.repeat_practice_migration_integration import (
     verify_repeat_practice_downgrade_guard,
 )
+from app.repositories import progress
 from app.services.llm.provider import ModelProvider
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
@@ -37,6 +41,7 @@ from app.worksheet_review_routes import WorksheetReceipt
 MISSIONS = "/api/v1/kid/missions"
 PRACTICE = "/api/v1/kid/practice"
 FIRST_PAGE = Path("docs/fixtures/m1-a4-single-error/extraction.v1.json").read_bytes()
+_archive = TypeAdapter(ProgressArchive)
 SECOND_PAGE = b"""{
   "schema_version": "vision-extraction.v2", "curriculum_id": "DE-BB",
   "taxonomy_version": "taxonomy/v0.1", "coverage": "complete", "issues": [],
@@ -63,6 +68,7 @@ def _prompt(tablet: TestClient, mission: MissionSummary) -> NumericPrompt:
 
 def _answer(
     tablet: TestClient, mission: MissionSummary, prompt: NumericPrompt, key: dict[str, str], *, wrong: bool = False,
+    active_ms: int | None = 2000,
 ) -> Response:
     draft = prompt.parameters
     answer = answer_for(draft.operation, draft.operands)
@@ -70,12 +76,12 @@ def _answer(
         answer = "0R0" if draft.operation == "division" else str(int(answer) + 1)
     return tablet.post(
         f"{MISSIONS}/{mission.mission_id}/exercises/{prompt.exercise_id}/attempts", headers={**GUARD, **key},
-        json={"phase": prompt.phase, "answer": answer},
+        json={"phase": prompt.phase, "answer": answer, "active_ms": active_ms},
     )
 
 
 def _finish(
-    tablet: TestClient, mission: MissionSummary,
+    tablet: TestClient, mission: MissionSummary, *, active_ms: int | None = 2000,
 ) -> tuple[NumericAttemptResponse, set[tuple[str, tuple[int, ...]]]]:
     identities: set[tuple[str, tuple[int, ...]]] = set()
     for remaining in range(12, 0, -1):
@@ -83,13 +89,13 @@ def _finish(
         assert prompt.remaining == remaining
         identities.add(prompt.parameters.identity)
         key = _key()
-        response = _answer(tablet, mission, prompt, key)
+        response = _answer(tablet, mission, prompt, key, active_ms=active_ms)
         assert response.status_code == 201
     committed = NumericAttemptResponse.model_validate_json(response.content)
     assert committed.progress.status == "completed" and committed.progress.reward is not None
     assert len(identities) == 12
     for retry in (key, _key()):
-        replay = _answer(tablet, mission, prompt, retry)
+        replay = _answer(tablet, mission, prompt, retry, active_ms=active_ms)
         assert replay.status_code == 200 and replay.json() == response.json()
     return committed, identities
 
@@ -119,6 +125,8 @@ def verify_repeat_practice(engine: Engine) -> None:
         config.setenv("KNOWDOM_DATABASE_URL", url)
         config.setenv("KNOWDOM_PARENT_AUTH_KEY", "a" * 64)
         config.setenv("KNOWDOM_SYNTHETIC_ONBOARDING", "1")
+        identifiers = count(1)
+        config.setattr("app.services.first_mission.uuid4", lambda: UUID(int=next(identifiers)))
         app = create_app(auth_clock=lambda: now)
         with TestClient(app) as parent, TestClient(app, base_url=COOKIE_ORIGIN) as tablet:
             owner = bearer(login(parent, email, password).access_token)
@@ -179,7 +187,7 @@ def verify_repeat_practice(engine: Engine) -> None:
                 assert replay.mission_id == daily.mission_id and replay.status == "completed"
             assert _start(tablet, second_key, 200).mission_id == review.mission_id
             assert parent.get(original + "/result", headers=owner).json() == prior_result
-            third, _ = _finish(tablet, mixed)
+            third, _ = _finish(tablet, mixed, active_ms=None)
             assert third.progress.reward is not None and third.progress.reward.amount == 11
             assert third.progress.reward.material == "mixed"
             for worksheet in (original, pending):
@@ -187,13 +195,15 @@ def verify_repeat_practice(engine: Engine) -> None:
                 assert result["mission_id"] == str(mixed.mission_id)
                 assert result["attempt_ids"][-1] == str(third.attempt_id)
                 assert result["committed_reward_summary"]["mission_completion_amount"] == 11
-            _verify_same_day_reporting(parent, engine, now, owner, kid, (mixed, review, daily))
+            saved = _verify_same_day_reporting(parent, engine, now, owner, family, kid, (mixed, review, daily))
             for sequence, expected in ((4, 6), (5, 0)):
                 extra = _start(tablet, _key(), 201)
                 assert extra.sequence == sequence
                 completed, _ = _finish(tablet, extra)
                 assert completed.progress.reward is not None and completed.progress.reward.amount == expected
             assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 140}
+            _refresh_progress(engine, now)
+            assert _read_archive(parent, owner, kid)[2:] == saved
 
             extra = _start(tablet, _key(), 201)
             miss = _answer(tablet, extra, _prompt(tablet, extra), _key(), wrong=True)
@@ -245,19 +255,50 @@ def _prove_single_active(engine: Engine, kid: UUID, daily: MissionSummary) -> No
 
 def _verify_same_day_reporting(
     parent: TestClient, engine: Engine, now: datetime, owner: dict[str, str],
-    kid: str, missions: tuple[MissionSummary, ...],
-) -> None:
+    family: UUID, kid: str, missions: tuple[MissionSummary, ...],
+) -> list[SavedProgress]:
     history = parent.get(f"/api/v1/documents/practice-history?kid_id={kid}", headers=owner).json()
     assert [(row["mission_id"], row["coins"]) for row in history] == [
         (str(mission.mission_id), coins) for mission, coins in zip(missions, (11, 8, 15), strict=True)
     ]
-    while refresh(engine, lambda: now, {"KNOWDOM_SUMMARY_PROVIDER": "templates"}):
-        pass
+    with engine.begin() as connection:
+        for index, mission in enumerate(missions):
+            job = progress.Refresh(mission.mission_id, "de", mission.practice_date, now)
+            sources = progress.practice_attempts(connection, job, now)
+            assert {attempt.mission for attempt in sources} == {item.mission_id for item in missions[index:]}
+            assert len(sources) == 12 * (len(missions) - index)
+    _refresh_progress(engine, now)
     summary = parent.get(f"/api/v1/documents/progress?kid_id={kid}&locale=de", headers=owner).json()
     assert not summary["updating"] and summary["observations"][0]["total"] == 36
-    assert (summary["through_practice_date"], summary["through_sequence"]) == (
-        missions[0].practice_date.isoformat(), missions[0].sequence,
+    assert (summary["through_practice_date"], summary["through_sequence"], summary["through_mission_id"]) == (
+        missions[0].practice_date.isoformat(), missions[0].sequence, str(missions[0].mission_id),
     )
+    saved = _read_archive(parent, owner, kid)
+    assert [entry.mission_id for entry in saved] == [mission.mission_id for mission in missions]
+    assert [entry.observations[0].total for entry in saved] == [36, 24, 12]
+    for entry, measured in zip(saved, (0, 1, 1), strict=True):
+        assert entry.advice is not None
+        assert (entry.advice.target_date, entry.advice.measured_days, entry.advice.reason) == (
+            entry.day + timedelta(days=1), measured, "sparse",
+        )
+    assert summary["advice"]["target_date"] == (saved[0].day + timedelta(days=1)).isoformat()
+    assert summary["advice"]["measured_days"] == 0
+    with engine.connect() as connection:
+        pending = progress.read(connection, family, UUID(kid), "de", now + timedelta(days=1))
+        assert pending.updating and pending.through_sequence == 3 and pending.through_mission_id == saved[0].mission_id
+        assert pending.observations == saved[0].observations and pending.advice == saved[0].advice
+    print("PASS: F-003/F-012 tied completion times use sequence for advice sources, latest snapshot and archive")
+    return saved
+
+
+def _read_archive(parent: TestClient, owner: dict[str, str], kid: str) -> list[SavedProgress]:
+    result = parent.get(f"/api/v1/documents/progress-archive?kid_id={kid}&locale=de", headers=owner)
+    return _archive.validate_json(result.raise_for_status().content).entries
+
+
+def _refresh_progress(engine: Engine, now: datetime) -> None:
+    while refresh(engine, lambda: now, {"KNOWDOM_SUMMARY_PROVIDER": "templates"}):
+        pass
 
 
 def _verify_review_dates(engine: Engine, kid: UUID, *daily: MissionSummary) -> None:

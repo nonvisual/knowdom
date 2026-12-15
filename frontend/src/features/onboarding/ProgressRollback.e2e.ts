@@ -15,7 +15,7 @@ test("the restored prior frontend reopens saved progress after downgrade @F-003-
   const response = page.waitForResponse((result) => result.url().includes("/documents/progress?") && result.ok());
   await page.reload();
   const payload = await (await response).json();
-  expect(payload).toMatchObject({ updating: false, observations: expect.any(Array) });
+  expect(payload).toMatchObject({ updating: false, observations: expect.any(Array), through_sequence: 2 });
   expect(payload).not.toHaveProperty("advice");
   expect(payload).not.toHaveProperty("through_mission_id");
   expect(payload).not.toHaveProperty("tomorrow");

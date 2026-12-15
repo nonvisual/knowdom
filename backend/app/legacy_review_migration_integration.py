@@ -144,7 +144,7 @@ def verify_legacy_review_upgrade(engine: Engine) -> None:
             assert economy.apply(connection, scope, grant, "prior-grant", lambda: TUESDAY) == reward
             command.downgrade(config, "0015_progress")
             assert _reviews(connection, kid) == {(MONDAY_DATE, "A4"): ("again", again)}
-        command.upgrade(config, "0016_repeat_practice")
+        command.upgrade(config, "head")
     principal = Principal(kid, family, Role.KID, uuid4())
     starts = FirstMission(url, lambda: TUESDAY)
     attempts = NumericAttempts(url, lambda: TUESDAY)
@@ -183,6 +183,7 @@ def verify_legacy_review_reupgrade_after_completion(engine: Engine) -> None:
         monday, _, again = _seed_active(connection, kid, receipt)
         command.upgrade(config, "0016_repeat_practice")
         assert _reviews(connection, kid) == {(MONDAY_DATE, "A4"): ("again", again)}
+        command.upgrade(config, "head")
 
     principal = Principal(kid, family, Role.KID, uuid4())
     attempts = NumericAttempts(url, lambda: TUESDAY)

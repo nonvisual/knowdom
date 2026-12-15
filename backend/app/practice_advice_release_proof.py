@@ -8,6 +8,7 @@ from secrets import token_hex, token_urlsafe
 from tempfile import TemporaryDirectory
 
 from alembic import command
+from alembic.script import ScriptDirectory
 from httpx2 import Client
 from pydantic import JsonValue
 from sqlalchemy import Engine
@@ -21,6 +22,8 @@ from app.repositories.database import lock_migrations
 from app.services.parent_auth import provision_local_parent
 from app.test_cli import expect_failure, serves, service, wait_for, worker_count
 
+PRIOR_REVISION = "0016_repeat_practice"
+
 
 def _migration(engine: Engine, *, upgrade: bool) -> None:
     config = migration_config()
@@ -30,7 +33,7 @@ def _migration(engine: Engine, *, upgrade: bool) -> None:
         if upgrade:
             command.upgrade(config, "0017_practice_advice")
         else:
-            command.downgrade(config, "0015_progress")
+            command.downgrade(config, PRIOR_REVISION)
 
 
 def _authorize(client: Client, email: str, password: str) -> None:
@@ -73,10 +76,9 @@ def _restored_dashboard(prior: Path, env: dict[str, str], email: str, password: 
 def verify_practice_advice_release(prior: Path) -> None:
     prior = prior.resolve()
     prior_backend = prior / "backend"
-    if not (prior_backend / "app" / "migrations" / "versions" / "0015_progress.py").is_file() or (
-        prior_backend / "app" / "migrations" / "versions" / "0017_practice_advice.py"
-    ).exists():
-        raise ValueError("Provide the extracted prior source tree at 01aa460, not the current checkout.")
+    migrations = prior_backend / "app" / "migrations"
+    if not migrations.is_dir() or ScriptDirectory(str(migrations)).get_heads() != [PRIOR_REVISION]:
+        raise ValueError(f"Provide an extracted prior source tree with Alembic head {PRIOR_REVISION}.")
     if not (prior / "frontend" / "vite.config.ts").is_file() or not (
         prior / "frontend" / "node_modules" / "vite" / "bin" / "vite.js"
     ).is_file():
@@ -90,7 +92,7 @@ def verify_practice_advice_release(prior: Path) -> None:
                    KNOWDOM_SYNTHETIC_ONBOARDING="1", KNOWDOM_SUMMARY_PROVIDER="templates")
         old_env = {**env, "PYTHONPATH": str(prior_backend)}
         email, password = "advice-rollout@example.test", token_urlsafe()
-        then = datetime.now(UTC) - timedelta(days=2)
+        then = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=2)
 
         _migration(engine, upgrade=False)
         family = provision_local_parent(url, email, password)
@@ -102,13 +104,13 @@ def verify_practice_advice_release(prior: Path) -> None:
             economy.apply(connection, scope, MissionGrant(legacy, 1, 0), "proof-legacy-mission", lambda: then)
 
         with service("api", old_env), service("worker", old_env), Client(base_url=api) as parent:
-            wait_for("old API on 0015", lambda: serves(ready, 200, b'"ready"'))
+            wait_for("old API on 0016", lambda: serves(ready, 200, b'"ready"'))
             _authorize(parent, email, password)
             _summary(parent, str(kid))
             wait_for("old worker saves observations", lambda: progress_rows(engine, str(legacy)) == {"de": True})
             previous, = _export(parent, password)
             assert previous["mission_id"] == str(legacy) and previous["observations"] and "advice" not in previous
-        print("PASS: prior API /ready 200 on 0015; prior worker wrote a summary and prior API exported it")
+        print("PASS: prior API /ready 200 on 0016; prior worker wrote a summary and prior API exported it")
 
         _migration(engine, upgrade=True)
         with service("api", old_env):
@@ -118,7 +120,8 @@ def verify_practice_advice_release(prior: Path) -> None:
 
         now = datetime.now(UTC)
         with engine.begin() as connection:
-            current = _seed_a4_session(connection, kid, receipt, now, 12)
+            current = _seed_a4_session(connection, kid, receipt, now, 12, started_at=then + timedelta(hours=1),
+                                       sequence=2)
             economy.apply(connection, scope, MissionGrant(current, 2, 0), "proof-current-mission", lambda: now)
             progress.schedule(connection, current, now)
         with service("api", env), service("worker", env), Client(base_url=api) as parent:
@@ -131,6 +134,7 @@ def verify_practice_advice_release(prior: Path) -> None:
             assert saved["mission_id"] == str(current) and saved["advice"] is not None
             assert not current_summary["updating"] and current_summary["observations"] == saved["observations"]
             assert current_summary["advice"] == saved["advice"]
+            assert current_summary["through_sequence"] == 2 and current_summary["through_mission_id"] == str(current)
         print("PASS: new API /ready 200 on 0017; new worker wrote a snapshot with advice and export included it")
 
         _migration(engine, upgrade=False)
@@ -139,11 +143,17 @@ def verify_practice_advice_release(prior: Path) -> None:
             wait_for("old worker after targeted rollback", lambda: worker_count(engine) == 1)
             _authorize(parent, email, password)
             rolled_back = _summary(parent, str(kid))
-            assert not rolled_back["updating"] and rolled_back["observations"] == current_summary["observations"]
-            assert "advice" not in rolled_back
+            assert rolled_back == {
+                key: value for key, value in current_summary.items()
+                if key not in {"advice", "tomorrow", "through_mission_id"}
+            }
+            response = parent.get("/api/v1/documents/practice-history", params={"kid_id": str(kid)}).raise_for_status()
+            assert [(row["mission_id"], row["sequence"]) for row in response.json()] == [
+                (str(current), 2), (str(legacy), 1),
+            ]
             assert _export(parent, password) == [
                 {key: value for key, value in entry.items() if key != "advice"} for entry in (before, saved)
             ]
             _restored_dashboard(prior, old_env, email, password)
-        print("PASS: targeted 0017-to-0015 downgrade restored prior API /ready 200 and worker registration;"
-              " both saved observations and the parent export survived without advice")
+        print("PASS: targeted 0017-to-0016 downgrade restored prior API /ready 200 and worker registration;"
+              " both saved observations, repeat order and the parent export survived without advice")

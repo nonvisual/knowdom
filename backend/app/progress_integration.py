@@ -16,6 +16,7 @@ from app.migrations import migrate, migration_config
 from app.photo_extraction_integration import ScriptedAdapter
 from app.repositories import onboarding, progress
 from app.repositories.database import lock_migrations
+from app.repositories.economy import BERLIN
 from app.services.llm.provider import ModelProvider
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
@@ -107,6 +108,7 @@ def finish_synthetic_session(
 
 def _seed_a4_session(
     connection: Connection, kid: UUID, receipt: UUID, now: datetime, modern_a4_count: int | None,
+    *, sequence: int | None = None, started_at: datetime | None = None,
 ) -> UUID:
     metadata = MetaData()
     missions, exercises, attempts = [
@@ -114,9 +116,12 @@ def _seed_a4_session(
         for name in ("missions", "mission_exercises", "mission_attempts")
     ]
     mission = uuid4()
+    extra = {} if sequence is None else {"sequence": sequence}
     connection.execute(missions.insert().values(
-        id=mission, kid_id=kid, source_receipt_id=receipt, practice_date=now.date(),
-        status="completed", topic_id="A4", started_at=now - timedelta(minutes=5), completed_at=now,
+        id=mission, kid_id=kid, source_receipt_id=receipt,
+        practice_date=now.date() if started_at is None else started_at.astimezone(BERLIN).date(),
+        status="completed", topic_id="A4", started_at=started_at or now - timedelta(minutes=5), completed_at=now,
+        **extra,
     ))
     for ordinal in range(1, 13):
         exercise = uuid4()

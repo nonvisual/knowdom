@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
@@ -172,4 +173,49 @@ export async function checkLegacySummary(page: Page) {
   await archive.locator(":scope > details > summary").click();
   await expect(archive.getByText("Dieser Bericht wurde ohne Übungsempfehlung gespeichert.")).toBeVisible();
   await expect(archive.getByText(/Feiern: 23/)).toBeVisible();
+}
+
+export async function checkComparisonCopy(page: Page, testInfo: TestInfo) {
+  const legacyComparison = JSON.parse(await readFile(
+    new URL("../../shared/fixtures/f003-legacy-comparison.json", import.meta.url), "utf8",
+  ));
+  const declined = {
+    ...legacyComparison, kind: "declined", previous: 30, previous_total: 30, count: 0,
+    band: { ...legacyComparison.band, feature: "noCarry" },
+  };
+  await page.route("**/documents/progress?*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), observations: [
+      legacyComparison,
+      declined,
+      { ...declined, topic_id: "A2", band: { ...declined.band, layout: "inline" } },
+    ] } });
+  });
+  for (const [lang, columnTopic, higher, mentalTopic, lower, carry, noCarry, digits] of [
+    ["en", "Column addition", "Higher first-try success rate", "Mental arithmetic", "Lower first-try success rate",
+      "With carrying", "Without carrying", "Operand digits: 2, 2"],
+    ["de", "Schriftliche Addition", "Höherer Anteil richtiger erster Versuche",
+      "Kopfrechnen", "Niedrigerer Anteil richtiger erster Versuche", "Mit Übertrag", "Ohne Übertrag",
+      "Stellen der Zahlen: 2, 2",
+    ],
+  ] as const) {
+    await page.goto(`/?lang=${lang}`);
+    const progress = page.getByRole("region", { name: /Practice progress|Übungsfortschritt/ });
+    for (const [topic, band, label, counts] of [[columnTopic, carry, higher, "18/36 → 10/10"],
+      [columnTopic, noCarry, lower, "30/30 → 0/10"], [mentalTopic, noCarry, lower, "30/30 → 0/10"]]) {
+      const summary = progress.locator("summary").filter({ hasText: topic }).filter({ hasText: `${band}: ${label}` });
+      await expect(summary).toContainText(digits);
+      await summary.click();
+      const evidence = summary.locator("..").locator("p");
+      await expect(evidence).toContainText(topic);
+      await expect(evidence).toContainText(band);
+      await expect(evidence).toContainText(counts);
+    }
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 1100 });
+      expect(await progress.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await progress.screenshot({ path: testInfo.outputPath(`dashboard-topic-comparisons-${lang}-${width}.png`) });
+    }
+  }
+  await page.unroute("**/documents/progress?*");
 }

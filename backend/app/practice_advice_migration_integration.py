@@ -45,12 +45,12 @@ def _stage_three_export(connection: Connection, mission: UUID) -> _StageThreeExp
 def verify_practice_advice_migration(engine: Engine) -> None:
     config = migration_config()
     migration = ScriptDirectory.from_config(config).get_revision("0017_practice_advice")
-    assert migration is not None and isinstance(migration.down_revision, str)
-    previous_revision = migration.down_revision
+    previous_revision = "0016_repeat_practice"
+    assert migration is not None and migration.down_revision == previous_revision
     url = engine.url.render_as_string(hide_password=False)
     family = provision_local_parent(url, "pre-practice-advice@example.test", "synthetic-password")
     now = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
-    unexpired = now - timedelta(days=1)
+    unexpired = now - timedelta(hours=1)
     facts = [Observation(kind="solved", count=12, total=12, sessions=1)]
     with engine.begin() as connection:
         lock_migrations(connection)
@@ -76,7 +76,7 @@ def verify_practice_advice_migration(engine: Engine) -> None:
         progress.save(connection, pending, facts, recommend(pending.day, []), now)
         legacy_saved, = progress.archive(connection, family, kid, "en", now, 0).entries
         assert legacy_saved.advice is None and legacy_saved.observations == facts
-        latest = _seed_a4_session(connection, kid, receipt, now, 12)
+        latest = _seed_a4_session(connection, kid, receipt, now, 12, sequence=2)
         progress.schedule(connection, latest, now)
         job = progress.claim(connection, now)
         assert job is not None and job.mission == latest
@@ -87,16 +87,23 @@ def verify_practice_advice_migration(engine: Engine) -> None:
         assert older_export.observations == facts
         saved, earlier = progress.archive(connection, family, kid, "de", now, 0).entries
         assert saved.mission_id == latest and saved.advice == advice and earlier == prior
+        live = progress.read(connection, family, kid, "de", now)
+        assert live.through_sequence == 2 and live.through_mission_id == latest
 
         command.downgrade(config, previous_revision)
         assert _stage_three_read(connection, latest) == _stage_three_read(connection, legacy) == facts
         assert _stage_three_export(connection, latest) == older_export
         columns = Table("progress", MetaData(), autoload_with=connection, schema="public").c
         assert "advice" not in columns
+        missions = Table("missions", MetaData(), autoload_with=connection, schema="public")
+        identity = select(missions.c.practice_date, missions.c.sequence).where(missions.c.kid_id == kid)
+        assert [tuple(row) for row in connection.execute(identity.order_by(missions.c.sequence))] == [
+            (now.date(), 1), (now.date(), 2),
+        ]
 
         command.upgrade(config, "0017_practice_advice")
         latest_after, earlier_after = progress.archive(connection, family, kid, "de", now, 0).entries
         assert latest_after.mission_id == latest and latest_after.observations == facts and latest_after.advice is None
         assert earlier_after == prior
         assert _stage_three_export(connection, latest) == older_export
-    print("PASS: F-003 additive advice migration preserves Stage 3 observation arrays on upgrade and rollback")
+    print("PASS: F-003 0016/0017 migration preserves observations and same-day repeats on upgrade and rollback")

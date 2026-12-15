@@ -64,7 +64,8 @@ def verify_repeat_practice_downgrade_guard(engine: Engine) -> None:
     with engine.begin() as connection:
         lock_migrations(connection)
         config.attributes["connection"] = connection
-        with raises(RuntimeError, match="without losing mission history"):
+        with raises(RuntimeError, match="without losing mission history"), connection.begin_nested():
             command.downgrade(config, "0015_progress")
         assert inspect(connection).has_table("mission_start_requests", schema="public")
+        assert "advice" in {col["name"] for col in inspect(connection).get_columns("progress", schema="public")}
     print("PASS: F-012 schema downgrade refuses to discard recorded repeat practice")

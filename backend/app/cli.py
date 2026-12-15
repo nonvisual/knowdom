@@ -68,7 +68,7 @@ def main() -> int:
     fixtures.add_argument("group", choices=["fast", "audit", "browser"])
     commands.add_parser("smoke", help="verify local bootstrap in an isolated Compose project")
     postgres = commands.add_parser("test-postgres", help="verify isolated Postgres test fixtures")
-    postgres.add_argument("--prior-release", type=Path, help="run the F-003 rollout proof against an extracted 01aa460")
+    postgres.add_argument("--prior-release", type=Path, help="run the F-003 rollout proof against extracted 0016 source")
     commands.add_parser("test-summary-ollama", help="verify live local summary ordering on isolated synthetic practice")
     model = commands.add_parser("tlc", help="model-check the bounded artifact and ledger specs")
     model.add_argument(

@@ -69,6 +69,9 @@ expand each conclusion to see supporting counts, dates or comparisons.
   A mission completed on the request's Berlin date can also supply live advice
   when its original practice date is outside that window. This does not add
   the old practice date to the observations or change the session's date.
+  Completion ties use the later practice date and sequence. A snapshot
+  excludes exercises from missions after its source in `(practice_date, sequence)`
+  order; advice also excludes missions completed after its source mission.
 - When practice completes, the worker refreshes the most recently requested
   locale (German if none). A read schedules the requested locale when its cache
   is missing. While pending, `updating` is `true` and the response shows the
@@ -110,8 +113,8 @@ expand each conclusion to see supporting counts, dates or comparisons.
   `page` is an integer from 0 to 1,000,000 (default 0); each page has up to 12
   `entries` and `has_older` reports whether there is another page. Entries
   contain `mission_id`, `day`, `created_at`, `observations`, and nullable
-  `advice`. Ordering is descending creation time, snapshot day, and mission
-  completion time, then ascending mission ID. Same-day snapshots stay
+  `advice`. Ordering is descending creation time, snapshot day, mission
+  completion time, practice date and sequence. Same-day snapshots stay
   individually reachable. A child outside the family and a page with no
   matching saved entries both return an empty list and `has_older: false`.
 - Re-authenticated `POST /api/v1/data/export` includes all of the family's
@@ -131,7 +134,7 @@ the reasons. This is advice only. It never changes exercise selection,
 grading or rewards. Preserve dated summaries so parents can revisit earlier
 advice and see how it changed.
 
-The [first-version rules](09-decision-log.md#dec-045--suggest-tomorrows-practice-from-saved-evidence)
+The [first-version rules](decisions/DEC-I92-practice-advice.md)
 use a 30-day active-time baseline. A usual practice time describes an observed
 habit. Each saved recommendation keeps its target date and evidence, follows
 the summary’s expiry, export and erasure, and remains available in the language
@@ -140,7 +143,7 @@ recommendations added to them.
 
 ### Coordinated release and rollback
 
-The previous schema head is `0015_progress`; this release expects
+The previous schema head is `0016_repeat_practice`; this release expects
 `0017_practice_advice`. **These versions do not support a
 mixed-version deployment.** The previous API reports `/ready` as HTTP 503
 `migration_required` on the new schema, and the previous worker refuses to
@@ -174,12 +177,12 @@ endpoint that the previous API does not provide.
        lock_migrations(connection)
        config = migration_config()
        config.attributes["connection"] = connection
-       command.downgrade(config, "0015_progress")
+       command.downgrade(config, "0016_repeat_practice")
    engine.dispose()
    PY
    ```
 
-3. This removes saved advice, not observations. Restore the previous frontend
+3. This removes saved advice, not observations or repeat-practice sessions. Restore the previous frontend
    entry page and its matching assets alongside the previous API and worker.
    Before reopening traffic, check `/ready`, worker startup, a saved dashboard
    in the restored frontend, and a re-authenticated export. Make sure the
@@ -197,14 +200,15 @@ Playwright Chromium installation:
 
 ```sh
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/knowdom-prior.XXXXXX")
-git archive 33587f45ac6449adb0d6df097dcfd17177fd47edf4c9f6b1a8862d850383d436 backend frontend |
+git archive cba7578ceb62ff377318ba95d694ef06bb549f7bd91514d4ee6c7e32db6fab01 backend frontend |
   tar -xf - -C "$scratch"
 ln -s "$PWD/frontend/node_modules" "$scratch/frontend/node_modules"
 uv run --locked knowdom test-postgres --prior-release "$scratch"
 ```
 
-The opt-in proof uses a disposable Postgres instance and synthetic family. It
-starts the actual prior and new API and worker using the same dependency lock.
+The opt-in proof accepts prior source at `0016_repeat_practice`. It uses a
+disposable Postgres instance and synthetic family, and starts the actual prior
+and new API and worker using the same dependency lock.
 It checks the prior release's readiness failure on the new schema, then
 checks prior readiness, worker registration, saved observations and export
 after the targeted downgrade. It also serves the restored prior frontend
