@@ -7,6 +7,20 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-038 — Benchmark transcription on the approved handwritten example
+
+2026-12-15 · Vladimir Fux · [#45](https://github.com/nonvisual/knowdom/issues/45) · [original decision in #83](https://github.com/nonvisual/knowdom/pull/83)
+
+The synthetic single addition verifies upload and review but not multiple
+handwritten answers and correction marks. Rather than keep only that fixture
+or publish both supplied examples, use only `example2`, the AI-generated
+worksheet with handwriting. The maintainer confirmed that the visible photo
+contains no private information and directed removal of camera metadata before
+publication. Exclude `example1`, which reproduces a publisher's worksheet.
+The pinned reference records visible answers and marks, not grades. The
+benchmark exercises the current multi-row local extraction without changing
+the app's extraction contract, retention rules, or hosted inference approval.
+
 ### DEC-037 — Give the implementer a dedicated agent definition
 
 2026-12-15 · Vladimir Fux · [#97](https://github.com/nonvisual/knowdom/pull/97)

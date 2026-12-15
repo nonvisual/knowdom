@@ -136,6 +136,8 @@ class OllamaVisionAdapter:
             if result.model != identity.model:
                 return b""
             rows = Transcription.model_validate_json(result.message.content)
+            if not rows.rows:
+                raise UnsupportedFixture("No attempted arithmetic found on the uploaded page.")
             return rows.draft(scope).model_dump_json().encode()
         except ValueError:
             return b""

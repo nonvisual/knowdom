@@ -117,3 +117,14 @@ def test_f027_ollama_invalid_image_never_reaches_transport(transport: MagicMock)
     with pytest.raises(UnsupportedFixture):
         _extract(SanitizedPage("image/png", b"unreviewed fixture"))
     transport.assert_not_called()
+
+
+def test_f027_ollama_empty_transcription_is_terminal_not_a_draft(transport: MagicMock) -> None:
+    connection = transport.return_value
+    response = connection.getresponse.return_value.__enter__.return_value
+    response.read.side_effect = _bodies('{"rows":[],"issues":["missing_item"]}')
+    image = BytesIO()
+    Image.new("RGB", (100, 100), "white").save(image, "PNG")
+    with pytest.raises(UnsupportedFixture, match="No attempted arithmetic"):
+        _extract(SanitizedPage("image/png", image.getvalue()))
+    assert connection.request.call_count == 3
