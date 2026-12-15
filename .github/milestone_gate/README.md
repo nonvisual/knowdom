@@ -55,11 +55,21 @@ gh api repos/OWNER/REPO/issues/123 |
 ```
 
 The classifier checks both sides of renames over the immutable base-to-head
-comparison. It only admits allowlisted frontend source paths. Backend changes,
-including all routers and schemas, are outside this preflight's allowlist.
-Protected governance, verification and dependency files, PIN/pairing/tablet paths,
-all docs (including the decision log), unknown paths, and diffs above 800 lines
-remain human-owned.
+comparison. It admits only these exact paths:
+
+| Tier | Path | Why included |
+| --- | --- | --- |
+| 1 | `frontend/src/features/bootstrap/Bootstrap.tsx` | Renders a localized bootstrap heading; no account or photo flow |
+| 1 | `frontend/src/features/bootstrap/Bootstrap.test.tsx` | Tests the bootstrap heading and locale handling, not a verification gate |
+| 2 | `frontend/src/features/mission/NumericRunner.css` | Local mission layout and animation; not the runner or transition logic |
+
+Directories and file extensions do not confer eligibility. Backend files,
+credential handling, photo consent, image/EXIF processing, upload transport,
+auth/privacy/security paths, governance, and verification files are outside
+the list, as are all new paths. Adding a path to the list requires human review.
+The list is not permission to introduce reserved behavior into a listed file;
+the independent reviewer must still check the actual diff.
+Diffs above 800 lines remain human-owned.
 Tier 1 requires fewer than 300 changed lines and an added or
 updated test. Unclassifiable larger changes to otherwise Tier 1 paths go to a
 human rather than being assumed to be Tier 2 refactors. Tier 2 waits 30 minutes

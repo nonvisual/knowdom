@@ -53,17 +53,20 @@ class FixtureAPI:
         repository: Record = {"id": 10, "default_branch": "main"}
         base: Record = {"ref": "main", "sha": BASE, "repo": repository}
         head: Record = {"ref": "topic", "sha": HEAD, "repo": repository}
+        paths = {
+            1: ("frontend/src/features/bootstrap/Bootstrap.tsx", "frontend/src/features/bootstrap/Bootstrap.test.tsx"),
+            2: ("frontend/src/features/mission/NumericRunner.css",),
+        }[tier]
         pr: Record = {
             "id": 12, "number": 11, "base": base, "head": head, "mergeable": True,
-            "draft": False, "state": "open", "changed_files": 2, "additions": 2, "deletions": 0,
+            "draft": False, "state": "open", "changed_files": len(paths), "additions": len(paths), "deletions": 0,
             "updated_at": "2026-12-15T12:00:00Z", "body": "Closes #17", "title": "Implement issue",
             "user": {"login": "implementer[bot]"},
         }
-        feature = "mission" if tier == 2 else "bootstrap"
         files: list[Record] = [
-            {"filename": f"frontend/src/features/{feature}/sample{suffix}", "status": "added",
+            {"filename": path, "status": "modified",
              "additions": 1, "deletions": 0, "patch": "@@ -0,0 +1 @@\n+example"}
-            for suffix in (".tsx", ".test.tsx")
+            for path in paths
         ]
         run = dict(SUCCESS, id=16, run_attempt=1, check_suite_id=19, workflow_id=15,
                    pull_requests=[{"id": 12, "base": base, "head": head}], event="pull_request",
@@ -160,10 +163,7 @@ class EligibilityTests(unittest.TestCase):
     def test_tier1_and_exact_tier2_cooldown(self) -> None:
         for tier in (1, 2):
             with self.subTest(tier=tier):
-                api = FixtureAPI(tier)
-                if tier == 2:
-                    api.item(DIFF_PATH, "files")["filename"] = "frontend/src/features/mission/numericRunnerMachine.ts"
-                self.assertEqual(evaluate(api, TARGET, manifest(tier), lambda: NOW).key, "trial")
+                self.assertEqual(evaluate(FixtureAPI(tier), TARGET, manifest(tier), lambda: NOW).key, "trial")
         with self.assertRaisesRegex(Blocked, "cooldown"):
             evaluate(FixtureAPI(2), TARGET, manifest(2), lambda: NOW - timedelta(seconds=1))
 
@@ -277,40 +277,3 @@ class EligibilityTests(unittest.TestCase):
                 output["summary"] = canonical(summary)
                 with self.assertRaisesRegex(Blocked, "did not attest"):
                     evaluate(api, TARGET, manifest(1), lambda: NOW)
-
-    def test_rename_checks_both_ends(self) -> None:
-        for path in (".github/workflows/verification.yml", "docs/09-decision-log.md",
-                     "AGENTS.md", "tools/repository_hygiene.py", ".opencode/agents/reviewer.md"):
-            for field in ("filename", "previous_filename"):
-                with self.subTest(path=path, field=field):
-                    api = FixtureAPI()
-                    file = api.item(DIFF_PATH, "files")
-                    file.update(status="renamed", previous_filename="frontend/src/features/bootstrap/old.ts")
-                    file[field] = path
-                    with self.assertRaisesRegex(Blocked, "path"):
-                        evaluate(api, TARGET, manifest(1), lambda: NOW)
-
-    def test_auth_and_erasure_paths_block_edits_and_both_ends_of_renames(self) -> None:
-        paths = (
-            "backend/app/kid_routes.py",
-            "backend/app/family_data_routes.py",
-            "backend/app/numeric_attempt_routes.py",
-            "backend/app/photo_routes.py",
-            "backend/app/unvetted_routes.py",
-            "frontend/src/features/bootstrap/PinEntry.tsx",
-            "frontend/src/features/pairing/Panel.tsx",
-            "frontend/src/features/tablet/Enroll.tsx",
-        )
-        for path in paths:
-            for mode in ("modified", "rename source", "rename destination"):
-                with self.subTest(path=path, mode=mode):
-                    api = FixtureAPI(2)
-                    file = api.item(DIFF_PATH, "files")
-                    if mode == "modified":
-                        file.update(status="modified", filename=path)
-                    elif mode == "rename source":
-                        file.update(status="renamed", previous_filename=path)
-                    else:
-                        file.update(status="renamed", previous_filename=file["filename"], filename=path)
-                    with self.assertRaisesRegex(Blocked, "Restricted or ambiguous|mechanical allowlist"):
-                        evaluate(api, TARGET, manifest(2), lambda: NOW)

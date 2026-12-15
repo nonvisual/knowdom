@@ -9,12 +9,11 @@ Record = dict[str, object]
 ACTIONS_APP_ID = 15368
 SHA = re.compile(r"[0-9a-f]{64}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
-PATH = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(?:/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*")
-RESTRICTED = re.compile(
-    r"auth|account|recover|credential|password|token|erasure|privacy|security|pin|pairing|tablet|"
-    r"economy|grading|verif|audit|dependency|lockfile|config|setup|fixture|policy|reviewer|"
-    r"package(?:-lock)?\.json|npm-shrinkwrap\.json"
-)
+PATH_TIERS = {
+    "frontend/src/features/bootstrap/Bootstrap.tsx": 1,
+    "frontend/src/features/bootstrap/Bootstrap.test.tsx": 1,
+    "frontend/src/features/mission/NumericRunner.css": 2,
+}
 
 
 class Blocked(Exception):
@@ -142,17 +141,10 @@ def load_grants(raw: object) -> dict[int, Grant]:
 
 
 def path_tier(path: str) -> int:
-    require(PATH.fullmatch(path) is not None and RESTRICTED.search(path.lower()) is None,
-            "Restricted or ambiguous changed path requires a human")
-    parts = path.split("/")
-    if path.startswith("frontend/src/") and path.endswith((".ts", ".tsx", ".css", ".json")):
-        if len(parts) >= 5 and parts[2] == "features":
-            return 2 if parts[3] in {"mission", "exercise"} else 1
-        if path.startswith("frontend/src/shared/i18n/"):
-            return 1
-        if parts[2] in {"shared", "api"} and len(parts) >= 4:
-            return 2
-    raise Blocked("Changed path is outside the mechanical allowlist")
+    tier = PATH_TIERS.get(path)
+    if tier is None:
+        raise Blocked("Changed path is outside the mechanical allowlist")
+    return tier
 
 
 def classify(files: list[Record], pr: Record) -> int:
