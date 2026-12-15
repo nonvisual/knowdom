@@ -7,6 +7,19 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-043 — Trigger independent review from verified CI evidence
+
+2026-12-15 · Vladimir Fux · [#117](https://github.com/nonvisual/knowdom/issues/117) · [M1a](https://github.com/nonvisual/knowdom/issues/111)
+
+Waiting for the coordinator to notice green CI left reviews idle. The maintainer
+directed automatic independent review after verification, tied to the current
+commit, with a mandatory GitHub check and zero required human approvals.
+Use a distinct trusted integration as required by DEC-039: a comment from the
+implementing account cannot establish independence. Only an explicit APPROVE
+with matching evidence passes. Provision and test the publisher before making
+the check mandatory so a missing integration cannot strand every solo PR.
+Preserve reserved decisions and keep automated merging off.
+
 ### DEC-042 — Match exercise difficulty before comparing success rates
 
 2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91) · [PR #98](https://github.com/nonvisual/knowdom/pull/98)
