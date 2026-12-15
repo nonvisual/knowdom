@@ -11,6 +11,10 @@ the report and check; a manual review comment cannot satisfy the check.
 Until the integration is provisioned and verified, the coordinator continues
 to launch the read-only reviewer after CI.
 
+For automated review, [declare the relevant tests and specs](18-review-controller.md#declaring-relevant-tests)
+in the PR description. Aggregate suite totals cannot establish that the named
+regressions ran.
+
 ### Operating the evidence reviewer
 
 Use the adapter from an immutable, reviewed installation. Run it under a

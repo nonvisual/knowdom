@@ -105,13 +105,15 @@ class Discovery:
         repo = obj(get(""))
         require(repo.get("default_branch") == "main", "expected main as repository default branch")
         self.repo = number(repo.get("id"))
-        workflow = obj(get("/actions/workflows/verification.yml"))
+
+    def workflow_id(self) -> int:
+        workflow = obj(self.get("/actions/workflows/verification.yml"))
         require(
             (workflow.get("name"), workflow.get("path"), workflow.get("state"))
             == ("Verification", WORKFLOW, "active"),
             "expected the active Verification workflow",
         )
-        self.workflow = number(workflow.get("id"))
+        return number(workflow.get("id"))
 
     def pull(self, row: dict[str, object]) -> Pull:
         head, base = obj(row.get("head")), obj(row.get("base"))
@@ -130,9 +132,13 @@ class Discovery:
         require(len(items) < 100, "open PR listing may be truncated")
         return items
 
+    def current_pull(self, pull: Pull) -> None:
+        require(self.pull(obj(self.get(f"/pulls/{pull.number}"))) == pull, "PR changed")
+
     def run_for(self, pull: Pull) -> tuple[int, int, datetime]:
+        workflow = self.workflow_id()
         query = urlencode({"event": "pull_request", "branch": pull.branch, "per_page": 100})
-        rows = listing(self.get(f"/actions/workflows/{self.workflow}/runs?{query}"), "workflow_runs")
+        rows = listing(self.get(f"/actions/workflows/{workflow}/runs?{query}"), "workflow_runs")
         require(bool(rows), "no Verification PR run")
         ordered = sorted(rows, key=lambda row: instant(row.get("created_at")), reverse=True)
         latest = ordered[0]
@@ -141,21 +147,21 @@ class Discovery:
                 instant(latest.get("created_at")) > instant(ordered[1].get("created_at")),
                 "ambiguous latest Verification run",
             )
-        self.match_run(latest, pull)
+        self.match_run(latest, pull, workflow)
         run = number(latest.get("id"))
         attempt = number(latest.get("run_attempt"))
         detail = obj(self.get(f"/actions/runs/{run}/attempts/{attempt}"))
-        self.match_run(detail, pull)
+        self.match_run(detail, pull, workflow)
         require(
             (detail.get("id"), detail.get("run_attempt")) == (run, attempt),
             "Verification attempt changed",
         )
         return run, attempt, instant(detail.get("run_started_at"))
 
-    def match_run(self, run: dict[str, object], pull: Pull) -> None:
+    def match_run(self, run: dict[str, object], pull: Pull, workflow: int) -> None:
         require(
             (run.get("workflow_id"), run.get("name"), run.get("path"), run.get("event"))
-            == (self.workflow, "Verification", WORKFLOW, "pull_request")
+            == (workflow, "Verification", WORKFLOW, "pull_request")
             and (run.get("status"), run.get("conclusion")) == ("completed", "success")
             and (run.get("head_sha"), run.get("head_branch")) == (pull.head, pull.branch)
             and number(obj(run.get("repository")).get("id")) == self.repo
@@ -176,7 +182,7 @@ class Discovery:
         )
 
     def snapshot(self, pull: Pull) -> Evidence:
-        require(self.pull(obj(self.get(f"/pulls/{pull.number}"))) == pull, "PR changed")
+        self.current_pull(pull)
         run, attempt, start = self.run_for(pull)
         jobs = listing(self.get(f"/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100"), "jobs")
         require(

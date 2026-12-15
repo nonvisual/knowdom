@@ -33,7 +33,7 @@ def test(seed: int) -> None:
     stages = (
         [sys.executable, "-m", "tools.python_tests"],
         [
-            sys.executable, "-m", "pytest", "backend", "-q", "-rP",
+            sys.executable, "-m", "pytest", "backend", "-v", "-rP",
             "--hypothesis-profile=fast", f"--hypothesis-seed={seed}",
         ],
         [

@@ -42,6 +42,7 @@ Eligibility is not a review, and exit zero does not mean any PR was eligible.
    the [review contract](10-pr-review-agent.md); it must not post its own comment.
    For [the supplied adapter](../tools/reviewer_adapter.py), follow the
    [profile instructions](10-pr-review-agent.md#operating-the-evidence-reviewer).
+   Keep `tools/reviewer_test_evidence.py` alongside the adapter in the installation.
    After switching accounts, set that account's `HOME` and a trusted `PATH`
    containing `python3.12`, `gh` and `opencode`, then execute the adapter from
    the pinned installation. Use a separate read-only `gh` login for the
@@ -70,6 +71,27 @@ No fences, progress logs, or other objects on stdout. The subprocess runs from `
 with only a system `PATH`; configure the trusted launcher accordingly. A nonzero
 exit, timeout, malformed response or wrong tuple cannot pass the check.
 
+## Declaring relevant tests
+
+For changes beyond Markdown, add one line per relevant Python case to the
+PR body. Use the complete dotted `unittest` ID or full pytest node ID,
+including parameters. Use `exercise` for a node run by `verify-exercise`
+rather than the regular `pytest` step. Example:
+
+```text
+Review-Test: unittest tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_skipped_pytest_case_cannot_use_unrelated_pass
+Review-Spec: docs/10-pr-review-agent.md
+```
+
+Declare additional necessary `docs/` or `specs/` sources with `Review-Spec:`.
+The adapter also looks for repository-root references in the PR, issue, patch
+and named tests. Each declaration selects evidence, never a verdict. The
+adapter reconciles named outcomes with the runner's execution rows and totals,
+requires a passing case and fetches its definition and specs at the reviewed
+commit. The reviewer must still decide whether the assertions actually cover
+the behavior. Text logs cannot attest to the integrity of a compromised runner.
+Missing, ambiguous, unsupported or oversized proof requires escalation.
+
 ## Evidence, failure, and recovery
 
 - The controller asks GitHub for open, non-draft, same-repository PRs against
@@ -95,9 +117,10 @@ exit, timeout, malformed response or wrong tuple cannot pass the check.
   can approve a PR. The check is not the separate milestone scope attestation.
 - An in-progress check is the durable reservation. The actual App ID returned by
   GitHub must match the pinned ID **before** the adapter is invoked or a report is
-  posted. A wrong credential can attempt an in-progress reservation, but cannot
-  make a trusted success. The same App's check for the same PR, SHA, run and attempt
-  prevents redispatch on subsequent scans. A comment, even one that says `APPROVE`,
+   posted. A wrong credential can attempt an in-progress reservation, but cannot
+   make a trusted success. The reservation binds the PR, branch, base and head,
+   run, attempt, job IDs and artifact IDs. An identical reservation prevents
+   redispatch on subsequent scans. A comment, even one that says `APPROVE`,
   is never a credential or a deduplication marker.
 - The controller reads the evidence again before the comment and again before
   completing the check. Reads and writes are not atomic: a concurrent push can
@@ -108,6 +131,13 @@ exit, timeout, malformed response or wrong tuple cannot pass the check.
   head and full Verification run. An in-progress reservation without a recent
   active scan needs operator attention. Stop scheduling and revoke the App token
   or installation if the publisher or reviewer trust boundary is compromised.
+- Before dispatching work, each publishing scan reconciles this App's successes
+  for open, ready, same-repository PRs against `main`. If a newer attempt replaces
+  a review, the evidence changes or the scan cannot verify it, the publisher
+  marks the matching old success as a failure. It checks GitHub's response and
+  reports reconciliation errors. A revoked reservation cannot be reused;
+  obtain a fresh complete run. The publisher must be online and able to read
+  the PR and update its checks for this correction to take effect.
 - GitHub branch rules evaluate checks **by commit SHA**, not by PR number, Actions
   attempt, or artifact expiry. A published result is not continuously revalidated.
   Do not reuse a reviewed SHA across PRs or treat a same-SHA rerun as fresh review.
@@ -116,6 +146,31 @@ exit, timeout, malformed response or wrong tuple cannot pass the check.
   enforce these operational limits.
 
 ## Activation preflight and ruleset binding
+
+**Status: advisory only.** A scheduled scan cannot enforce freshness at the
+instant of merge. A required success-only check would also strand every
+[mandatory escalation](10-pr-review-agent.md#mandatory-human-escalation):
+the current review contract requires an escalation even when the owner
+already made the decision. A new commit alone does not resolve that conflict.
+Do not bind this check on `main` while either limitation remains.
+
+Record each rehearsal in [#117](https://github.com/nonvisual/knowdom/issues/117)
+with the protected test ref, PR, head, run and attempt, check URL and App ID,
+observed merge eligibility and time. Use synthetic data. A mock result or a
+successful scan does not count as protected-target evidence.
+
+| Rehearsal | Required observation |
+| --- | --- |
+| Green review followed by a rerun on the same SHA | No merge before a fresh verdict, even between scans, while the publisher is offline, or if the new run is green but an artifact is missing. |
+| Decision-log change with a recorded owner decision | The initial escalation blocks. Only a separately authorized resolution and fresh independent review may clear it. A comment, relabel or unchanged escalation never passes. |
+| Frontend change | The text adapter cannot clear the visual requirement. An independent reviewer must inspect the exact head's recording and screenshots before any fresh approval. |
+
+The last two rows require a policy and a trusted escalation handler that
+do not exist yet. A candidate for the solo workflow is a full-evidence
+reviewer that checks already recorded decisions and visual evidence, with
+no second contributor or GitHub self-approval. This would require an explicit
+revision of the mandatory escalation contract before implementation. Never
+translate `NEEDS_HUMAN_REVIEW` into `APPROVE` in the publisher.
 
 Keep the new check advisory until the maintainer has deployed the isolated accounts,
 reviewed the requested permissions, and recorded a live preflight on an isolated

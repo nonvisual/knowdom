@@ -1,6 +1,7 @@
 #!/usr/bin/env python3.12
 """Read-only evidence adapter for the independently provisioned reviewer."""
 
+import base64
 import json
 import os
 import re
@@ -13,6 +14,19 @@ import time
 from pathlib import Path
 from typing import TypedDict, cast
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.reviewer_test_evidence import EXERCISES as EXERCISES
+from tools.reviewer_test_evidence import TEST as TEST
+from tools.reviewer_test_evidence import EvidenceGap as EvidenceGap
+from tools.reviewer_test_evidence import (
+    named_evidence,
+    require,
+    runner_messages,
+    safe_path,
+)
+
 REPO = "nonvisual/knowdom"
 URL = f"https://github.com/{REPO}"
 API = f"repos/{REPO}"
@@ -23,8 +37,6 @@ PR_FIELDS = "state,title,body,headRefOid,baseRefOid,baseRefName,closingIssuesRef
 ENV_KEYS = {"HOME", "PATH", "USER", "LOGNAME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
             "XDG_CACHE_HOME", "XDG_STATE_HOME", "LANG", "LC_ALL"}
 TEST_STEP = "Run uv run --locked knowdom "
-TEST = f"{TEST_STEP}test"
-EXERCISES = f"{TEST_STEP}verify-exercise --suite all"
 PASS_STEPS = tuple(f"{TEST_STEP}{name}" for name in ("smoke", "test-postgres", "check-fixtures browser"))
 E2E_STEPS = tuple(
     f"{TEST_STEP}e2e --flow {flow}"
@@ -44,7 +56,7 @@ LOG_SUMMARY = re.compile(
     r"(?:Property replay:|(?:Hypothesis|fast-check) sample fingerprint:|"
     r"Ran \d+ tests? in |OK(?: \(|$)|FAIL|PASS:|(?:Test Files|Tests)\s+\d|"
     r"=*\s*\d+ (?:passed|failed|skipped|errors?|xfailed)|Running \d+ tests? |"
-    r"Arithmetic suite:|✓ |.* \.\.\. (?:FAIL|ERROR|skipped))"
+    r"Arithmetic suite:|✓ )"
 )
 
 
@@ -53,15 +65,6 @@ class Request(TypedDict):
     head: str
     run: int
     attempt: int
-
-
-class EvidenceGap(ValueError):
-    pass
-
-
-def require(condition: object, reason: str) -> None:
-    if not condition:
-        raise EvidenceGap(reason)
 
 
 def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -213,7 +216,7 @@ class Review:
         require(not expected, "Pinned diff does not include all PR files.")
         return patches
 
-    def tests(self, base: str) -> tuple[str, str]:
+    def tests(self, base: str) -> tuple[str, str, dict[str, list[str]]]:
         pr, head = self.target["pr"], self.target["head"]
         run, attempt = self.target["run"], self.target["attempt"]
         path = f"{API}/actions/runs/{run}/attempts/{attempt}"
@@ -241,18 +244,37 @@ class Review:
         steps = objects(job.get("steps"))
         raw = self.gh("run", "view", str(run), "-R", REPO, "--attempt", str(attempt), "--job",
                       str(job_id), "--log", limit=2_000_000)
-        return f"{URL}/actions/runs/{run}/job/{job_id}", test_evidence(steps, raw)
+        logs, messages = test_evidence(steps, raw)
+        return f"{URL}/actions/runs/{run}/job/{job_id}", logs, messages
+
+    def source(self, path: str) -> str:
+        head = self.target["head"]
+        endpoint = f"{API}/contents/{safe_path(path)}?ref={head}"
+        try:
+            data = json_object(self.gh("api", endpoint, limit=32_000))
+            require((data.get("type"), data.get("path"), data.get("encoding")) == ("file", path, "base64"),
+                    "Expected a repository text file.")
+            content = base64.b64decode(text(data.get("content")).replace("\n", ""), validate=True)
+            require(len(content) == positive(data.get("size")) <= 20_000, "Source is incomplete or too large.")
+            return text(content.decode())
+        except ValueError as exc:
+            raise EvidenceGap(f"Could not validate required source at the PR head: {path}.") from exc
 
     def perform(self) -> tuple[str, str]:
         pr = self.pr()
         issue = self.intent(pr)
         patches = self.diff(pr)
-        job, logs = self.tests(sha(pr.get("baseRefOid")))
-        require(self.pr() == pr, "PR evidence changed while it was being collected.")
         scope_check(patches)
+        job, logs, messages = self.tests(sha(pr.get("baseRefOid")))
+        diff_text = "\n".join(line[1:] for file in patches for line in text(file["patch"]).splitlines()
+                              if line.startswith(("+", " ")))
+        cases, sources = named_evidence(text(pr.get("body")), (text(issue["body"]), diff_text),
+                                        {text(file["filename"]) for file in patches}, messages, self.source)
+        require(self.pr() == pr, "PR evidence changed while it was being collected.")
         evidence = {"target": self.target, "pull_request": {"url": f"{URL}/pull/{self.target['pr']}",
                     "title": text(pr.get("title")), "body": pr.get("body")}, "issue": issue,
-                    "pinned_diff": patches, "tests_job": job, "filtered_tests_log": logs}
+                     "pinned_diff": patches, "tests_job": job, "filtered_tests_log": logs,
+                     "named_test_evidence": cases, "pinned_sources": sources}
         profile_root = Path(self.env.get("XDG_CONFIG_HOME") or Path(self.env["HOME"]) / ".config")
         require((profile_root / "opencode/agents/evidence-reviewer.md").is_file(),
                 "The trusted evidence-reviewer profile is missing.")
@@ -265,28 +287,19 @@ class Review:
         return verdict, f"{report}\n\nPinned Tests evidence: {job}"
 
 
-def test_evidence(steps: list[dict[str, object]], raw: str) -> str:
+def test_evidence(steps: list[dict[str, object]], raw: str) -> tuple[str, dict[str, list[str]]]:
     results = {text(step.get("name")): step.get("conclusion") for step in steps}
     require(len(results) == len(steps) and all(results.get(name) == "success" for name, _ in TEST_SUMMARIES),
             "Expected Tests steps are missing, ambiguous, or did not complete successfully.")
-    kept: list[tuple[str, str]] = []
-    for line in raw.split("\n"):
-        parts = line.split("\t", 2)
-        if len(parts) != 3 or parts[0] != "Tests" or parts[1] not in results:
-            continue
-        _, step, stamped = parts
-        stamp, _, message = stamped.partition(" ")
-        if not re.fullmatch(r"\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z", stamp):
-            continue
-        message = re.sub(r"\x1b\[[\d;]*m", "", message).strip()
-        if step.startswith(TEST_STEP) and LOG_SUMMARY.match(message):
-            kept.append((step, message))
+    messages = runner_messages(raw, {step for step, _ in TEST_SUMMARIES})
+    kept = [(step, message.strip()) for step, lines in messages.items()
+            for message in lines if LOG_SUMMARY.match(message.strip())]
     for step, pattern in TEST_SUMMARIES:
         require(any(name == step and re.match(pattern, message.lstrip("= "))
                     for name, message in kept), "Tests logs lack required suite counts or outcomes.")
     evidence = "\n".join(f"{step} [{results[step]}]: {message}" for step, message in kept)
     require(len(evidence.encode()) <= 24_000, "Filtered Tests logs exceed the evidence budget.")
-    return evidence
+    return evidence, messages
 
 
 def scope_check(patches: list[dict[str, object]]) -> None:
@@ -296,6 +309,7 @@ def scope_check(patches: list[dict[str, object]]) -> None:
     require(not paths.intersection({
         ".github/workflows/verification.yml", "backend/app/verification.py", "tools/python_tests.py",
         "tools/review_controller.py", "tools/review_evidence.py", "tools/reviewer_adapter.py",
+        "tools/reviewer_test_evidence.py",
         ".opencode/agents/evidence-reviewer.md",
     }), "Changes to verification or reviewer enforcement require human review.")
     changed_lines = sum(line.startswith(("+", "-")) for file in patches
@@ -338,6 +352,10 @@ Return only one JSON object with the supplied pr, head, run and attempt, verdict
 Use report headings ### Intent, ### Findings, ### Verification and ### Human review. Summarize
 intent with links; compare scope and documentation. Assess counterfactual, happy-path and edge
 test coverage and cite actual suite counts, skips and outcomes at the pinned Tests job URL.
+For behavior changes, inspect named_test_evidence against pinned_sources and the diff.
+A case's success proves execution, not relevance: verify that its assertions cover the
+changed behavior before approving. Do not treat aggregate counts or other log text as
+proof that a specific test executed. Escalate if a necessary test or specification is absent.
 Identify concrete findings with path:line, severity, impact and passing proof. Consider security,
 rollout, dependencies, migrations, privacy and data integrity. REQUEST_CHANGES for concrete
 blockers, including missing feasible tests. NEEDS_HUMAN_REVIEW if evidence is insufficient to

@@ -2,6 +2,7 @@
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -16,6 +17,7 @@ from tools.review_evidence import (
     Discovery,
     Evidence,
     InvalidEvidence,
+    Pull,
     ReviewRequest,
     listing,
     number,
@@ -25,6 +27,7 @@ from tools.review_evidence import (
 )
 
 CHECK = "Independent review"
+INVALIDATED = "Review evidence invalidated"
 VERDICTS = {"APPROVE", "REQUEST_CHANGES", "NEEDS_HUMAN_REVIEW"}
 PUBLISH_REPO = "nonvisual/knowdom"
 GITHUB_ACTIONS_APP_ID = 15368
@@ -114,39 +117,79 @@ class Publisher:
     app_id: int
     reviewer: str
 
-    def matches(self, evidence: Evidence, row: dict[str, object]) -> bool:
+    def owns(self, pull: Pull, row: dict[str, object]) -> bool:
+        app = row.get("app")
         return (
-            row.get("name") == CHECK and row.get("head_sha") == evidence.pull.head
-            and number(obj(row.get("app")).get("id")) == self.app_id
-            and row.get("external_id") == self.key(evidence)
+            row.get("name") == CHECK and row.get("head_sha") == pull.head
+            and app is not None and number(obj(app).get("id")) == self.app_id
         )
 
     def key(self, evidence: Evidence) -> str:
-        return f"review-v1:{evidence.pull.number}:{evidence.pull.head}:{evidence.run}:{evidence.attempt}"
+        pull = evidence.pull
+        bundle = json.dumps([pull.id, pull.branch, pull.base, sorted(evidence.jobs), sorted(evidence.artifacts)])
+        digest = hashlib.sha256(bundle.encode()).hexdigest()
+        return f"review-v2:{pull.number}:{pull.head}:{evidence.run}:{evidence.attempt}:{digest}"
 
-    def already_reserved(self, evidence: Evidence) -> bool:
+    def checks(self, pull: Pull) -> list[dict[str, object]]:
         checks = listing(self.gh.api(
-            f"/commits/{evidence.pull.head}/check-runs?check_name=Independent%20review&filter=all&per_page=100",
+            f"/commits/{pull.head}/check-runs?check_name=Independent%20review&filter=all&per_page=100"
+            f"&app_id={self.app_id}",
         ), "check_runs")
-        matches = [row for row in checks if self.matches(evidence, row)]
-        require(len(matches) <= 1, "duplicate trusted review reservations; operator action required")
-        return bool(matches)
+        scope = f"{pull.number}:{pull.head}:[1-9][0-9]*:[1-9][0-9]*"
+        pattern = re.compile(f"(?:review-v1:{scope}|review-v2:{scope}:[a-f0-9]{{64}})")
+        return [
+            row for row in checks
+            if self.owns(pull, row) and isinstance(key := row.get("external_id"), str) and pattern.fullmatch(key)
+        ]
+
+    def reconcile(self, discovery: Discovery, pull: Pull, evidence: Evidence | None) -> None:
+        key = self.key(evidence) if evidence is not None else None
+        checks = self.checks(pull)
+        matching = [row for row in checks if row.get("external_id") == key]
+        stale = [
+            row for row in checks if row.get("conclusion") == "success"
+            and (row.get("external_id") != key or len(matching) != 1)
+        ]
+        for row in stale:
+            discovery.current_pull(pull)
+            check_id = number(row.get("id"))
+            updated = obj(self.gh.api(f"/check-runs/{check_id}", "PATCH", {
+                "status": "completed", "conclusion": "failure",
+                "output": {
+                    "title": INVALIDATED,
+                    "summary": "This approval no longer has current Verification evidence. A new review is required.",
+                },
+            }))
+            require(
+                self.owns(pull, updated) and updated.get("id") == check_id
+                and updated.get("external_id") == row.get("external_id")
+                and (updated.get("status"), updated.get("conclusion")) == ("completed", "failure")
+                and obj(updated.get("output")).get("title") == INVALIDATED,
+                "GitHub did not confirm review invalidation",
+            )
+        require(len(matching) <= 1, "duplicate trusted review reservations; operator action required")
 
     def revalidate(self, evidence: Evidence) -> None:
         discovery = Discovery(self.gh.api)
         require(discovery.snapshot(evidence.pull) == evidence, "Verification evidence changed")
-        require(discovery.pull(obj(self.gh.api(f"/pulls/{evidence.pull.number}"))) == evidence.pull,
-                "PR changed after Verification evidence was read")
+        discovery.current_pull(evidence.pull)
 
     def publish(self, evidence: Evidence) -> str:
-        if self.already_reserved(evidence):
-            return "already reserved (may need operator recovery if still in progress)"
         self.revalidate(evidence)
+        key = self.key(evidence)
+        matches = [row for row in self.checks(evidence.pull) if row.get("external_id") == key]
+        require(len(matches) <= 1, "duplicate trusted review reservations; operator action required")
+        if matches:
+            output = matches[0].get("output")
+            if output is not None and obj(output).get("title") == INVALIDATED:
+                return "review invalidated; rerun Verification for fresh evidence"
+            return "already reserved (may need operator recovery if still in progress)"
         reservation = obj(self.gh.api("/check-runs", "POST", {
-            "name": CHECK, "head_sha": evidence.pull.head, "external_id": self.key(evidence),
+            "name": CHECK, "head_sha": evidence.pull.head, "external_id": key,
             "status": "in_progress",
         }))
-        require(self.matches(evidence, reservation) and reservation.get("status") == "in_progress"
+        require(self.owns(evidence.pull, reservation) and reservation.get("external_id") == key
+                and reservation.get("status") == "in_progress"
                 and reservation.get("conclusion") is None, "wrong App identity or review reservation")
         check_id = number(reservation.get("id"))
         request = evidence.request()
@@ -168,7 +211,7 @@ class Publisher:
             "details_url": f"https://github.com/{self.gh.repo}/pull/{evidence.pull.number}#issuecomment-{comment_id}",
             "output": {"title": verdict, "summary": f"Verification run {evidence.run}, attempt {evidence.attempt}."},
         }))
-        require(self.matches(evidence, check) and check.get("id") == check_id
+        require(self.owns(evidence.pull, check) and check.get("external_id") == key and check.get("id") == check_id
                 and (check.get("status"), check.get("conclusion")) == ("completed", conclusion),
                 "published check response did not match the trusted reservation")
         return verdict
@@ -176,17 +219,38 @@ class Publisher:
 
 def scan(gh: GitHub, publisher: Publisher | None) -> int:
     discovery = Discovery(gh.api)
+    eligible: list[Evidence] = []
+    failed = False
     for row in discovery.candidates():
         pr = number(row.get("number"))
         try:
-            evidence = discovery.snapshot(discovery.pull(row))
+            pull = discovery.pull(row)
         except InvalidEvidence as exc:
             print(f"PR #{pr}: not eligible: {exc}")
             continue
+        evidence = None
+        try:
+            evidence = discovery.snapshot(pull)
+        except InvalidEvidence as exc:
+            print(f"PR #{pr}: not eligible: {exc}")
+        except (ControllerError, OSError, UnicodeError) as exc:
+            print(f"PR #{pr}: could not read evidence: {exc}", file=sys.stderr)
+            failed = True
+        if publisher is not None:
+            try:
+                publisher.reconcile(discovery, pull, evidence)
+            except (InvalidEvidence, ControllerError, OSError, UnicodeError) as exc:
+                print(f"PR #{pr}: could not reconcile review: {exc}", file=sys.stderr)
+                failed = True
+                continue
+        if evidence is not None:
+            eligible.append(evidence)
+    for evidence in eligible:
+        pr = evidence.pull.number
         print(f"PR #{pr}: {json.dumps(evidence.request())}", flush=True)
         if publisher is not None:
             print(f"PR #{pr}: {publisher.publish(evidence)}")
-    return 0
+    return int(failed)
 
 
 def main(argv: list[str] | None = None) -> int:

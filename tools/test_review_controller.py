@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from tools.review_controller import (
     CHECK,
+    INVALIDATED,
     ControllerError,
     GitHub,
     Publisher,
@@ -14,7 +15,7 @@ from tools.review_controller import (
     parse_report,
     scan,
 )
-from tools.review_evidence import Discovery, InvalidEvidence
+from tools.review_evidence import Discovery, InvalidEvidence, obj
 
 HEAD = "a" * 64
 BASE = "b" * 64
@@ -22,7 +23,7 @@ RUNS = "/actions/workflows/7/runs?event=pull_request&branch=topic%2Fbranch&per_p
 ATTEMPT = "/actions/runs/50/attempts/2"
 JOBS = f"{ATTEMPT}/jobs?per_page=100"
 ARTIFACTS = "/actions/runs/50/artifacts?per_page=100"
-CHECKS = f"/commits/{HEAD}/check-runs?check_name=Independent%20review&filter=all&per_page=100"
+CHECKS = f"/commits/{HEAD}/check-runs?check_name=Independent%20review&filter=all&per_page=100&app_id=42"
 REQUEST = {"pr": 17, "head": HEAD, "run": 50, "attempt": 2}
 
 
@@ -92,16 +93,19 @@ class Fixture:
                 return {"total_count": len(self.checks), "check_runs": self.checks}
             return self.routes[path]
         self.writes.append((method, path, data))
-        if path == "/check-runs":
+        if path == "/check-runs" and isinstance(data, dict):
+            self.check.update(data)
             self.checks.append(self.check)
             return self.check
         if path == "/issues/17/comments":
             if self.change_after_comment:
                 self.artifacts[0]["expired"] = True
             return {"id": 412}
-        if path == "/check-runs/99" and isinstance(data, dict):
-            self.check.update(data)
-            return self.check
+        if isinstance(data, dict):
+            for check in self.checks:
+                if path == f"/check-runs/{check['id']}":
+                    check.update(data)
+                    return check
         raise AssertionError("unexpected write")
 
 
@@ -237,7 +241,7 @@ class ReviewPublisherTest(unittest.TestCase):
                 evidence = discovery.snapshot(discovery.pull(fixture.pull))
                 gh = GitHub("/test/gh", "owner/repo", "publisher-secret")
                 publisher = Publisher(gh, 42, "/trusted/reviewer")
-                fixture.checks.append({**fixture.check, "app": {"id": 43}, "conclusion": "success"})
+                fixture.checks.append({**fixture.check, "id": 98, "app": {"id": 43}, "conclusion": "success"})
                 with patch.object(GitHub, "api", side_effect=fixture.api), patch(
                     "tools.review_controller.invoke", return_value=report(verdict),
                 ) as reviewer:
@@ -299,6 +303,139 @@ class ReviewPublisherTest(unittest.TestCase):
             publisher.publish(evidence)
         process.assert_not_called()
         self.assertEqual(fixture.writes, [])
+
+    def test_scan_invalidates_only_matching_pr_and_app_success_when_evidence_is_invalid(self) -> None:
+        for case in ("green CI missing artifact", "expired artifact", "queued rerun", "inactive workflow", "API error"):
+            with self.subTest(case=case):
+                fixture = Fixture()
+                gh = GitHub("/test/gh", "owner/repo", "publisher-secret")
+                publisher = Publisher(gh, 42, "/trusted/reviewer")
+                discovery = Discovery(fixture.api)
+                key = publisher.key(discovery.snapshot(discovery.pull(fixture.pull)))
+                approval = {**fixture.check, "external_id": key, "status": "completed", "conclusion": "success"}
+                fixture.checks.extend([
+                    approval,
+                    {**approval, "id": 98, "external_id": key.replace(":17:", ":18:")},
+                    {**approval, "id": 97, "app": {"id": 43}},
+                    {**approval, "id": 96, "head_sha": BASE},
+                ])
+                if case == "green CI missing artifact":
+                    fixture.run["run_attempt"] = 3
+                    fixture.routes[ATTEMPT[:-1] + "3"] = fixture.run
+                    fixture.routes[JOBS.replace("/2/", "/3/")] = fixture.routes[JOBS]
+                    for job in fixture.jobs:
+                        job["run_attempt"] = 3
+                    fixture.artifacts.pop()
+                    fixture.routes[ARTIFACTS] = {"total_count": 10, "artifacts": fixture.artifacts}
+                if case == "expired artifact":
+                    fixture.artifacts[0]["expired"] = True
+                if case == "queued rerun":
+                    fixture.run.update(run_attempt=3, status="queued", conclusion=None)
+                if case == "inactive workflow":
+                    fixture.routes["/actions/workflows/verification.yml"] = {"state": "disabled_manually"}
+
+                def api(path: str, method: str = "GET", data: object = None) -> object:
+                    if case == "API error" and path == ARTIFACTS:
+                        raise ControllerError("unavailable artifacts API")
+                    return fixture.api(path, method, data)
+
+                with patch.object(GitHub, "api", side_effect=api), patch(
+                    "tools.review_controller.invoke",
+                ) as reviewer:
+                    self.assertEqual(scan(gh, publisher), int(case == "API error"))
+                    self.assertEqual(scan(gh, publisher), int(case == "API error"))
+                reviewer.assert_not_called()
+                self.assertEqual([(method, path) for method, path, _ in fixture.writes], [
+                    ("PATCH", "/check-runs/99"),
+                ])
+                self.assertEqual([row["conclusion"] for row in fixture.checks], [
+                    "failure", "success", "success", "success",
+                ])
+
+    def test_scan_does_not_invalidate_if_listed_pr_is_no_longer_ready_or_at_that_head(self) -> None:
+        for update in ({"state": "closed"}, {"draft": True},
+                       {"head": {"sha": BASE, "ref": "topic/branch", "repo": {"id": 9}}}):
+            with self.subTest(update=update):
+                fixture = Fixture()
+                gh = GitHub("/test/gh", "owner/repo", "publisher-secret")
+                publisher = Publisher(gh, 42, "/trusted/reviewer")
+                fixture.check.update(status="completed", conclusion="success")
+                fixture.checks.append(fixture.check)
+                fixture.routes["/pulls/17"] = {**fixture.pull, **update}
+                with patch.object(GitHub, "api", side_effect=fixture.api), patch(
+                    "tools.review_controller.invoke",
+                ) as reviewer:
+                    self.assertEqual(scan(gh, publisher), 1)
+                reviewer.assert_not_called()
+                self.assertEqual(fixture.writes, [])
+
+    def test_scan_reconciles_superseded_success_before_reviewing_new_evidence(self) -> None:
+        for case in ("new run", "new attempt", "replacement artifact", "legacy success"):
+            with self.subTest(case=case):
+                fixture = Fixture()
+                gh = GitHub("/test/gh", "owner/repo", "publisher-secret")
+                publisher = Publisher(gh, 42, "/trusted/reviewer")
+                discovery = Discovery(fixture.api)
+                pull = discovery.pull(fixture.pull)
+                old = discovery.snapshot(pull)
+                key = fixture.check["external_id"] if case == "legacy success" else publisher.key(old)
+                previous = {**fixture.check, "id": 98, "external_id": key,
+                            "status": "completed", "conclusion": "success"}
+                fixture.checks.append(previous)
+                if case == "new run":
+                    fixture.run["id"] = 51
+                    fixture.routes[RUNS] = {"total_count": 2, "workflow_runs": [
+                        {**fixture.run, "id": 50, "created_at": "2022-01-01T10:00:00Z"}, fixture.run,
+                    ]}
+                    fixture.routes[ATTEMPT.replace("/50/", "/51/")] = fixture.run
+                    fixture.routes[JOBS.replace("/50/", "/51/")] = fixture.routes[JOBS]
+                    fixture.routes[ARTIFACTS.replace("/50/", "/51/")] = fixture.routes[ARTIFACTS]
+                    for job in fixture.jobs:
+                        job["run_id"] = 51
+                    for artifact in fixture.artifacts:
+                        artifact["workflow_run"] = {**obj(artifact["workflow_run"]), "id": 51}
+                if case == "new attempt":
+                    fixture.run["run_attempt"] = 3
+                    fixture.routes[ATTEMPT[:-1] + "3"] = fixture.run
+                    fixture.routes[JOBS.replace("/2/", "/3/")] = fixture.routes[JOBS]
+                    for job in fixture.jobs:
+                        job["run_attempt"] = 3
+                if case == "replacement artifact":
+                    fixture.artifacts[0]["id"] = 501
+                fresh = discovery.snapshot(pull)
+                with patch.object(GitHub, "api", side_effect=fixture.api), patch(
+                    "tools.review_controller.invoke", return_value={**report(), **fresh.request()},
+                ) as reviewer:
+                    self.assertEqual(scan(gh, publisher), 0)
+                    self.assertEqual(scan(gh, publisher), 0)
+                reviewer.assert_called_once()
+                self.assertEqual(previous["conclusion"], "failure")
+                self.assertEqual(fixture.check["conclusion"], "success")
+                self.assertEqual([(method, path) for method, path, _ in fixture.writes], [
+                    ("PATCH", "/check-runs/98"),
+                    ("POST", "/check-runs"), ("POST", "/issues/17/comments"), ("PATCH", "/check-runs/99"),
+                ])
+
+    def test_revoked_same_bundle_does_not_become_a_successful_dedup(self) -> None:
+        fixture = Fixture()
+        gh = GitHub("/test/gh", "owner/repo", "publisher-secret")
+        publisher = Publisher(gh, 42, "/trusted/reviewer")
+        discovery = Discovery(fixture.api)
+        evidence = discovery.snapshot(discovery.pull(fixture.pull))
+        fixture.check.update(external_id=publisher.key(evidence), status="completed", conclusion="success")
+        fixture.checks.append(fixture.check)
+        artifact = fixture.artifacts.pop()
+        with patch.object(GitHub, "api", side_effect=fixture.api), patch(
+            "tools.review_controller.invoke",
+        ) as reviewer, patch("builtins.print") as output:
+            self.assertEqual(scan(gh, publisher), 0)
+            fixture.artifacts.append(artifact)
+            self.assertEqual(scan(gh, publisher), 0)
+        self.assertIn("review invalidated", output.call_args.args[0])
+        self.assertEqual(fixture.check["conclusion"], "failure")
+        self.assertEqual(obj(fixture.check["output"])["title"], INVALIDATED)
+        reviewer.assert_not_called()
+        self.assertEqual(len(fixture.writes), 1)
 
     def test_dry_run_discovers_but_never_invokes_reviewer_or_writes(self) -> None:
         fixture = Fixture()
