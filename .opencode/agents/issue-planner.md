@@ -1,7 +1,7 @@
 ---
 description: Read-only issue planner; maps intent and acceptance criteria to a bounded implementation and verification plan
 mode: subagent
-model: openai/gpt-6-luna
+model: openai/gpt-6.2-sol
 steps: 16
 permissions:
   - action: "*"
