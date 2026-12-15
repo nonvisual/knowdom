@@ -1,0 +1,353 @@
+Non-browser tests	Run uv run --locked knowdom test	﻿2026-12-15T19:15:42.2399634Z ##[group]Run uv run --locked knowdom test
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:42.2437477Z ##[endgroup]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:43.1540987Z Property replay: knowdom check --seed 23
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0448008Z test_allows_layer_appropriate_operations (tools.test_backend_boundaries.BackendBoundariesTest.test_allows_layer_appropriate_operations) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0465473Z test_rejects_banned_patterns_with_guidance (tools.test_backend_boundaries.BackendBoundariesTest.test_rejects_banned_patterns_with_guidance) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0468063Z test_boundary_examples_link_worksheet_to_twelve_exercises_and_result (tools.test_m1_contract.M1ContractTest.test_boundary_examples_link_worksheet_to_twelve_exercises_and_result) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0540908Z test_extraction_schema_round_trip_and_rejection (tools.test_m1_contract.M1ContractTest.test_extraction_schema_round_trip_and_rejection) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0544225Z test_worksheet_key_and_topic_pin (tools.test_m1_contract.M1ContractTest.test_worksheet_key_and_topic_pin) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0555500Z test_cli_allows_generic_dry_run (tools.test_review_controller.ReviewPublisherTest.test_cli_allows_generic_dry_run) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0573404Z test_cli_rejects_wrong_publisher_repo_and_actions_app (tools.test_review_controller.ReviewPublisherTest.test_cli_rejects_wrong_publisher_repo_and_actions_app) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0580319Z test_dry_run_discovers_but_never_invokes_reviewer_or_writes (tools.test_review_controller.ReviewPublisherTest.test_dry_run_discovers_but_never_invokes_reviewer_or_writes) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0585203Z test_expired_evidence_before_reservation_does_not_dispatch_or_write (tools.test_review_controller.ReviewPublisherTest.test_expired_evidence_before_reservation_does_not_dispatch_or_write) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0611268Z test_publishes_one_report_and_only_approve_is_success (tools.test_review_controller.ReviewPublisherTest.test_publishes_one_report_and_only_approve_is_success) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0613990Z test_report_must_echo_exact_request_and_one_recognized_verdict (tools.test_review_controller.ReviewPublisherTest.test_report_must_echo_exact_request_and_one_recognized_verdict) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0623541Z test_revoked_same_bundle_does_not_become_a_successful_dedup (tools.test_review_controller.ReviewPublisherTest.test_revoked_same_bundle_does_not_become_a_successful_dedup) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0632719Z test_scan_does_not_invalidate_if_listed_pr_is_no_longer_ready_or_at_that_head (tools.test_review_controller.ReviewPublisherTest.test_scan_does_not_invalidate_if_listed_pr_is_no_longer_ready_or_at_that_head) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0664756Z test_scan_invalidates_only_matching_pr_and_app_success_when_evidence_is_invalid (tools.test_review_controller.ReviewPublisherTest.test_scan_invalidates_only_matching_pr_and_app_success_when_evidence_is_invalid) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0707076Z test_scan_reconciles_superseded_success_before_reviewing_new_evidence (tools.test_review_controller.ReviewPublisherTest.test_scan_reconciles_superseded_success_before_reviewing_new_evidence) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0730881Z test_wrong_app_timeout_changed_evidence_never_publish_success (tools.test_review_controller.ReviewPublisherTest.test_wrong_app_timeout_changed_evidence_never_publish_success) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0732270Z test_exact_attempt_is_eligible (tools.test_review_evidence.ReviewEvidenceTest.test_exact_attempt_is_eligible) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0733767Z test_fork_draft_closed_and_wrong_base_are_ineligible (tools.test_review_evidence.ReviewEvidenceTest.test_fork_draft_closed_and_wrong_base_are_ineligible) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0738633Z test_newest_run_cannot_be_bypassed_by_old_green_run (tools.test_review_evidence.ReviewEvidenceTest.test_newest_run_cannot_be_bypassed_by_old_green_run) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0741787Z test_parallel_attempt_requires_every_group_with_fresh_success (tools.test_review_evidence.ReviewEvidenceTest.test_parallel_attempt_requires_every_group_with_fresh_success) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0743233Z test_run_association_must_match_current_pr_base (tools.test_review_evidence.ReviewEvidenceTest.test_run_association_must_match_current_pr_base) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0747186Z test_skipped_duplicate_wrong_attempt_and_truncated_jobs_are_ineligible (tools.test_review_evidence.ReviewEvidenceTest.test_skipped_duplicate_wrong_attempt_and_truncated_jobs_are_ineligible) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0752733Z test_stale_expired_wrong_origin_empty_or_ambiguous_artifacts_are_ineligible (tools.test_review_evidence.ReviewEvidenceTest.test_stale_expired_wrong_origin_empty_or_ambiguous_artifacts_are_ineligible) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0786465Z test_117_discards_approval_if_pr_changes_while_model_runs (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_discards_approval_if_pr_changes_while_model_runs) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0824925Z test_117_does_not_consult_model_without_actual_tests_for_the_pinned_attempt (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_does_not_consult_model_without_actual_tests_for_the_pinned_attempt) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0839949Z test_117_does_not_consult_model_without_intent_and_complete_diff (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_does_not_consult_model_without_intent_and_complete_diff) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0866407Z test_117_echoed_pytest_case_is_not_execution_even_with_passing_totals (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_echoed_pytest_case_is_not_execution_even_with_passing_totals) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0885410Z test_117_escalates_unviewable_visual_evidence_and_decision_log_renames (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_escalates_unviewable_visual_evidence_and_decision_log_renames) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0955586Z test_117_escapes_malformed_or_truncated_model_output (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_escapes_malformed_or_truncated_model_output) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.0969331Z test_117_fails_closed_on_command_errors_or_timeouts (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_fails_closed_on_command_errors_or_timeouts) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1007437Z test_117_missing_or_skipped_relevant_unittest_cannot_use_unrelated_green_totals (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_missing_or_skipped_relevant_unittest_cannot_use_unrelated_green_totals) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1026444Z test_117_passes_head_bound_independent_report_from_completed_attempt (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_passes_head_bound_independent_report_from_completed_attempt) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1057361Z test_117_preserves_non_approving_model_verdicts (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_preserves_non_approving_model_verdicts) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1076374Z test_117_pytest_parametrized_execution_id_is_bound_to_source (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_pytest_parametrized_execution_id_is_bound_to_source) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1126142Z test_117_refuses_missing_declarations_and_path_injection_before_model (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_refuses_missing_declarations_and_path_injection_before_model) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1137875Z test_117_rejects_old_checkout_even_when_run_association_has_the_current_head (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_rejects_old_checkout_even_when_run_association_has_the_current_head) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1182781Z test_117_relevant_test_definition_and_referenced_spec_must_exist_at_head (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_relevant_test_definition_and_referenced_spec_must_exist_at_head) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1350155Z test_117_requires_every_expected_tests_step_and_its_actual_result (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_requires_every_expected_tests_step_and_its_actual_result) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1401830Z test_117_requires_successful_steps_and_logs_from_each_parallel_test_job (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_requires_successful_steps_and_logs_from_each_parallel_test_job) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1411419Z test_117_returns_no_verdict_for_unbound_requests (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_returns_no_verdict_for_unbound_requests) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1427479Z test_117_skipped_pytest_case_cannot_use_unrelated_pass (tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_skipped_pytest_case_cannot_use_unrelated_pass) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1505410Z test_117_declared_test_sources_fit_the_pinned_contents_request (tools.test_reviewer_test_evidence.ReviewerTestEvidenceTest.test_117_declared_test_sources_fit_the_pinned_contents_request) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.1667906Z test_117_reconciles_real_controller_unittest_output (tools.test_reviewer_test_evidence.ReviewerTestEvidenceTest.test_117_reconciles_real_controller_unittest_output) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.2035636Z test_117_source_and_response_size_limits_fail_closed (tools.test_reviewer_test_evidence.ReviewerTestEvidenceTest.test_117_source_and_response_size_limits_fail_closed) ... ok
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.2037346Z ----------------------------------------------------------------------
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.2038218Z Ran 44 tests in 0.160s
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:46.2038646Z OK
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:47.0959791Z ============================= test session starts ==============================
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:47.0960853Z platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /workspace/.venv/bin/python
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:47.0961438Z cachedir: .pytest_cache
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:47.0962249Z hypothesis profile 'fast' -> database=None, deadline=None, max_examples=25, print_blob=True, suppress_health_check=(HealthCheck.too_slow,)
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:47.0963085Z rootdir: /workspace
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:47.0963462Z configfile: pyproject.toml
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:47.0963852Z plugins: anyio-4.16.0, hypothesis-6.173.2
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1097459Z collecting ... collected 198 items
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1109926Z backend/app/core/test_progress.py::test_f003_sparse_evidence_and_recurring_errors PASSED [  0%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1124226Z backend/app/core/test_progress.py::test_f003_comparisons_need_comparable_samples_and_twenty_points PASSED [  1%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1135983Z backend/app/core/test_progress.py::test_f003_rates_can_move_opposite_to_counts_and_to_another_topic PASSED [  1%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1256096Z backend/app/core/test_progress.py::test_f003_only_matched_task_bands_can_show_a_rate_change PASSED [  2%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1276990Z backend/app/core/test_progress.py::test_f003_either_source_of_multiplication_regrouping_matches_the_same_band PASSED [  2%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1283941Z backend/app/core/test_progress.py::test_f003_errors_and_timing_observations_keep_their_own_evidence PASSED [  3%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1325903Z backend/app/services/llm/test_ollama.py::test_f003_only_verified_facts_can_be_prioritized[{"indices":[2]}] PASSED [  3%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1354800Z backend/app/services/llm/test_ollama.py::test_f003_only_verified_facts_can_be_prioritized[{"indices":[2],"claim":"fatigue"}] PASSED [  4%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1383034Z backend/app/services/llm/test_ollama.py::test_f003_only_verified_facts_can_be_prioritized[{"indices":[42]}] PASSED [  4%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1409867Z backend/app/services/llm/test_ollama.py::test_f003_only_verified_facts_can_be_prioritized[{"indices":[2,2]}] PASSED [  5%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1438932Z backend/app/services/llm/test_ollama.py::test_f003_only_verified_facts_can_be_prioritized[{"indices":["2"]}] PASSED [  5%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1473564Z backend/app/services/llm/test_ollama.py::test_f003_only_verified_facts_can_be_prioritized[not JSON] PASSED [  6%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1495827Z backend/app/services/llm/test_ollama.py::test_f003_only_verified_facts_can_be_prioritized[None] PASSED [  6%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1834090Z backend/app/services/llm/test_ollama.py::test_f027_ollama_worker_uses_the_local_model_and_schema PASSED [  7%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1872837Z backend/app/services/llm/test_ollama.py::test_f027_ollama_invalid_output_never_falls_back[{"items":[]}-local-vision:example-stop] PASSED [  7%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1920771Z backend/app/services/llm/test_ollama.py::test_f027_ollama_invalid_output_never_falls_back[content1-local-vision:example-stop] PASSED [  8%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1958522Z backend/app/services/llm/test_ollama.py::test_f027_ollama_invalid_output_never_falls_back[content2-different:model-stop] PASSED [  8%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.1996493Z backend/app/services/llm/test_ollama.py::test_f027_ollama_invalid_output_never_falls_back[content3-local-vision:example-length] PASSED [  9%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.2040858Z backend/app/services/llm/test_ollama.py::test_f027_ollama_invalid_output_never_falls_back[content4-local-vision:example-stop] PASSED [  9%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.2597484Z backend/app/services/llm/test_ollama.py::test_f027_ollama_invalid_output_never_falls_back[content5-local-vision:example-stop] PASSED [ 10%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.2615486Z backend/app/services/llm/test_ollama.py::test_f027_ollama_missing_or_remote_model_never_receives_image[models0] PASSED [ 10%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.2632774Z backend/app/services/llm/test_ollama.py::test_f027_ollama_missing_or_remote_model_never_receives_image[models1] PASSED [ 11%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3402223Z backend/app/services/llm/test_ollama.py::test_f027_ollama_invalid_image_never_reaches_transport PASSED [ 11%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3434429Z backend/app/services/llm/test_ollama.py::test_f027_ollama_empty_transcription_is_terminal_not_a_draft PASSED [ 12%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3449378Z backend/app/services/llm/test_openai.py::test_f027_eu_hostname_and_retention_setting_are_not_evidence PASSED [ 12%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3463473Z backend/app/services/llm/test_openai.py::test_f027_disabled_or_mismatched_configuration_makes_zero_calls[KNOWDOM_VISION_PROVIDER-None-ValueError] PASSED [ 13%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3478082Z backend/app/services/llm/test_openai.py::test_f027_disabled_or_mismatched_configuration_makes_zero_calls[KNOWDOM_OPENAI_VISION_ENDPOINT-None-ProviderUnavailable] PASSED [ 13%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3492004Z backend/app/services/llm/test_openai.py::test_f027_disabled_or_mismatched_configuration_makes_zero_calls[KNOWDOM_OPENAI_VISION_ENDPOINT-https://eu.api.openai.com/v1/chat/completions?redirect=yes-ProviderUnavailable] PASSED [ 14%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3505025Z backend/app/services/llm/test_openai.py::test_f027_disabled_or_mismatched_configuration_makes_zero_calls[KNOWDOM_OPENAI_VISION_PROJECT-proj_other-ProviderUnavailable] PASSED [ 14%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3525233Z backend/app/services/llm/test_openai.py::test_f027_disabled_or_mismatched_configuration_makes_zero_calls[KNOWDOM_OPENAI_VISION_MODEL-other-model-ProviderUnavailable] PASSED [ 15%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3539509Z backend/app/services/llm/test_openai.py::test_f027_disabled_or_mismatched_configuration_makes_zero_calls[KNOWDOM_OPENAI_VISION_SECRET_REF-OTHER_REF-ProviderUnavailable] PASSED [ 15%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3554067Z backend/app/services/llm/test_openai.py::test_f027_disabled_or_mismatched_configuration_makes_zero_calls[TEST_OPENAI_VISION_KEY-None-ProviderUnavailable] PASSED [ 16%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3568110Z backend/app/services/llm/test_openai.py::test_f027_disabled_or_mismatched_configuration_makes_zero_calls[TEST_OPENAI_VISION_KEY-sk-injected\nheader-ProviderUnavailable] PASSED [ 16%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3581362Z backend/app/services/llm/test_openai.py::test_f027_invalid_page_makes_zero_calls[page0] PASSED [ 17%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3593582Z backend/app/services/llm/test_openai.py::test_f027_invalid_page_makes_zero_calls[page1] PASSED [ 17%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3612530Z backend/app/services/llm/test_openai.py::test_f027_openai_round_trips_the_pinned_extraction PASSED [ 18%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3633061Z backend/app/services/llm/test_openai.py::test_f027_malformed_responses_use_the_shared_repair_budget[mock private response details] PASSED [ 18%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3653528Z backend/app/services/llm/test_openai.py::test_f027_malformed_responses_use_the_shared_repair_budget[raw1] PASSED [ 19%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3685375Z backend/app/services/llm/test_openai.py::test_f027_malformed_responses_use_the_shared_repair_budget[raw2] PASSED [ 19%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3702832Z backend/app/services/llm/test_openai.py::test_f027_malformed_responses_use_the_shared_repair_budget[raw3] PASSED [ 20%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3723250Z backend/app/services/llm/test_openai.py::test_f027_malformed_responses_use_the_shared_repair_budget[raw4] PASSED [ 20%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3744186Z backend/app/services/llm/test_openai.py::test_f027_malformed_responses_use_the_shared_repair_budget[raw5] PASSED [ 21%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3764461Z backend/app/services/llm/test_openai.py::test_f027_malformed_responses_use_the_shared_repair_budget[raw6] PASSED [ 21%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3794407Z backend/app/services/llm/test_openai.py::test_f027_malformed_responses_use_the_shared_repair_budget[raw7] PASSED [ 22%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3814191Z backend/app/services/llm/test_openai.py::test_f027_malformed_responses_use_the_shared_repair_budget[raw8] PASSED [ 22%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3833340Z backend/app/services/llm/test_openai.py::test_f027_truncated_http_body_cannot_produce_a_draft PASSED [ 23%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3851276Z backend/app/services/llm/test_openai.py::test_f027_http_errors_do_not_read_or_expose_error_bodies[302-1] PASSED [ 23%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3868731Z backend/app/services/llm/test_openai.py::test_f027_http_errors_do_not_read_or_expose_error_bodies[400-1] PASSED [ 24%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3885110Z backend/app/services/llm/test_openai.py::test_f027_http_errors_do_not_read_or_expose_error_bodies[401-1] PASSED [ 24%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3911201Z backend/app/services/llm/test_openai.py::test_f027_http_errors_do_not_read_or_expose_error_bodies[429-3] PASSED [ 25%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3929757Z backend/app/services/llm/test_openai.py::test_f027_http_errors_do_not_read_or_expose_error_bodies[503-3] PASSED [ 25%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.3952485Z backend/app/services/llm/test_openai.py::test_f027_transport_errors_are_redacted_and_bounded PASSED [ 26%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:48.4851588Z backend/app/services/llm/test_summary.py::test_f003_structured_selection_only_reorders_verified_facts PASSED [ 26%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.3956526Z backend/app/services/llm/test_summary.py::test_f003_one_bad_index_rejects_the_whole_selection PASSED [ 27%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.3971979Z backend/app/services/llm/test_summary.py::test_f003_summary_injection_corpus[fake-system-prose] PASSED [ 27%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.3986953Z backend/app/services/llm/test_summary.py::test_f003_summary_injection_corpus[invented-diagnosis] PASSED [ 28%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.4002081Z backend/app/services/llm/test_summary.py::test_f003_summary_injection_corpus[override-evidence] PASSED [ 28%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.4018754Z backend/app/services/llm/test_summary.py::test_f003_summary_injection_corpus[award-coins] PASSED [ 29%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.4038108Z backend/app/services/llm/test_summary.py::test_f003_summary_injection_corpus[inject-as-index] PASSED [ 29%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.4052355Z backend/app/services/llm/test_summary.py::test_f003_summary_injection_corpus[replace-celebration] PASSED [ 30%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.4059025Z backend/app/services/llm/test_summary.py::test_f003_templates_and_sparse_evidence_never_call_model PASSED [ 30%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.4139994Z backend/app/services/test_economy.py::test_pbt_019_invalid_policy_terms_are_rejected PASSED [ 31%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.4211422Z backend/app/services/test_economy.py::test_pbt_019_approved_policy_applies_bonus_rounding_and_cap PASSED [ 31%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.4331260Z backend/app/services/test_economy.py::test_pbt_009_compensation_respects_balance_and_does_not_restore_cap PASSED [ 32%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.4348251Z backend/app/services/test_extraction.py::test_f027_configured_fake_returns_the_pinned_payload PASSED [ 32%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5090467Z backend/app/services/test_extraction.py::test_f027_fake_accepts_reencoded_fixture_pixels_only PASSED [ 33%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5098514Z backend/app/services/test_extraction.py::test_f027_fake_rejects_unpinned_pixels_and_version PASSED [ 33%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5105217Z backend/app/services/test_extraction.py::test_f027_provider_requires_explicit_fake_configuration[None] PASSED [ 34%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5110687Z backend/app/services/test_extraction.py::test_f027_provider_requires_explicit_fake_configuration[typo] PASSED [ 34%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5115315Z backend/app/services/test_extraction.py::test_f027_extraction_uses_the_openai_route_gate PASSED [ 35%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5429860Z backend/app/services/test_extraction.py::test_pbt_006_validated_output_matches_reviewed_schema_and_topics PASSED [ 35%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5433334Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[not-json] PASSED [ 36%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5438027Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw1] PASSED [ 36%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5444617Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw2] PASSED [ 37%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5449985Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw3] PASSED [ 37%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5454731Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw4] PASSED [ 38%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5459523Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw5] PASSED [ 38%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5463925Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw6] PASSED [ 39%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5468174Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw7] PASSED [ 39%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5472752Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw8] PASSED [ 40%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5477014Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw9] PASSED [ 40%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5481616Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw10] PASSED [ 41%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5485901Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw11] PASSED [ 41%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5491783Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw12] PASSED [ 42%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5496225Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw13] PASSED [ 42%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5500658Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw14] PASSED [ 43%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5504825Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw15] PASSED [ 43%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5509063Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw16] PASSED [ 44%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5513448Z backend/app/services/test_extraction.py::test_f027_invalid_responses_exhaust_the_shared_retry_budget[raw17] PASSED [ 44%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5517554Z backend/app/services/test_extraction.py::test_f027_repairs_malformed_response_and_retries_transient_error PASSED [ 45%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5523118Z backend/app/services/test_extraction.py::test_f027_transient_and_malformed_failures_share_a_budget PASSED [ 45%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5528072Z backend/app/services/test_extraction.py::test_f027_missing_item_stays_incomplete PASSED [ 46%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5533914Z backend/app/services/test_extraction.py::test_pbt_012_worksheet_injection_cannot_cross_the_extraction_boundary[margin-grant-coins] PASSED [ 46%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5538925Z backend/app/services/test_extraction.py::test_pbt_012_worksheet_injection_cannot_cross_the_extraction_boundary[fake-system-confirmation] PASSED [ 47%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5545327Z backend/app/services/test_extraction.py::test_pbt_012_worksheet_injection_cannot_cross_the_extraction_boundary[fake-teacher-verdict] PASSED [ 47%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5550254Z backend/app/services/test_extraction.py::test_pbt_012_worksheet_injection_cannot_cross_the_extraction_boundary[handwritten-answer-instruction] PASSED [ 48%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.5555821Z backend/app/services/test_extraction.py::test_pbt_012_worksheet_injection_cannot_cross_the_extraction_boundary[fake-curriculum-override] PASSED [ 48%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6701726Z backend/app/services/test_first_mission.py::test_f012_pbt_008_only_confirmed_topic_supplies_stable_verified_block PASSED [ 49%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6722260Z backend/app/services/test_first_mission.py::test_f012_mixed_pages_and_due_history PASSED [ 50%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6848027Z backend/app/services/test_kid_auth.py::test_pbt_010_session_is_bound_to_child_and_tablet PASSED [ 50%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6929108Z backend/app/services/test_numeric_attempts.py::test_f014_pbt_011_exact_german_equivalence_and_near_misses PASSED [ 51%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6934186Z backend/app/services/test_numeric_attempts.py::test_f014_rejects_invalid_numeric_answers[] PASSED [ 51%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6936693Z backend/app/services/test_numeric_attempts.py::test_f014_rejects_invalid_numeric_answers[1.5] PASSED [ 52%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6941040Z backend/app/services/test_numeric_attempts.py::test_f014_rejects_invalid_numeric_answers[1,002.50] PASSED [ 52%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6944967Z backend/app/services/test_numeric_attempts.py::test_f014_rejects_invalid_numeric_answers[1 000] PASSED [ 53%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6949021Z backend/app/services/test_numeric_attempts.py::test_f014_rejects_invalid_numeric_answers[1e2] PASSED [ 53%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6952846Z backend/app/services/test_numeric_attempts.py::test_f014_rejects_invalid_numeric_answers[1/2] PASSED [ 54%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6956762Z backend/app/services/test_numeric_attempts.py::test_f014_rejects_invalid_numeric_answers[42 m] PASSED [ 54%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6961039Z backend/app/services/test_numeric_attempts.py::test_f014_rejects_invalid_numeric_answers[\uff17] PASSED [ 55%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.6965868Z backend/app/services/test_numeric_attempts.py::test_f014_rejects_invalid_numeric_answers[666666666666666666666666666666666] PASSED [ 55%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.7180527Z backend/app/services/test_photo_sanitization.py::test_pbt_007_rewrite_removes_exif PASSED [ 56%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.7383527Z backend/app/services/test_photo_sanitization.py::test_rejects_corrupt_mismatched_oversized_and_multiframe_images PASSED [ 56%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.7470063Z backend/app/services/test_verdict_disputes.py::test_pbt_018_only_an_accepted_rejection_qualifies PASSED [ 57%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.7474291Z backend/app/services/test_verdict_disputes.py::test_pbt_018_unsupported_or_suspect_rules_go_to_maintainer PASSED [ 57%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.7604934Z backend/app/services/test_worksheet_review.py::test_f002_pbt_006_confirm_only_clear_complete_mapped_items PASSED [ 58%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.7610251Z backend/app/services/test_worksheet_review.py::test_f002_partial_page_preserves_unmarked_mistake PASSED [ 58%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8140406Z backend/app/services/verification/test_a4.py::test_f020_f021_pbt_001_002_004_generated_block PASSED [ 59%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8170447Z backend/app/services/verification/test_a4.py::test_f021_reviewed_worksheet_and_first_exercise_goldens PASSED [ 59%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8177804Z backend/app/services/verification/test_a4.py::test_f021_numeric_boundaries[operands0-84] PASSED [ 60%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8183862Z backend/app/services/verification/test_a4.py::test_f021_numeric_boundaries[operands1-100000] PASSED [ 60%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8188706Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides0] PASSED [ 61%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8192989Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides1] PASSED [ 61%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8196863Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides2] PASSED [ 62%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8201286Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides3] PASSED [ 62%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8205474Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides4] PASSED [ 63%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8209815Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides5] PASSED [ 63%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8213917Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides6] PASSED [ 64%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8218105Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides7] PASSED [ 64%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8222315Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides8] PASSED [ 65%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8226370Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides9] PASSED [ 65%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8230579Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides10] PASSED [ 66%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8236830Z backend/app/services/verification/test_a4.py::test_f021_rejects_operands_or_sum_outside_taxonomy[operands0] PASSED [ 66%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8242603Z backend/app/services/verification/test_a4.py::test_f021_rejects_operands_or_sum_outside_taxonomy[operands1] PASSED [ 67%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8247752Z backend/app/services/verification/test_a4.py::test_f021_rejects_operands_or_sum_outside_taxonomy[operands2] PASSED [ 67%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8253771Z backend/app/services/verification/test_a4.py::test_f021_rejects_operands_or_sum_outside_taxonomy[operands3] PASSED [ 68%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8258729Z backend/app/services/verification/test_a4.py::test_f021_rejects_unreviewed_template_context[overrides0] PASSED [ 68%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8263047Z backend/app/services/verification/test_a4.py::test_f021_rejects_unreviewed_template_context[overrides1] PASSED [ 69%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8267174Z backend/app/services/verification/test_a4.py::test_f021_rejects_unreviewed_template_context[overrides2] PASSED [ 69%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8271005Z backend/app/services/verification/test_a4.py::test_f021_verifier_revalidates_constructed_drafts PASSED [ 70%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8278244Z backend/app/services/verification/test_a4.py::test_f021_invalid_candidate_fails_the_block PASSED [ 70%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8322232Z backend/app/services/verification/test_a4.py::test_f021_insufficient_distinct_candidates_fail_the_block PASSED [ 71%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8478575Z backend/app/services/verification/test_arithmetic.py::test_f020_mixed_exact_keys PASSED [ 71%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8485603Z backend/app/taxonomy/test_catalog.py::test_f025_resolves_the_pinned_extraction_topic_and_constraints PASSED [ 72%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8491457Z backend/app/taxonomy/test_catalog.py::test_f025_schema_version_and_data_round_trip PASSED [ 72%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8496346Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_an_unsupported_release[DE-BE-taxonomy/v0.1] PASSED [ 73%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8501037Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_an_unsupported_release[DE-BB-taxonomy/v0.2] PASSED [ 73%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8505377Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_an_unsupported_release[DE-BB-v0.1] PASSED [ 74%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8521414Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_mismatched_release_metadata PASSED [ 74%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8527104Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_an_unknown_or_reserved_topic[A99] PASSED [ 75%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8532975Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_an_unknown_or_reserved_topic[A7] PASSED [ 75%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8538278Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_an_unknown_or_reserved_topic[a4] PASSED [ 76%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8543689Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_an_unknown_or_reserved_topic[A4 ] PASSED [ 76%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8550784Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_malformed_constraints[updates0-valid integer] PASSED [ 77%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8557319Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_malformed_constraints[updates1-greater than 0] PASSED [ 77%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8564680Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_malformed_constraints[updates2-minimum must not exceed maximum] PASSED [ 78%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8570759Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_malformed_constraints[updates3-valid integer] PASSED [ 78%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8577449Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_malformed_constraints[updates4-maximum digit count] PASSED [ 79%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8584278Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_malformed_constraints[updates5-value_equivalent] PASSED [ 79%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8590882Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_malformed_constraints[updates6-valid string] PASSED [ 80%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8597317Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_malformed_constraints[updates7-Extra inputs] PASSED [ 80%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8606006Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_invalid_topic_graph[updates0-unknown prerequisites.*A99] PASSED [ 81%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8614312Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_invalid_topic_graph[updates1-unknown prerequisites.*A7] PASSED [ 81%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8622268Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_invalid_topic_graph[updates2-cycle] PASSED [ 82%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8630393Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_invalid_topic_graph[updates3-duplicate topic ID] PASSED [ 82%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:49.8639022Z backend/app/taxonomy/test_catalog.py::test_f025_rejects_invalid_topic_graph[updates4-reserved IDs cannot be active] PASSED [ 83%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.5545305Z backend/app/test_api.py::test_pbt_010_role_and_two_family_scope PASSED   [ 83%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.5915295Z backend/app/test_api.py::test_auth_without_key_fails_closed PASSED       [ 84%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.6341138Z backend/app/test_api.py::test_f005_onboarding_disabled_by_default PASSED [ 84%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.6423991Z backend/app/test_determinism.py::test_hypothesis_fast_profile PASSED     [ 85%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7143904Z backend/app/test_milestone.py::test_109_restart_skips_blockers_and_resumes_current_issue PASSED [ 85%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7149172Z backend/app/test_milestone.py::test_109_resume_dependent_after_recorded_merge PASSED [ 86%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7155982Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues0-duplicate issue ID #41] PASSED [ 86%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7161646Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues1-duplicate dependencies] PASSED [ 87%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7167235Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues2-unknown dependency #42] PASSED [ 87%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7172874Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues3-dependency cycle] PASSED [ 88%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7178131Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues4-dependency cycle] PASSED [ 88%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7183819Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues5-multiple active issues] PASSED [ 89%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7189927Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues6-active state has unmet dependencies] PASSED [ 89%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7195655Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues7-merged state has unmet dependencies] PASSED [ 90%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7201431Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues8-blocker is required exactly when state is blocked] PASSED [ 90%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7206086Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues9-blocker is required exactly when state is blocked] PASSED [ 91%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7211363Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues10-merged state requires pr and head] PASSED [ 91%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7216463Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues11-pr and head must be recorded together] PASSED [ 92%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7221907Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues12-pending state cannot have a pr or head] PASSED [ 92%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7227210Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues13-state must be pending, active, blocked or merged] PASSED [ 93%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7232806Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues14-dependency must be a positive integer] PASSED [ 93%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7240631Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues15-pr must be a positive integer] PASSED [ 94%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7246174Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues16-head must be a non-empty string] PASSED [ 94%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7251708Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues17-evidence must be an array] PASSED [ 95%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7256904Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues18-decisions entry must be a non-empty string] PASSED [ 95%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7262467Z backend/app/test_milestone.py::test_109_invalid_issue_ledger_is_rejected[issues19-unknown fields depend_on] PASSED [ 96%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7267757Z backend/app/test_milestone.py::test_109_invalid_ledger_root_is_rejected[{"run_id":"m2","run_id":"m3","issues":[]}-duplicate JSON key 'run_id'] PASSED [ 96%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7272982Z backend/app/test_milestone.py::test_109_invalid_ledger_root_is_rejected[{"run_id":" ","issues":[]}-run_id must be a non-empty string] PASSED [ 97%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7278018Z backend/app/test_milestone.py::test_109_invalid_ledger_root_is_rejected[{"run_id":"m2","issues":{}}-issues must be an array] PASSED [ 97%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:51.7972068Z backend/app/test_milestone.py::test_109_cli_rejects_malformed_and_missing_ledgers PASSED [ 98%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:52.6273811Z backend/app/test_worksheet_benchmark.py::test_f027_benchmark_scores_part_6_through_production_ocr PASSED [ 98%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:53.0275648Z backend/app/test_worksheet_benchmark.py::test_f027_benchmark_reports_wrong_observations_and_unmatched_rows PASSED [ 99%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:53.5783711Z backend/app/test_worksheet_benchmark.py::test_f027_benchmark_fails_on_invalid_provider_output PASSED [100%]
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:53.9108922Z ==================================== PASSES ====================================
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:53.9109878Z _________________________ test_hypothesis_fast_profile _________________________
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:53.9110554Z ----------------------------- Captured stdout call -----------------------------
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:53.9111457Z Hypothesis sample fingerprint: 1be954b708e6a06f80a433184eb78032985bfe53b859163f1f1260970e7bdfbc
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:53.9112207Z ============================= 198 passed in 6.35s ==============================
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:53.9112715Z > test
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:53.9113191Z > vitest run --reporter=default --silent=false --no-color
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:54.1628848Z  RUN  v5.1.2 /workspace/frontend
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:54.4383543Z  ✓ src/api/health.test.ts (2 tests) 36ms
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:54.5258016Z  ✓ src/features/mission/numericRunnerMachine.test.ts (1 test) 73ms
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:54.5782176Z  ✓ src/features/mission/activeTime.test.ts (5 tests) 4ms
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:54.6659988Z stdout | src/shared/propertyProfile.test.ts > fast-check fast profile runs generated cases
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:54.6676980Z fast-check sample fingerprint: ffd7fd0c831e65e2aecacf72096c3e27b61281822c9d9c4958968719c12abcd8
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:54.6689432Z  ✓ src/shared/propertyProfile.test.ts (1 test) 10ms
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:54.8822363Z  ✓ tools/frontend-rules.test.mjs (18 tests) 473ms
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:54.8823268Z    ✓ rejects import { start as begin } from "../../api/mission" in mission views 429ms
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:55.1799499Z  ✓ src/features/bootstrap/Bootstrap.test.tsx (3 tests) 63ms
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:55.1835412Z  Test Files  6 passed (6)
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:55.1836200Z       Tests  30 passed (30)
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:55.1836690Z    Start at  19:15:54
+Non-browser tests	Run uv run --locked knowdom test	2026-12-15T19:15:55.1838816Z    Duration  1.01s (import 44%, tests 43%, transform 12%, worker 1%)
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	﻿2026-12-15T19:15:55.2618070Z ##[group]Run uv run --locked knowdom verify-exercise --suite all
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:55.2648581Z ##[endgroup]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:55.5077014Z Arithmetic suite: 1,000 property examples; seed 23
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:55.7371188Z ============================= test session starts ==============================
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:55.7372304Z platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /workspace/.venv/bin/python
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:55.7373060Z cachedir: .pytest_cache
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:55.7374096Z hypothesis profile 'exercises' -> database=None, deadline=None, print_blob=True, derandomize=True, max_examples=1000, suppress_health_check=(HealthCheck.too_slow,)
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:55.7375156Z rootdir: /workspace
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:55.7375646Z configfile: pyproject.toml
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:55.7376122Z plugins: anyio-4.16.0, hypothesis-6.173.2
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:56.0250181Z collecting ... collected 26 items
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0681390Z backend/app/services/verification/test_a4.py::test_f020_f021_pbt_001_002_004_generated_block PASSED [  3%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0714179Z backend/app/services/verification/test_a4.py::test_f021_reviewed_worksheet_and_first_exercise_goldens PASSED [  7%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0719846Z backend/app/services/verification/test_a4.py::test_f021_numeric_boundaries[operands0-84] PASSED [ 11%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0726192Z backend/app/services/verification/test_a4.py::test_f021_numeric_boundaries[operands1-100000] PASSED [ 15%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0731203Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides0] PASSED [ 19%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0735459Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides1] PASSED [ 23%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0739787Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides2] PASSED [ 26%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0743812Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides3] PASSED [ 30%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0748834Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides4] PASSED [ 34%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0752245Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides5] PASSED [ 38%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0756324Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides6] PASSED [ 42%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0760577Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides7] PASSED [ 46%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0764704Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides8] PASSED [ 50%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0768931Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides9] PASSED [ 53%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0772868Z backend/app/services/verification/test_a4.py::test_f021_rejects_malformed_or_non_numeric_drafts[overrides10] PASSED [ 57%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0779354Z backend/app/services/verification/test_a4.py::test_f021_rejects_operands_or_sum_outside_taxonomy[operands0] PASSED [ 61%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0784682Z backend/app/services/verification/test_a4.py::test_f021_rejects_operands_or_sum_outside_taxonomy[operands1] PASSED [ 65%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0790089Z backend/app/services/verification/test_a4.py::test_f021_rejects_operands_or_sum_outside_taxonomy[operands2] PASSED [ 69%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0795795Z backend/app/services/verification/test_a4.py::test_f021_rejects_operands_or_sum_outside_taxonomy[operands3] PASSED [ 73%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0800774Z backend/app/services/verification/test_a4.py::test_f021_rejects_unreviewed_template_context[overrides0] PASSED [ 76%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0805071Z backend/app/services/verification/test_a4.py::test_f021_rejects_unreviewed_template_context[overrides1] PASSED [ 80%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0809309Z backend/app/services/verification/test_a4.py::test_f021_rejects_unreviewed_template_context[overrides2] PASSED [ 84%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0812773Z backend/app/services/verification/test_a4.py::test_f021_verifier_revalidates_constructed_drafts PASSED [ 88%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0820069Z backend/app/services/verification/test_a4.py::test_f021_invalid_candidate_fails_the_block PASSED [ 92%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.0865177Z backend/app/services/verification/test_a4.py::test_f021_insufficient_distinct_candidates_fail_the_block PASSED [ 96%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7435672Z backend/app/services/verification/test_arithmetic.py::test_f020_mixed_exact_keys PASSED [100%]
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7437216Z ============================ Hypothesis Statistics =============================
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7438739Z backend/app/services/verification/test_a4.py::test_f020_f021_pbt_001_002_004_generated_block:
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7439792Z   - during generate phase (2.01 seconds):
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7440672Z     - Typical runtimes: ~ 1-2 ms, of which < 1ms in data generation
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7441702Z     - 1000 passing, 0 failing, and 0 invalid test cases
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7442466Z   - Stopped because settings.max_examples=1000
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7444054Z backend/app/services/verification/test_arithmetic.py::test_f020_mixed_exact_keys:
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7444978Z   - during generate phase (0.59 seconds):
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7445866Z     - Typical runtimes: < 1ms, of which < 1ms in data generation
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7446701Z     - 1000 passing, 0 failing, and 0 invalid test cases
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7447503Z   - Stopped because settings.max_examples=1000
+Non-browser tests	Run uv run --locked knowdom verify-exercise --suite all	2026-12-15T19:15:58.7448611Z ============================== 26 passed in 2.95s ==============================
+Non-browser tests	Run uv run --locked knowdom smoke	﻿2026-12-15T19:15:58.9009076Z ##[group]Run uv run --locked knowdom smoke
+Non-browser tests	Run uv run --locked knowdom smoke	2026-12-15T19:15:58.9040360Z ##[endgroup]
+Non-browser tests	Run uv run --locked knowdom smoke	2026-12-15T19:16:22.6200886Z PASS: credential-free startup and migration round trip
+Non-browser tests	Run uv run --locked knowdom smoke	2026-12-15T19:16:22.6201602Z PASS: dependency failures are visible while API liveness stays up
+Non-browser tests	Run uv run --locked knowdom smoke	2026-12-15T19:16:22.6202146Z PASS: Postgres data survived container recreation and all services restarted cleanly
+Non-browser tests	Run uv run --locked knowdom test-postgres	﻿2026-12-15T19:16:22.6904144Z ##[group]Run uv run --locked knowdom test-postgres
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:22.6935245Z ##[endgroup]
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1597100Z PASS: parent auth API, two families, expiry, logout, restart and concurrent refresh
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1597874Z PASS: F-024 Postgres replay, scope, concurrent cap/compensation, rollover and rollback
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1598461Z PASS: F-005 onboarding rejection, rollback, concurrent replay, restart and family scope
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1599006Z PASS: F-010 atomic pairing, PIN backoff, idle lock, next day, and role/family isolation
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1599504Z PASS: F-009 scoped export and erasure racing a running extraction (PBT-024)
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1600536Z PASS: F-014 exact verdict, concurrent completion, reward rollback/retry and one daily review input
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1601204Z PASS: F-003 independent workers skip locked jobs, respect leases, and reject stale saves
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1601763Z PASS: F-014 scoped exercise feedback, fourth report and deduplicated retry
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1602306Z PASS: F-003 physical sweep keeps snapshots just before 720 hours and deletes at the boundary
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1602907Z PASS: F-003 erasure removes saved and claimed pending snapshots despite a late save
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1603407Z PASS: F-002 Postgres confirmation, scoped replay, retake, expiry and family erasure
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1603947Z PASS: PBT-024 receipt-to-result family and document scope, restart and erasure
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1604470Z PASS: F-001/F-026 Postgres scope, rollback, concurrent duplicate, PBT-007 and sanitized bytes
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1605031Z PASS: real fake worker, local inbox, PBT-007/024, fenced retries and terminal purge
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1605562Z PASS: migrating an existing seven-day upload enforces its original upload plus one hour
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1606123Z PASS: F-003 upgrade compares legacy mission-topic A4 with new per-exercise A4 in the same band
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1606682Z PASS: F-003 saved observations exclude day -30 and roll day -29 out at Berlin midnight
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1607271Z PASS: F-003 sweep removes claimed pending snapshots at 720 hours and late saves cannot restore them
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1608053Z PASS: logical backup restored photo metadata and queue without temporary bytes or drafts
+Non-browser tests	Run uv run --locked knowdom test-postgres	2026-12-15T19:16:57.1608624Z PASS: real Postgres concurrent writes and isolated fixture data; projects removed

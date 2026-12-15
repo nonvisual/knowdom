@@ -1,3 +1,4 @@
+import re
 from unittest.mock import patch
 
 from tools.review_controller import INVALIDATED
@@ -6,11 +7,31 @@ from tools.review_handoff import (
     BASE,
     CASE,
     TARGET,
+    TEST_PATH,
     TEST_SOURCE,
     TESTS_JOB,
     ReviewHandoffFixture,
 )
 from tools.reviewer_adapter import URL
+
+NON_BROWSER = "152829975775"
+REQUIRED_OUTPUT = (
+    (NON_BROWSER, "test", r"Ran 44 tests"),
+    (NON_BROWSER, "test", r"OK$"),
+    (NON_BROWSER, "test", r"198 passed in"),
+    (NON_BROWSER, "test", r"Test Files  6 passed"),
+    (NON_BROWSER, "test", r"Tests  30 passed"),
+    (NON_BROWSER, "verify-exercise --suite all", r"26 passed in"),
+    (NON_BROWSER, "smoke", r"PASS:"),
+    (NON_BROWSER, "test-postgres", r"PASS:"),
+    ("152829975060", "check-fixtures browser", r"PASS:"),
+    *((job, f"e2e --flow {flow}", r"\d+ passed \(")
+      for job, flows in (
+          ("152829975060", ("smoke", "F-003")),
+          ("152829975660", ("F-029", "F-002", "F-010", "F-013")),
+          ("152829975739", ("F-001", "F-005", "F-012", "F-014")),
+      ) for flow in flows),
+)
 
 
 class ReviewHandoffTest(ReviewHandoffFixture):
@@ -33,15 +54,21 @@ class ReviewHandoffTest(ReviewHandoffFixture):
         self.assertCountEqual(self.log_reads, ["152829975060", "152829975660", "152829975739", "152829975775"])
         packet, = self.packets
         self.assertEqual(packet["target"], TARGET)
-        self.assertEqual(packet["pinned_sources"], {"tools/test_sample.py": TEST_SOURCE})
+        self.assertEqual(packet["pinned_sources"], {TEST_PATH: TEST_SOURCE})
         case, = records(packet["named_test_evidence"])
         self.assertEqual(case["id"], CASE)
         self.assertEqual(case["outcome"], "ok")
         summary = str(packet["filtered_tests_log"])
-        self.assertIn("OK (skipped=1)", summary)
-        self.assertIn("23 passed", summary)
-        self.assertIn("Run uv run --locked knowdom e2e --flow F-013", summary)
-        self.assertNotIn("unrelated diagnostic", summary)
+        for marker in (
+            "Ran 44 tests", "198 passed in", "Test Files  6 passed", "Tests  30 passed", "26 passed in",
+            "PASS: credential-free startup", "PASS: real Postgres concurrent writes", "PASS: smoke-page-error",
+            "e2e --flow F-003 [success]: 1 passed (43.1s)",
+            "e2e --flow F-013 [success]: 8 passed (17.9s)",
+            "e2e --flow F-014 [success]: 1 passed (10.8s)",
+        ):
+            self.assertIn(marker, summary)
+        self.assertIn("> playwright test", self.logs["152829975060"])
+        self.assertNotIn("> playwright test", summary)
 
         self.artifacts[0]["expired"] = True
         self.assertIn("expired", self.scan())
@@ -52,13 +79,35 @@ class ReviewHandoffTest(ReviewHandoffFixture):
         self.assertEqual(self.requests, [TARGET])
         self.assertEqual(len(self.writes), 4)
 
+    def assert_replay_rejects_removed_output(self, job: str, step: str, pattern: str, reason: str) -> None:
+        original = self.logs[job]
+        kept: list[str] = []
+        for line in original.splitlines(keepends=True):
+            _, step_name, stamped = line.split("\t", 2)
+            message = stamped.partition(" ")[2].lstrip(" =")
+            if step_name != f"Run uv run --locked knowdom {step}" or not re.match(pattern, message):
+                kept.append(line)
+        altered = "".join(kept)
+        self.assertNotEqual(altered, original, "The deletion must remove real output")
+        with patch.dict(self.logs, {job: altered}), patch.object(self, "checks", {}), \
+                patch.object(self, "writes", []), patch.object(self, "requests", []):
+            self.assertIn("NEEDS_HUMAN_REVIEW", self.scan())
+            self.assertEqual(self.requests, [TARGET])
+            self.assertEqual(self.packets, [])
+            self.assertEqual(self.checks[70]["conclusion"], "failure")
+            self.assertIn(reason, str(self.writes[1][2]["body"]))
+
     def test_123_missing_shard_output_never_yields_success(self) -> None:
-        self.missing_log_for = "152829975660"
-        self.assertIn("NEEDS_HUMAN_REVIEW", self.scan())
-        self.assertEqual(self.requests, [TARGET])
-        self.assertEqual(self.packets, [])
-        self.assertEqual(self.checks[70]["conclusion"], "failure")
-        self.assertIn("lack required suite counts", str(self.writes[1][2]["body"]))
+        for job, step, pattern in REQUIRED_OUTPUT:
+            with self.subTest(job=job, step=step, output=pattern):
+                self.assert_replay_rejects_removed_output(job, step, pattern, "lack required suite counts")
+
+    def test_123_passing_totals_do_not_replace_a_named_execution_row(self) -> None:
+        method = CASE.rsplit(".", 1)[-1]
+        self.assert_replay_rejects_removed_output(
+            NON_BROWSER, "test", re.escape(f"{method} ({CASE}) ... ok"),
+            "Unittest execution rows do not reconcile with the suite result",
+        )
 
     def test_123_failed_or_stale_ci_job_never_dispatches(self) -> None:
         shard, = [job for job in self.jobs if job["name"] == "Browser tests (review and login)"]

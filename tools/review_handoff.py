@@ -17,40 +17,24 @@ from tools import review_controller as controller
 from tools import reviewer_adapter as adapter
 from tools.review_evidence import obj, records
 
-FIXTURE = Path(__file__).with_name("fixtures") / "review_handoff" / "github.json"
+FIXTURES = Path(__file__).with_name("fixtures") / "review_handoff"
 TARGET = {"pr": 121, "head": "0307d368cefb62342dbb0da848ea26aee6649eec8bc9507fcc8848b02edbfb91",
           "run": 49624923198, "attempt": 1}
 BASE = "01aa46005393d3e885caa04c44c88fd0701b3cfa7aa25adbd83f77784817ae53"
 TESTS_JOB = "152831981741"
 APP = 987654
-CASE = "tools.test_sample.SampleTests.test_audit"
-TEST_SOURCE = (
-    "from tools.sample import audit\n\n"
-    "class SampleTests:\n    def test_audit(self):\n        assert audit() == 'complete'\n"
-)
+CASE = "tools.test_backend_boundaries.BackendBoundariesTest.test_allows_layer_appropriate_operations"
+TEST_PATH = "tools/test_backend_boundaries.py"
+TEST_SOURCE = (FIXTURES / "test_backend_boundaries.py.txt").read_text(encoding="utf-8")
 REPORT = (
-    "### Intent\nExpand the audit.\n### Findings\nNone.\n"
-    "### Verification\nThe audit regression passed.\n### Human review\nNone."
+    "### Intent\nPreserve allowed backend imports.\n### Findings\nNone.\n"
+    "### Verification\nThe backend boundary regression passed.\n### Human review\nNone."
 )
-TEST_OUTPUT = {
-    "Run uv run --locked knowdom test": (
-        "Property replay: knowdom check --seed 23",
-        f"test_audit ({CASE}) ... ok",
-        "test_external (tools.test_sample.SampleTests.test_external) ... skipped 'offline'",
-        "----------------------------------------------------------------------",
-        "Ran 2 tests in 0.31s",
-        "OK (skipped=1)",
-        "== 12 passed in 1.21s ==",
-        " Test Files  2 passed (2)",
-        "      Tests  8 passed (8)",
-    ),
-    "Run uv run --locked knowdom verify-exercise --suite all": ("== 23 passed in 1.0s ==",),
-}
 
 
 class ReviewHandoffFixture(unittest.TestCase):
     def setUp(self) -> None:
-        fixture = obj(json.loads(FIXTURE.read_text()))
+        fixture = obj(json.loads((FIXTURES / "github.json").read_text(encoding="utf-8")))
         self.attempt = obj(fixture["attempt"])
         pull, = records(self.attempt["pull_requests"])
         self.pull = {**pull, "state": "open", "draft": False}
@@ -88,19 +72,16 @@ class ReviewHandoffFixture(unittest.TestCase):
         }
         self.pr = {
             "state": "OPEN", "headRefOid": TARGET["head"], "baseRefOid": BASE, "baseRefName": "main",
-            "title": "Expand audit", "body": f"Fixes #6.\nReview-Test: unittest {CASE}",
+            "title": "Preserve allowed backend imports", "body": f"Fixes #6.\nReview-Test: unittest {CASE}",
             "closingIssuesReferences": [{"url": f"{adapter.URL}/issues/6"}],
-            "changedFiles": 2, "files": [
-                {"path": "tools/sample.py", "additions": 1, "deletions": 1},
-                {"path": "tools/test_sample.py", "additions": 1, "deletions": 1},
-            ],
+            "changedFiles": 1, "files": [{"path": TEST_PATH, "additions": 1, "deletions": 0}],
         }
         self.checks: dict[int, dict[str, object]] = {}
         self.writes: list[tuple[str, str, dict[str, object]]] = []
         self.requests: list[object] = []
         self.log_reads: list[str] = []
         self.packets: list[dict[str, object]] = []
-        self.missing_log_for: str | None = None
+        self.logs = {path.stem: path.read_text(encoding="utf-8") for path in FIXTURES.glob("*.log")}
         self.stale_after: str | None = None
         self.wrong_result = False
 
@@ -138,24 +119,6 @@ class ReviewHandoffFixture(unittest.TestCase):
             self.routes[f"/pulls/{TARGET['pr']}"] = {**self.pull, "head": self.pull["base"]}
         return controller.decode(out.getvalue())
 
-    def job_log(self, job_id: str) -> str:
-        self.log_reads.append(job_id)
-        job, = [job for job in self.jobs if str(job["id"]) == job_id]
-        lines: list[str] = []
-        for step in records(job["steps"]):
-            name = str(step["name"])
-            if step["conclusion"] != "success":
-                continue
-            if job_id == self.missing_log_for and not lines:
-                lines.append(f"{job['name']}\t{name}\t2026-12-15T19:16:00.001Z unrelated diagnostic")
-                continue
-            summaries = TEST_OUTPUT.get(name, (
-                "1 passed (2.1s)" if "e2e --flow" in name else "PASS: offline smoke proof",
-            ))
-            for line in ("unrelated diagnostic", *summaries):
-                lines.append(f"{job['name']}\t{name}\t2026-12-15T19:16:00.001Z {line}")
-        return "\n".join(lines)
-
     def command(self, args: list[str], cwd: Path, env: dict[str, str], limit: int,
                 *, timeout: int = 20, prompt: str = "") -> str:
         self.assertNotIn("GH_TOKEN", env)
@@ -166,24 +129,26 @@ class ReviewHandoffFixture(unittest.TestCase):
             case ["gh", "pr", "view", "121", "-R", adapter.REPO, "--json", adapter.PR_FIELDS]:
                 return json.dumps(self.pr)
             case ["gh", "issue", "view", "6", "-R", adapter.REPO, "--json", "title,body,url"]:
-                return json.dumps({"title": "Expand audit", "body": "Require audit results.",
+                return json.dumps({"title": "Preserve allowed backend imports",
+                                   "body": "Keep the guardrail from banning legitimate imports.",
                                    "url": f"{adapter.URL}/issues/6"})
             case ["gh", "api", endpoint, "--jq", _]:
                 self.assertEqual(endpoint, f"{adapter.API}/compare/{BASE}...{TARGET['head']}")
                 return json.dumps({"files": [
-                    {"filename": "tools/sample.py", "status": "modified",
-                     "patch": "@@ -1 +1 @@\n-    return 'partial'\n+    return 'complete'"},
-                    {"filename": "tools/test_sample.py", "status": "modified",
-                     "patch": "@@ -5 +5 @@\n-        assert audit() == 'partial'\n+        assert audit() == 'complete'"},
+                    {"filename": TEST_PATH, "status": "modified",
+                     "patch": "@@ -48,0 +49 @@\n"
+                              "+            (\"services/llm/client.py\", \"import openai\\n"
+                              "from app.schemas import drafts\"),"},
                 ]})
-            case ["gh", "api", endpoint] if endpoint == f"{adapter.API}/contents/tools/test_sample.py?ref={TARGET['head']}":
+            case ["gh", "api", endpoint] if endpoint == f"{adapter.API}/contents/{TEST_PATH}?ref={TARGET['head']}":
                 raw = TEST_SOURCE.encode()
-                return json.dumps({"type": "file", "path": "tools/test_sample.py", "encoding": "base64",
+                return json.dumps({"type": "file", "path": TEST_PATH, "encoding": "base64",
                                    "size": len(raw), "content": base64.b64encode(raw).decode()})
             case ["gh", "api", endpoint] if endpoint.startswith(f"{adapter.API}/"):
                 return json.dumps(self.github(endpoint.removeprefix(adapter.API), "GET", None))
             case ["gh", "run", "view", "49624923198", "-R", adapter.REPO, "--attempt", "1", "--job", job_id, "--log"]:
-                return self.job_log(job_id)
+                self.log_reads.append(job_id)
+                return self.logs[job_id]
             case ["opencode", "--standalone", "run", "--agent", "evidence-reviewer", "--format", "json", "--archived"]:
                 self.packets.append(obj(json.loads(prompt.removeprefix(adapter.PROMPT))))
                 parts: tuple[tuple[str, dict[str, str]], ...] = (("step_start", {}), ("text", {"text": json.dumps({

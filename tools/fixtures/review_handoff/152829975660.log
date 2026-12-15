@@ -1,0 +1,47 @@
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-029	﻿2026-12-15T19:16:44.0907881Z ##[group]Run uv run --locked knowdom e2e --flow F-029
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-029	2026-12-15T19:16:44.0938249Z ##[endgroup]
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-029	2026-12-15T19:16:45.4567245Z > test:browser
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-029	2026-12-15T19:16:45.4567529Z > playwright test
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-029	2026-12-15T19:16:47.0163050Z Running 1 test using 1 worker
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-029	2026-12-15T19:16:47.8733557Z   ✓  1 src/features/bootstrap/Bootstrap.e2e.ts:3:1 › F-029 renders both locales in the browser @F-029 (402ms)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-029	2026-12-15T19:16:48.1002986Z   1 passed (2.2s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-002	﻿2026-12-15T19:16:48.9873888Z ##[group]Run uv run --locked knowdom e2e --flow F-002
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-002	2026-12-15T19:16:48.9904016Z ##[endgroup]
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-002	2026-12-15T19:17:07.4048359Z > test:browser
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-002	2026-12-15T19:17:07.4048734Z > playwright test
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-002	2026-12-15T19:17:08.7199434Z Running 1 test using 1 worker
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-002	2026-12-15T19:17:16.9013955Z   ✓  1 src/features/onboarding/WorksheetReview.e2e.ts:7:1 › a parent confirms a reviewed worksheet and sees the committed receipt @F-002 (7.8s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-002	2026-12-15T19:17:17.1263037Z   1 passed (9.4s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	﻿2026-12-15T19:17:19.0442525Z ##[group]Run uv run --locked knowdom e2e --flow F-010
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:19.0473649Z ##[endgroup]
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:22.7113879Z > test:browser
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:22.7114358Z > playwright test
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:24.0494550Z Running 13 tests using 2 workers
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:25.8173564Z   ✓   2 src/features/kidAuth/KidHomeRecovery.e2e.ts:66:1 › a current home read rejected with 401 returns to PIN @F-010 (1.3s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:27.0303605Z   ✓   3 src/features/kidAuth/KidHomeRecovery.e2e.ts:87:3 › held old home response (200) cannot repaint or lock the renewed session @F-010 (1.2s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:28.2934997Z   ✓   4 src/features/kidAuth/KidHomeRecovery.e2e.ts:87:3 › held old home response (401) cannot repaint or lock the renewed session @F-010 (1.3s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:29.3777506Z   ✓   5 src/features/kidAuth/KidHomeRecovery.e2e.ts:116:1 › a transient home read failure recovers on refresh @F-010 (1.1s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:30.5075214Z   ✓   6 src/features/kidAuth/KidHomeRecovery.e2e.ts:135:1 › a lost Start response retries with the same key and opens the saved mission @F-010 (1.1s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:30.6582591Z   ✓   1 src/features/kidAuth/KidAuth.e2e.ts:5:1 › parent pairs a separate tablet; child unlocks, locks and returns @F-010 (6.2s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:31.6508400Z   ✓   7 src/features/kidAuth/KidHomeRecovery.e2e.ts:185:1 › a Start POST rejected with 401 locks the sending session @F-010 (1.1s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:31.9159226Z   ✓   8 src/features/kidAuth/KidAuth.e2e.ts:91:3 › home cache is not reused after lock @F-010 (1.3s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:33.0035929Z   ✓   9 src/features/kidAuth/KidHomeRecovery.e2e.ts:207:3 › held Start POST 401 cannot lock or refresh the renewed session @F-010 (1.4s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:33.0642879Z   ✓  10 src/features/kidAuth/KidAuth.e2e.ts:91:3 › home cache is not reused after expiry @F-010 (1.1s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:34.2902432Z   ✓  11 src/features/kidAuth/KidHomeRecovery.e2e.ts:207:3 › held Start POST 200 cannot lock or refresh the renewed session @F-010 (1.3s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:35.3639130Z   ✓  12 src/features/kidAuth/KidHomeRecovery.e2e.ts:252:3 › Start replay for a completed mission reloads home and never opens the runner @F-010 (1.1s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:36.4309213Z   ✓  13 src/features/kidAuth/KidHomeRecovery.e2e.ts:252:3 › Start replay for a expired mission reloads home and never opens the runner @F-010 (1.1s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-010	2026-12-15T19:17:36.6669455Z   13 passed (13.6s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	﻿2026-12-15T19:17:38.3195532Z ##[group]Run uv run --locked knowdom e2e --flow F-013
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:38.3240916Z ##[endgroup]
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:42.2133392Z > test:browser
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:42.2133997Z > playwright test
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:43.5319133Z Running 8 tests using 2 workers
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:46.7829030Z   ✓  1 src/features/kidAuth/KidPracticePresentation.e2e.ts:81:3 › kingdom to practice and back, en at 375px @F-013 (2.8s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:49.0637626Z   ✓  3 src/features/kidAuth/KidPracticePresentation.e2e.ts:81:3 › kingdom to practice and back, en at 820px @F-013 (2.3s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:51.4307097Z   ✓  4 src/features/kidAuth/KidPracticePresentation.e2e.ts:81:3 › kingdom to practice and back, de at 375px @F-013 (2.4s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:53.8420729Z   ✓  5 src/features/kidAuth/KidPracticePresentation.e2e.ts:81:3 › kingdom to practice and back, de at 820px @F-013 (2.4s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:55.4311812Z   ✓  2 src/features/kidAuth/KidHome.e2e.ts:110:1 › numeric practice resumes the retry, reveals the answer and shows a committed reward @F-013 (11.5s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:56.0103877Z   ✓  6 src/features/kidAuth/KidPracticePresentation.e2e.ts:159:3 › saved completion stays readable without replay (reward 10, HTTP 201) @F-013 (2.2s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:17:58.1698176Z   ✓  7 src/features/kidAuth/KidPracticePresentation.e2e.ts:159:3 › saved completion stays readable without replay (reward 10, HTTP 200) @F-013 (2.2s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:18:00.2956943Z   ✓  8 src/features/kidAuth/KidPracticePresentation.e2e.ts:159:3 › saved completion stays readable without replay (reward null, HTTP 201) @F-013 (2.1s)
+Browser tests (review and login)	Run uv run --locked knowdom e2e --flow F-013	2026-12-15T19:18:00.5283405Z   8 passed (17.9s)
