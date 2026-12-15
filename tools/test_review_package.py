@@ -26,6 +26,7 @@ from tools.test_review_controller import (
 )
 
 PREVIOUS = "c" * 64
+MOVED = "d" * 64
 COMPARE = f"/compare/{BASE}...{HEAD}?per_page=1"
 DELTA = f"/compare/{PREVIOUS}...{HEAD}?per_page=1"
 ISSUE = f"{URL}/issues/123"
@@ -55,11 +56,16 @@ if args[0] == 'api':
 else:
     assert args == routes['pr_command']
     path = 'pr_view'
-    if 'new_pull' in routes:
-        Path(__file__).with_name('changed').touch()
-if path == '/pulls/17' and Path(__file__).with_name('changed').exists():
+changed = Path(__file__).with_name('changed')
+if path == '/pulls/17' and changed.exists():
     path = 'new_pull'
 print(json.dumps(routes[path]))
+if 'new_pull' in routes and path == routes['move_during']:
+    seen = Path(__file__).with_name('artifact_seen')
+    if path == 'pr_view' or seen.exists():
+        changed.touch()
+    else:
+        seen.touch()
 """
 
 
@@ -172,6 +178,24 @@ class ReviewPackageTest(unittest.TestCase):
         self.assertEqual(previous["human_review"], "Could not validate reviewer evidence.")
         self.assertEqual(previous["changed_paths"], [])
 
+    def test_cli_preserves_grouped_findings_and_stops_at_peer_and_higher_headings(self) -> None:
+        findings = (
+            f"{FINDING}\n\n#### Refresh cases\n- A stale refresh must be rejected.\n\n"
+            "##### Exact attempt\n- A different attempt cannot substitute.\n\n"
+            "#### Artifact cases\n- A missing artifact must block review."
+        )
+        escalation = "Tier 3.\n\n#### Ownership\nMaintainer approval required."
+        self.controller_comment(
+            PREVIOUS, PREVIOUS,
+            f"### Intent\nChanges.\n### Findings\n{findings}\n\n### Verification\nPASS\n\n"
+            f"### Human review\n{escalation}\n\n## Follow-up\nNot part of this review.",
+        )
+        result = self.cli("--previous-comment", "7744501240")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        previous = json.loads(result.stdout)["previous_review"]
+        self.assertEqual(previous["findings"], findings)
+        self.assertEqual(previous["human_review"], escalation)
+
     def test_cli_requires_exact_green_ci_and_complete_current_files(self) -> None:
         original = self.routes.copy()
         fixture = Fixture()
@@ -201,15 +225,27 @@ class ReviewPackageTest(unittest.TestCase):
         self.assertIsNone(previous["changed_paths"])
         self.assertEqual(previous["delta_status"], "unavailable")
 
-    def test_cli_discards_evidence_if_the_pr_moves_mid_export(self) -> None:
+    def move_pull(self, ref: str, during: str) -> None:
         previous = self.routes["/pulls/17"]
         assert isinstance(previous, dict)
-        head = previous["head"]
-        self.routes["new_pull"] = previous | {"head": head | {"sha": "d" * 64}}
+        self.routes["new_pull"] = previous | {ref: previous[ref] | {"sha": MOVED}}
+        self.routes["move_during"] = during
+
+    def assert_pr_movement_blocks_export(self) -> None:
         result = self.cli()
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
         self.assertIn("PR changed", result.stderr)
+
+    def test_cli_discards_evidence_if_the_pr_moves_mid_export(self) -> None:
+        self.move_pull("head", during="pr_view")
+        self.assert_pr_movement_blocks_export()
+
+    def test_cli_discards_evidence_if_head_or_base_moves_during_final_artifact_read(self) -> None:
+        for ref in ("head", "base"):
+            with self.subTest(ref=ref):
+                self.move_pull(ref, during=ARTIFACTS)
+                self.assert_pr_movement_blocks_export()
 
     def test_issue_criteria_are_not_invented_for_free_form_issues(self) -> None:
         self.assertIsNone(section("Stage 4 of #86\n\nAcceptance testing is underway.", CRITERIA))

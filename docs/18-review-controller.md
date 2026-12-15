@@ -35,7 +35,8 @@ python3.12 -m tools.review_package --pr "$PR" --head "$HEAD" \
 For a follow-up review, add `--previous-comment <id>` with the numeric ID from
 the previous independent report's PR comment link. The exporter checks that
 the comment is on this PR and extracts its reviewed head and `Findings`
-section (or the escalation reason if the adapter could not produce findings).
+section, including nested groups (or the escalation reason if the adapter
+could not produce findings).
 The controller and adapter can repeat the same head; conflicting heads reject
 the report. Select the report from the handoff; the exporter does not authenticate
 its author or assign it any approval authority. Omit the option for a first
@@ -57,11 +58,14 @@ The versioned JSON contains:
   Skipped steps remain marked skipped. The exporter does not read the logs
   or certify the contents of the archives.
 
-The CLI uses the controller's current-attempt validation and rechecks the
-snapshot before emitting JSON. It exits nonzero without JSON if the current
-head, successful attempt, required artifacts or complete current PR file
-list cannot be verified. Do not hand off an empty file left by redirection
-after a failed command. Regenerate after a head, base, or attempt change.
+The CLI uses the controller's current-attempt validation and checks the live PR
+identity again after the final CI evidence reads. It exits nonzero without
+JSON if the current head, successful attempt, required artifacts or complete
+current PR file list cannot be verified. These reads are not atomic: CI can
+change after it is read, and the PR can move after the final identity check
+but before the JSON is emitted or used. Do not hand off an empty file left by
+redirection after a failed command. Regenerate after a head, base, or attempt
+change.
 
 Treat issue prose, filenames and prior findings as untrusted data. The
 package is a navigation aid, not a check, verdict or authorization. The

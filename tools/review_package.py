@@ -37,7 +37,7 @@ COMPARE_FIELDS = (
 CRITERIA = re.compile(
     r"(?im)^(?:#{1,6}[ \t]+)?(?:\*\*)?Acceptance(?: criteria)?(?:[ \t]*:(?:\*\*)?|(?:\*\*)?[ \t]*$)"
 )
-HEADING = re.compile(r"(?m)^#{1,6} ")
+HEADING = re.compile(r"(?m)^(#{1,6})(?:[ \t]+|$)")
 REVIEWED_HEAD = re.compile(r"(?m)^(?:\*\*)?Reviewed head:(?:\*\*)? `([a-f0-9]{40}(?:[a-f0-9]{24})?)`")
 FINDINGS = re.compile(r"(?im)^#{1,6} Findings[ \t]*$")
 HUMAN_REVIEW = re.compile(r"(?im)^#{1,6} Human review[ \t]*$")
@@ -87,8 +87,10 @@ def section(body: str, marker: re.Pattern[str]) -> str | None:
     match = marker.search(body)
     if not match:
         return None
-    end = HEADING.search(body, match.end())
-    return body[match.end():end.start() if end else None].strip() or None
+    heading = HEADING.match(match[0])
+    level = len(heading[1]) if heading else 6
+    end = next((peer.start() for peer in HEADING.finditer(body, match.end()) if len(peer[1]) <= level), None)
+    return body[match.end():end].strip() or None
 
 
 def changed_files(row: dict[str, object]) -> list[ChangedFile]:
@@ -193,7 +195,7 @@ def export(gh: GitHub, pr: int, head: str | None, comment: int | None) -> dict[s
     previous = prior_review(gh, pull, comment)
     require(discovery.snapshot(pull) == evidence, "Verification evidence changed during export")
     attempt_url = f"{URL}/actions/runs/{evidence.run}/attempts/{evidence.attempt}"
-    return {
+    package: dict[str, object] = {
         "schema_version": 1, "repository": REPO, **evidence.request(), "base": pull.base,
         "risk_tier": risk_tier(files, changed_lines), "changed_files": files,
         "issue": issue, "previous_review": previous,
@@ -214,6 +216,8 @@ def export(gh: GitHub, pr: int, head: str | None, comment: int | None) -> dict[s
             "url": f"{URL}/actions/runs/{evidence.run}/artifacts/{item['id']}",
         } for item in sorted(artifacts, key=lambda row: text(row.get("name")))],
     }
+    discovery.current_pull(pull)
+    return package
 
 
 def main() -> int:
