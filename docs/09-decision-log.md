@@ -7,6 +7,22 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-040 — Require CI without a second maintainer
+
+2026-12-15 · Vladimir Fux · [M1a #111](https://github.com/nonvisual/knowdom/issues/111) · [#112](https://github.com/nonvisual/knowdom/issues/112)
+
+The sole contributor cannot approve their own GitHub PR. Leaving CI advisory
+allows an incomplete run to ship; requiring another contributor blocks routine
+work. Require GitHub Actions' Fast check, Tests, Artifact lifecycle model and
+Secret and dependency audit on the default branch, with zero approving reviews.
+Keep this requirement separate from the existing PR rules so their bypass
+cannot waive CI. Keep independent agent review and reserved maintainer decisions;
+this grants no automatic merge or production authority.
+
+When renaming a check, publish both names first, verify the new check on a PR,
+then update the required context before removing the old name. If a check stops
+reporting, restore the workflow or correct the binding rather than skipping it.
+
 ### DEC-038 — Benchmark transcription on the approved handwritten example
 
 2026-12-15 · Vladimir Fux · [#45](https://github.com/nonvisual/knowdom/issues/45) · [original decision in #83](https://github.com/nonvisual/knowdom/pull/83)
