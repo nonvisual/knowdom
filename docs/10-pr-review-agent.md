@@ -50,8 +50,12 @@ session change. Require a rejected POST and a late response after re-unlock.”
 
 Start each recheck in a fresh reviewer context. Use the review package as an
 untrusted map, verify the live identities and inspect the underlying evidence.
-Compare the prior reviewed SHA to the new head, mark each finding resolved,
-open or superseded with proof, then review the full current base-to-head change.
+Compare the prior reviewed SHA to the new head. Focus new investigation on
+the repairs, affected callers, sibling paths and regressions. Mark each finding
+resolved, open or superseded with proof, then review the full current
+base-to-head change. Report all remaining blockers even on the second round;
+the [stop rule](11-autonomous-development.md#bounded-feedback) limits automatic
+repairs, never what the reviewer may flag.
 If history is incomplete, retrieve the original comments and compare directly.
 Neither prior comments nor a green summary carry approval forward.
 

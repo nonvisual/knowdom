@@ -55,10 +55,12 @@ never edit source, commit, push, merge, or silently repair findings.
 ## Issue-to-production workflow
 
 For issue-to-production work, follow
-[docs/11-autonomous-development.md](docs/11-autonomous-development.md). The Astra
-primary agent delegates code and test implementation to the Sol
-[implementer](.opencode/agents/implementer.md), including fixes for failed checks
-and review feedback. The primary gives the implementer the approved scope,
+[docs/11-autonomous-development.md](docs/11-autonomous-development.md). Start each
+issue in a fresh context. The Astra primary delegates implementation to the Sol
+[implementer](.opencode/agents/implementer.md), handles small follow-up fixes
+directly and pauses after two unsuccessful independent reviews under the
+[feedback rules](docs/11-autonomous-development.md#bounded-feedback).
+The primary gives the implementer the approved scope,
 acceptance criteria, and required checks, and coordinates verification, the PR,
 feedback, and shipping under existing approval and merge rules. Subagents must
 not delegate further. Ordinary tasks outside this workflow can be handled directly
@@ -143,8 +145,8 @@ knowdom e2e --flow <F-ID>             # Playwright golden flow, artifact output
 knowdom tlc                          # TLA+ model check (specs/)
 ```
 
-If `knowdom check` takes longer than 30 seconds, fixing the feedback loop is the task of
-the day — agents iterate against this gate, slow gates mean unverified agents.
+Prioritize `knowdom check` overruns immediately. Keep unrelated infrastructure
+repairs in a separate issue and PR; the feature still needs a passing gate.
 
 ## PR evidence and merge policy
 

@@ -21,7 +21,7 @@ repository entry point is [AGENTS.md](../AGENTS.md).
 | Role | Responsibility | Must not |
 | --- | --- | --- |
 | Issue planner | Clarify intent, acceptance criteria, risk/tier, implementation outline, and proof plan. The configuration is [`.opencode/agents/issue-planner.md`](../.opencode/agents/issue-planner.md). | Edit source, decide human-owned matters, or turn ambiguity into an assumption. |
-| Primary agent (Astra) | Coordinate planning and implementation; own verification, the PR, review and CI feedback, and shipping under the existing approval and merge rules. | Implement code or tests, including follow-up fixes, in this workflow. |
+| Primary agent (Astra) | Coordinate planning and implementation; own verification, the PR, small corrections, feedback and shipping. | Take over initial implementation or exceed the [small-fix exception](#bounded-feedback). |
 | [Implementer (Sol)](../.opencode/agents/implementer.md) | Own code and tests within the approved scope, including follow-up fixes; run required local checks and hand the changes and results back to the primary. | Delegate, expand scope without approval, act as the independent reviewer, or handle commits, pushes, PRs, or merges. |
 | Deterministic verification | Run repository gates, tests, and applicable exercise/E2E/TLC checks against the PR head. | Be replaced by an agent’s assertion that checks passed. |
 | Independent reviewer | Follow [the review contract](10-pr-review-agent.md); inspect intent, diff, proof, and risks independently; post one complete verdict. | Edit, commit, push, merge, or silently repair the implementation. |
@@ -35,8 +35,10 @@ tasks outside this issue-to-production workflow, the primary may work directly.
 
 ## Issue handoff
 
-Keep the coordinator focused on dependencies and decisions. Use one implementation
-context per issue by default; return fixes to that context. Give each independent
+Start each issue with fresh planning and implementation contexts. A continuing
+milestone coordinator carries only dependencies, authority and handoff links
+between issues. Resume the same issue from its checkpoint; reuse its implementer
+for substantial fixes when available. Give each independent
 reviewer a fresh context. Checkpoint the following compact handoff on the issue
 or in the [run ledger](#progress-ledger), using links instead of transcripts:
 
@@ -45,6 +47,7 @@ Issue / PR / base / head: #123 / <PR> / <base OID> / <head OID>
 Scope and authority: <criteria link> / DEC-I123-review-feedback
 Proof: <run and attempt> / <package location> / <named tests and artifacts>
 Findings: <prior review URL> / <failure class and sibling cases> / <open gaps>
+Rounds: <blocking report links since last human restart> / <pause or restart link>
 Next: <owner, action, blocker or decision needed>
 ```
 
@@ -79,23 +82,52 @@ findings, merge readiness); coalesce repeated watch events for the same state.
    [AGENTS.md](../AGENTS.md), plus relevant targeted checks, and checks their results.
    Include UI recordings, TLC output, schema round-trip proof, Hypothesis seeds/coverage,
    or LLM injection-corpus results when applicable. Report failures and unavailable
-   checks honestly.
+   checks honestly. Run independent checks concurrently on the same immutable
+   revision when ports, data, caches and outputs are isolated and resources
+   suffice. Serialize conflicting or timing-sensitive checks. Retain each result.
 6. **Prepare the PR.** The primary follows
    [the writing guide below](#write-the-pull-request-description). Keep unrelated changes out.
 7. **Review independently after CI.** Start the reviewer once the required CI checks
    pass on the current PR head and the required artifacts are available. While checks
    are running, follow the [review handoff](#review-handoff). If they fail or evidence is missing, the primary
-   resolves the evidence gap or routes code and test fixes back to the implementer
+   resolves the evidence gap or follows [bounded feedback](#bounded-feedback)
    before requesting review. The reviewer checks intent against the issue and design,
    tests counterfactually where practical, and inspects actual CI evidence for the
-   reviewed SHA. The primary handles feedback and routes code and test blockers to
-    the implementer together. Include the failure class, sibling paths to examine
-    and the [regression matrix](05-verification-charter.md#boundary-regressions).
-    Park out-of-scope variants explicitly. Any head change invalidates review and verification evidence
-   that no longer applies.
+   reviewed SHA. Apply the stop rule before assigning any repairs. A new head
+   requires fresh checks, artifacts and independent review.
 8. **Merge by tier.** The tier is derived mechanically from changed paths, size, and
    required proof—not labels, PR text, or agent-selected classifications. Merge only
    when all applicable checks and approvals are satisfied.
+
+### Bounded feedback
+
+Under [DEC-I126](decisions/DEC-I126-bounded-review.md), reconcile the issue
+checkpoint with the live PR before acting on a report, notification or resume.
+
+1. **Count reports, not pushes.** Count the first complete independent report
+   requiring fixes as round one, including blockers in `NEEDS_HUMAN_REVIEW`.
+   Count once per reviewed head and CI run/attempt. Ignore duplicate events,
+   superseded notifications, CI failures and launches without a report. Retain
+   rounds already counted across pushes, rebases, session changes and PR
+   replacements. If history is unclear, stop and reconcile before acting.
+2. **Pause on the second blocking report.** Record both reports, remaining
+   risks, proposed fix and decision needed on the issue or ledger. Stop automatic
+   repairs, pushes and review requests for this issue. Leave it open and blocked.
+   Only explicit maintainer direction to continue starts a new two-round budget;
+   link it and preserve the history. A clean report follows normal tier rules.
+   Mandatory human escalations apply immediately, even in round one.
+3. **Batch allowed repairs.** Group all findings by failure class, inspect sibling
+   paths and include the [regression matrix](05-verification-charter.md#boundary-regressions).
+   Park out-of-scope variants explicitly. The primary handles a single localized,
+   unambiguous correction and its regression test directly (for example a wrong
+   display key). Delegate initial implementation, multi-path repairs and changes
+   affecting trust boundaries, policy or verification to the implementer after
+   required decisions. Never split a larger repair into small exceptions.
+4. **Triage CI separately.** Compare failure logs with the base under comparable
+   conditions. Route feature regressions through the same ownership rule.
+   For unrelated infrastructure failures, link a separate repair issue and PR,
+   record the blocked check and resume only with fresh passing evidence. If
+   attribution is uncertain, report the gap rather than assuming a flaky check.
 
 ### Review handoff
 
@@ -104,7 +136,8 @@ notification; it does not start a reviewer. After a push, record the new
 head and check its current state once. If checks are pending, keep the PR
 watched and report `waiting for CI` with the short SHA. Do not poll.
 
-On a notification or resume, read the live head, jobs and artifacts. Supply
+On a notification or resume, honor any [feedback pause](#bounded-feedback)
+before launching work. Read the live head, jobs and artifacts. Supply
 the [CI review package](18-review-controller.md) from a trusted checkout
 as a local handoff, not a public upload. If the tool is unavailable, supply the
 same live evidence links and previous findings directly. Ignore
@@ -134,7 +167,8 @@ only when available. Compare the final totals with the retrospective:
 | Same failure class raised again after a fix | Multiple | 0 |
 | Required reviews completed on the merged head before merge | Incomplete | 100% |
 
-Review these as process outcomes, never as limits on findings or review rounds.
+These targets never limit findings or required reviews. The two-round pause
+controls who decides the next action, not whether verification is complete.
 
 ## Write the pull request description
 
@@ -256,8 +290,8 @@ changed criteria ends authority for that issue; reopening cannot renew it.
 
 1. Reconcile against GitHub before choosing work. Resume an existing branch
    or PR instead of duplicating it. Start new work from current `main`.
-2. Run steps 1–8 above. Watch the current head; route failing CI or reviewer
-   findings back to the implementer. After any push, obtain fresh checks,
+2. Run steps 1–8 above. Watch the current head and apply
+   [bounded feedback](#bounded-feedback). After any push, obtain fresh checks,
    artifacts and independent review. Resolve findings before proceeding.
 3. If a decision, missing evidence or unavailable enforcement blocks progress,
    save the reason and exact unblock action. Leave the PR open. Skip its
