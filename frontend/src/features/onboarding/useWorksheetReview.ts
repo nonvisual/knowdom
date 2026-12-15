@@ -1,19 +1,50 @@
+import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { RequestError } from "../../api/onboarding";
-import { confirmWorksheet, discardWorksheet, readWorksheet, type Receipt, type Worksheet } from "../../api/worksheetReview";
+import { confirmWorksheet, discardWorksheet, readWorksheet, type Receipt } from "../../api/worksheetReview";
 
 export function useWorksheetReview(
   documentId: string, token: () => string | null, onUnauthorized: () => void, onRetake: () => void,
 ) {
-  const [document, setDocument] = useState<Worksheet>();
-  const [receipt, setReceipt] = useState<Receipt>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [client] = useState(() => new QueryClient());
   const [confirmKeys] = useState(() => new Map<string, string>());
   const [excluded, setExcluded] = useState<number[]>([]);
   const [discardKey] = useState(() => crypto.randomUUID());
-  const confirmed = receipt ?? document?.receipt;
+  async function authorized<T>(action: (access: string) => Promise<T>) {
+    try {
+      const access = token();
+      if (!access) throw new RequestError(401);
+      return await action(access);
+    } catch (failure) {
+      if (failure instanceof RequestError && failure.status === 401) onUnauthorized();
+      throw failure;
+    }
+  }
+
+  const write = useMutation({
+    mutationFn: authorizedWrite,
+    gcTime: 0,
+    onSuccess: (receipt) => {
+      client.removeQueries({ queryKey: ["worksheet", documentId] });
+      if (!receipt) onRetake();
+    },
+  }, client);
+  const read = useQuery({
+    queryKey: ["worksheet", documentId],
+    queryFn: () => authorized((access) => readWorksheet(access, documentId)),
+    enabled: !write.isPending && !write.isSuccess,
+    retry: 1,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchInterval: ({ state }) => state.status === "success" && state.data?.status === "pending"
+      && state.data.photo_status !== "extraction_failed" ? 2000 : false,
+    refetchIntervalInBackground: true,
+  }, client);
+  const document = read.data;
+  const confirmed = write.data ?? document?.receipt;
   const revision = document?.draft_revision;
   const items = document?.draft?.items ?? [];
   const canConfirm = revision != null && document?.usable.some((id) => !excluded.includes(id));
@@ -22,49 +53,24 @@ export function useWorksheetReview(
     setExcluded((ids) => ids.includes(id) ? ids.filter((row) => row !== id) : [...ids, id]);
   }
 
-  async function run(action: (access: string) => Promise<void>) {
-    const access = token();
-    if (!access) {
-      onUnauthorized();
-      return;
-    }
-    setBusy(true);
-    setError(false);
-    try {
-      await action(access);
-    } catch (failure) {
-      if (failure instanceof RequestError && failure.status === 401) onUnauthorized();
-      else setError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function confirm() {
-    if (!canConfirm) return;
-    void run(async (access) => {
+  function authorizedWrite(action: "confirm" | "discard"): Promise<Receipt | null> {
+    return authorized(async (access) => {
+      if (action === "discard") {
+        await discardWorksheet(access, documentId, discardKey);
+        return null;
+      }
+      if (!canConfirm || revision == null) throw new Error("Missing worksheet revision");
       const signature = `${revision}:${excluded.join(",")}`;
       const key = confirmKeys.get(signature) ?? crypto.randomUUID();
       confirmKeys.set(signature, key);
-      setReceipt(await confirmWorksheet(access, documentId, key, revision, excluded));
-      setDocument(undefined);
+      return confirmWorksheet(access, documentId, key, revision, excluded);
     });
   }
 
-  function refresh() {
-    void run(async (access) => {
-      const next = await readWorksheet(access, documentId);
-      if (next.draft_revision !== revision) setExcluded([]);
-      setDocument(next);
-    });
-  }
-
-  function discard() {
-    void run(async (access) => {
-      await discardWorksheet(access, documentId, discardKey);
-      onRetake();
-    });
-  }
-
-  return { document, confirmed, items, excluded, toggle, canConfirm, busy, error, confirm, refresh, discard };
+  return {
+    document, confirmed, items, excluded, toggle, canConfirm, busy: write.isPending,
+    error: read.isError || write.isError, confirm: () => write.mutate("confirm"),
+    discard: () => write.mutate("discard"),
+    refresh: () => { setExcluded([]); write.reset(); void read.refetch(); },
+  };
 }

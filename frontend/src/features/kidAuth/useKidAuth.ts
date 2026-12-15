@@ -22,6 +22,8 @@ export async function restoreKidSession(): Promise<Screen> {
 export function useKidAuth(initial: Promise<Screen>) {
   const [screen, setScreen] = useState(use(initial));
   const [selected, setSelected] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const pairing = screen.status === "unpaired" || switching;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message>();
   const expires = screen.status === "unlocked" ? screen.expires_at : null;
@@ -42,7 +44,11 @@ export function useKidAuth(initial: Promise<Screen>) {
     setBusy(true);
     setMessage(undefined);
     try {
-      if (screen.status === "unpaired") await pairTablet({ code: value.trim() });
+      if (pairing) {
+        await pairTablet({ code: value.trim() });
+        setSwitching(false);
+        setSelected(false);
+      }
       else await unlockKid({ pin: value });
       setScreen(await restoreKidSession());
     } catch (error) {
@@ -53,7 +59,7 @@ export function useKidAuth(initial: Promise<Screen>) {
         setMessage("tablet.pinLocked");
       } else if (error instanceof RequestError && error.code === "invalid_pin") {
         setMessage("tablet.badPin");
-      } else if (error instanceof RequestError && error.status === 401 && screen.status === "unpaired") {
+      } else if (error instanceof RequestError && error.status === 401 && pairing) {
         setMessage("tablet.badCode");
       } else setMessage("tablet.error");
     } finally {
@@ -80,6 +86,7 @@ export function useKidAuth(initial: Promise<Screen>) {
   }
 
   return {
+    pairing, togglePairing: () => { setMessage(undefined); setSwitching(!switching); },
     screen, selected, setSelected, busy, message, submit, lock, retry, watchExpiry,
     onUnauthorized: () => { setSelected(false); setScreen(locked); },
   };

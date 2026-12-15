@@ -27,6 +27,8 @@ const worksheet = z.object({
   document_id: z.uuid(),
   status: z.enum(["pending", "awaiting_review", "confirmed", "discarded"]),
   photo_status: z.string(),
+  elapsed_seconds: z.int().nonnegative(),
+  estimated_seconds: z.int().positive(),
   draft_revision: z.int().positive().nullable(),
   draft: draft.nullable(),
   usable: z.array(z.int()),

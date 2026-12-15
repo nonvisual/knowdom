@@ -17,6 +17,8 @@ class Worksheet:
     revision: int | None
     draft: str | None
     receipt_id: UUID | None
+    elapsed_seconds: int = 0
+    average_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -33,7 +35,18 @@ def load(connection: Connection, family: UUID, document: UUID, now: datetime) ->
     row = connection.execute(text("""
         SELECT d.kid_id, p.id, d.curriculum_id, d.taxonomy_version, d.status, p.status,
                p.expires_at, draft.revision,
-               CAST(draft.payload AS text), r.id
+               CAST(draft.payload AS text), r.id,
+               greatest(0, floor(extract(epoch FROM (CAST(:now AS timestamptz) - p.uploaded_at)))::int),
+               CASE WHEN d.status = 'pending' THEN (
+                   SELECT round(avg(seconds))::int FROM (
+                       SELECT extract(epoch FROM (n.created_at - prior.uploaded_at)) AS seconds
+                       FROM public.photos prior
+                       JOIN public.local_photo_notices n ON n.document_id = prior.document_id
+                       WHERE prior.family_id = :family AND n.code = 'photo_ready'
+                         AND n.created_at > prior.uploaded_at
+                       ORDER BY n.created_at DESC LIMIT 10
+                   ) recent
+               ) END
         FROM public.documents d
         JOIN public.photos p ON p.document_id = d.id AND p.family_id = d.family_id
         LEFT JOIN public.temporary_photo_drafts draft ON draft.document_id = d.id

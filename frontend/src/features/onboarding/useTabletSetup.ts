@@ -4,7 +4,7 @@ import { issuePairing, setupPin } from "../../api/kidAuth";
 import { RequestError } from "../../api/onboarding";
 
 type Message =
-  | "tablet.pinReady" | "tablet.setFirst" | "tablet.copied" | "tablet.error" | "tablet.pinMismatch";
+  | "tablet.pinReady" | "tablet.pinExists" | "tablet.setFirst" | "tablet.copied" | "tablet.error" | "tablet.pinMismatch";
 
 export function useTabletSetup(token: () => string | null, onUnauthorized: () => void) {
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,7 @@ export function useTabletSetup(token: () => string | null, onUnauthorized: () =>
       if (error instanceof RequestError && error.status === 401) onUnauthorized();
       else if (error instanceof RequestError && error.code === "pin_already_set") {
         setPinReady(true);
-        setMessage("tablet.pinReady");
+        setMessage("tablet.pinExists");
       } else if (error instanceof RequestError && error.status === 404) setMessage("tablet.setFirst");
       else setMessage("tablet.error");
     } finally {

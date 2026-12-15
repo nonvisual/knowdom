@@ -389,6 +389,10 @@ export interface Schemas2 {
             status: string;
             /** Photo Status */
             photo_status: string;
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /** Estimated Seconds */
+            estimated_seconds: number;
             /** Draft Revision */
             draft_revision: number | null;
             draft: components["schemas"]["VisionExtraction"] | null;

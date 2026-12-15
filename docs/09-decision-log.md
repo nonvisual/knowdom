@@ -760,3 +760,18 @@ Each entry must include:
   child and skill. Use the reference FSRS implementation rather than maintaining
   a separate algorithm. LLM diagnosis is future work, not a grading authority.
   Human review required.
+
+### DEC-032 — Show processing time and carry the parent language into sign-in
+
+- **Date / owner:** 2026-12-15, Vladimir Fux, [PR #85](https://github.com/nonvisual/knowdom/pull/85).
+- **Context:** Parents could not tell when extraction finished, and English
+  setup opened a German sign-in page on a previously paired browser.
+- **Options:** Manual refresh or automatic status with an estimated wait;
+  default language or the parent's selected language.
+- **Decision and rationale:** Show an average-based estimate, announce readiness
+  and open review automatically. Keep the chosen language on the sign-in link
+  and make the existing pairing form reachable from the locked screen.
+  Let parents and children switch languages in place without losing work.
+- **Consequences:** Only a server response signals completion. A new code
+  replaces the outstanding code, never the PIN. Switching the browser's
+  pairing still requires a valid code. Human review required.

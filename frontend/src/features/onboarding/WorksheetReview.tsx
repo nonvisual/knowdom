@@ -2,6 +2,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import { signs } from "../../shared/mathNotation";
 import { PracticeResult } from "./PracticeResult";
 import { useWorksheetReview } from "./useWorksheetReview";
+import { WorksheetProgress } from "./WorksheetProgress";
 
 export function WorksheetReview({ documentId, locale, token, onUnauthorized, onRetake }: {
   documentId: string;
@@ -45,6 +46,7 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
       {error && <p className="kd-form-error" role="alert">{t(locale, "review.error")}</p>}
       {document?.draft ? (
         <>
+          <strong className="worksheet-ready" role="status">{t(locale, "photo.ready")}</strong>
           <h2>{heading}</h2>
           {document.draft.coverage === "incomplete" && <p role="alert">{t(locale, "review.partial")}</p>}
           <ol className="worksheet-rows">
@@ -62,14 +64,13 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
           <p>{canConfirm ? t(locale, "review.check") : t(locale, "review.incomplete")}</p>
         </>
       ) : (
-        <p role="status">{document?.status === "discarded" || document?.photo_status === "extraction_failed"
-          ? t(locale, "review.unavailable") : t(locale, "photo.queued")}</p>
+        !error && <WorksheetProgress worksheet={document} locale={locale} />
       )}
       <div className="worksheet-actions">
         {canConfirm && <button type="button" className="kd-button" disabled={busy}
           onClick={confirm}>{t(locale, "review.confirm")}</button>}
-        <button type="button" className="kd-button worksheet-secondary" disabled={busy}
-          onClick={refresh}>{t(locale, "review.checkStatus")}</button>
+        {error && <button type="button" className="kd-button worksheet-secondary" disabled={busy}
+          onClick={refresh}>{t(locale, "review.checkStatus")}</button>}
         <button type="button" className="kd-button worksheet-secondary" disabled={busy}
           onClick={discard}>{t(locale, "review.discard")}</button>
       </div>

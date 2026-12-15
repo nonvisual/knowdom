@@ -47,10 +47,7 @@ async function prepareMission(page: Page, context: BrowserContext, testInfo: Tes
   await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
   await page.getByRole("button", { name: "Approve and upload" }).click();
   const confirm = page.getByRole("button", { name: "Confirm worksheet" });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Check for draft" }).click();
-    await expect(confirm).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 10_000 });
+  await expect(confirm).toBeVisible({ timeout: 10_000 });
   await confirm.click();
   await expect(page.getByText("Worksheet confirmed.")).toBeVisible();
   await kid.getByRole("button", { name: "Check for practice" }).click();
@@ -148,7 +145,6 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
   await expect(page.getByRole("definition").last()).toHaveText(String(earned));
   await page.reload();
-  await page.getByRole("button", { name: "Check for draft" }).click();
   await viewResult.click();
   await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
   await expect(page.getByRole("definition").last()).toHaveText(String(earned));

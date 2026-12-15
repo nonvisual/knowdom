@@ -41,6 +41,8 @@ class WorksheetResponse(BaseModel):
     kid_id: UUID
     status: str
     photo_status: str
+    elapsed_seconds: int
+    estimated_seconds: int
     draft_revision: int | None
     draft: VisionExtraction | None
     usable: tuple[int, ...]
@@ -113,6 +115,8 @@ def worksheet_review_router(
                             if row.observed_mark not in ("unmarked", row.verdict)),
             document_id=document_id, kid_id=worksheet.kid_id,
             status=worksheet.status, photo_status=worksheet.photo_status,
+            elapsed_seconds=worksheet.elapsed_seconds,
+            estimated_seconds=max(1, worksheet.average_seconds or 40),
             draft_revision=worksheet.revision, draft=draft,
             receipt=None if receipt is None else _receipt(receipt, document_id, worksheet.kid_id),
             expires_at=worksheet.upload_expiry,

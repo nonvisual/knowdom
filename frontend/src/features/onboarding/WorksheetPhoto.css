@@ -2,6 +2,22 @@
   width: 100%;
 }
 
+.worksheet-progress,
+.worksheet-ready {
+  display: grid;
+  gap: var(--kd-space-2);
+  padding: 1rem;
+  background: var(--kd-color-primary-subtle);
+  color: var(--kd-color-primary-hover);
+  border-radius: 0.75rem;
+}
+
+.worksheet-progress progress {
+  width: 100%;
+  height: 1rem;
+  accent-color: var(--kd-color-primary);
+}
+
 .worksheet-preview {
   display: block;
   max-width: 100%;
