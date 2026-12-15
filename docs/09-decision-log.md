@@ -9,7 +9,7 @@ never rewrite an earlier decision.
 
 ### DEC-039 — Delegate a bounded milestone run, not standing merge authority
 
-2026-12-15 · Vladimir Fux · [#109](https://github.com/nonvisual/knowdom/issues/109)
+2026-12-15 · Vladimir Fux · [#109](https://github.com/nonvisual/knowdom/issues/109) · [PR #110](https://github.com/nonvisual/knowdom/pull/110)
 
 Repeated per-issue questions stalled local development. Instead of extending
 DEC-023 whenever a ticket moves or granting blanket authority, supersede its
@@ -19,7 +19,8 @@ ledger and continue independent work past blockers. Reserve spending, real
 child data, external sharing, destructive production actions, release,
 security and verification exceptions and governance for people. Preserve
 independent review and every gate. A grant can replace per-PR approval only
-within those limits after protected enforcement is proven. This change itself
+within those limits for Tier 1 and Tier 2 after protected enforcement is proven.
+Tier 3 still needs human approval. This change itself
 requires human review; it authorizes no run, merge or release.
 
 ### DEC-038 — Benchmark transcription on the approved handwritten example
