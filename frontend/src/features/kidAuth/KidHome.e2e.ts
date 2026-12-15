@@ -5,6 +5,7 @@ import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
+import { checkPollingRecovery } from "./progressPollingProof";
 
 const worksheet = new URL("../../../../docs/fixtures/m1-a4-single-error/worksheet.png", import.meta.url);
 
@@ -230,6 +231,7 @@ async function completePractice(
 async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
   const cache = process.env.KNOWDOM_E2E_CACHE;
   if (!cache) throw new Error("Missing isolated F-003 fixture directory");
+  await page.clock.install();
   await page.goto("/?lang=en");
   await page.bringToFront();
   const progress = page.getByRole("region", { name: /Practice progress/ });
@@ -253,6 +255,7 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
   const latest = page.getByRole("heading", { name: "Latest practice" }).locator("..");
   await expect(latest.getByRole("definition")).toHaveText(["10", "1", "1"]);
   await expect(progress.getByRole("status")).toHaveCount(0);
+  await checkPollingRecovery(page);
 
   let releaseResponse = () => {};
   const delayed = new Promise<void>((resolve) => { releaseResponse = resolve; });

@@ -8,7 +8,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import Connection, Engine, MetaData, Table, column, func, select, table
 
 from app.core.arithmetic import answer_for
-from app.core.progress import Observation
+from app.core.progress import Observation, Progress
 from app.kid_auth_integration import GUARD
 from app.migrations import migrate, migration_config
 from app.photo_extraction_integration import ScriptedAdapter
@@ -111,6 +111,23 @@ def _seed_a4_session(
         ))
 
 
+def _seed_receipt(connection: Connection, family: UUID, kid: UUID, confirmed_at: datetime) -> UUID:
+    document, receipt = uuid4(), uuid4()
+    metadata = MetaData()
+    documents = Table("documents", metadata, autoload_with=connection, schema="public")
+    receipts = Table("worksheet_receipts", metadata, autoload_with=connection, schema="public")
+    connection.execute(documents.insert().values(
+        id=document, family_id=family, kid_id=kid, status="confirmed",
+        curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1",
+    ))
+    connection.execute(receipts.insert().values(
+        id=receipt, family_id=family, document_id=document, draft_revision=1,
+        confirmed_at=confirmed_at, next_practice_date=confirmed_at.date() + timedelta(days=1),
+        confirmed_item={},
+    ))
+    return receipt
+
+
 def verify_progress_upgrade(engine: Engine) -> None:
     config = migration_config()
     url = engine.url.render_as_string(hide_password=False)
@@ -121,19 +138,7 @@ def verify_progress_upgrade(engine: Engine) -> None:
         config.attributes["connection"] = connection
         command.downgrade(config, "0012_verdict_disputes")
         kid = onboarding.create(connection, family, "amber-castle", 1, now).kid_id
-        document, receipt = uuid4(), uuid4()
-        metadata = MetaData()
-        documents = Table("documents", metadata, autoload_with=connection, schema="public")
-        receipts = Table("worksheet_receipts", metadata, autoload_with=connection, schema="public")
-        connection.execute(documents.insert().values(
-            id=document, family_id=family, kid_id=kid, status="confirmed",
-            curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1",
-        ))
-        connection.execute(receipts.insert().values(
-            id=receipt, family_id=family, document_id=document, draft_revision=1,
-            confirmed_at=now - timedelta(days=6), next_practice_date=now.date() - timedelta(days=5),
-            confirmed_item={},
-        ))
+        receipt = _seed_receipt(connection, family, kid, now - timedelta(days=6))
         for days_ago in (5, 4, 3):
             _seed_a4_session(connection, kid, receipt, now - timedelta(days=days_ago), None)
         command.upgrade(config, "0014_active_time")
@@ -151,3 +156,53 @@ def verify_progress_upgrade(engine: Engine) -> None:
     expected = TypeAdapter(Observation).validate_json(fixture.read_bytes())
     assert comparison == expected
     print("PASS: F-003 upgrade compares legacy mission-topic A4 with new per-exercise A4 in the same band")
+
+
+def verify_progress_window(engine: Engine) -> None:
+    url = engine.url.render_as_string(hide_password=False)
+    family = provision_local_parent(url, "progress-window@example.test", "synthetic-password")
+    old_family = provision_local_parent(url, "progress-outside-window@example.test", "synthetic-password")
+    before = datetime(2026, 1, 31, 22, 59, 59, tzinfo=UTC)
+    after = before + timedelta(seconds=2)
+    latest_day = before.date()
+    confirmed_at = before.replace(hour=8) - timedelta(days=31)
+    outside = before.replace(hour=8) - timedelta(days=30)
+    cutoff = before.replace(hour=13) - timedelta(days=29)
+    settings = {"KNOWDOM_SUMMARY_PROVIDER": "templates"}
+    empty = Progress(False, [], None)
+    with engine.begin() as connection:
+        kid = onboarding.create(connection, family, "amber-castle", 1, confirmed_at).kid_id
+        old_kid = onboarding.create(connection, old_family, "amber-castle", 1, confirmed_at).kid_id
+        receipt = _seed_receipt(connection, family, kid, confirmed_at)
+        old_receipt = _seed_receipt(connection, old_family, old_kid, confirmed_at)
+        _seed_a4_session(connection, old_kid, old_receipt, outside, 12)
+        _seed_a4_session(connection, kid, receipt, outside, 12)
+        _seed_a4_session(connection, kid, receipt, cutoff, None)
+        _seed_a4_session(connection, kid, receipt, before.replace(hour=19), 12)
+        assert progress.read(connection, old_family, old_kid, "de", before) == empty
+        assert progress.read(connection, family, kid, "de", before) == Progress(True, [], None)
+    assert refresh(engine, lambda: before, settings)
+    assert not refresh(engine, lambda: before, settings)
+    initial = [
+        Observation(kind="solved", count=24, total=24, sessions=2),
+        Observation(kind="first", operation="addition", count=18, total=24, sessions=2),
+        Observation(kind="help", operation="addition", count=6, total=24, sessions=2),
+        Observation(kind="days", count=2, total=1, sessions=2),
+        Observation(kind="afternoon", count=1, total=2, sessions=2),
+        Observation(kind="evening", count=1, total=2, sessions=2),
+    ]
+    with engine.begin() as connection:
+        assert progress.read(connection, family, kid, "de", before) == Progress(False, initial, latest_day)
+        assert progress.read(connection, old_family, old_kid, "de", after) == empty
+        assert progress.read(connection, family, kid, "de", after) == Progress(True, initial, latest_day)
+    assert refresh(engine, lambda: after, settings)
+    assert not refresh(engine, lambda: after, settings)
+    rolled = [
+        Observation(kind="solved", count=12, total=12, sessions=1),
+        Observation(kind="first", operation="addition", count=12, total=12, sessions=1),
+        Observation(kind="days", count=1, total=1, sessions=1),
+        Observation(kind="evening", count=1, total=1, sessions=1),
+    ]
+    with engine.begin() as connection:
+        assert progress.read(connection, family, kid, "de", after) == Progress(False, rolled, latest_day)
+    print("PASS: F-003 saved observations exclude day -30 and roll day -29 out at Berlin midnight")

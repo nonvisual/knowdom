@@ -64,13 +64,16 @@ function Results({ parent, history, openHistory }: {
   const [selected, select] = useState<string>();
   if (query.isPending) return <p role="status">{t(locale, "practiceResult.loading")}</p>;
   const latest = query.data?.[0];
-  if (query.isError || !latest) return <section className="parent-panel">
-    {!history && !query.isError && <PracticeCalendar parent={parent} />}
-    {query.isError ? <p role="alert">{t(locale, "practiceResult.error")}</p> :
-      <p>{t(locale, "parent.empty")}</p>}
-    <button className="kd-button" disabled={query.isFetching} onClick={() => void query.refetch()}>
+  const error = query.isError && <p role="alert">{t(locale, "practiceResult.error")}</p>;
+  const refresh = (className: string) => (
+    <button className={className} disabled={query.isFetching} onClick={() => void query.refetch()}>
       {query.isError ? t(locale, "onboarding.retry") : t(locale, "practiceResult.refresh")}
     </button>
+  );
+  if (!query.data || !latest) return <section className="parent-panel">
+    {!history && !query.isError && <PracticeCalendar parent={parent} />}
+    {query.isError ? error : <p>{t(locale, "parent.empty")}</p>}
+    {refresh("kd-button")}
   </section>;
   const list = history ? query.data : query.data.slice(1);
   return <div className={history ? "parent-column" : "parent-grid"}>
@@ -79,11 +82,11 @@ function Results({ parent, history, openHistory }: {
     {!history && <section className="parent-panel">
       <h2>{t(locale, "parent.latest")}</h2>
       <SessionResult key={latest.mission_id} session={latest} locale={locale} />
-      <button className="parent-link" disabled={query.isFetching} onClick={() => void query.refetch()}>
-        {t(locale, "practiceResult.refresh")}
-      </button>
+      {error}
+      {refresh("parent-link")}
     </section>}
     <aside className="parent-panel">
+      {history && query.isError && <>{error}{refresh("parent-link")}</>}
       {!history && <PracticeCalendar parent={parent} />}
       {!history && <h2>{t(locale, "parent.recent")}</h2>}
       {!list.length && <p>{t(locale, "parent.noEarlier")}</p>}
