@@ -1,6 +1,6 @@
-# Autonomous Issue Development
+# Autonomous Issue-to-Production Development
 
-This is the issue-to-PR procedure for agents. Keep this document out of the default
+This is the issue-to-production procedure for agents. Keep this document out of the default
 prompt unless a task involves issue planning, implementation, review, or merging; the
 repository entry point is [AGENTS.md](../AGENTS.md).
 
@@ -21,17 +21,19 @@ repository entry point is [AGENTS.md](../AGENTS.md).
 | Role | Responsibility | Must not |
 | --- | --- | --- |
 | Issue planner | Clarify intent, acceptance criteria, risk/tier, implementation outline, and proof plan. The configuration is [`.opencode/agents/issue-planner.md`](../.opencode/agents/issue-planner.md). | Edit source, decide human-owned matters, or turn ambiguity into an assumption. |
-| Implementer | Make the approved, minimal change; add regression/behavior tests; run required checks; prepare the PR and evidence. Usually the primary coding agent, not a second specialized agent. | Treat its own tests or review as independent approval; expand scope without approval. |
+| Primary agent (Astra) | Coordinate planning and implementation; own verification, the PR, review and CI feedback, and shipping under the existing approval and merge rules. | Implement code or tests, including follow-up fixes, in this workflow. |
+| Implementer (`general`, Sol) | Own code and tests within the approved scope, including follow-up fixes; run required local checks and return the results. | Delegate to another subagent, treat its own tests or review as independent approval, or expand scope without approval. |
 | Deterministic verification | Run repository gates, tests, and applicable exercise/E2E/TLC checks against the PR head. | Be replaced by an agent’s assertion that checks passed. |
 | Independent reviewer | Follow [the review contract](10-pr-review-agent.md); inspect intent, diff, proof, and risks independently; post one complete verdict. | Edit, commit, push, merge, or silently repair the implementation. |
 | UI verification agent | For UI changes, drive the changed flow with synthetic fixtures and record the required evidence described in [the charter](05-verification-charter.md). | Use real child data, credentials, or personal information. |
 
 Use the planner when an issue is being taken into implementation, not for routine code
 edits whose scope and acceptance criteria are already explicit. The reviewer remains
-mandatory where the merge tier requires it. Do not add a separate implementer agent just
-to duplicate the primary coding agent.
+mandatory where the merge tier requires it. The primary launches each subagent directly,
+including a separate session for independent UI verification when required. For ordinary
+tasks outside this issue-to-production workflow, the primary may work directly.
 
-## Issue-to-PR procedure
+## Issue-to-production procedure
 
 1. **Read context.** Read the complete issue and relevant feature map, product/design
    documents, statechart, decisions, and local instructions. Identify the feature ID(s).
@@ -47,23 +49,26 @@ to duplicate the primary coding agent.
    safety/privacy/legal, security, verification, grading/economy, or other high-impact
    choices. Record the decision in [the decision log](09-decision-log.md) before
    implementation. If approval is absent, stop rather than implementing a proposal.
-4. **Implement narrowly.** Keep to the issue and approved plan. Add or update tests in
-   the same PR as functional changes. Do not weaken verification gates. If new evidence
-   changes scope or reveals a new human decision, pause and seek direction.
-5. **Verify.** Run the required `knowdom` commands from [AGENTS.md](../AGENTS.md), plus
-   relevant targeted checks. Include UI recordings, TLC output, schema round-trip proof,
-   Hypothesis seeds/coverage, or LLM injection-corpus results when applicable. Report
-   failures and unavailable checks honestly.
-6. **Prepare the PR.** Follow [the writing guide below](#write-the-pull-request-description).
-   Keep unrelated changes out.
+4. **Implement narrowly.** The primary delegates the approved plan to `general`. The
+   implementer adds or updates tests in the same PR as functional changes and must not
+   weaken verification gates. If new evidence changes scope or reveals a new human
+   decision, pause and seek direction.
+5. **Verify.** The primary coordinates the required `knowdom` commands from
+   [AGENTS.md](../AGENTS.md), plus relevant targeted checks, and checks their results.
+   Include UI recordings, TLC output, schema round-trip proof, Hypothesis seeds/coverage,
+   or LLM injection-corpus results when applicable. Report failures and unavailable
+   checks honestly.
+6. **Prepare the PR.** The primary follows
+   [the writing guide below](#write-the-pull-request-description). Keep unrelated changes out.
 7. **Review independently after CI.** Start the reviewer once the required CI checks
    pass on the current PR head and the required artifacts are available. While checks
-   are running, wait for their result; if they fail or evidence is missing, the
-   implementer investigates before requesting review. The reviewer checks intent
-   against the issue and design, tests counterfactually where practical, and
-   inspects actual CI evidence for the reviewed SHA. Blockers return to the
-   implementer. Any head change invalidates review and verification evidence that
-   no longer applies.
+   are running, wait for their result. If they fail or evidence is missing, the primary
+   resolves the evidence gap or routes code and test fixes back to the implementer
+   before requesting review. The reviewer checks intent against the issue and design,
+   tests counterfactually where practical, and inspects actual CI evidence for the
+   reviewed SHA. The primary handles feedback and routes code and test blockers to
+   the implementer. Any head change invalidates review and verification evidence
+   that no longer applies.
 8. **Merge by tier.** The tier is derived mechanically from changed paths, size, and
    required proof—not labels, PR text, or agent-selected classifications. Merge only
    when all applicable checks and approvals are satisfied.

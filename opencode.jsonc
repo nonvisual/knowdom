@@ -1,0 +1,28 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "openai/gpt-6.3-astra",
+  "default_agent": "build",
+  "agents": {
+    "build": {
+      "model": "openai/gpt-6.3-astra"
+    },
+    "general": {
+      "model": "openai/gpt-6.2-sol",
+      "permissions": [
+        { "action": "subagent", "resource": "*", "effect": "deny" }
+      ]
+    },
+    "explore": {
+      "model": "openai/gpt-6.2-sol",
+      "permissions": [
+        { "action": "subagent", "resource": "*", "effect": "deny" }
+      ]
+    },
+    "issue-planner": {
+      "model": "openai/gpt-6.2-sol"
+    },
+    "reviewer": {
+      "model": "openai/gpt-6.2-sol"
+    }
+  }
+}

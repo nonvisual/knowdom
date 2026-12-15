@@ -7,6 +7,19 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-035 — Delegate issue-to-production implementation
+
+2026-12-15 · Vladimir Fux · [Autonomous development workflow](11-autonomous-development.md)
+
+Use GPT-6.3 Astra to coordinate and GPT-6.2 Sol for the repository's subagents.
+For work taken from issue to production, replace primary-agent implementation
+with a direct handoff to the built-in `general` subagent for code, tests, and
+follow-up fixes. Reusing `general` avoids a separate implementer definition.
+The primary owns verification, the PR, feedback, and shipping under existing
+approval and merge rules. Keep direct edits available for ordinary work outside
+that workflow. Subagents cannot delegate further, and the read-only planner
+and independent reviewer keep their existing responsibilities.
+
 ### DEC-034 — Lead the dashboard with the latest practice session
 
 2026-12-15 · Vladimir Fux · [#89](https://github.com/nonvisual/knowdom/issues/89)
