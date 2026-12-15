@@ -17,6 +17,7 @@ from typing import TypedDict, cast
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.review_evidence import TEST_GROUPS
 from tools.reviewer_test_evidence import EXERCISES as EXERCISES
 from tools.reviewer_test_evidence import TEST as TEST
 from tools.reviewer_test_evidence import EvidenceGap as EvidenceGap
@@ -240,12 +241,35 @@ class Review:
         job = candidates[0]
         job_id = positive(job.get("id"))
         require(job.get("conclusion") == "success" and job.get("head_sha") == head,
-                "Tests job did not succeed on the pinned checkout.")
-        steps = objects(job.get("steps"))
-        raw = self.gh("run", "view", str(run), "-R", REPO, "--attempt", str(attempt), "--job",
-                      str(job_id), "--log", limit=2_000_000)
-        logs, messages = test_evidence(steps, raw)
+                 "Tests job did not succeed on the pinned checkout.")
+        groups = [job for job in jobs if job.get("name") in TEST_GROUPS]
+        if not groups:
+            groups = [job]
+        else:
+            require(len(groups) == len(TEST_GROUPS) and {item.get("name") for item in groups} == TEST_GROUPS.keys(),
+                    "Pinned attempt has incomplete or ambiguous test groups.")
+        logs, messages = self.test_job_logs(groups)
         return f"{URL}/actions/runs/{run}/job/{job_id}", logs, messages
+
+    def test_job_logs(self, jobs: list[dict[str, object]]) -> tuple[str, dict[str, list[str]]]:
+        run, attempt, head = self.target["run"], self.target["attempt"], self.target["head"]
+        evidence = []
+        messages: dict[str, list[str]] = {}
+        for job in jobs:
+            name, job_id = text(job.get("name")), positive(job.get("id"))
+            require(job.get("conclusion") == "success" and job.get("head_sha") == head,
+                    "Test group did not succeed on the pinned checkout.")
+            expected = {f"{TEST_STEP}{command}" for command in TEST_GROUPS[name]} if name in TEST_GROUPS else {
+                step for step, _ in TEST_SUMMARIES
+            }
+            raw = self.gh("run", "view", str(run), "-R", REPO, "--attempt", str(attempt), "--job",
+                          str(job_id), "--log", limit=2_000_000)
+            logs, group_messages = test_evidence(objects(job.get("steps")), raw, name, expected)
+            evidence.append(logs)
+            messages.update(group_messages)
+        logs = "\n".join(evidence)
+        require(len(logs.encode()) <= 24_000, "Filtered Tests logs exceed the evidence budget.")
+        return logs, messages
 
     def source(self, path: str) -> str:
         head = self.target["head"]
@@ -287,18 +311,20 @@ class Review:
         return verdict, f"{report}\n\nPinned Tests evidence: {job}"
 
 
-def test_evidence(steps: list[dict[str, object]], raw: str) -> tuple[str, dict[str, list[str]]]:
+def test_evidence(steps: list[dict[str, object]], raw: str, job_name: str,
+                  expected: set[str]) -> tuple[str, dict[str, list[str]]]:
     results = {text(step.get("name")): step.get("conclusion") for step in steps}
-    require(len(results) == len(steps) and all(results.get(name) == "success" for name, _ in TEST_SUMMARIES),
-            "Expected Tests steps are missing, ambiguous, or did not complete successfully.")
-    messages = runner_messages(raw, {step for step, _ in TEST_SUMMARIES})
+    require(len(results) == len(steps) and all(results.get(name) == "success" for name in expected),
+             "Expected Tests steps are missing, ambiguous, or did not complete successfully.")
+    messages = runner_messages(raw, expected, job_name)
     kept = [(step, message.strip()) for step, lines in messages.items()
             for message in lines if LOG_SUMMARY.match(message.strip())]
     for step, pattern in TEST_SUMMARIES:
+        if step not in expected:
+            continue
         require(any(name == step and re.match(pattern, message.lstrip("= "))
                     for name, message in kept), "Tests logs lack required suite counts or outcomes.")
     evidence = "\n".join(f"{step} [{results[step]}]: {message}" for step, message in kept)
-    require(len(evidence.encode()) <= 24_000, "Filtered Tests logs exceed the evidence budget.")
     return evidence, messages
 
 
