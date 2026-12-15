@@ -181,6 +181,8 @@ export interface Schemas2 {
             kind: "solved" | "finished" | "first" | "help" | "offOne" | "offTen" | "remainder" | "improved" | "declined" | "endingUp" | "endingDown" | "days" | "morning" | "afternoon" | "evening" | "seconds";
             /** Operation */
             operation?: ("addition" | "subtraction" | "multiplication" | "division") | null;
+            /** Topic Id */
+            topic_id?: ("A2" | "A3" | "A4" | "A5" | "A6") | null;
             /** Count */
             count: number;
             /** Total */

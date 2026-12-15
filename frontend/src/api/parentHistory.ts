@@ -56,6 +56,7 @@ const observation = z.object({
     "improved", "declined", "endingUp", "endingDown", "days", "morning", "afternoon",
     "evening", "seconds"]),
   operation: operation.nullable(),
+  topic_id: z.enum(["A2", "A3", "A4", "A5", "A6"]).nullish(),
   count: z.int().nonnegative(), total: z.int().positive(), sessions: z.int().positive(),
   previous: duration, previous_total: duration, previous_sessions: duration,
 });

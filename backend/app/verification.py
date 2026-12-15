@@ -108,6 +108,7 @@ def e2e(flow: str) -> None:
             return
         with onboarding_browser(
             worker_env=worker_env, m1=flow == M1_FLOW, second_family=flow == "F-003",
+            progress_cache=Path(cache) if flow == "F-003" else None,
         ) as (browser_env, restart):
             env.update(browser_env)
             if flow == M1_FLOW:

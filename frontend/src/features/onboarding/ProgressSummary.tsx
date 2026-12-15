@@ -13,6 +13,13 @@ function Finding({ item, locale }: { item: Observation; locale: Locale }) {
     morning: t(locale, "progress.morning"), afternoon: t(locale, "progress.afternoon"),
     evening: t(locale, "progress.evening"), seconds: t(locale, "progress.seconds"),
   }[item.kind].replace("{count}", String(item.count));
+  const topics = {
+    A2: t(locale, "progress.topic.A2"), A3: t(locale, "progress.topic.A3"),
+    A4: t(locale, "progress.topic.A4"), A5: t(locale, "progress.topic.A5"),
+    A6: t(locale, "progress.topic.A6"),
+  };
+  const topic = item.topic_id && topics[item.topic_id];
+  if (item.previous !== null && !topic) return null;
   const evidence = item.previous !== null ? t(locale, "progress.comparison") :
     item.kind === "days" ? t(locale, "progress.streak") :
     item.kind === "seconds" ? t(locale, "progress.measured") :
@@ -22,14 +29,16 @@ function Finding({ item, locale }: { item: Observation; locale: Locale }) {
   const detail = evidence
     .replace("{count}", String(item.count)).replace("{total}", String(item.total))
     .replace("{sessions}", String(item.sessions)).replace("{old}", String(item.previous))
-    .replace("{before}", String(item.previous_total)).replace("{earlier}", String(item.previous_sessions));
+    .replace("{before}", String(item.previous_total)).replace("{earlier}", String(item.previous_sessions))
+    .replace("{topic}", topic ?? "");
   const operations = {
     addition: t(locale, "parent.addition"), subtraction: t(locale, "parent.subtraction"),
     multiplication: t(locale, "parent.multiplication"), division: t(locale, "parent.division"),
   };
-  const prefix = item.operation && `${operations[item.operation]}: `;
+  const scope = [item.operation && operations[item.operation], topic].filter(Boolean).join(" · ");
+  const heading = scope ? `${scope}: ${label}` : label;
   return <details>
-    <summary>{prefix}{label}</summary>
+    <summary>{heading}</summary>
     <p className="parent-meta">{detail}</p>
   </details>;
 }

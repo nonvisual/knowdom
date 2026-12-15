@@ -13,11 +13,11 @@ export type Parent = {
 };
 
 function useParentRead<T>(parent: Parent, key: string, read: (access: string) => Promise<T>,
-  updating?: (data: T) => boolean) {
+  poll: number | false = false, updating?: (data: T) => boolean) {
   return useQuery({
     queryKey: ["parent", parent.kidId, key],
     retry: false,
-    refetchInterval: ({ state }) => state.data && updating?.(state.data) ? 1500 : false,
+    refetchInterval: ({ state }) => state.data && updating?.(state.data) ? 1500 : poll,
     gcTime: 0,
     queryFn: async () => {
       try {
@@ -35,7 +35,7 @@ function useParentRead<T>(parent: Parent, key: string, read: (access: string) =>
 export function useSessions(parent: Parent, recent: boolean) {
   const client = useQueryClient();
   const query = useParentRead(parent, recent ? "recent" : "sessions",
-    (token) => readSessions(token, parent.kidId, recent));
+    (token) => readSessions(token, parent.kidId, recent), recent ? 1500 : false);
   return { ...query, refetch: () => {
     if (recent) void client.invalidateQueries({ queryKey: ["parent", parent.kidId, "calendar"] });
     if (recent) void client.invalidateQueries({ queryKey: ["parent", parent.kidId, `progress-${parent.locale}`] });
@@ -45,7 +45,7 @@ export function useSessions(parent: Parent, recent: boolean) {
 
 export function useProgress(parent: Parent) {
   return useParentRead(parent, `progress-${parent.locale}`,
-    (token) => readProgress(token, parent.kidId, parent.locale), (data) => data.updating);
+    (token) => readProgress(token, parent.kidId, parent.locale), 3000, (data) => data.updating);
 }
 
 export function useConfirmed(parent: Parent) {
@@ -53,7 +53,7 @@ export function useConfirmed(parent: Parent) {
 }
 
 export function useCalendar(parent: Parent) {
-  return useParentRead(parent, "calendar", (token) => readCalendar(token, parent.kidId));
+  return useParentRead(parent, "calendar", (token) => readCalendar(token, parent.kidId), 3000);
 }
 
 export function usePreviousPage(parent: Parent, id: string) {

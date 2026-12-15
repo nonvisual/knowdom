@@ -4,7 +4,7 @@ from datetime import date
 from typing import Literal
 from uuid import UUID
 
-from app.core.arithmetic import Operation
+from app.core.arithmetic import Operation, PracticeTopic
 
 Language = Literal["de", "en"]
 Kind = Literal[
@@ -20,7 +20,7 @@ class Exercise:
     day: date
     hour: int
     operation: Operation
-    topic: str
+    topic: PracticeTopic
     position: int
     length: int
     answer: str
@@ -34,6 +34,7 @@ class Exercise:
 class Observation:
     kind: Kind
     operation: Operation | None = None
+    topic_id: PracticeTopic | None = None
     count: int
     total: int
     sessions: int
@@ -63,7 +64,7 @@ def _compare(
     if abs(gap) * 5 < len(before) * len(after):
         return []
     return [Observation(
-        kind=up if gap > 0 else down, operation=after[0].operation,
+        kind=up if gap > 0 else down, operation=after[0].operation, topic_id=after[0].topic,
         count=new, total=len(after), sessions=_sessions(after),
         previous=old, previous_total=len(before), previous_sessions=_sessions(before),
     )]
@@ -98,7 +99,7 @@ def observations(items: list[Exercise]) -> list[Observation]:
     solved = sum(item.solved for item in items)
     add("solved" if solved else "finished", solved or len(items), len(items), items)
     operations: dict[Operation, list[Exercise]] = defaultdict(list)
-    topics: dict[tuple[Operation, str], list[Exercise]] = defaultdict(list)
+    topics: dict[tuple[Operation, PracticeTopic], list[Exercise]] = defaultdict(list)
     starts: dict[UUID, Exercise] = {}
     for item in items:
         operations[item.operation].append(item)

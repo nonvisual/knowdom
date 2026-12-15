@@ -17,6 +17,7 @@ from app.onboarding_integration import PATH as ONBOARDING
 from app.onboarding_integration import PAYLOAD
 from app.photo_extraction_integration import ScriptedAdapter
 from app.photo_upload_integration import FIXTURE
+from app.progress_integration import finish_synthetic_session, progress_rows
 from app.repositories.verdict_disputes import exercise_feedback
 from app.services.extraction import extraction_scope
 from app.services.llm.provider import ModelProvider
@@ -35,7 +36,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
     password = token_urlsafe()
     email, other_email = "review@example.test", "review-other@example.test"
     family = provision_local_parent(url, email, password)
-    provision_local_parent(url, other_email, password)
+    other_family = provision_local_parent(url, other_email, password)
     now = datetime.now(UTC)
     fixture = Path("docs/fixtures/m1-a4-single-error/extraction.v1.json").read_bytes()
     incomplete = b"""{
@@ -160,6 +161,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert refresh(engine, lambda: now, settings)
             german = client.get(summary + "de", headers=owner).json()
             assert not german["updating"] and german["observations"][0]["total"] == 12
+            now += timedelta(microseconds=1)
             assert client.get(summary + "en", headers=owner).json() == {"updating": True, "observations": []}
             assert refresh(engine, lambda: now, settings)
             assert client.get(summary + "en", headers=owner).json() == german
@@ -172,8 +174,9 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             attempt_ids = [
                 attempt["id"] for exercise in completed["exercises"] for attempt in exercise["attempts"]
             ]
-            assert client.post(ONBOARDING, json=PAYLOAD,
-                               headers={**other, "Idempotency-Key": str(uuid4())}).status_code == 200
+            other_profile = client.post(ONBOARDING, json=PAYLOAD,
+                                        headers={**other, "Idempotency-Key": str(uuid4())})
+            assert other_profile.status_code == 200
             assert client.put("/api/v1/parent/kid-pin", headers=other, json={"pin": pin}).status_code == 204
             with TestClient(app, base_url=COOKIE_ORIGIN) as stranger:
                 assert _pair(stranger, _code(client, other)) == 204
@@ -293,20 +296,56 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert sum(day["sessions"] for day in days) == 2 and days[-1]["active_ms"] is None
             assert [a["review_rating"] for e in latest["exercises"] for a in e["attempts"]
                     if a["review_rating"]] == ["good", "again"]
-            now = started_at + timedelta(days=30)
+            new_mission = today["mission_id"]
+            assert progress_rows(engine, completed["id"]) == {"de": True, "en": True}
+            assert progress_rows(engine, new_mission) == {"en": False}
+            now = started_at + timedelta(days=30, microseconds=-1)
+            extraction.sweep()
+            assert progress_rows(engine, completed["id"]) == {"de": True, "en": True}
+            assert progress_rows(engine, new_mission) == {"en": False}
+            now += timedelta(microseconds=1)
             fresh_owner = bearer(login(client, email, password).access_token)
             assert client.get(history, headers=fresh_owner).json()[-1]["active_ms"] is None
             expired = client.post(EXPORT, headers=fresh_owner, json={"password": password}).json()
             assert expired["missions"][0]["exercises"][0]["attempts"][0]["active_ms"] is None
-            assert expired["progress"] == []
+            assert [p["locale"] for p in expired["progress"]] == ["en"]
             extraction.sweep()
+            assert progress_rows(engine, completed["id"]) == {"en": True}
+            now += timedelta(microseconds=1)
+            extraction.sweep()
+            assert progress_rows(engine, completed["id"]) == {}
+            assert progress_rows(engine, new_mission) == {"en": False}
+            print("PASS: F-003 physical sweep keeps snapshots just before 720 hours and deletes at the boundary")
+
+            assert refresh(engine, lambda: now, settings)
+            assert progress_rows(engine, new_mission) == {"en": True}
+            fresh_other = bearer(login(client, other_email, password).access_token)
+            with TestClient(app, base_url=COOKIE_ORIGIN) as stranger:
+                assert _pair(stranger, _code(client, fresh_other)) == 204
+                assert _unlock(stranger, pin) == 200
+                other_mission = finish_synthetic_session(
+                    client, stranger, fresh_other, other_family, other_profile.json()["kid_id"], extraction,
+                )
+            assert refresh(engine, lambda: now, settings)
+            assert not refresh(engine, lambda: now, settings)
+            assert client.get(summary + "de", headers=fresh_owner).json()["updating"]
+            other_summary = f"/api/v1/documents/progress?kid_id={other_profile.json()['kid_id']}&locale=en"
+            assert client.get(other_summary, headers=fresh_other).json()["updating"]
+            other_export = client.post(EXPORT, headers=fresh_other, json={"password": password}).json()["progress"]
+            assert [(p["mission_id"], p["locale"]) for p in other_export] == [(other_mission, "de")]
+            assert client.get(other_summary, headers=fresh_owner).json() == {"updating": False, "observations": []}
+            assert progress_rows(engine, new_mission) == {"de": False, "en": True}
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204
+            assert progress_rows(engine, new_mission) == {}
+            assert progress_rows(engine, other_mission) == {"de": True, "en": False}
+            assert client.post(EXPORT, headers=fresh_other, json={"password": password}).json()["progress"] == other_export
+            print("PASS: F-003 family erasure physically removes saved and pending snapshots, not another family's")
             with engine.connect() as connection:
                 assert exercise_feedback(connection) == []
             assert client.get(path, headers=fresh_owner).status_code == 401
             assert client.get(result_path, headers=fresh_owner).status_code == 401
-            fresh_other = bearer(login(client, other_email, password).access_token)
             assert client.get(result_path, headers=fresh_other).status_code == 404
             assert client.post(ERASE, headers=other, json={"password": password}).status_code == 401
+            assert client.post(ERASE, headers=fresh_other, json={"password": password}).status_code == 204
     print("PASS: F-002 Postgres confirmation, scoped replay, retake, expiry and family erasure")
     print("PASS: PBT-024 receipt-to-result family and document scope, restart and erasure")
