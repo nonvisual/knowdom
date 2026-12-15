@@ -54,8 +54,37 @@ The OpenAI adapter reads `KNOWDOM_OPENAI_VISION_ENDPOINT`,
 The secret reference names an environment variable that holds the project API key.
 The EU Chat Completions endpoint, project, model and secret reference must
 exactly match a route backed by independently reviewed evidence in the adapter.
-The reviewed route list is empty pending [provider verification (#45)](https://github.com/nonvisual/knowdom/issues/45).
+The reviewed route list is empty; hosted route verification is deferred.
 Setting environment variables alone cannot enable image egress.
+
+### Real local worksheet extraction (opt-in)
+
+Use an Ollama release that supports `qwen3-vl:8b-instruct`, with cloud features
+disabled. Start the server on loopback, and pull the model before running the
+test. No hosted credentials are needed.
+
+```sh
+# Terminal 1 (use a free port if Ollama is already running on 11434)
+OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11435 ollama serve
+
+# Terminal 2, from the repository root
+OLLAMA_HOST=127.0.0.1:11435 ollama pull qwen3-vl:8b-instruct
+KNOWDOM_OLLAMA_PORT=11435 uv run --locked knowdom e2e --flow F-027-ollama
+```
+
+The flow starts an isolated app and worker, signs in as a synthetic parent,
+and uploads the [pinned synthetic worksheet](docs/fixtures/m1-a4-single-error/worksheet.png).
+The review must show `47 + 28 = 65` and the teacher's incorrect mark. A missing
+model, failed extraction, or different transcription fails the test. The worker
+only sends the pinned worksheet's pixels to local Ollama. The fake remains in
+use for the deterministic browser flows.
+
+The command prints the Ollama version, model tag, and digest. Record those
+alongside `git rev-parse HEAD`, the test result, and the cropped
+`ollama-worksheet-review.png` in `frontend/test-results/F-027-ollama/`.
+For a manual synthetic run, set `KNOWDOM_VISION_PROVIDER=ollama` on the worker.
+Both flows accept `KNOWDOM_OLLAMA_MODEL` (default `qwen3-vl:8b-instruct`) and
+`KNOWDOM_OLLAMA_PORT` (default `11434`).
 
 The database listens on `127.0.0.1:55432` by default. See
 [`.env.example`](.env.example) for overrides. API and worker both use

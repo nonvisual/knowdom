@@ -8,7 +8,9 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 
 DEFAULT_PROPERTY_SEED = 23
-ONBOARDING_FLOWS = {"F-001", "F-002", "F-005", "F-010", "F-012", "F-013", "F-014"}
+OLLAMA_FLOW = "F-027-ollama"
+FAKE_WORKER_FLOWS = {"F-002", "F-012", "F-013", "F-014"}
+ONBOARDING_FLOWS = {"F-001", "F-005", "F-010", OLLAMA_FLOW} | FAKE_WORKER_FLOWS
 
 
 def verify_exercises() -> None:
@@ -70,6 +72,20 @@ def check_frontend() -> None:
 
 def e2e(flow: str) -> None:
     from app.onboarding_browser import onboarding_browser
+    from app.services.llm.ollama import OllamaVisionAdapter
+
+    worker_env = None
+    if flow == OLLAMA_FLOW:
+        worker_env = {
+            key: os.environ[key] for key in ("KNOWDOM_OLLAMA_MODEL", "KNOWDOM_OLLAMA_PORT")
+            if key in os.environ
+        }
+        worker_env["KNOWDOM_VISION_PROVIDER"] = "ollama"
+        adapter = OllamaVisionAdapter(worker_env)
+        identity = adapter.identity()
+        print(f"Ollama {identity.version}; model {identity.model}; digest {identity.digest}", flush=True)
+    elif flow in FAKE_WORKER_FLOWS:
+        worker_env = {"KNOWDOM_VISION_PROVIDER": "fake"}
 
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -80,7 +96,7 @@ def e2e(flow: str) -> None:
         if key in {"CI", "HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH"}
     }
     stack = (
-        onboarding_browser(start_worker=flow in {"F-002", "F-012", "F-013", "F-014"})
+        onboarding_browser(worker_env=worker_env)
         if flow in ONBOARDING_FLOWS else nullcontext(dict[str, str]())
     )
     with TemporaryDirectory(prefix="knowdom-browser-") as cache, stack as browser_env:
@@ -91,6 +107,8 @@ def e2e(flow: str) -> None:
         )
         env.update(browser_env)
         subprocess.run(["npm", "--prefix", "frontend", "run", "test:browser"], env=env, check=True)
+    if flow == OLLAMA_FLOW and adapter.identity() != identity:
+        raise RuntimeError("The Ollama installation changed during the browser run.")
 
 
 def audit() -> None:
