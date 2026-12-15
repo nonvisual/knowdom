@@ -20,6 +20,22 @@ export function KidAuth({ locale: initialLocale, initial, Runner }: {
     "tablet.badPin": t(locale, "tablet.badPin"),
     "tablet.pinLocked": t(locale, "tablet.pinLocked"),
   };
+  if (screen.status === "unlocked") {
+    return <main className="kd-theme kid-space" ref={watchExpiry}>
+      <div className="kid-space-layout">
+        <KidHome key={`${screen.kid_id}:${screen.expires_at}`} locale={locale} Runner={Runner}
+          onUnauthorized={onUnauthorized} />
+        {message && <p className="kd-form-error" role="alert">{messages[message]}</p>}
+        <footer className="kid-tools">
+          <LanguageSwitch locale={locale} change={change} />
+          <button className="kd-button kid-secondary" disabled={busy} onClick={() => void lock()}>
+            {t(locale, "tablet.lock")}
+          </button>
+        </footer>
+      </div>
+    </main>;
+  }
+
   return (
     <main className="kd-theme kid-auth">
       <section className="kid-auth-card kd-form-stack">
@@ -59,13 +75,6 @@ export function KidAuth({ locale: initialLocale, initial, Runner }: {
         {screen.status === "locked" && <button className="kd-button" disabled={busy} onClick={togglePairing}>
           {pairing ? t(locale, "tablet.back") : t(locale, "tablet.switch")}
         </button>}
-        {screen.status === "unlocked" && <>
-          <p ref={watchExpiry} role="status">{t(locale, "tablet.unlocked")}</p>
-          <KidHome locale={locale} initial={screen.home} Runner={Runner} onUnauthorized={onUnauthorized} />
-          <button className="kd-button" disabled={busy} onClick={() => void lock()}>
-            {t(locale, "tablet.lock")}
-          </button>
-        </>}
       </section>
     </main>
   );
