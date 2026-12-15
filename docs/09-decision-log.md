@@ -7,18 +7,18 @@ never rewrite an earlier decision.
 
 ## Decisions
 
-### DEC-041 — Match exercise difficulty before comparing success rates
+### DEC-042 — Match exercise difficulty before comparing success rates
 
 2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91) · [PR #98](https://github.com/nonvisual/knowdom/pull/98)
 
-For DEC-040, compare exercises across sessions or session halves only when
+For DEC-041, compare exercises across sessions or session halves only when
 operation, topic, layout, operand count and digit lengths match. Match carry,
 borrowing or multiplication regrouping where applicable, and remainder
 presence and quotient length for division. Matching task size alone would
 show more trends but could mistake easier steps for improvement. Expect fewer
-comparisons; retain the sample and rate thresholds in DEC-040.
+comparisons; retain the sample and rate thresholds in DEC-041.
 
-### DEC-040 — Let Ollama prioritize verified parent observations
+### DEC-041 — Let Ollama prioritize verified parent observations
 
 2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91)
 
@@ -33,6 +33,22 @@ least ten comparable exercises across three sessions per group plus a
 Keep dated summaries and supporting counts for 30 rather than 90 days
 from creation to limit retained history. Export and erase them with the
 family. DEC-035 still applies to raw times.
+
+### DEC-040 — Require CI without a second maintainer
+
+2026-12-15 · Vladimir Fux · [M1a #111](https://github.com/nonvisual/knowdom/issues/111) · [#112](https://github.com/nonvisual/knowdom/issues/112)
+
+The sole contributor cannot approve their own GitHub PR. Leaving CI advisory
+allows an incomplete run to ship; requiring another contributor blocks routine
+work. Require GitHub Actions' Fast check, Tests, Artifact lifecycle model and
+Secret and dependency audit on the default branch, with zero approving reviews.
+Keep this requirement separate from the existing PR rules so their bypass
+cannot waive CI. Keep independent agent review and reserved maintainer decisions;
+this grants no automatic merge or production authority.
+
+When renaming a check, publish both names first, verify the new check on a PR,
+then update the required context before removing the old name. If a check stops
+reporting, restore the workflow or correct the binding rather than skipping it.
 
 ### DEC-039 — Delegate a bounded milestone run, not standing merge authority
 
