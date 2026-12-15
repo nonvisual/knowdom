@@ -775,3 +775,20 @@ Each entry must include:
 - **Consequences:** Only a server response signals completion. A new code
   replaces the outstanding code, never the PIN. Switching the browser's
   pairing still requires a valid code. Human review required.
+
+### DEC-033 — Give parents session results and progress advice
+
+- **Date / owner:** 2026-12-15, Vladimir Fux, [#86](https://github.com/nonvisual/knowdom/issues/86).
+- **Context:** A worksheet-linked score hides retries, progress across sessions
+  and what to practise next. Several pages can contribute to one mission.
+- **Options:** Latest result or history alone vs both; elapsed vs active time;
+  weekly, monthly or lifetime evidence; manual vs automatic updates; advice
+  vs changing tomorrow's mission.
+- **Decision and rationale:** Adopt the [four-stage parent flow](18-parent-dashboard.md).
+  Start with saved results so parents need not wait for inference. Use active
+  time and 30 days of evidence to explain patterns without counting long breaks.
+  Keep earlier summaries. Offer advice without overriding the scheduler.
+- **Consequences:** Supersedes DEC-002's F-003 deferral for this scope only.
+  Separate schoolwork comparisons are future work. The weekly digest remains
+  separate. Resolve generated-content safeguards and data retention before
+  implementing affected stages. Human review required.

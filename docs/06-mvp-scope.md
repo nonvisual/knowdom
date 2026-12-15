@@ -12,7 +12,8 @@ parent keeps photographing**. Everything else exists to make that loop worth rep
 | F-033 Notifications | Given channel preferences and a due reminder, deliver once via installed PWA push or the opted-in parent email fallback. Honor the after-school schedule, opt-outs, and the Europe/Berlin day boundary. |
 | F-005 ConsentGate | Given a new family, when onboarding completes, then a ConsentRecord exists, pairing and PIN work, the kingdom name passes moderation, install guidance is shown, and the starter kingdom is granted (+100 coins, ledger entry present). The first task prompts a schoolwork photo; the kid waits for parent confirmation of a photographed result before the first mission. |
 | F-001 PhotoIngest | Given a worksheet, M1 asks the parent to frame visible identifiers out and preview an unedited photo; unsuitable shots are retaken. M2 adds optional on-device crop/mask: the parent compares the locally previewed original with the final preprocessed upload image and confirms all relevant problems/marks remain legible. EXIF is removed on-device and again on the server; only parent-approved final bytes are transmitted, hashed/deduped and enqueued for EU-region extraction. No problem-entry fallback. Count eligible schoolwork opportunities including those not uploaded. |
-| F-002 ExtractionReview | A usable draft has all detected items legible, with unambiguous answers/marks and closed-set topics, and the parent sees item count and topics. Only then is one-action confirmation available; missing/uncertain items or pages permit correction of existing extracted fields, retake as a new artifact, or discard, never typing missing problems or manually reprocessing identical bytes. Old attempts have no confirmation receipt; only the newly confirmed document links to the parent result. Confirmed errors become gaps, partial credit reduces severity, correct items may boost mastery. Multi-page uploads share one review. |
+| F-002 ExtractionReview | [Confirm each page](17-worksheet-practice.md) with at least one usable included row. Pool pages before practice starts. |
+| F-003 WeakTopicsDashboard | [Four stages](18-parent-dashboard.md): session results, active-time calendar, localized progress insights and historical advice. |
 | F-025 TaxonomyService | Given the active taxonomy version, when any component requests topics, then IDs, prereqs, and Zahlenraum constraints are served and closed-set validated. |
 | F-025/F-020/F-021/F-013 M2 mathematics | Every [required topic and method](16-m2-mathematics.md) has verified practice, difficulty variants, grading and feedback evidence. All four operations include mental and guided semi-written practice; A4–A6 also require written working. |
 | F-020/F-021 Generation + Verification | Given confirmed gaps, when generating a mission from verified templates, then the publication gate admits only verified exercises, PBT-002 finds zero counterexamples in 1,000 sampled cases and template golden cases pass, MCQ well-formed, Zahlenraum constraints hold. LLM drill drafting and its rejection-rate KPI are post-pilot. |
@@ -38,11 +39,9 @@ Deutsch and every other subject; social features and share-card export; free-tex
 answers; kid-facing chat; offline; native apps; multi-Bundesland packs; more than one
 kid per family; school/B2B distribution; gamified streak-repair purchases (coins can
 never buy back a missed day); **coin spending** (earning, ledger, and treasury are
-real; DecorationShop and KingdomEditor are flagged stubs). The F-003 dashboard
-(including LLM identification of weak topics) and LLM-assisted dispute triage (F-006)
-are deferred; the MVP keeps deterministic topic data for missions and the weekly
-digest, and the maintainer-backed verdict safety path. First-pilot LLM digest
-prose, LLM drill drafting, and F-031 reflection are deferred per DEC-003.
+real; DecorationShop and KingdomEditor are flagged stubs). LLM-assisted dispute
+triage (F-006) remains deferred, as do first-pilot LLM digest
+prose, LLM drill drafting and F-031 reflection (DEC-003).
 
 ## KPIs
 
@@ -121,7 +120,7 @@ application and when the cohort can start.
 - [ ] Bake-off consent separately recorded and names masked in shared images
 - [ ] Photo retention job verified against real artifacts
 - [ ] EU-region inference provider and actual processing route confirmed (ADR-002 criteria); pre-upload identifier-free framing or on-device crop/mask demonstrated
-- [ ] Hard upload+7-day photo expiry verified with stalled extraction; late worker results after family erasure cannot recreate data
+- [ ] Hard upload+1-hour photo expiry verified with stalled extraction; late worker results after family erasure cannot recreate data
 - [ ] Full document extraction evaluation, eligible-opportunity denominator, and schoolwork-to-practice-to-parent-result evidence recorded
 - [ ] Postgres concurrent starts, retry submissions, and shared earn cap verified
 - [ ] DPIA-lite document written and reviewed

@@ -26,7 +26,8 @@ These features ship with working behavior in v1.
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
 | F-001 | PhotoIngest | MVP | Parent takes an identifier-free photo, previews the whole page and confirms no visible PII before upload; if unsuitable, retake. M2 adds optional on-device crop/mask: preview original locally, compare the exact final preprocessed upload image, and attest all relevant work remains legible before upload. Only approved bytes leave the device. EXIF stripped on-device and server-side, received bytes deduped by hash, EU-region extraction job enqueued. Count eligible capture opportunities. No manual problem entry. |
-| F-002 | ExtractionReview | MVP | One-action confirmation only for complete, legible, unambiguous drafts with mapped topics; uncertain/missing items permit correction of existing extracted fields, retake as a new artifact, or discard, never typing missing problems or manually reprocessing the same upload. Confirmation gives a topic/next-practice receipt linked to a parent-visible result. Partial credit reduces gap severity; confirmation gates changes to the kid's record. |
+| F-002 | ExtractionReview | MVP | [Review one page](17-worksheet-practice.md), exclude misreads and confirm usable rows before they affect practice. |
+| F-003 | WeakTopicsDashboard | MVP | [Parent dashboard](18-parent-dashboard.md): session results, activity calendar, evidence-backed summaries and advice. |
 | F-005 | ConsentGate | MVP | Onboarding: parent account, kid profile, consent record, PIN setup, initial kingdom grant, then a schoolwork photo as the first task. One-time tablet pairing code, parent-approved kingdom name (suggest-from-list + blocklist + length cap), PWA install guidance (push channel, iOS 16.4+). No first mission before parent-confirmed photographed schoolwork. |
 | F-007 | InterventionSignals | MVP | Proactive parent alerts with concrete suggested actions when something is off: broken ingestion streak, mission completion dropping, a topic not improving despite practice (prerequisite gap?), retry/frustration spikes, rising dispute rate. Deterministic, versioned thresholds; in-app alerts feeding the F-032 weekly digest. |
 | F-008 | AccountRecovery | MVP | Parent password reset via email; kid PIN-lockout recovery via parent re-auth — no support path needed. |
@@ -79,8 +80,7 @@ These features are designed for but do not ship in v1.
 
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
-| F-003 | WeakTopicsDashboard | Later | Parent dashboard for weak and rusty topics, including LLM-proposed weak-topic identification validated against confirmed gaps and practice history; mastery trends and prerequisite explanations. Not needed for the MVP: the F-032 digest provides the pilot's weekly summary. |
-| F-004 | ProgressTimeline | Later | Mastery history view; deferred with the F-003 dashboard. The F-032 digest covers the pilot's weekly summary. |
+| F-004 | ProgressTimeline | Later | Long-term mastery timeline beyond F-003 session and summary history. |
 | F-006 | DisputeTriage | Later | LLM-assisted classification for unresolved disputes (close vs escalate) after the MVP. F-028 retains immediate deterministic re-adjudication and maintainer handling of unresolved cases in MVP; parents have no triage duties. |
 | F-044 | ParentWeeklyReport | Later | Email/print delivery channel for the F-032 weekly digest. |
 
