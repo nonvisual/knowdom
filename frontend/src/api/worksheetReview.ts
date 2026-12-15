@@ -20,8 +20,12 @@ const draft = z.object({
   })).max(64),
 });
 const receipt = z.object({
+  kid_id: z.uuid(),
   receipt_id: z.uuid(),
   next_practice_date: z.iso.date(),
+  confirmed_items: z.array(z.object({
+    operation, operands, answer: z.string(), observed_mark: z.enum(["correct", "incorrect", "unmarked"]),
+  })),
 });
 const worksheet = z.object({
   document_id: z.uuid(),

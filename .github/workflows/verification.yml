@@ -131,6 +131,18 @@ jobs:
             frontend/test-results/F-002/**/worksheet-*.png
             frontend/test-results/F-002/**/video.webm
           if-no-files-found: error
+      - run: uv run --locked knowdom e2e --flow F-003
+        id: parent-results-flow
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - name: Retain F-003 parent dashboard recording and screenshots
+        if: ${{ !cancelled() && steps.parent-results-flow.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: F-003-playwright-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            frontend/test-results/F-003/**/dashboard-*.png
+            frontend/test-results/F-003/**/*.webm
+          if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-005
         id: onboarding-flow
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}

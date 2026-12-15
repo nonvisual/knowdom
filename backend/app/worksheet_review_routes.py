@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from datetime import date, datetime
+from itertools import groupby
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -7,7 +8,10 @@ from fastapi import APIRouter, Depends, Header, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
+from app.repositories.first_mission import MissionStatus
+from app.repositories.parent_result import PracticeRow
 from app.repositories.worksheet_review import StoredReceipt
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.schemas import VisionExtraction
 from app.services.parent_auth import Principal
 from app.services.worksheet_review import (
@@ -17,6 +21,41 @@ from app.services.worksheet_review import (
     receipt_items,
     reviewed_item,
 )
+
+Outcome = Literal["first", "retry", "revealed", "pending"]
+
+
+class PracticeExercise(BaseModel):
+    parameters: ArithmeticDraft
+    answers: tuple[str, ...]
+    outcome: Outcome
+    solution: str | None
+
+    @classmethod
+    def from_row(cls, row: PracticeRow) -> "PracticeExercise":
+        outcome: Outcome = "pending"
+        if row.verdict == "correct":
+            outcome = "first" if row.retry is None else "retry"
+        elif row.retry is not None:
+            outcome = "revealed"
+        return cls(
+            parameters=ArithmeticDraft.model_validate_json(row.parameters),
+            answers=tuple(a for a in (row.first, row.retry) if a is not None),
+            outcome=outcome, solution=row.solution,
+        )
+
+
+class PracticeSession(BaseModel):
+    mission_id: UUID
+    practice_date: date
+    status: MissionStatus
+    coins: int | None
+    exercises: tuple[PracticeExercise, ...]
+
+
+class PreviousWorksheet(BaseModel):
+    document_id: UUID
+    confirmed_at: datetime
 
 
 class ConfirmWorksheet(BaseModel):
@@ -97,6 +136,32 @@ def worksheet_review_router(
         if review is None:
             raise AuthError("not_found")
         return review
+
+    @router.get("/practice-history")
+    def history(
+        kid_id: UUID, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)], response: Response,
+        recent: bool = False,
+    ) -> list[PracticeSession]:
+        response.headers["Cache-Control"] = "no-store"
+        sessions = []
+        records = service.history(parent, kid_id, recent)
+        for mission, rows in groupby(records, key=lambda row: row.mission_id):
+            first, *rest = rows
+            sessions.append(PracticeSession(
+                mission_id=mission, practice_date=first.practice_date, status=first.status,
+                coins=first.coins, exercises=tuple(PracticeExercise.from_row(r) for r in (first, *rest)),
+            ))
+        return sessions
+
+    @router.get("/confirmed")
+    def confirmed(
+        kid_id: UUID, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)], response: Response,
+    ) -> list[PreviousWorksheet]:
+        response.headers["Cache-Control"] = "no-store"
+        return [PreviousWorksheet(document_id=doc, confirmed_at=at)
+                for doc, at in service.confirmed(parent, kid_id)]
 
     @router.get("/{document_id}")
     def read(

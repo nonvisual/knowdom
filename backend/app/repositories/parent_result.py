@@ -1,7 +1,46 @@
 from dataclasses import dataclass
+from datetime import date
 from uuid import UUID
 
 from sqlalchemy import Connection, text
+
+from app.core.numeric_grading import Verdict
+from app.repositories.first_mission import MissionStatus
+
+
+@dataclass(frozen=True)
+class PracticeRow:
+    mission_id: UUID
+    practice_date: date
+    status: MissionStatus
+    coins: int | None
+    parameters: str
+    first: str | None
+    retry: str | None
+    verdict: Verdict | None
+    solution: str | None
+
+
+def history(connection: Connection, family: UUID, kid: UUID, recent: bool) -> list[PracticeRow]:
+    rows = connection.execute(text("""
+        SELECT m.id, m.practice_date, m.status, l.amount, CAST(e.parameters AS text),
+               a.answer, b.answer, coalesce(b.verdict, a.verdict),
+               CASE WHEN a.verdict = 'correct' OR b.id IS NOT NULL THEN e.answer_key END
+        FROM (
+            SELECT m.id, m.kid_id, m.practice_date, m.started_at, m.status
+            FROM public.missions m JOIN public.kids k ON k.id = m.kid_id
+            WHERE k.family_id = :family AND k.id = :kid
+            ORDER BY m.practice_date DESC, m.started_at DESC, m.id
+            LIMIT :limit
+        ) m
+        JOIN public.mission_exercises e ON e.mission_id = m.id
+        LEFT JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
+        LEFT JOIN public.mission_attempts b ON b.exercise_id = e.id AND b.phase = 2
+        LEFT JOIN public.economy_entry l ON l.family_id = :family AND l.kid_id = m.kid_id
+            AND l.cause_type = 'mission_complete' AND l.cause_id = m.id
+        ORDER BY m.practice_date DESC, m.started_at DESC, m.id, e.ordinal
+    """), {"family": family, "kid": kid, "limit": 4 if recent else None})
+    return [PracticeRow(*row) for row in rows]
 
 
 @dataclass(frozen=True)

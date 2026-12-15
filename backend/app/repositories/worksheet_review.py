@@ -58,6 +58,16 @@ def load(connection: Connection, family: UUID, document: UUID, now: datetime) ->
     return None if row is None else Worksheet(*row)
 
 
+def confirmed(connection: Connection, family: UUID, kid: UUID) -> list[tuple[UUID, datetime]]:
+    rows = connection.execute(text("""
+        SELECT d.id, r.confirmed_at FROM public.documents d
+        JOIN public.worksheet_receipts r ON r.document_id = d.id AND r.family_id = d.family_id
+        WHERE d.family_id = :family AND d.kid_id = :kid AND d.status = 'confirmed'
+        ORDER BY r.confirmed_at DESC, d.id
+    """), {"family": family, "kid": kid})
+    return [(row[0], row[1]) for row in rows]
+
+
 def read_receipt(connection: Connection, family: UUID, document: UUID) -> StoredReceipt | None:
     row = connection.execute(text("""
         SELECT id, draft_revision, confirmed_at, next_practice_date, CAST(confirmed_item AS text), excluded

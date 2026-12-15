@@ -232,6 +232,54 @@ export interface Schemas2 {
             status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
             mission: components["schemas"]["MissionSummary"] | null;
         };
+        /** PracticeExercise */
+        PracticeExercise: {
+            parameters: components["schemas"]["ArithmeticDraft"];
+            /** Answers */
+            answers: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "first" | "retry" | "revealed" | "pending";
+            /** Solution */
+            solution: string | null;
+        };
+        /** PracticeSession */
+        PracticeSession: {
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "started" | "completed" | "expired";
+            /** Coins */
+            coins: number | null;
+            /** Exercises */
+            exercises: components["schemas"]["PracticeExercise"][];
+        };
+        /** PreviousWorksheet */
+        PreviousWorksheet: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+        };
         /** QueuedPhoto */
         QueuedPhoto: {
             /**

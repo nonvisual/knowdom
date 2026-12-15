@@ -1,0 +1,90 @@
+import type { Session } from "../../api/parentHistory";
+import { t, type Locale } from "../../shared/i18n/messages";
+import { formatMathNumber, signs } from "../../shared/mathNotation";
+
+type Exercise = Session["exercises"][number];
+type Props = { session: Session; locale: Locale };
+
+function counts(items: Exercise[]) {
+  const result = { first: 0, retry: 0, revealed: 0 };
+  for (const { outcome } of items) {
+    if (outcome !== "pending") result[outcome]++;
+  }
+  return result;
+}
+
+export function SessionSummary({ session, locale }: Props) {
+  const status = {
+    completed: t(locale, "parent.complete"), started: t(locale, "parent.started"),
+    expired: t(locale, "parent.expired"),
+  };
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const done = session.exercises.filter((e) => e.outcome !== "pending").length;
+  return <>
+    <div className="parent-row">
+      <time dateTime={session.practice_date}>{date.format(new Date(session.practice_date))}</time>
+      <span className="parent-status">{status[session.status]}</span>
+    </div>
+    <div className="parent-meta">
+      {t(locale, "parent.progress").replace("{done}", String(done))
+        .replace("{total}", String(session.exercises.length))}
+      {session.coins !== null && t(locale, "parent.coins").replace("{coins}", String(session.coins))}
+    </div>
+  </>;
+}
+
+function Answers({ items, locale }: { items: Exercise[]; locale: Locale }) {
+  const outcomes = {
+    first: t(locale, "parent.first"), retry: t(locale, "parent.retry"),
+    revealed: t(locale, "parent.revealed"), pending: t(locale, "parent.unresolved"),
+  };
+  return <ol className="parent-answers">
+    {items.map(({ parameters, outcome, answers, solution }, index) => (
+      <li key={index}>
+        <div className="parent-row">
+          <strong>{parameters.operands.map(formatMathNumber).join(` ${signs[parameters.operation]} `)}</strong>
+          <span>{outcomes[outcome]}</span>
+        </div>
+        <div>{t(locale, "parent.attempts")} {answers.map((answer) => answer.replace("R", " R ")).join(" → ")}</div>
+        {solution !== null && <div>{t(locale, "parent.solution")} <strong>{solution.replace("R", " R ")}</strong></div>}
+      </li>
+    ))}
+  </ol>;
+}
+
+export function SessionResult({ session, locale, hideSummary }: Props & { hideSummary?: boolean }) {
+  const operations = {
+    addition: t(locale, "parent.addition"), subtraction: t(locale, "parent.subtraction"),
+    multiplication: t(locale, "parent.multiplication"), division: t(locale, "parent.division"),
+  };
+  const items = session.exercises;
+  const totals = counts(items);
+  const help = items.filter((e) => e.outcome !== "first" && e.answers.length);
+  const first = items.filter((e) => e.outcome === "first");
+  const labels = {
+    first: t(locale, "parent.first"), retry: t(locale, "parent.retry"), revealed: t(locale, "parent.revealed"),
+  };
+  const outcomes = ["first", "retry", "revealed"] as const;
+  return <>
+    {!hideSummary && <SessionSummary session={session} locale={locale} />}
+    <dl className="parent-stats">
+      {outcomes.map((key) => <div key={key}><dt>{labels[key]}</dt><dd>{totals[key]}</dd></div>)}
+    </dl>
+    {[...new Set(items.map((e) => e.parameters.operation))].map((operation) => {
+      const byOperation = counts(items.filter((e) => e.parameters.operation === operation));
+      const results = outcomes.filter((key) => byOperation[key]);
+      return results.length > 0 && <div className="parent-row" key={operation}>
+        <strong>{operations[operation]}</strong>
+        <span>{results.map((key) => `${byOperation[key]} ${labels[key]}`).join(" · ")}</span>
+      </div>;
+    })}
+    {help.length > 0 && <>
+      <h3>{t(locale, "parent.help")}</h3>
+      <Answers items={help} locale={locale} />
+    </>}
+    {first.length > 0 && <details>
+      <summary>{t(locale, "parent.showFirst").replace("{count}", String(first.length))}</summary>
+      <Answers items={first} locale={locale} />
+    </details>}
+  </>;
+}

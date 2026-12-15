@@ -1,0 +1,43 @@
+import { z } from "zod";
+
+import { operands, operation } from "./arithmetic";
+import type { paths } from "./generated";
+import { request } from "./onboarding";
+
+const history = "/api/v1/documents/practice-history";
+const confirmed = "/api/v1/documents/confirmed";
+type Kid = paths[typeof history]["get"]["parameters"]["query"]["kid_id"];
+const exercise = z.object({
+  parameters: z.object({ operation, operands }),
+  answers: z.array(z.string().min(1)).max(2),
+  outcome: z.enum(["first", "retry", "revealed", "pending"]),
+  solution: z.string().nullable(),
+}).refine(({ outcome, answers, solution }) => {
+  if (outcome === "pending") return answers.length <= 1 && solution === null;
+  return solution !== null && answers.length === (outcome === "first" ? 1 : 2);
+});
+const session = z.object({
+  mission_id: z.uuid(),
+  practice_date: z.iso.date(),
+  status: z.enum(["started", "completed", "expired"]),
+  coins: z.int().nonnegative().nullable(),
+  exercises: z.array(exercise).min(1),
+}).refine((value) => value.status !== "completed" ||
+  (value.coins !== null && value.exercises.every((item) => item.outcome !== "pending")));
+const previous = z.object({ document_id: z.uuid(), confirmed_at: z.iso.datetime({ offset: true }) });
+
+export type Session = z.infer<typeof session>;
+
+async function load(path: keyof paths, token: string, params: Record<string, string>) {
+  return request(`${path}?${new URLSearchParams(params)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function readSessions(token: string, kid: Kid, recent: boolean) {
+  return z.array(session).parse(await load(history, token, { kid_id: kid, recent: String(recent) }));
+}
+
+export async function readConfirmed(token: string, kid: Kid) {
+  return z.array(previous).parse(await load(confirmed, token, { kid_id: kid }));
+}

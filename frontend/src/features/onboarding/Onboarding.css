@@ -110,8 +110,7 @@
   max-width: 20ch;
 }
 
-.onboarding-intro p,
-.onboarding-photo-note p {
+.onboarding-intro p {
   margin: 0.65rem 0 0;
   color: var(--kd-color-muted);
 }
@@ -185,32 +184,6 @@
 .onboarding-action {
   min-width: 10rem;
   justify-self: start;
-}
-
-.onboarding-photo {
-  display: grid;
-  justify-items: start;
-  gap: var(--kd-space-4);
-}
-
-.onboarding-kingdom {
-  border-radius: 2rem;
-  padding: 0.4rem 0.85rem;
-  color: var(--kd-color-primary-hover);
-  background: var(--kd-color-primary-subtle);
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.onboarding-photo-note {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.85rem;
-}
-
-.onboarding-photo-note p {
-  margin: 0;
 }
 
 @media (max-width: 760px) {
