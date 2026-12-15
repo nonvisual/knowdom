@@ -3,14 +3,15 @@ import socket
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
 DEFAULT_PROPERTY_SEED = 23
-OLLAMA_FLOW = "F-027-ollama"
+M1_FLOW = "F-001-m1"
+OLLAMA_FLOWS = {"F-027-ollama", M1_FLOW}
 FAKE_WORKER_FLOWS = {"F-002", "F-012", "F-013", "F-014"}
-ONBOARDING_FLOWS = {"F-001", "F-005", "F-010", OLLAMA_FLOW} | FAKE_WORKER_FLOWS
+ONBOARDING_FLOWS = {"F-001", "F-005", "F-010"} | OLLAMA_FLOWS | FAKE_WORKER_FLOWS
 
 
 def verify_exercises() -> None:
@@ -75,7 +76,7 @@ def e2e(flow: str) -> None:
     from app.services.llm.ollama import OllamaVisionAdapter
 
     worker_env = None
-    if flow == OLLAMA_FLOW:
+    if flow in OLLAMA_FLOWS:
         worker_env = {
             key: os.environ[key] for key in ("KNOWDOM_OLLAMA_MODEL", "KNOWDOM_OLLAMA_PORT")
             if key in os.environ
@@ -95,19 +96,33 @@ def e2e(flow: str) -> None:
         for key, value in os.environ.items()
         if key in {"CI", "HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH"}
     }
-    stack = (
-        onboarding_browser(worker_env=worker_env)
-        if flow in ONBOARDING_FLOWS else nullcontext(dict[str, str]())
-    )
-    with TemporaryDirectory(prefix="knowdom-browser-") as cache, stack as browser_env:
+    command = ["npm", "--prefix", "frontend", "run", "test:browser"]
+    with TemporaryDirectory(prefix="knowdom-browser-") as cache:
         env.update(
             KNOWDOM_E2E_FLOW=flow,
             KNOWDOM_FRONTEND_PORT=str(port),
             KNOWDOM_E2E_CACHE=cache,
         )
-        env.update(browser_env)
-        subprocess.run(["npm", "--prefix", "frontend", "run", "test:browser"], env=env, check=True)
-    if flow == OLLAMA_FLOW and adapter.identity() != identity:
+        if flow not in ONBOARDING_FLOWS:
+            subprocess.run(command, env=env, check=True)
+            return
+        with onboarding_browser(worker_env=worker_env, m1=flow == M1_FLOW) as (browser_env, restart):
+            env.update(browser_env)
+            if flow == M1_FLOW:
+                from app.test_cli import wait_for
+
+                with subprocess.Popen(command, env=env) as browser:
+                    request = Path(cache) / "restart"
+                    wait_for("M1 completion", lambda: request.exists() or browser.poll() is not None, timeout=360)
+                    if not request.exists():
+                        raise RuntimeError("Browser exited before requesting M1 restart")
+                    restart()
+                    (Path(cache) / "ready").touch()
+                    if browser.wait(timeout=90):
+                        raise RuntimeError("M1 browser proof failed after restart")
+            else:
+                subprocess.run(command, env=env, check=True)
+    if flow in OLLAMA_FLOWS and adapter.identity() != identity:
         raise RuntimeError("The Ollama installation changed during the browser run.")
 
 
