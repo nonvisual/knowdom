@@ -105,6 +105,13 @@ the reasons. This is advice only. It never changes exercise selection,
 grading or rewards. Preserve dated summaries so parents can revisit earlier
 advice and see how it changed.
 
+The [first-version rules](09-decision-log.md#dec-045--suggest-tomorrows-practice-from-saved-evidence)
+use a 30-day active-time baseline. A usual practice time describes an observed
+habit. Each saved recommendation keeps its target date and evidence, follows
+the summary’s expiry, export and erasure, and remains available in the language
+in which the summary was saved. Earlier summaries remain readable without new
+recommendations added to them.
+
 ## Boundaries
 
 - Show only the signed-in family's data. Check both languages on phone and
