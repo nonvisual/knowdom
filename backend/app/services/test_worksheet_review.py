@@ -6,8 +6,10 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.repositories.worksheet_review import Worksheet
+from app.services.extraction import extraction_scope
 from app.services.llm.schemas import VisionExtraction
-from app.services.worksheet_review import ReviewRejected, _confirmed_item
+from app.services.llm.worksheet_rows import Transcription
+from app.services.worksheet_review import ReviewRejected, _confirmed_items
 
 
 @given(
@@ -42,9 +44,26 @@ def test_f002_pbt_006_confirm_only_clear_complete_mapped_items(
     )
     if variant != "complete":
         with pytest.raises(ReviewRejected, match="draft_not_confirmable"):
-            _confirmed_item(worksheet)
+            _confirmed_items(worksheet)
     else:
-        confirmed = _confirmed_item(worksheet)
+        confirmed, = _confirmed_items(worksheet)
         assert confirmed.topic_id == "A4"
         assert confirmed.verdict == ("correct" if correct_answer else "incorrect")
         assert confirmed.observed_mark == observed_mark
+
+
+def test_f002_partial_page_preserves_unmarked_mistake() -> None:
+    draft = Transcription.model_validate_json("""{"rows":[
+        {"layout":"inline","operation":"division","operands":[5,0],"answer":null,"mark":"uncertain"},
+        {"layout":"inline","operation":"subtraction","operands":[12,5],"answer":"8","mark":"unmarked"},
+        {"layout":"inline","operation":"addition","operands":[9,3],"answer":null,"mark":"unmarked"}
+    ],"issues":[]}""").draft(extraction_scope("DE-BB", "taxonomy/v0.1"))
+    assert draft.coverage == "incomplete" and "unsupported_layout" in draft.issues
+    worksheet = Worksheet(
+        UUID(int=1), UUID(int=2), "DE-BB", "taxonomy/v0.1", "awaiting_review",
+        "awaiting_parent_review", datetime(2026, 12, 14, tzinfo=UTC), 1, draft.model_dump_json(), None,
+    )
+    row, = _confirmed_items(worksheet)
+    assert row.operands == (12, 5) and row.verdict == "incorrect"
+    with pytest.raises(ReviewRejected):
+        _confirmed_items(worksheet, (row.ordinal,))

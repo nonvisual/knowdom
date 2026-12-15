@@ -120,19 +120,19 @@ concurrent workers) or volume outgrows Postgres queueing.
 
 ### ADR-004 — Scheduling: FSRS on topic mastery
 
-**Decision.** FSRS (open-spaced-repetition) per (kid, topic) mastery state. Rating
+**Decision (updated by [DEC-031](17-worksheet-practice.md)).** FSRS per child,
+topic and operation, separating exact division from division with remainder. Rating
 mapping: failed-after-reveal = Again; correct-after-retry = Hard; correct-first-try =
-Good. Same-day extra-mission attempts record outcomes but do not advance FSRS
-stability or due dates; the first eligible daily review supplies that day's rating.
-FSRS parameters are versioned; scheduling runs in the deterministic core with the
-clock injected.
+Good. Aggregate resolved attempts into one daily rating, taking the hardest
+outcome. The FSRS adapter replays these Berlin calendar dates with explicit
+timestamps, no fuzzing or intraday steps and the locked library defaults.
+The pure planner receives due skills in due-date order.
 
 **Rationale.** Spaced repetition is a solved, boring, testable problem; the LLM never
 schedules (vision doc, principle 3). FSRS is modern and well-tested; SM-2 is the fallback
 if FSRS parameter stability proves problematic.
 
-**Revisit if.** Review signals prove too coarse (then per-skill granularity inside
-topics).
+**Revisit if.** Operation-level review misses specific difficulties.
 
 ### ADR-005 — TLA+ scope: two core specs, honestly framed
 

@@ -66,7 +66,7 @@ def test_f025_rejects_mismatched_release_metadata(
         load_taxonomy("DE-BB", "taxonomy/v0.1")
 
 
-@pytest.mark.parametrize("topic_id", ["A2", "A7", "a4", "A4 "])
+@pytest.mark.parametrize("topic_id", ["A99", "A7", "a4", "A4 "])
 def test_f025_rejects_an_unknown_or_reserved_topic(taxonomy: Taxonomy, topic_id: str) -> None:
     with pytest.raises(KeyError):
         taxonomy.topic(topic_id)
@@ -97,7 +97,7 @@ def test_f025_rejects_malformed_constraints(
 @pytest.mark.parametrize(
     ("updates", "error"),
     [
-        ({"prereqs": ["A1", "A2"]}, "unknown prerequisites.*A2"),
+        ({"prereqs": ["A1", "A99"]}, "unknown prerequisites.*A99"),
         ({"prereqs": ["A1", "A7"]}, "unknown prerequisites.*A7"),
         ({"prereqs": ["A4"]}, "cycle"),
         ({"id": "A1"}, "duplicate topic ID"),

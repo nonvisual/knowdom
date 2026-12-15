@@ -27,14 +27,18 @@ class MissionSummary(BaseModel):
     source_receipt_id: UUID
     practice_date: date
     status: str
-    blocks: tuple[MissionBlock]
+    blocks: tuple[MissionBlock, ...]
 
     @classmethod
     def from_snapshot(cls, snapshot: MissionSnapshot) -> "MissionSummary":
+        groups: dict[str, list[UUID]] = {}
+        for topic, exercise in zip(snapshot.topics, snapshot.exercise_ids, strict=True):
+            groups.setdefault(topic, []).append(exercise)
         return cls(
             mission_id=snapshot.id, source_receipt_id=snapshot.receipt_id,
             practice_date=snapshot.practice_date, status=snapshot.status,
-            blocks=(MissionBlock(topic_id=snapshot.topic_id, exercise_ids=snapshot.exercise_ids),),
+            blocks=tuple(MissionBlock(topic_id=topic, exercise_ids=tuple(ids))
+                         for topic, ids in groups.items()),
         )
 
 

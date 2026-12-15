@@ -9,6 +9,7 @@ from pytest import MonkeyPatch
 from sqlalchemy import Engine
 
 from app.api import create_app
+from app.core.arithmetic import answer_for
 from app.family_data_integration import ERASE, EXPORT
 from app.kid_auth_integration import COOKIE_ORIGIN, GUARD, _code, _pair, _unlock
 from app.numeric_attempt_integration import verify_numeric_attempts
@@ -17,7 +18,9 @@ from app.onboarding_integration import PAYLOAD
 from app.photo_extraction_integration import ScriptedAdapter
 from app.photo_upload_integration import FIXTURE
 from app.repositories.verdict_disputes import exercise_feedback
+from app.services.extraction import extraction_scope
 from app.services.llm.provider import ModelProvider
+from app.services.llm.worksheet_rows import Transcription
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
 from app.services.test_photo_sanitization import synthetic_photo
@@ -191,6 +194,24 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                 **owner, "Idempotency-Key": str(uuid4()),
             }, json=confirmation).status_code == 200
             assert client.get(f"{unrelated_path}/result", headers=owner).json() == {"status": "pending"}
+            mixed_path, mixed_photo = upload(synthetic_photo((7, 42, 31)))
+            mixed = Transcription.model_validate_json("""{"rows":[
+                {"layout":"inline","operation":"division","operands":[13,3],"answer":"4R1","mark":"incorrect"},
+                {"layout":"inline","operation":"addition","operands":[3,4],"answer":"9","mark":"unmarked"},
+                {"layout":"inline","operation":"multiplication","operands":[4,5],"answer":null,"mark":"unmarked"}
+            ],"issues":[]}""").draft(extraction_scope("DE-BB", "taxonomy/v0.1"))
+            extraction.process(family, mixed_photo, ModelProvider(ScriptedAdapter(
+                lambda: mixed.model_dump_json().encode(),
+            )))
+            review = client.get(mixed_path, headers=owner).json()
+            assert review["usable"] == [1, 2] and review["conflicts"] == [1]
+            headers = {**owner, "Idempotency-Key": str(uuid4())}
+            response = client.post(f"{mixed_path}/confirm", headers=headers,
+                                   json={**confirmation, "excluded": [2]})
+            selected, = response.json()["confirmed_items"]
+            assert selected["verdict"] == "correct" and selected["answer"] == "4R1"
+            assert client.post(f"{mixed_path}/confirm", headers=headers, json=confirmation).status_code == 409
+            assert tablet.get(practice_path).json()["status"] == "completed"
             with TestClient(create_app(auth_clock=lambda: now)) as restarted:
                 assert restarted.get(result_path, headers=owner).json() == result.json()
 
@@ -202,6 +223,30 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert client.post(f"{expired_path}/confirm", json=confirmation,
                                headers={**fresh_owner, "Idempotency-Key": str(uuid4())}).status_code == 410
             assert client.get(path, headers=fresh_owner).json()["receipt"] == receipt.model_dump(mode="json")
+            now += timedelta(days=1)
+            fresh_owner = bearer(login(client, email, password).access_token)
+            assert _unlock(tablet, pin) == 200
+            assert tablet.get(practice_path).json()["status"] == "ready"
+            assert start()[0] == 201
+            today = tablet.get(practice_path).json()["mission"]
+            assert {b["topic_id"]: len(b["exercise_ids"]) for b in today["blocks"]} == {"A4": 8, "A3": 4}
+            root = f"{missions_path}/{today['mission_id']}"
+            for index in range(12):
+                prompt = tablet.get(f"{root}/progress").json()["prompt"]
+                params = prompt["parameters"]
+                answer = answer_for(params["operation"], tuple(params["operands"]))
+                endpoint = f"{root}/exercises/{prompt['exercise_id']}/attempts"
+                for phase in range(1, 3 if index == 11 else 2):
+                    submitted = tablet.post(endpoint, headers={**GUARD, "Idempotency-Key": str(uuid4())},
+                                            json={"phase": phase, "answer": "0R0" if index == 11 else answer})
+                    assert submitted.json()["verdict"] == ("incorrect" if index == 11 else "correct")
+            for page in (mixed_path, unrelated_path):
+                assert client.get(f"{page}/result", headers=fresh_owner).json()["mission_id"] == today["mission_id"]
+            exported = client.post(EXPORT, headers=fresh_owner, json={"password": password}).json()
+            latest = exported["missions"][-1]
+            assert len(latest["source_receipt_ids"]) == 2
+            assert [a["review_rating"] for e in latest["exercises"] for a in e["attempts"]
+                    if a["review_rating"]] == ["good", "again"]
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204
             with engine.connect() as connection:
                 assert exercise_feedback(connection) == []

@@ -69,7 +69,7 @@ test("the child waits for confirmation and resumes the same saved mission @F-012
   const saved = await started;
   expect(saved.status()).toBe(201);
   const snapshot: unknown = await saved.json();
-  await expect(kid.getByRole("heading", { name: "Addition practice" })).toBeVisible();
+  await expect(kid.getByRole("heading", { name: "Arithmetic practice" })).toBeVisible();
   const resumed = kid.waitForResponse((response) => response.url().endsWith("/kid/practice"));
   await kid.reload();
   expect(await (await resumed).json()).toMatchObject({ status: "started", mission: snapshot });

@@ -72,11 +72,13 @@ OLLAMA_HOST=127.0.0.1:11435 ollama pull qwen3-vl:8b-instruct
 KNOWDOM_OLLAMA_PORT=11435 uv run --locked knowdom e2e --flow F-027-ollama
 ```
 
+For manual testing see the [worksheet-to-practice flow](docs/17-worksheet-practice.md).
 The flow starts an isolated app and worker, signs in as a synthetic parent,
 and uploads the [pinned synthetic worksheet](docs/fixtures/m1-a4-single-error/worksheet.png).
 The review must show `47 + 28 = 65` and the teacher's incorrect mark. A missing
-model, failed extraction, or different transcription fails the test. The worker
-only sends the pinned worksheet's pixels to local Ollama. The fake remains in
+model, failed extraction, or different transcription fails the test. The local
+Ollama worker accepts custom, identifier-free test pages (up to 64 attempted
+calculations). Only the deterministic fake matches fixture pixels. The fake remains in
 use for the deterministic browser flows.
 
 The command prints the Ollama version, model tag, and digest. Record those

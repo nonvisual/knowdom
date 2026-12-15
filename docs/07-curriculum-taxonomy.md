@@ -68,8 +68,12 @@ pair or ID raises `KeyError`. Callers pass the pair from pilot configuration
 or the topic-bearing record. `Taxonomy.topic(id)` resolves an exact active ID.
 Extraction can read the validated `topics` (IDs, names and keywords); exercise
 consumers read `Topic.m1_numeric` for Zahlenraum and acceptance constraints.
-`A1` and `A3` resolve as prerequisite definitions without M1 exercise
-constraints. The catalog does not authorize exercises for publication.
+For [mixed local practice](17-worksheet-practice.md), A2 covers inline
+addition, subtraction and multiplication; A3 covers division; A4–A6 cover
+the corresponding column layouts. These are selection labels, not evidence
+that a child used a specific method. The mixed verifier supplies exact
+answer constraints for topics without M1 constraints. The catalog does
+not authorize exercises for publication.
 
 ## Authoring process (v0.1, Phase 0)
 

@@ -3,12 +3,11 @@ import { type FormEvent } from "react";
 import type { SnapshotFrom } from "xstate";
 
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatMathNumber } from "../../shared/mathNotation";
+import { formatMathNumber, signs } from "../../shared/mathNotation";
 import { numericRunner } from "./numericRunnerMachine";
 import { VerdictReport } from "./VerdictReport";
 import "./NumericRunner.css";
 
-const plus = "+";
 type RunnerState = SnapshotFrom<typeof numericRunner>;
 
 function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
@@ -33,7 +32,9 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
       return <>
         <p role={state.value === "InvalidAnswer" ? "alert" : "status"}>
           {feedbackMessages[state.value]}
-          {state.value === "Reveal" && revealed && <> <strong>{formatMathNumber(Number(revealed))}</strong></>}
+          {state.value === "Reveal" && revealed && <> <strong>
+            {revealed.split("R").map((part) => formatMathNumber(Number(part))).join(" R ")}
+          </strong></>}
         </p>
         {attempt && <VerdictReport key={attempt} attempt={attempt} mission={state.context.missionId}
           locale={locale} onUnauthorized={onUnauthorized} />}
@@ -74,6 +75,21 @@ function RunnerStatus({ state, locale, onHome, onUnauthorized }: {
   }
 }
 
+function AnswerFields({ division, locale }: { division: boolean; locale: Locale }) {
+  return <>
+    <label className="kd-field kd-field-label">
+      {t(locale, "runner.answer")}
+      <input className="kd-text-input" name="answer" required maxLength={division ? 6 : 32}
+        autoComplete="off" inputMode={division ? "numeric" : "decimal"} />
+    </label>
+    {division && <label className="kd-field kd-field-label">
+      {t(locale, "runner.remainder")}
+      <input className="kd-text-input" name="remainder" required maxLength={5}
+        autoComplete="off" inputMode="numeric" />
+    </label>}
+  </>;
+}
+
 export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
   missionId: string;
   locale: Locale;
@@ -86,33 +102,38 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
   const canAnswer = state.matches("ExercisePrompt") || state.matches("RetryWithHint");
   const advance = () => send({ type: "CONTINUE" });
   const operands = prompt?.parameters.operands.map(formatMathNumber);
+  const operation = prompt?.parameters.operation ?? "addition";
+  const sign = signs[operation];
+  const hints = {
+    addition: t(locale, "runner.hint"), subtraction: t(locale, "runner.subtract"),
+    multiplication: t(locale, "runner.multiply"), division: t(locale, "runner.divide"),
+  };
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const answer = new FormData(form).get("answer");
+    const data = new FormData(form);
+    const answer = data.get("answer");
     if (typeof answer === "string" && answer.trim()) {
-      send({ type: "SUBMIT", answer, key: crypto.randomUUID() });
+      const value = operation === "division" ? `${answer}R${data.get("remainder")}` : answer;
+      send({ type: "SUBMIT", answer: value, key: crypto.randomUUID() });
     }
   }
 
   return (
     <section className="kd-form-stack numeric-runner">
       <h2>{t(locale, "runner.title")}</h2>
-      {operands && <div className="numeric-calculation" role="img" aria-label={operands.join(" + ")}>
-        {operands.map((operand, index) => <div key={index} aria-hidden="true">
-          {index === operands.length - 1 && <span>{plus}</span>}
+      {operands && <div className="numeric-calculation" role="img" aria-label={operands.join(` ${sign} `)}>
+        {prompt?.parameters.layout === "inline" || operation === "division"
+          ? operands.join(` ${sign} `) : operands.map((operand, index) => <div key={index} aria-hidden="true">
+          {index === operands.length - 1 && <span>{sign}</span>}
           {operand}
         </div>)}
       </div>}
-      {state.matches("RetryWithHint") && <p>{t(locale, "runner.hint")}</p>}
+      {state.matches("RetryWithHint") && <p>{hints[operation]}</p>}
       {canAnswer && <form className="kd-form-stack" onSubmit={submit}
         key={`${prompt?.exercise_id}:${prompt?.phase}`}>
-        <label className="kd-field kd-field-label">
-          {t(locale, "runner.answer")}
-          <input className="kd-text-input" name="answer" required maxLength={32}
-            autoComplete="off" inputMode="decimal" />
-        </label>
+        <AnswerFields division={operation === "division"} locale={locale} />
         <button className="kd-button">{t(locale, "runner.submit")}</button>
       </form>}
       <RunnerFeedback state={state} locale={locale} onContinue={advance} onUnauthorized={onUnauthorized} />

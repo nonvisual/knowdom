@@ -44,6 +44,10 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
     await expect(confirm).toBeVisible({ timeout: 500 });
   }).toPass({ timeout: 10_000 });
   await expect(page.getByText("47 + 28 = 65")).toBeVisible();
+  const exclude = page.getByLabel("Exclude from practice");
+  await exclude.check();
+  await expect(confirm).toHaveCount(0);
+  await exclude.uncheck();
   await page.screenshot({ path: testInfo.outputPath("worksheet-review.png"), fullPage: true });
   await confirm.click();
   await expect(page.getByRole("status")).toHaveText("Worksheet confirmed.");

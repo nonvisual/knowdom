@@ -10,14 +10,17 @@ export function useWorksheetReview(
   const [receipt, setReceipt] = useState<Receipt>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const [confirmKeys] = useState(() => new Map<number, string>());
+  const [confirmKeys] = useState(() => new Map<string, string>());
+  const [excluded, setExcluded] = useState<number[]>([]);
   const [discardKey] = useState(() => crypto.randomUUID());
   const confirmed = receipt ?? document?.receipt;
   const revision = document?.draft_revision;
-  const item = document?.draft?.items[0];
-  const canConfirm = document?.draft?.coverage === "complete" && revision != null
-    && item?.legibility === "clear" && item.observed_answer !== null
-    && item.topic_id === "A4" && (item.observed_mark === "correct" || item.observed_mark === "incorrect");
+  const items = document?.draft?.items ?? [];
+  const canConfirm = revision != null && document?.usable.some((id) => !excluded.includes(id));
+
+  function toggle(id: number) {
+    setExcluded((ids) => ids.includes(id) ? ids.filter((row) => row !== id) : [...ids, id]);
+  }
 
   async function run(action: (access: string) => Promise<void>) {
     const access = token();
@@ -40,15 +43,19 @@ export function useWorksheetReview(
   function confirm() {
     if (!canConfirm) return;
     void run(async (access) => {
-      const key = confirmKeys.get(revision) ?? crypto.randomUUID();
-      confirmKeys.set(revision, key);
-      setReceipt(await confirmWorksheet(access, documentId, key, revision));
+      const signature = `${revision}:${excluded.join(",")}`;
+      const key = confirmKeys.get(signature) ?? crypto.randomUUID();
+      confirmKeys.set(signature, key);
+      setReceipt(await confirmWorksheet(access, documentId, key, revision, excluded));
+      setDocument(undefined);
     });
   }
 
   function refresh() {
     void run(async (access) => {
-      setDocument(await readWorksheet(access, documentId));
+      const next = await readWorksheet(access, documentId);
+      if (next.draft_revision !== revision) setExcluded([]);
+      setDocument(next);
     });
   }
 
@@ -59,5 +66,5 @@ export function useWorksheetReview(
     });
   }
 
-  return { document, confirmed, item, canConfirm, busy, error, confirm, refresh, discard };
+  return { document, confirmed, items, excluded, toggle, canConfirm, busy, error, confirm, refresh, discard };
 }

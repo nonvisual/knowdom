@@ -1,9 +1,11 @@
 import json
 from base64 import b64decode
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from PIL import Image
 
 from app.services.llm import ollama
 from app.services.llm.configuration import configured_model_provider
@@ -17,10 +19,13 @@ from app.services.llm.provider import (
 )
 from app.services.llm.schemas import VisionExtraction
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256
+from app.services.llm.worksheet_rows import Transcription
 
 _FIXTURE = Path(__file__).resolve().parents[4] / "docs/fixtures/m1-a4-single-error"
 _MODEL = "local-vision:example"
 _GOLDEN = (_FIXTURE / "extraction.v1.json").read_text()
+_ROWS = """{"rows":[{"layout":"column","operation":"addition","operands":[47,28],
+          "answer":"65","mark":"incorrect"}],"issues":[]}"""
 
 
 @pytest.fixture
@@ -58,15 +63,18 @@ def _extract(page: SanitizedPage) -> VisionExtraction:
 def test_f027_ollama_worker_uses_the_local_model_and_schema(transport: MagicMock) -> None:
     connection = transport.return_value
     response = connection.getresponse.return_value.__enter__.return_value
-    response.read.side_effect = _bodies(_GOLDEN)
-    image = (_FIXTURE / "worksheet.png").read_bytes()
-    assert _extract(SanitizedPage("image/png", image)) == VisionExtraction.model_validate_json(_GOLDEN)
+    response.read.side_effect = _bodies(_ROWS)
+    buffer = BytesIO()
+    Image.new("RGB", (321, 456)).save(buffer, "PNG")
+    image = buffer.getvalue()
+    draft = _extract(SanitizedPage("image/png", image))
+    assert draft.items == VisionExtraction.model_validate_json(_GOLDEN).items
     assert [call.args for call in transport.call_args_list] == [("127.0.0.1", 11435)] * 3
     method, path, body, _ = connection.request.call_args.args
     assert (method, path) == ("POST", "/api/chat")
     request = json.loads(body)
     assert request["model"] == _MODEL
-    assert request["format"] == VisionExtraction.model_json_schema()
+    assert request["format"] == Transcription.model_json_schema()
     assert b64decode(request["messages"][1]["images"][0]) == image
     assert RECEIVED_SHA256.encode() not in body
 
@@ -76,8 +84,9 @@ def test_f027_ollama_worker_uses_the_local_model_and_schema(transport: MagicMock
     [
         ('{"items":[]}', _MODEL, "stop"),
         (_GOLDEN.replace('"A4"', '"A99"'), _MODEL, "stop"),
-        (_GOLDEN, "different:model", "stop"),
-        (_GOLDEN, _MODEL, "length"),
+        (_ROWS, "different:model", "stop"),
+        (_ROWS, _MODEL, "length"),
+        (_ROWS.replace("addition", "division").replace("47,28", "47,0"), _MODEL, "stop"),
         (" " * 4097, _MODEL, "stop"),
     ],
 )
@@ -104,7 +113,7 @@ def test_f027_ollama_missing_or_remote_model_never_receives_image(
     assert [call.args[0] for call in connection.request.call_args_list] == ["GET", "GET"]
 
 
-def test_f027_ollama_wrong_pixels_never_reach_transport(transport: MagicMock) -> None:
+def test_f027_ollama_invalid_image_never_reaches_transport(transport: MagicMock) -> None:
     with pytest.raises(UnsupportedFixture):
         _extract(SanitizedPage("image/png", b"unreviewed fixture"))
     transport.assert_not_called()

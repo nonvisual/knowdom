@@ -60,9 +60,15 @@ class M1ContractTest(unittest.TestCase):
         graph: dict[str, list[str]] = {
             topic["id"]: topic["prereqs"] for topic in taxonomy["topics"]
         }
-        self.assertEqual(3, len(taxonomy["topics"]))
-        self.assertEqual({"A1": [], "A3": [], "A4": ["A1", "A3"]}, graph)
-        self.assertEqual("A4", tuple(TopologicalSorter(graph).static_order())[-1])
+        self.assertEqual(6, len(taxonomy["topics"]))
+        self.assertEqual({
+            "A1": [], "A2": ["A1"], "A3": [], "A4": ["A1", "A3"],
+            "A5": ["A1", "A3"], "A6": ["A2", "A4"],
+        }, graph)
+        order = tuple(TopologicalSorter(graph).static_order())
+        for topic, prerequisites in graph.items():
+            for prerequisite in prerequisites:
+                self.assertLess(order.index(prerequisite), order.index(topic))
 
     def test_boundary_examples_link_worksheet_to_twelve_exercises_and_result(self) -> None:
         examples = json.loads((FIXTURE / "examples.v1.json").read_text())

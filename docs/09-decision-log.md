@@ -721,3 +721,42 @@ Each entry must include:
   [#46](https://github.com/nonvisual/knowdom/issues/46),
   [DEC-009](#dec-009--openai-extraction-provider-for-m1-selected-by-configuration),
   [DEC-010](#dec-010--locally-runnable-m1-with-local-only-email-delivery).
+
+### DEC-030 — Plan practice from a whole worksheet and due history
+
+- **Date / owner:** 2026-12-15, Vladimir Fux, in the [#84](https://github.com/nonvisual/knowdom/issues/84)
+  implementation discussion, following [#82](https://github.com/nonvisual/knowdom/pull/82).
+- **Context:** The pixel allowlist prevented manual local testing; a single
+  calculation cannot represent a page of mixed work.
+- **Options:** Addition only or all four operations; strict priority, equal
+  shares or reserved slots; automatic release or one parent confirmation.
+- **Decision:** Accept custom identifier-free test photos with local Ollama,
+  including mixed addition, subtraction, multiplication and division with
+  remainders. Show calculations and marks together, flag unreadable or
+  unsupported work and retain one confirmation. Automatically choose fresh
+  verified variants from mistakes (6), correct work (4) and due history (2).
+  Redistribute empty slots in that priority order. This initial allocation
+  protects review time without losing focus on mistakes; revisit it later.
+- **Consequences:** Supersedes the single-item local restriction in DEC-028
+  and the single-item practice scope. Fixtures remain test evidence only.
+  Keep the existing photo attestation, deletion, local-only processing,
+  deterministic grading and once-daily topic review rules. No hosted or
+  real-family pilot approval. Human review required.
+
+### DEC-031 — Review rows, combine pages and remember skills
+
+- **Date / owner:** 2026-12-15, Vladimir Fux, [#84](https://github.com/nonvisual/knowdom/issues/84).
+- **Context:** The handwritten test returned plausible but incorrect marks.
+  Selecting only the newest receipt and first answer also lost useful evidence.
+- **Options:** Edit, exclude or retake; prioritize teacher marks or arithmetic;
+  newest, pooled or separate pages; first attempt or whole-block ratings;
+  broad topics or operation-specific review; daily history or waiting.
+- **Decision and rationale:** Adopt the [worksheet flow](17-worksheet-practice.md).
+  Exclusion keeps review short without inventing evidence. Use the whole day's
+  work so early success cannot hide later difficulty. Preserve variant skill,
+  pool new pages, resume unfinished practice and fill quiet days from history.
+- **Consequences:** Supersedes the first-rating policy in ADR-004, all-or-none
+  page review and the single-source constraints of M1. One daily review per
+  child and skill. Use the reference FSRS implementation rather than maintaining
+  a separate algorithm. LLM diagnosis is future work, not a grading authority.
+  Human review required.

@@ -26,6 +26,7 @@ class StoredReceipt:
     confirmed_at: datetime
     next_practice_date: date
     item: str
+    excluded: tuple[int, ...]
 
 
 def load(connection: Connection, family: UUID, document: UUID, now: datetime) -> Worksheet | None:
@@ -46,24 +47,26 @@ def load(connection: Connection, family: UUID, document: UUID, now: datetime) ->
 
 def read_receipt(connection: Connection, family: UUID, document: UUID) -> StoredReceipt | None:
     row = connection.execute(text("""
-        SELECT id, draft_revision, confirmed_at, next_practice_date, CAST(confirmed_item AS text)
+        SELECT id, draft_revision, confirmed_at, next_practice_date, CAST(confirmed_item AS text), excluded
         FROM public.worksheet_receipts WHERE family_id = :family AND document_id = :document
     """), {"family": family, "document": document}).one_or_none()
-    return None if row is None else StoredReceipt(*row)
+    if row is None:
+        return None
+    return StoredReceipt(row[0], row[1], row[2], row[3], row[4], tuple(row.excluded))
 
 
 def create_receipt(
     connection: Connection, family: UUID, document: UUID, revision: int,
-    now: datetime, practice_date: date, item: str,
+    now: datetime, practice_date: date, item: str, excluded: tuple[int, ...],
 ) -> StoredReceipt:
     receipt_id = uuid4()
     connection.execute(text("""
         INSERT INTO public.worksheet_receipts (
-            id, family_id, document_id, draft_revision, confirmed_at, next_practice_date, confirmed_item
-        ) VALUES (:id, :family, :document, :revision, :now, :practice_date, CAST(:item AS jsonb))
+            id, family_id, document_id, draft_revision, confirmed_at, next_practice_date, confirmed_item, excluded
+        ) VALUES (:id, :family, :document, :revision, :now, :practice_date, CAST(:item AS jsonb), :excluded)
     """), {"id": receipt_id, "family": family, "document": document, "revision": revision,
-           "now": now, "practice_date": practice_date, "item": item})
-    return StoredReceipt(receipt_id, revision, now, practice_date, item)
+           "now": now, "practice_date": practice_date, "item": item, "excluded": list(excluded)})
+    return StoredReceipt(receipt_id, revision, now, practice_date, item, excluded)
 
 
 def record_request(

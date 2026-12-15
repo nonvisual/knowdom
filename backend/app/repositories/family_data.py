@@ -44,7 +44,7 @@ def export_json(connection: Connection, family: UUID) -> str:
                     'taxonomy_version', taxonomy_version, 'status', status,
                     'receipt', (
                         SELECT jsonb_build_object(
-                            'id', r.id, 'confirmed_at', r.confirmed_at,
+                            'id', r.id, 'confirmed_at', r.confirmed_at, 'excluded', r.excluded,
                             'next_practice_date', r.next_practice_date, 'confirmed_item', r.confirmed_item
                         )
                         FROM public.worksheet_receipts r WHERE r.document_id = d.id
@@ -68,6 +68,10 @@ def export_json(connection: Connection, family: UUID) -> str:
             'missions', ARRAY(
                 SELECT jsonb_build_object(
                     'id', m.id, 'kid_id', m.kid_id, 'source_receipt_id', m.source_receipt_id,
+                    'source_receipt_ids', ARRAY(
+                        SELECT p.receipt_id FROM public.mission_pages p
+                        WHERE p.mission_id = m.id ORDER BY p.receipt_id
+                    ),
                     'practice_date', m.practice_date, 'status', m.status, 'started_at', m.started_at,
                     'completed_at', m.completed_at,
                     'topic_id', m.topic_id, 'exercises', ARRAY(

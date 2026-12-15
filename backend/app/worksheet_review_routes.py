@@ -10,13 +10,21 @@ from app.auth_errors import AuthError, AuthErrorResponse
 from app.repositories.worksheet_review import StoredReceipt
 from app.services.llm.schemas import VisionExtraction
 from app.services.parent_auth import Principal
-from app.services.worksheet_review import ConfirmedItem, ReviewRejected, WorksheetReview
+from app.services.worksheet_review import (
+    ConfirmedItem,
+    ReviewRejected,
+    WorksheetReview,
+    receipt_items,
+    reviewed_item,
+)
 
 
 class ConfirmWorksheet(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     draft_revision: Annotated[int, Field(ge=1, strict=True)]
+    excluded: Annotated[tuple[Annotated[int, Field(ge=1, le=64, strict=True)], ...],
+                        Field(max_length=64)] = ()
 
 
 class WorksheetReceipt(BaseModel):
@@ -25,7 +33,7 @@ class WorksheetReceipt(BaseModel):
     kid_id: UUID
     confirmed_at: datetime
     next_practice_date: date
-    confirmed_items: tuple[ConfirmedItem]
+    confirmed_items: tuple[ConfirmedItem, ...]
 
 
 class WorksheetResponse(BaseModel):
@@ -35,6 +43,8 @@ class WorksheetResponse(BaseModel):
     photo_status: str
     draft_revision: int | None
     draft: VisionExtraction | None
+    usable: tuple[int, ...]
+    conflicts: tuple[int, ...]
     receipt: WorksheetReceipt | None
     expires_at: datetime
 
@@ -69,7 +79,7 @@ def _receipt(record: StoredReceipt, document: UUID, kid: UUID) -> WorksheetRecei
     return WorksheetReceipt(
         receipt_id=record.receipt_id, document_id=document, kid_id=kid,
         confirmed_at=record.confirmed_at, next_practice_date=record.next_practice_date,
-        confirmed_items=(ConfirmedItem.model_validate_json(record.item),),
+        confirmed_items=receipt_items(record.item),
     )
 
 
@@ -96,7 +106,11 @@ def worksheet_review_router(
         except ReviewRejected as error:
             raise AuthError(error.code) from error
         response.headers["Cache-Control"] = "no-store"
+        usable = [row for item in draft.items if (row := reviewed_item(item)) is not None] if draft else []
         return WorksheetResponse(
+            usable=tuple(row.ordinal for row in usable),
+            conflicts=tuple(row.ordinal for row in usable
+                            if row.observed_mark not in ("unmarked", row.verdict)),
             document_id=document_id, kid_id=worksheet.kid_id,
             status=worksheet.status, photo_status=worksheet.photo_status,
             draft_revision=worksheet.revision, draft=draft,
@@ -114,7 +128,9 @@ def worksheet_review_router(
         key: Annotated[UUID, Header(alias="Idempotency-Key")],
     ) -> WorksheetReceipt:
         try:
-            worksheet, receipt = service.confirm(parent, document_id, key, payload.draft_revision)
+            worksheet, receipt = service.confirm(
+                parent, document_id, key, payload.draft_revision, tuple(sorted(set(payload.excluded))),
+            )
         except ReviewRejected as error:
             raise AuthError(error.code) from error
         response.headers["Cache-Control"] = "no-store"
