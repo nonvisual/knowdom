@@ -94,7 +94,7 @@
   "runner.reveal": "The answer is:",
   "runner.invalid": "Enter a number. Use a comma for decimals.",
   "runner.continue": "Continue",
-  "report.open": "Report this verdict",
+  "report.open": "Something wrong?",
   "report.reason": "What seemed wrong?",
   "report.answer": "I think my answer was correct.",
   "report.wording": "The question was confusing.",

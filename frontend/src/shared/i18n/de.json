@@ -94,7 +94,7 @@
   "runner.reveal": "Die Lösung lautet:",
   "runner.invalid": "Gib eine Zahl ein. Verwende ein Komma für Dezimalzahlen.",
   "runner.continue": "Weiter",
-  "report.open": "Bewertung melden",
+  "report.open": "Stimmt etwas nicht?",
   "report.reason": "Was kam dir falsch vor?",
   "report.answer": "Ich glaube, meine Antwort war richtig.",
   "report.wording": "Die Aufgabe war schwer zu verstehen.",

@@ -166,9 +166,9 @@ test("the child can report a verdict and keep practicing @F-014", async ({
     const total = additionTotal(await calculation.getAttribute("aria-label"));
     await answer.fill(String(total));
     await check.click();
-    await kid.getByText("Report this verdict", { exact: true }).click();
+    await kid.getByText("Something wrong?", { exact: true }).click();
     await kid.getByRole("radio", { name: "The question was confusing." }).check();
-    if (report === 4) await kid.screenshot({ path: testInfo.outputPath("report-reason.png") });
+    if (report === 4) await kid.screenshot({ path: testInfo.outputPath("report-reason.png"), fullPage: true });
     const filed = kid.waitForResponse((response) =>
       response.request().method() === "POST" && response.url().endsWith("/dispute"));
     await kid.getByRole("button", { name: "Send report" }).click();
