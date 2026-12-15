@@ -1,11 +1,12 @@
 # Decision log
 
 Record [human decisions](../AGENTS.md#human-owned-decisions) before implementation.
-Use the next ID, date, owner and issue/PR links. In a few sentences give the
+For new decisions use [individual records](decisions/) with an issue-scoped
+ID (`DEC-I<number>-<slug>`), date, owner and issue/PR links. In a few sentences give the
 problem, alternatives, choice, reason and consequences. Supersede by ID;
 never rewrite an earlier decision.
 
-## Decisions
+## Historical decisions
 
 ### DEC-043 — Trigger independent review from verified CI evidence
 
