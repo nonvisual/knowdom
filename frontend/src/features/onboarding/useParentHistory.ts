@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { RequestError } from "../../api/onboarding";
-import { readCalendar, readSessions, readConfirmed } from "../../api/parentHistory";
+import { readCalendar, readSessions, readConfirmed, readProgress } from "../../api/parentHistory";
 import { readWorksheet } from "../../api/worksheetReview";
 import type { Locale } from "../../shared/i18n/messages";
 
@@ -12,10 +12,12 @@ export type Parent = {
   onUnauthorized: () => void;
 };
 
-function useParentRead<T>(parent: Parent, key: string, read: (access: string) => Promise<T>) {
+function useParentRead<T>(parent: Parent, key: string, read: (access: string) => Promise<T>,
+  updating?: (data: T) => boolean) {
   return useQuery({
     queryKey: ["parent", parent.kidId, key],
     retry: false,
+    refetchInterval: ({ state }) => state.data && updating?.(state.data) ? 1500 : false,
     gcTime: 0,
     queryFn: async () => {
       try {
@@ -36,8 +38,14 @@ export function useSessions(parent: Parent, recent: boolean) {
     (token) => readSessions(token, parent.kidId, recent));
   return { ...query, refetch: () => {
     if (recent) void client.invalidateQueries({ queryKey: ["parent", parent.kidId, "calendar"] });
+    if (recent) void client.invalidateQueries({ queryKey: ["parent", parent.kidId, `progress-${parent.locale}`] });
     return query.refetch();
   } };
+}
+
+export function useProgress(parent: Parent) {
+  return useParentRead(parent, `progress-${parent.locale}`,
+    (token) => readProgress(token, parent.kidId, parent.locale), (data) => data.updating);
 }
 
 export function useConfirmed(parent: Parent) {

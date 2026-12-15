@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
+from app.core.progress import Language, Progress
 from app.repositories.first_mission import MissionStatus
 from app.repositories.parent_result import PracticeDay, PracticeRow
 from app.repositories.worksheet_review import StoredReceipt
@@ -138,6 +139,14 @@ def worksheet_review_router(
         if review is None:
             raise AuthError("not_found")
         return review
+
+    @router.get("/progress")
+    def progress(
+        kid_id: UUID, locale: Language, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)], response: Response,
+    ) -> Progress:
+        response.headers["Cache-Control"] = "no-store"
+        return service.summary(parent, kid_id, locale)
 
     @router.get("/practice-calendar")
     def calendar(

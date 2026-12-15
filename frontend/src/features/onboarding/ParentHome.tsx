@@ -6,6 +6,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import { signs } from "../../shared/mathNotation";
 import { SessionResult, SessionSummary } from "./SessionResult";
 import { PracticeCalendar } from "./PracticeCalendar";
+import { ProgressSummary } from "./ProgressSummary";
 import { TabletSetup } from "./TabletSetup";
 import { useConfirmed, usePreviousPage, useSessions, type Parent } from "./useParentHistory";
 import { WorksheetPhoto } from "./WorksheetPhoto";
@@ -73,6 +74,7 @@ function Results({ parent, history, openHistory }: {
   </section>;
   const list = history ? query.data : query.data.slice(1);
   return <div className={history ? "parent-column" : "parent-grid"}>
+    {!history && <ProgressSummary parent={parent} />}
     {!history && <section className="parent-panel">
       <h2>{t(locale, "parent.latest")}</h2>
       <SessionResult key={latest.mission_id} session={latest} locale={locale} />

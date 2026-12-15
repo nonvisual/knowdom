@@ -246,6 +246,11 @@ test("parent reconciles mixed results after reload, retry and family change @F-0
   for (const lang of ["en", "de"]) {
     await page.goto(`/?lang=${lang}`);
     await expect(page.getByRole("definition")).toHaveText(["10", "1", "1"]);
+    const progress = page.getByRole("region", { name: lang === "en" ? /Practice progress/ : /Übungsfortschritt/ });
+    const success = progress.getByText(lang === "en" ? /Worth celebrating: 11/ : /Feiern: 11/);
+    await expect(success).toBeVisible({ timeout: 45_000 });
+    await success.click();
+    await expect(progress.getByText(lang === "en" ? /11 of 12 exercises/ : /11 von 12 Aufgaben/)).toBeVisible();
     const calendar = page.getByRole("region", { name: /Last 30 days|Letzte 30 Tage/ });
     const days = calendar.getByRole("button");
     await expect(days).toHaveCount(30);
@@ -258,6 +263,7 @@ test("parent reconciles mixed results after reload, retry and family change @F-0
       const main = page.getByRole("main");
       expect(await main.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`dashboard-${lang}-${width}.png`) });
+      await progress.screenshot({ path: testInfo.outputPath(`dashboard-progress-${lang}-${width}.png`) });
       await calendar.screenshot({ path: testInfo.outputPath(`dashboard-calendar-${lang}-${width}.png`) });
     }
   }

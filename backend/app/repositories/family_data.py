@@ -22,6 +22,9 @@ def active_password_hash(
 
 def expire_timing(connection: Connection, now: datetime) -> None:
     connection.execute(text("""
+        DELETE FROM public.progress WHERE created_at <= :now - interval '720 hours'
+    """), {"now": now})
+    connection.execute(text("""
         UPDATE public.mission_attempts SET active_ms = NULL
         WHERE active_ms IS NOT NULL AND submitted_at <= :now - interval '720 hours'
     """), {"now": now})
@@ -71,6 +74,14 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
                     'committed_at', committed_at, 'balance_after', balance_after
                 )
                 FROM public.economy_entry WHERE family_id = :family ORDER BY id
+            ),
+            'progress', ARRAY(
+                SELECT jsonb_build_object('mission_id', p.mission_id, 'locale', p.locale,
+                    'day', p.day, 'created_at', p.created_at, 'observations', p.observations)
+                FROM public.progress p JOIN public.missions m ON m.id = p.mission_id
+                JOIN public.kids k ON k.id = m.kid_id
+                WHERE k.family_id = :family AND p.created_at > :now - interval '720 hours'
+                  AND p.observations IS NOT NULL ORDER BY p.created_at, p.locale
             ),
             'missions', ARRAY(
                 SELECT jsonb_build_object(

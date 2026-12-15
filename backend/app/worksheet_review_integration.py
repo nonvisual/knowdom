@@ -23,6 +23,7 @@ from app.services.llm.provider import ModelProvider
 from app.services.llm.worksheet_rows import Transcription
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
+from app.services.progress import refresh
 from app.services.test_photo_sanitization import synthetic_photo
 from app.test_api import bearer, login
 from app.verdict_dispute_integration import verify_verdict_reports
@@ -154,9 +155,20 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert len(started["exercises"]) == 12
             assert all(e["solution"] is None and not e["answers"] for e in started["exercises"])
             verify_numeric_attempts(tablet, client, mission["id"], owner, password)
+            summary = f"/api/v1/documents/progress?kid_id={kid}&locale="
+            settings = {"KNOWDOM_SUMMARY_PROVIDER": "templates"}
+            assert refresh(engine, lambda: now, settings)
+            german = client.get(summary + "de", headers=owner).json()
+            assert not german["updating"] and german["observations"][0]["total"] == 12
+            assert client.get(summary + "en", headers=owner).json() == {"updating": True, "observations": []}
+            assert refresh(engine, lambda: now, settings)
+            assert client.get(summary + "en", headers=owner).json() == german
+            assert not refresh(engine, lambda: now, settings)
+            assert client.get(summary + "en", headers=other).json() == {"updating": False, "observations": []}
 
             snapshot = client.post(EXPORT, headers=owner, json={"password": password}).json()
             completed, = snapshot["missions"]
+            assert {p["locale"] for p in snapshot["progress"]} == {"de", "en"}
             attempt_ids = [
                 attempt["id"] for exercise in completed["exercises"] for attempt in exercise["attempts"]
             ]
@@ -275,6 +287,8 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert multi["exercises"][-1]["solution"] == answer
             assert multi["exercises"][-1]["answers"] == ["0R0", "0R0"]
             assert multi["active_ms"] is None
+            pending = client.get(summary + "en", headers=fresh_owner).json()
+            assert pending == {**german, "updating": True}
             days = client.get(calendar, headers=fresh_owner).json()
             assert sum(day["sessions"] for day in days) == 2 and days[-1]["active_ms"] is None
             assert [a["review_rating"] for e in latest["exercises"] for a in e["attempts"]
@@ -284,6 +298,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert client.get(history, headers=fresh_owner).json()[-1]["active_ms"] is None
             expired = client.post(EXPORT, headers=fresh_owner, json={"password": password}).json()
             assert expired["missions"][0]["exercises"][0]["attempts"][0]["active_ms"] is None
+            assert expired["progress"] == []
             extraction.sweep()
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204
             with engine.connect() as connection:

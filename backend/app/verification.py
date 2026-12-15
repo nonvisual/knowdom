@@ -86,7 +86,7 @@ def e2e(flow: str) -> None:
         identity = adapter.identity()
         print(f"Ollama {identity.version}; model {identity.model}; digest {identity.digest}", flush=True)
     elif flow in FAKE_WORKER_FLOWS:
-        worker_env = {"KNOWDOM_VISION_PROVIDER": "fake"}
+        worker_env = {"KNOWDOM_VISION_PROVIDER": "fake", "KNOWDOM_SUMMARY_PROVIDER": "templates"}
 
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

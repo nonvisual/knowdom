@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 from PIL import Image
 
+from app.core.progress import Observation
 from app.services.llm import ollama
 from app.services.llm.configuration import configured_model_provider
 from app.services.llm.provider import (
@@ -18,6 +19,7 @@ from app.services.llm.provider import (
     UnsupportedFixture,
 )
 from app.services.llm.schemas import VisionExtraction
+from app.services.llm.summary import prioritize
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256
 from app.services.llm.worksheet_rows import Transcription
 
@@ -48,6 +50,22 @@ def _bodies(content: str, *, model: str = _MODEL, done_reason: str = "stop") -> 
             "message": {"role": "assistant", "content": content},
         }).encode(),
     ]
+
+
+@pytest.mark.parametrize("reply", [
+    '{"indices":[2]}', '{"indices":[2],"claim":"fatigue"}', '{"indices":[42]}',
+    '{"indices":[2,2]}', '{"indices":["2"]}', "not JSON", None,
+])
+def test_f003_only_verified_facts_can_be_prioritized(transport: MagicMock, reply: str | None) -> None:
+    facts = [
+        Observation(kind="solved", count=9, total=12, sessions=1),
+        Observation(kind="days", count=1, total=1, sessions=1),
+        Observation(kind="help", count=4, total=12, sessions=1),
+    ]
+    response = transport.return_value.getresponse.return_value.__enter__.return_value
+    response.read.side_effect = _bodies(reply) if reply else OSError()
+    result = prioritize(facts, "en", {"KNOWDOM_OLLAMA_MODEL": "vision:other", "KNOWDOM_SUMMARY_MODEL": _MODEL})
+    assert result == ([facts[0], facts[2], facts[1]] if reply == '{"indices":[2]}' else facts)
 
 
 def _extract(page: SanitizedPage) -> VisionExtraction:

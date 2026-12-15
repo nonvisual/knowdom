@@ -72,7 +72,7 @@ class OllamaIdentity:
     version: str
 
 
-class OllamaVisionAdapter:
+class LocalOllama:
     def __init__(self, env: Mapping[str, str]) -> None:
         self._model = env.get("KNOWDOM_OLLAMA_MODEL", DEFAULT_MODEL)
         port = env.get("KNOWDOM_OLLAMA_PORT", "11434")
@@ -101,6 +101,30 @@ class OllamaVisionAdapter:
                 return OllamaIdentity(model.name, model.digest, version)
         raise ProviderUnavailable("The selected Ollama model is not installed locally.")
 
+    def _request(
+        self, method: str, path: str, body: bytes | None = None, *, timeout: int = 5,
+    ) -> bytes:
+        connection = HTTPConnection("127.0.0.1", self._port, timeout=timeout)
+        try:
+            connection.request(method, path, body, {"Content-Type": "application/json"})
+            with connection.getresponse() as response:
+                status = response.status
+                if status in (408, 429) or 500 <= status < 600:
+                    raise TransientProviderError("Local Ollama is temporarily unavailable.")
+                if status != 200:
+                    raise ProviderUnavailable("Local Ollama rejected the request.")
+                if response.getheader("Content-Encoding", "identity") != "identity":
+                    return b""
+                raw = response.read(_MAX_HTTP_BODY_BYTES + 1)
+                return raw if len(raw) <= _MAX_HTTP_BODY_BYTES and not response.length else b""
+        except (OSError, HTTPException):
+            pass
+        finally:
+            connection.close()
+        raise TransientProviderError("Local Ollama transport failed.")
+
+
+class OllamaVisionAdapter(LocalOllama):
     def extract(
         self,
         page: SanitizedPage,
@@ -140,24 +164,16 @@ class OllamaVisionAdapter:
         except ValueError:
             return b""
 
-    def _request(
-        self, method: str, path: str, body: bytes | None = None, *, timeout: int = 5,
-    ) -> bytes:
-        connection = HTTPConnection("127.0.0.1", self._port, timeout=timeout)
-        try:
-            connection.request(method, path, body, {"Content-Type": "application/json"})
-            with connection.getresponse() as response:
-                status = response.status
-                if status in (408, 429) or 500 <= status < 600:
-                    raise TransientProviderError("Local Ollama is temporarily unavailable.")
-                if status != 200:
-                    raise ProviderUnavailable("Local Ollama rejected the request.")
-                if response.getheader("Content-Encoding", "identity") != "identity":
-                    return b""
-                raw = response.read(_MAX_HTTP_BODY_BYTES + 1)
-                return raw if len(raw) <= _MAX_HTTP_BODY_BYTES and not response.length else b""
-        except (OSError, HTTPException):
-            pass
-        finally:
-            connection.close()
-        raise TransientProviderError("Local Ollama transport failed.")
+
+class OllamaSummary(LocalOllama):
+    def select(self, prompt: str, schema: type[BaseModel]) -> str:
+        model = self.identity().model
+        body = json.dumps({
+            "model": model, "stream": False, "think": False, "format": schema.model_json_schema(),
+            "options": {"temperature": 0, "num_predict": 128},
+            "messages": [{"role": "user", "content": prompt}],
+        }).encode("ascii")
+        result = _Completion.model_validate_json(self._request("POST", "/api/chat", body, timeout=30))
+        if result.model != model:
+            raise ProviderUnavailable("Unexpected summary model.")
+        return result.message.content

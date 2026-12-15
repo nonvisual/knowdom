@@ -7,6 +7,22 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-036 — Let Ollama prioritize verified parent observations
+
+2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91)
+
+For DEC-033 stage three, let a separately configurable summary model (same
+as vision for local tests) select verified observations instead of writing
+prose. Render facts and explanations from German and English templates so
+unsupported claims cannot reach parents. Fall back to the app's ordering.
+Celebrate from session one. Prefer conservative evidence over early signals:
+require three matching errors across two sessions for recurrence and at
+least ten comparable exercises across three sessions per group plus a
+20 percentage point first-try gap for comparisons. Never diagnose causes.
+Keep dated summaries and supporting counts for 30 rather than 90 days
+from creation to limit retained history. Export and erase them with the
+family. DEC-035 still applies to raw times.
+
 ### DEC-035 — Keep active practice durations for 30 days
 
 2026-12-15 · Vladimir Fux · [#90](https://github.com/nonvisual/knowdom/issues/90)

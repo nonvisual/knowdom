@@ -1,9 +1,11 @@
 import asyncio
 import logging
+import os
 from datetime import UTC, datetime
 from uuid import UUID
 
 from procrastinate import App, PsycopgConnector
+from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.migrations import migration_heads
@@ -16,6 +18,7 @@ from app.repositories.database import (
 from app.repositories.photo_upload import EXTRACTION_QUEUE, EXTRACTION_TASK
 from app.services.extraction import synthetic_worker_provider
 from app.services.photo_extraction import PhotoExtraction
+from app.services.progress import refresh
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +35,19 @@ async def _sweep_until_stopped(extraction: PhotoExtraction, stopped: asyncio.Eve
             logger.warning("Photo cleanup is temporarily unavailable")
         try:
             await asyncio.wait_for(stopped.wait(), timeout=5)
+        except TimeoutError:
+            pass
+
+
+async def _summaries(engine: Engine, stopped: asyncio.Event) -> None:
+    while not stopped.is_set():
+        try:
+            if await asyncio.to_thread(refresh, engine, _utc_clock, os.environ):
+                continue
+        except SQLAlchemyError:
+            logger.warning("Progress refresh is temporarily unavailable")
+        try:
+            await asyncio.wait_for(stopped.wait(), timeout=1)
         except TimeoutError:
             pass
 
@@ -68,6 +84,7 @@ async def run_worker(url: str) -> None:
     try:
         async with app.open_async(), asyncio.TaskGroup() as tasks:
             tasks.create_task(_sweep_until_stopped(extraction, stopped))
+            tasks.create_task(_summaries(engine, stopped))
             try:
                 logger.info("Starting the Procrastinate worker")
                 await app.run_worker_async(queues=queues, concurrency=1, shutdown_graceful_timeout=5)

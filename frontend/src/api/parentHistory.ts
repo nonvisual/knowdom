@@ -50,3 +50,18 @@ export async function readCalendar(token: string, kid: Kid) {
   const day = z.object({ day: z.iso.date(), sessions: z.int().nonnegative(), active_ms: duration });
   return z.array(day).length(30).parse(await load(calendar, token, { kid_id: kid }));
 }
+
+const observation = z.object({
+  kind: z.enum(["solved", "finished", "first", "help", "offOne", "offTen", "remainder",
+    "improved", "declined", "endingUp", "endingDown", "days", "morning", "afternoon",
+    "evening", "seconds"]),
+  operation: operation.nullable(),
+  count: z.int().nonnegative(), total: z.int().positive(), sessions: z.int().positive(),
+  previous: duration, previous_total: duration, previous_sessions: duration,
+});
+export type Observation = z.infer<typeof observation>;
+
+export async function readProgress(token: string, kid: Kid, locale: "de" | "en") {
+  const result = await load("/api/v1/documents/progress", token, { kid_id: kid, locale });
+  return z.object({ updating: z.boolean(), observations: z.array(observation) }).parse(result);
+}
