@@ -135,6 +135,8 @@ export interface Schemas2 {
             exercise_id: string;
             /** Phase */
             phase: number;
+            /** Remaining */
+            remaining: number;
             parameters: components["schemas"]["ArithmeticDraft"];
         };
         /** OnboardingRequest */

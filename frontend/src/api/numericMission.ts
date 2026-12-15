@@ -12,6 +12,7 @@ const phase = z.union([z.literal(1), z.literal(2)]);
 const reward = z.object({ amount: z.int().nonnegative(), balance_after: z.int().nonnegative() });
 const prompt = z.object({
   exercise_id: z.uuid(),
+  remaining: z.int().min(1).max(12).optional(),
   phase,
   parameters: z.object({
     layout: z.enum(["column", "inline"]), operation, operands,

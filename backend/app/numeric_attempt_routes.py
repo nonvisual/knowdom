@@ -25,6 +25,7 @@ class SubmitAnswer(BaseModel):
 class NumericPrompt(BaseModel):
     exercise_id: UUID
     phase: int
+    remaining: int
     parameters: ArithmeticDraft
 
 
@@ -46,6 +47,7 @@ class MissionProgress(BaseModel):
             status=progress.status,
             prompt=None if prompt is None else NumericPrompt(
                 exercise_id=prompt.exercise_id, phase=prompt.phase,
+                remaining=prompt.remaining,
                 parameters=ArithmeticDraft.model_validate_json(prompt.parameters),
             ),
             reward=None if reward is None else CommittedReward(

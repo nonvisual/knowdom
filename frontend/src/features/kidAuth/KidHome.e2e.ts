@@ -72,6 +72,15 @@ test("the child waits for confirmation and resumes the same saved mission @F-012
   expect(await (await resumed).json()).toMatchObject({ status: "started", mission: snapshot });
   await expect(kid.getByText("Practice saved. Exercises: 12")).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-resumed.png") });
+  await kid.route("**/missions/*/progress", async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const legacy = JSON.parse(body, (key, value: unknown) => key === "remaining" ? undefined : value);
+    await route.fulfill({ response, json: legacy });
+  }, { times: 1 });
+  await kid.getByRole("button", { name: "Continue practice" }).click();
+  await expect(kid.getByLabel("Your answer", { exact: true })).toBeEditable();
+  await expect(kid.getByRole("progressbar")).toHaveCount(0);
 });
 
 function additionTotal(calculation: string | null) {
@@ -109,12 +118,14 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   await expect(calculation).toHaveAttribute("aria-label", first ?? "");
   await expect(answer).toHaveValue("");
   await expect(kid.getByText(/Carry any tens/)).toBeVisible();
+  await expect(kid.getByText("0 done · 12 left")).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("runner-retry.png") });
 
   await answer.fill("0");
   await submit.click();
   const germanNumber = new Intl.NumberFormat("de-DE");
   await expect(kid.getByText(`The answer is: ${germanNumber.format(additionTotal(first))}`)).toBeVisible();
+  await expect(kid.getByText("1 done · 11 left")).toBeVisible();
   await expect(reward).toHaveCount(0);
   await kid.screenshot({ path: testInfo.outputPath("runner-reveal.png") });
   await next.click();
@@ -130,6 +141,7 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   }
 
   await expect(reward).toBeVisible();
+  await expect(kid.getByText("12 done · 0 left")).toBeVisible();
   await expect(reward).toHaveCSS("opacity", "1");
   const earned = Number((await reward.textContent())?.split(": ")[1]);
   expect(earned).toBeGreaterThan(0);

@@ -75,19 +75,38 @@ function RunnerStatus({ state, locale, onHome, onUnauthorized }: {
   }
 }
 
+function PracticeCount({ state, locale }: { state: RunnerState; locale: Locale }) {
+  const saved = state.context.verdict?.progress ?? state.context.progress;
+  const left = saved?.status === "completed" ? 0 : saved?.prompt?.remaining;
+  if (left === undefined) return null;
+  const done = 12 - left;
+  return <div className="practice-count">
+    <span aria-live="polite">{t(locale, "runner.count")
+      .replace("{done}", String(done)).replace("{left}", String(left))}</span>
+    <progress max={12} value={done} aria-label={t(locale, "runner.title")} />
+  </div>;
+}
+
 function AnswerFields({ division, locale }: { division: boolean; locale: Locale }) {
-  return <>
+  if (division) return (
+    <>
+      <div className="division-answer">
+        <input aria-label={t(locale, "runner.answer")} name="answer" required maxLength={6}
+          autoComplete="off" inputMode="numeric" enterKeyHint="next" />
+        <span aria-hidden="true">{t(locale, "runner.r")}</span>
+        <input aria-label={t(locale, "runner.remainder")} name="remainder" required maxLength={5}
+          autoComplete="off" inputMode="numeric" />
+      </div>
+      <small>{t(locale, "runner.noRemainder")}</small>
+    </>
+  );
+  return (
     <label className="kd-field kd-field-label">
       {t(locale, "runner.answer")}
-      <input className="kd-text-input" name="answer" required maxLength={division ? 6 : 32}
-        autoComplete="off" inputMode={division ? "numeric" : "decimal"} />
+      <input className="kd-text-input" name="answer" required maxLength={32}
+        autoComplete="off" inputMode="decimal" />
     </label>
-    {division && <label className="kd-field kd-field-label">
-      {t(locale, "runner.remainder")}
-      <input className="kd-text-input" name="remainder" required maxLength={5}
-        autoComplete="off" inputMode="numeric" />
-    </label>}
-  </>;
+  );
 }
 
 export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
@@ -123,6 +142,7 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
   return (
     <section className="kd-form-stack numeric-runner">
       <h2>{t(locale, "runner.title")}</h2>
+      <PracticeCount state={state} locale={locale} />
       {operands && <div className="numeric-calculation" role="img" aria-label={operands.join(` ${sign} `)}>
         {prompt?.parameters.layout === "inline" || operation === "division"
           ? operands.join(` ${sign} `) : operands.map((operand, index) => <div key={index} aria-hidden="true">

@@ -34,6 +34,7 @@ class Prompt:
     exercise_id: UUID
     parameters: str
     phase: int
+    remaining: int
 
 
 @dataclass(frozen=True)
@@ -72,7 +73,8 @@ def mission_status(connection: Connection, family: UUID, kid: UUID, mission: UUI
 
 def prompt(connection: Connection, mission: UUID) -> Prompt | None:
     row = connection.execute(text("""
-        SELECT e.id, CAST(e.parameters AS text), CASE WHEN a.id IS NULL THEN 1 ELSE 2 END
+        SELECT e.id, CAST(e.parameters AS text), CASE WHEN a.id IS NULL THEN 1 ELSE 2 END,
+               count(*) OVER ()
         FROM public.mission_exercises e
         LEFT JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
         WHERE e.mission_id = :mission AND (a.id IS NULL OR a.verdict = 'incorrect')
