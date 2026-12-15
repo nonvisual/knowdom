@@ -61,6 +61,7 @@ def main() -> int:
         ],
     )
     commands.add_parser("audit", help="scan Git history and locked dependencies")
+    commands.add_parser("compare-worksheet", help="compare local vision with the pinned handwritten transcript")
     commands.add_parser("api-types", help="regenerate frontend types from the FastAPI OpenAPI schema")
     fixtures = commands.add_parser("check-fixtures", help="prove verification stages reject isolated fixtures")
     fixtures.add_argument("group", choices=["fast", "audit", "browser"])
@@ -166,6 +167,10 @@ def main() -> int:
                 verify_exercises()
             case "e2e":
                 e2e(args.flow)
+            case "compare-worksheet":
+                from app.services.llm.worksheet_benchmark import compare_worksheet
+
+                compare_worksheet()
             case "tlc":
                 tlc(args.negative)
             case "audit":

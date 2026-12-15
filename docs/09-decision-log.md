@@ -721,3 +721,21 @@ Each entry must include:
   [#46](https://github.com/nonvisual/knowdom/issues/46),
   [DEC-009](#dec-009--openai-extraction-provider-for-m1-selected-by-configuration),
   [DEC-010](#dec-010--locally-runnable-m1-with-local-only-email-delivery).
+
+### DEC-029 — Benchmark transcription on the approved handwritten example
+
+- **Date:** 2026-12-15
+- **Decision owner:** Vladimir Fux (maintainer, in the #45 follow-up discussion).
+- **Context:** The synthetic single addition verifies the upload flow but does not
+  reveal how models handle multiple handwritten answers and correction marks.
+- **Options considered:** Keep only the synthetic image; publish the supplied
+  examples; or use only the authorized, AI-generated worksheet with handwriting.
+- **Decision and rationale:** Use only `example2` as a repository fixture with a
+  reference transcript. The maintainer confirmed the visible photo contains no
+  private information and directed removal of camera metadata before publication.
+  Exclude `example1`, which reproduces a publisher's worksheet.
+- **Consequences:** This is a fixed fixture for local model comparison. It does
+  not change the app's one-item extraction contract, retention rules, or hosted
+  inference approval. The reference records visible answers and marks, not grades.
+- **References:** [#45](https://github.com/nonvisual/knowdom/issues/45),
+  [synthetic browser flow PR](https://github.com/nonvisual/knowdom/pull/82).

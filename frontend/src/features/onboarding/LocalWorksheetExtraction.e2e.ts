@@ -20,19 +20,39 @@ test("Ollama transcribes the written answer and red cross into parent review @F-
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
-  await page.getByLabel("Take or choose a worksheet photo").setInputFiles({
-    name: "worksheet.png", mimeType: "image/png", buffer: image,
-  });
-  await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
-  await page.getByRole("button", { name: "Approve and upload" }).click();
 
+  const choose = page.getByLabel("Take or choose a worksheet photo");
+  const attest = page.getByRole("checkbox", { name: /whole page is visible and legible/ });
+  const approve = page.getByRole("button", { name: "Approve and upload" });
   const refresh = page.getByRole("button", { name: "Check for draft" });
   const review = page.locator("section").filter({ has: refresh }).last();
-  const outcome = review.getByRole("heading", { name: "Review the extracted calculation" })
-    .or(review.getByText("This draft is no longer available.", { exact: false }));
+  const unavailable = review.getByText("This draft is no longer available.", { exact: false });
+  const heading = review.getByRole("heading", { name: "Review the extracted calculation" });
+  const nonWorksheet = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 100;
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await choose.setInputFiles({
+    name: "not-a-worksheet.png", mimeType: "image/png", buffer: Buffer.from(nonWorksheet, "base64"),
+  });
+  await attest.check();
+  await approve.click();
   await expect(async () => {
     await refresh.click();
-    await expect(outcome).toBeVisible({ timeout: 500 });
+    await expect(unavailable).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  await expect(heading).toHaveCount(0);
+  await expect(review.getByRole("button", { name: "Confirm worksheet" })).toHaveCount(0);
+  await review.screenshot({ path: testInfo.outputPath("ollama-rejected-photo.png") });
+  await page.getByRole("button", { name: "Discard and take a new photo" }).click();
+
+  await choose.setInputFiles({ name: "worksheet.png", mimeType: "image/png", buffer: image });
+  await attest.check();
+  await approve.click();
+  await expect(async () => {
+    await refresh.click();
+    await expect(heading.or(unavailable)).toBeVisible({ timeout: 500 });
   }).toPass({ timeout: 280_000, intervals: [1_000, 2_000, 5_000] });
   await expect(review.getByText("47 + 28 = 65", { exact: true })).toBeVisible();
   await expect(review.getByText("Marked incorrect on the worksheet.", { exact: true })).toBeVisible();

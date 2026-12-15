@@ -71,7 +71,7 @@ class OllamaIdentity:
     version: str
 
 
-class OllamaVisionAdapter:
+class OllamaClient:
     def __init__(self, env: Mapping[str, str]) -> None:
         self._model = env.get("KNOWDOM_OLLAMA_MODEL", DEFAULT_MODEL)
         port = env.get("KNOWDOM_OLLAMA_PORT", "11434")
@@ -100,35 +100,19 @@ class OllamaVisionAdapter:
                 return OllamaIdentity(model.name, model.digest, version)
         raise ProviderUnavailable("The selected Ollama model is not installed locally.")
 
-    def extract(
-        self,
-        page: SanitizedPage,
-        *,
-        received_sha256: str,
-        scope: ExtractionScope,
-        repair: bool,
+    def transcribe(
+        self, image: bytes, *, instructions: str, context: str, schema: Mapping[str, object],
     ) -> bytes:
-        if not matches_fixture_pixels(page):
-            raise UnsupportedFixture("Local Ollama extraction requires the pinned synthetic worksheet.")
         identity = self.identity()
-        instructions = _INSTRUCTIONS
-        if repair:
-            instructions += " Recheck every field against the extraction schema and scope."
-        context = json.dumps({
-            "schema_version": "vision-extraction.v1",
-            "curriculum_id": scope.curriculum_id,
-            "taxonomy_version": scope.taxonomy_version,
-            "topics": dict(scope.topics),
-        })
         body = json.dumps({
             "model": identity.model,
             "stream": False,
             "think": False,
-            "format": VisionExtraction.model_json_schema(),
+            "format": dict(schema),
             "options": {"temperature": 0, "num_predict": 1024},
             "messages": [
                 {"role": "system", "content": instructions},
-                {"role": "user", "content": context, "images": [b64encode(page.content).decode("ascii")]},
+                {"role": "user", "content": context, "images": [b64encode(image).decode("ascii")]},
             ],
         }).encode("ascii")
         raw = self._request("POST", "/api/chat", body, timeout=90)
@@ -159,3 +143,32 @@ class OllamaVisionAdapter:
         finally:
             connection.close()
         raise TransientProviderError("Local Ollama transport failed.")
+
+
+class OllamaVisionAdapter:
+    def __init__(self, env: Mapping[str, str]) -> None:
+        self._client = OllamaClient(env)
+
+    def extract(
+        self,
+        page: SanitizedPage,
+        *,
+        received_sha256: str,
+        scope: ExtractionScope,
+        repair: bool,
+    ) -> bytes:
+        if not matches_fixture_pixels(page):
+            raise UnsupportedFixture("Local Ollama extraction requires the pinned synthetic worksheet.")
+        instructions = _INSTRUCTIONS
+        if repair:
+            instructions += " Recheck every field against the extraction schema and scope."
+        context = json.dumps({
+            "schema_version": "vision-extraction.v1",
+            "curriculum_id": scope.curriculum_id,
+            "taxonomy_version": scope.taxonomy_version,
+            "topics": dict(scope.topics),
+        })
+        return self._client.transcribe(
+            page.content, instructions=instructions, context=context,
+            schema=VisionExtraction.model_json_schema(),
+        )

@@ -72,7 +72,7 @@ def check_frontend() -> None:
 
 def e2e(flow: str) -> None:
     from app.onboarding_browser import onboarding_browser
-    from app.services.llm.ollama import OllamaVisionAdapter
+    from app.services.llm.ollama import OllamaClient
 
     worker_env = None
     if flow == OLLAMA_FLOW:
@@ -81,8 +81,8 @@ def e2e(flow: str) -> None:
             if key in os.environ
         }
         worker_env["KNOWDOM_VISION_PROVIDER"] = "ollama"
-        adapter = OllamaVisionAdapter(worker_env)
-        identity = adapter.identity()
+        client = OllamaClient(worker_env)
+        identity = client.identity()
         print(f"Ollama {identity.version}; model {identity.model}; digest {identity.digest}", flush=True)
     elif flow in FAKE_WORKER_FLOWS:
         worker_env = {"KNOWDOM_VISION_PROVIDER": "fake"}
@@ -107,7 +107,7 @@ def e2e(flow: str) -> None:
         )
         env.update(browser_env)
         subprocess.run(["npm", "--prefix", "frontend", "run", "test:browser"], env=env, check=True)
-    if flow == OLLAMA_FLOW and adapter.identity() != identity:
+    if flow == OLLAMA_FLOW and client.identity() != identity:
         raise RuntimeError("The Ollama installation changed during the browser run.")
 
 
