@@ -7,6 +7,27 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-044 — Reward new, mixed and repeat practice and resume across midnight
+
+2026-12-15 · Vladimir Fux · [#88](https://github.com/nonvisual/knowdom/issues/88)
+
+Supersedes DEC-016's base rates and the extra-mission expiry rule. To let
+children keep practising without another upload, reward the material used
+rather than mission order. A confirmed page is new in the first mission
+that uses it. Award 10 base coins for all-new pages, 7 for a mix of new
+and previously used pages (rather than the full new rate), and 5 for
+review, including repeats. Keep DEC-016's bonuses and rounding. Grant once
+per mission against the shared 40-coin Berlin completion-day cap; practice
+continues without limit after the cap.
+
+Resume both daily and extra missions with their original identity across
+Berlin midnight instead of dropping unfinished extras. Only daily missions
+advance scheduling, at most once per skill on the original mission day,
+so finishing yesterday's work does not consume today's review. Include
+newly confirmed pages in the next eligible mission, even that same day.
+Show the latest completed linked mission on a worksheet rather than the
+first; keep every session in history.
+
 ### DEC-043 — Trigger independent review from verified CI evidence
 
 2026-12-15 · Vladimir Fux · [#117](https://github.com/nonvisual/knowdom/issues/117) · [M1a](https://github.com/nonvisual/knowdom/issues/111)

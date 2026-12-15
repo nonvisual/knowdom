@@ -1,4 +1,4 @@
-import type { Observation } from "../../api/parentHistory";
+import type { Observation, Session } from "../../api/parentHistory";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { useProgress, type Parent } from "./useParentHistory";
 
@@ -59,9 +59,9 @@ function Finding({ item, locale }: { item: Observation; locale: Locale }) {
   </details>;
 }
 
-export function ProgressSummary({ parent, completedDate }: { parent: Parent; completedDate?: string }) {
+export function ProgressSummary({ parent, completed }: { parent: Parent; completed?: Session }) {
   const { locale } = parent;
-  const query = useProgress(parent, completedDate);
+  const query = useProgress(parent, completed);
   const items = query.data?.observations ?? [];
   if (!items.length && !query.updating && !query.isError) return null;
   return <section className="parent-panel parent-insights" aria-label={t(locale, "progress.title")}>

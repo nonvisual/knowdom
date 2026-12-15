@@ -18,6 +18,8 @@ from app.photo_upload_integration import (
 )
 from app.postgres_fixture import isolated_postgres
 from app.progress_integration import verify_progress_upgrade, verify_progress_window
+from app.repeat_practice_integration import verify_repeat_practice
+from app.repeat_practice_migration_integration import verify_repeat_practice_roundtrip
 from app.services.test_economy import run_economy_postgres
 from app.test_api import verify_parent_auth_postgres
 from app.worksheet_review_integration import verify_worksheet_review_postgres
@@ -50,9 +52,11 @@ def run_postgres_smoke() -> None:
         verify_kid_auth_postgres(first)
         verify_family_data_postgres(first)
         verify_worksheet_review_postgres(first)
+        verify_repeat_practice(first)
         verify_photo_upload_postgres(first)
         verify_photo_extraction_postgres(first, first_env)
         verify_photo_retention_upgrade(second)
+        verify_repeat_practice_roundtrip(second)
         verify_progress_upgrade(second)
         verify_progress_window(second)
         verify_photo_backup(first_env, second, second_env)

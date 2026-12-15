@@ -18,7 +18,7 @@ from app.core.economy.ledger import (
     StarterGrant,
     TreasuryScope,
 )
-from app.core.economy.policy import RewardPolicy, compensation_amount
+from app.core.economy.policy import PracticeMaterial, RewardPolicy, compensation_amount
 from app.determinism import frozen_clock
 from app.repositories import economy
 from app.services.economy import Treasury
@@ -33,6 +33,9 @@ DAY_CLOCK = frozen_clock(BEFORE_MIDNIGHT)
 )
 def test_pbt_019_invalid_policy_terms_are_rejected(field: str, change: int) -> None:
     policy = RewardPolicy()
+    if (field, change) == ("version", 1):
+        assert replace(policy, version=2) == RewardPolicy(version=2)
+        return
     with pytest.raises(ValueError, match="approved version"):
         replace(policy, **{field: getattr(policy, field) + change})
 
@@ -51,6 +54,21 @@ def test_pbt_019_approved_policy_applies_bonus_rounding_and_cap(
     )
     assert grant == min(expected[min(mistakes, 2)], 40 - earned_today)
 
+
+@given(
+    material=st.sampled_from(("new", "mixed", "review")),
+    sequence=st.integers(min_value=1),
+    mistakes=st.integers(min_value=0, max_value=5),
+    earned_today=st.integers(min_value=0, max_value=40),
+)
+def test_f024_pbt_019_dec_043_grants_follow_material_not_order(
+    material: PracticeMaterial, sequence: int, mistakes: int, earned_today: int,
+) -> None:
+    expected = {"new": (15, 11, 10), "mixed": (11, 8, 7), "review": (8, 6, 5)}
+    grant = RewardPolicy(version=2).mission_reward(
+        sequence=sequence, material=material, mistakes=mistakes, earned_today=earned_today,
+    )
+    assert grant == min(expected[material][min(mistakes, 2)], 40 - earned_today)
 
 @given(st.lists(st.tuples(st.integers(min_value=0), st.integers(min_value=1))))
 def test_pbt_009_compensation_respects_balance_and_does_not_restore_cap(

@@ -3,6 +3,8 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from app.core.economy.policy import PracticeMaterial
+
 
 class Cause(StrEnum):
     STARTER = "starter"
@@ -26,6 +28,7 @@ class MissionGrant:
     mission_id: UUID
     sequence: int
     mistakes: int
+    material: PracticeMaterial | None = None
 
 
 @dataclass(frozen=True)

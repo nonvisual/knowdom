@@ -1,5 +1,6 @@
 import { assign, fromPromise, setup } from "xstate";
 
+import { startPractice } from "../../api/firstMission";
 import {
   readNumericMission, submitNumericAnswer,
   type MissionProgress, type NumericPrompt, type NumericVerdict,
@@ -18,6 +19,7 @@ type RunnerContext = {
 type RunnerEvent =
   | ({ type: "SUBMIT" } & Submission)
   | { type: "CONTINUE" }
+  | { type: "PRACTISE_AGAIN" }
   | { type: "RELOAD" }
   | { type: "RETRY_REQUEST" };
 
@@ -32,6 +34,7 @@ export const numericRunner = setup({
     input: {} as { missionId: string },
   },
   actors: {
+    start: fromPromise(() => startPractice()),
     load: fromPromise(({ input }: { input: string }) => readNumericMission(input)),
     submit: fromPromise(({ input }: { input: { missionId: string; pending?: Pending } }) => {
       if (!input.pending) throw new Error("Missing pending answer.");
@@ -129,8 +132,28 @@ export const numericRunner = setup({
       on: { RETRY_REQUEST: "VerdictPending", RELOAD: { target: "MissionBriefing", actions: "clearFeedback" } },
     },
     LoadFailed: { on: { RELOAD: "MissionBriefing" } },
-    RewardMoment: {},
-    MissionComplete: { always: { target: "RewardMoment", guard: "hasReward" } },
+    RewardMoment: { on: { PRACTISE_AGAIN: "StartingPractice" } },
+    MissionComplete: {
+      always: { target: "RewardMoment", guard: "hasReward" },
+      on: { PRACTISE_AGAIN: "StartingPractice" },
+    },
+    StartingPractice: {
+      invoke: {
+        src: "start",
+        onDone: {
+          target: "MissionBriefing",
+          actions: assign({
+            missionId: ({ event }) => event.output.mission_id,
+            progress: undefined, animateReward: undefined, pending: undefined, verdict: undefined,
+          }),
+        },
+        onError: [
+          { target: "Locked", guard: ({ event }) => authFailure(event.error) },
+          { target: "StartFailed" },
+        ],
+      },
+    },
+    StartFailed: { on: { PRACTISE_AGAIN: "StartingPractice" } },
     Unavailable: {},
     Locked: { entry: assign({ progress: undefined, verdict: undefined, pending: undefined }) },
   },

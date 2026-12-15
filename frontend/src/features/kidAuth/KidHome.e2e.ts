@@ -6,6 +6,7 @@ import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 import { expect, test } from "../../shared/browserProof";
 import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
 import { checkPollingRecovery } from "./progressPollingProof";
+import { finishPerfectPractice, repeatAfterLostStart } from "./repeatPracticeProof";
 
 const worksheet = new URL("../../../../docs/fixtures/m1-a4-single-error/worksheet.png", import.meta.url);
 
@@ -75,10 +76,11 @@ async function prepareMission(
   return { kid, pin, start };
 }
 
-test("the child waits for confirmation and resumes the same saved mission @F-012", async ({
+test("the child resumes and practises again with no new worksheet @F-012", async ({
   page, context,
 }, testInfo) => {
   const { kid, start } = await prepareMission(page, context, testInfo);
+  await kid.bringToFront();
   const started = kid.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/kid/missions"));
   await start.click();
@@ -100,6 +102,24 @@ test("the child waits for confirmation and resumes the same saved mission @F-012
   await kid.getByRole("button", { name: "Continue practice" }).click();
   await expect(kid.getByLabel("Your answer", { exact: true })).toBeEditable();
   await expect(kid.getByRole("progressbar")).toHaveCount(0);
+  const firstProblems = await finishPerfectPractice(kid);
+  await expect(kid.getByText("Coins earned: 15")).toBeVisible();
+  await expect(kid.getByText(/This was new work: 10 coins/)).toBeVisible();
+  const again = kid.getByRole("button", { name: "Practise again" });
+  await expect(again).toBeVisible();
+  await kid.screenshot({ path: testInfo.outputPath("mission-first-complete.png") });
+  await repeatAfterLostStart(kid);
+  const secondProblems = await finishPerfectPractice(kid);
+  expect(secondProblems).toHaveLength(12);
+  expect(secondProblems.every((problem) => !firstProblems.includes(problem))).toBe(true);
+  await expect(kid.getByText("Coins earned: 8")).toBeVisible();
+  await expect(kid.getByText(/This was review: 5 coins/)).toBeVisible();
+  await kid.screenshot({ path: testInfo.outputPath("mission-repeat-complete.png") });
+  await kid.getByRole("button", { name: "Back to the kingdom" }).click();
+  await expect(kid.getByText("Coins: 123")).toBeVisible();
+  await kid.reload();
+  await expect(again).toBeEnabled();
+  await kid.screenshot({ path: testInfo.outputPath("mission-repeat-home.png") });
 });
 
 function additionTotal(calculation: string | null) {
@@ -291,7 +311,7 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
 
 async function completeSecondPractice(kid: Page) {
   await kid.reload();
-  await kid.getByRole("button", { name: "Start practice" }).click();
+  await kid.getByRole("button", { name: "Practise again" }).click();
   const calculation = kid.getByRole("img", { name: /^\d.* \+ \d/ });
   for (let exercise = 0; exercise < 12; exercise++) {
     const total = additionTotal(await calculation.getAttribute("aria-label"));
@@ -412,7 +432,8 @@ test("parent reconciles mixed results and sees progress update from another tabl
   await expect(other.getByRole("definition")).toHaveCount(0);
 
   const sessions = [15, 14, 13, 12, 11].map((day) => ({
-    mission_id: randomUUID(), practice_date: `2026-12-${day}`, status: "completed", coins: 10, active_ms: null,
+    mission_id: randomUUID(), practice_date: `2026-12-${day}`, sequence: 1,
+    status: "completed", coins: 10, active_ms: null,
     exercises: [{
       parameters: { operation: "division", operands: [23, 5] },
       answers: ["4R2", "4R3"], outcome: "retry", solution: "4R3", active_ms: null,

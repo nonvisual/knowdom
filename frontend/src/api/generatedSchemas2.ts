@@ -103,6 +103,8 @@ export interface Schemas2 {
              * Format: date
              */
             practice_date: string;
+            /** Sequence */
+            sequence: number;
             /** Status */
             status: string;
             /** Blocks */
@@ -331,6 +333,8 @@ export interface Schemas2 {
              * Format: date
              */
             practice_date: string;
+            /** Sequence */
+            sequence: number;
             /**
              * Status
              * @enum {string}
@@ -362,6 +366,8 @@ export interface Schemas2 {
             observations: components["schemas"]["Observation"][];
             /** Through Practice Date */
             through_practice_date: string | null;
+            /** Through Sequence */
+            through_sequence?: number | null;
         };
         /** QueuedPhoto */
         QueuedPhoto: {

@@ -1,4 +1,7 @@
 from dataclasses import dataclass
+from typing import Literal
+
+PracticeMaterial = Literal["new", "mixed", "review"]
 
 
 @dataclass(frozen=True)
@@ -13,20 +16,28 @@ class RewardPolicy:
 
     def __post_init__(self) -> None:
         terms = (
-            self.version, self.starter_coins, self.first_mission_coins, self.later_mission_coins,
+            self.starter_coins, self.first_mission_coins, self.later_mission_coins,
             self.perfect_bonus_percent, self.one_mistake_bonus_percent, self.daily_mission_cap,
         )
-        if any(type(term) is not int for term in terms) or terms != (1, 100, 10, 5, 50, 10, 40):
-            raise ValueError("Reward policy terms do not match approved version 1.")
+        if (type(self.version) is not int or self.version not in (1, 2)
+                or any(type(term) is not int for term in terms) or terms != (100, 10, 5, 50, 10, 40)):
+            raise ValueError("Reward policy terms do not match an approved version.")
 
-    def mission_reward(self, *, sequence: int, mistakes: int, earned_today: int) -> int:
+    def mission_reward(
+        self, *, sequence: int, mistakes: int, earned_today: int, material: PracticeMaterial | None = None,
+    ) -> int:
         if type(sequence) is not int or sequence < 1:
             raise ValueError("Mission sequence must be a positive integer.")
         if type(mistakes) is not int or mistakes < 0:
             raise ValueError("Mistakes must be a nonnegative integer.")
         if not 0 <= earned_today <= self.daily_mission_cap:
             raise ValueError("Recorded mission earnings are outside the daily cap.")
-        base = self.first_mission_coins if sequence == 1 else self.later_mission_coins
+        if self.version == 2 and material in ("new", "mixed", "review"):
+            base = {"new": self.first_mission_coins, "mixed": 7, "review": self.later_mission_coins}[material]
+        elif self.version == 1 and material is None:
+            base = self.first_mission_coins if sequence == 1 else self.later_mission_coins
+        else:
+            raise ValueError("Mission reward basis does not match the policy version.")
         bonus = (self.perfect_bonus_percent, self.one_mistake_bonus_percent)
         percent = bonus[mistakes] if mistakes < len(bonus) else 0
         rounded = (base * (100 + percent) + 50) // 100

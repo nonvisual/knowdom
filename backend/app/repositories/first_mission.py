@@ -5,24 +5,30 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
+from app.core.economy.policy import PracticeMaterial
 from app.core.practice import DailyReview
 
 MissionStatus = Literal["started", "completed", "expired"]
 
 
 @dataclass(frozen=True)
-class MissionSource:
+class SourcePage:
     receipt_id: UUID
+    item: str
+    used: bool = False
+
+
+@dataclass(frozen=True)
+class MissionSource:
     curriculum_id: str
     taxonomy_version: str
-    item: str
-    additional: tuple[tuple[UUID, str], ...] = ()
-    historical: bool = False
+    pages: tuple[SourcePage, ...]
 
 
 @dataclass(frozen=True)
 class ExerciseSnapshot:
     id: UUID
+    receipt_id: UUID
     key_id: UUID
     parameters: str
     answer: str
@@ -37,6 +43,7 @@ class MissionSnapshot:
     id: UUID
     receipt_id: UUID
     practice_date: date
+    sequence: int
     status: MissionStatus
     topics: tuple[str, ...]
     exercise_ids: tuple[UUID, ...]
@@ -46,13 +53,14 @@ def history(
     connection: Connection, family: UUID, kid: UUID, source: MissionSource, day: date,
 ) -> tuple[DailyReview, ...]:
     rows = connection.execute(text("""
-        SELECT r.topic_id, r.review_date, r.rating, CAST(e.parameters AS text)
+        SELECT r.topic_id, r.review_date, r.rating, CAST(e.parameters AS text),
+               coalesce(e.source_receipt_id, m.source_receipt_id)
         FROM public.mission_topic_reviews r
         JOIN public.kids k ON k.id = r.kid_id
         JOIN public.mission_attempts a ON a.id = r.attempt_id
         JOIN public.mission_exercises e ON e.id = a.exercise_id
         JOIN public.missions m ON m.id = e.mission_id AND m.kid_id = k.id
-        WHERE k.family_id = :family AND k.id = :kid AND r.review_date < :day
+        WHERE k.family_id = :family AND k.id = :kid AND r.review_date <= :day
           AND r.curriculum_id = :curriculum AND r.taxonomy_version = :taxonomy
         ORDER BY r.review_date, r.topic_id
     """), {"family": family, "kid": kid, "day": day, "curriculum": source.curriculum_id,
@@ -61,28 +69,31 @@ def history(
 
 
 def source(
-    connection: Connection, family: UUID, kid: UUID, day: date,
+    connection: Connection, family: UUID, kid: UUID, now: datetime,
 ) -> MissionSource | None:
     rows = connection.execute(text("""
-        SELECT r.id, d.curriculum_id, d.taxonomy_version, CAST(r.confirmed_item AS text),
-               EXISTS (SELECT 1 FROM public.mission_pages p WHERE p.receipt_id = r.id) AS used
-        FROM public.worksheet_receipts r
-        JOIN public.documents d ON d.id = r.document_id AND d.family_id = r.family_id
-        WHERE r.family_id = :family AND d.kid_id = :kid
-          AND d.status = 'confirmed' AND r.next_practice_date <= :day
-        ORDER BY used, r.confirmed_at DESC, r.id DESC
-    """), {"family": family, "kid": kid, "day": day}).all()
+        SELECT id, curriculum_id, taxonomy_version, item, used FROM (
+            SELECT r.id, d.curriculum_id, d.taxonomy_version, CAST(r.confirmed_item AS text) AS item,
+                   r.confirmed_at, EXISTS (SELECT 1 FROM public.mission_pages p WHERE p.receipt_id = r.id) AS used
+            FROM public.worksheet_receipts r
+            JOIN public.documents d ON d.id = r.document_id AND d.family_id = r.family_id
+            WHERE r.family_id = :family AND d.kid_id = :kid
+              AND d.status = 'confirmed' AND r.confirmed_at <= :now
+        ) pages
+        ORDER BY used, CASE WHEN NOT used THEN confirmed_at END, confirmed_at DESC, id
+    """), {"family": family, "kid": kid, "now": now}).all()
     if not rows:
         return None
     first = rows[0]
-    additional = tuple((row[0], row[3]) for row in rows[1:]
-                       if row[1:3] == first[1:3] and row.used == first.used)
-    return MissionSource(first[0], first[1], first[2], first[3], additional, first.used)
+    pages = tuple(SourcePage(row.id, row.item, row.used) for row in rows if row[1:3] == first[1:3])
+    return MissionSource(first[1], first[2], pages)
 
 
-def current(connection: Connection, family: UUID, kid: UUID) -> MissionSnapshot | None:
+def last(
+    connection: Connection, family: UUID, kid: UUID, request_key: UUID | None = None,
+) -> MissionSnapshot | None:
     row = connection.execute(text("""
-        SELECT m.id, m.source_receipt_id, m.practice_date, m.status, ARRAY(
+        SELECT m.id, m.source_receipt_id, m.practice_date, m.sequence, m.status, ARRAY(
             SELECT COALESCE(e.parameters->>'topic_id', m.topic_id) FROM public.mission_exercises e
             WHERE e.mission_id = m.id ORDER BY e.ordinal
         ), ARRAY(
@@ -92,12 +103,47 @@ def current(connection: Connection, family: UUID, kid: UUID) -> MissionSnapshot 
         FROM public.missions m
         JOIN public.kids k ON k.id = m.kid_id
         WHERE k.family_id = :family AND k.id = :kid
-        ORDER BY m.practice_date DESC LIMIT 1
-    """), {"family": family, "kid": kid}).one_or_none()
+          AND (CAST(:key AS uuid) IS NULL OR EXISTS (
+              SELECT 1 FROM public.mission_start_requests q
+              WHERE q.kid_id = k.id AND q.request_key = :key AND q.mission_id = m.id
+          ))
+        ORDER BY (m.status = 'started') DESC, m.practice_date DESC, m.sequence DESC LIMIT 1
+    """), {"family": family, "kid": kid, "key": request_key}).one_or_none()
     if row is None:
         return None
-    mission_id, receipt_id, day, status, topic, exercises = row
-    return MissionSnapshot(mission_id, receipt_id, day, status, tuple(topic), tuple(exercises))
+    mission_id, receipt_id, day, sequence, status, topics, exercises = row
+    return MissionSnapshot(mission_id, receipt_id, day, sequence, status, tuple(topics), tuple(exercises))
+
+
+def record_request(connection: Connection, kid: UUID, key: UUID, mission: UUID) -> None:
+    connection.execute(text("""
+        INSERT INTO public.mission_start_requests (kid_id, request_key, mission_id)
+        VALUES (:kid, :key, :mission)
+    """), {"kid": kid, "key": key, "mission": mission})
+
+
+def next_sequence(connection: Connection, kid: UUID, day: date) -> int:
+    value: int = connection.execute(text("""
+        SELECT coalesce(max(sequence), 0) + 1 FROM public.missions WHERE kid_id = :kid AND practice_date = :day
+    """), {"kid": kid, "day": day}).scalar_one()
+    return value
+
+
+def previous_variants(connection: Connection, kid: UUID) -> tuple[tuple[UUID, str], ...]:
+    rows = connection.execute(text("""
+        SELECT m.id, CAST(e.parameters AS text)
+        FROM public.missions m JOIN public.mission_exercises e ON e.mission_id = m.id
+        WHERE m.kid_id = :kid ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal
+    """), {"kid": kid})
+    return tuple((row[0], row[1]) for row in rows)
+
+
+def reward_material(connection: Connection, mission: UUID) -> PracticeMaterial:
+    has_new, has_used = connection.execute(text("""
+        SELECT bool_or(is_new), bool_or(NOT is_new)
+        FROM public.mission_pages WHERE mission_id = :mission
+    """), {"mission": mission}).one()
+    return "mixed" if has_new and has_used else "new" if has_new else "review"
 
 
 def save(
@@ -106,24 +152,25 @@ def save(
 ) -> None:
     connection.execute(text("""
         INSERT INTO public.missions (
-            id, kid_id, source_receipt_id, practice_date, status, topic_id, started_at
-        ) VALUES (:id, :kid, :receipt, :day, :status, :topic, :started)
+            id, kid_id, source_receipt_id, practice_date, sequence, status, topic_id, started_at
+        ) VALUES (:id, :kid, :receipt, :day, :sequence, :status, :topic, :started)
     """), {"id": mission.id, "kid": kid, "receipt": mission.receipt_id,
-           "day": mission.practice_date, "status": mission.status,
+           "day": mission.practice_date, "sequence": mission.sequence, "status": mission.status,
            "topic": mission.topics[0], "started": started_at})
+    selected = {exercise.receipt_id for exercise in exercises}
     connection.execute(text("""
-        INSERT INTO public.mission_pages (mission_id, receipt_id) VALUES (:mission, :receipt)
-    """), [{"mission": mission.id, "receipt": receipt}
-           for receipt in [source.receipt_id, *(row[0] for row in source.additional)]])
+        INSERT INTO public.mission_pages (mission_id, receipt_id, is_new) VALUES (:mission, :receipt, :is_new)
+    """), [{"mission": mission.id, "receipt": page.receipt_id, "is_new": not page.used}
+           for page in source.pages if page.receipt_id in selected])
     connection.execute(text("""
         INSERT INTO public.mission_exercises (
-            id, mission_id, ordinal, parameters, key_id, answer_key, acceptance,
+            id, mission_id, ordinal, parameters, key_id, answer_key, acceptance, source_receipt_id,
             rule_version, template_version, verifier_version
         ) VALUES (:id, :mission, :ordinal, CAST(:parameters AS jsonb), :key, :answer,
-                  CAST(:acceptance AS jsonb), :rule, :template, :verifier)
+                  CAST(:acceptance AS jsonb), :receipt, :rule, :template, :verifier)
     """), [
         {"id": e.id, "mission": mission.id, "ordinal": ordinal, "parameters": e.parameters,
-         "key": e.key_id, "answer": e.answer, "acceptance": e.acceptance,
+         "key": e.key_id, "answer": e.answer, "acceptance": e.acceptance, "receipt": e.receipt_id,
          "rule": e.rule_version, "template": e.template_version, "verifier": e.verifier_version}
         for ordinal, e in enumerate(exercises, start=1)
     ])

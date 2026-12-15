@@ -26,6 +26,7 @@ class MissionSummary(BaseModel):
     mission_id: UUID
     source_receipt_id: UUID
     practice_date: date
+    sequence: int
     status: str
     blocks: tuple[MissionBlock, ...]
 
@@ -36,7 +37,7 @@ class MissionSummary(BaseModel):
             groups.setdefault(topic, []).append(exercise)
         return cls(
             mission_id=snapshot.id, source_receipt_id=snapshot.receipt_id,
-            practice_date=snapshot.practice_date, status=snapshot.status,
+            practice_date=snapshot.practice_date, sequence=snapshot.sequence, status=snapshot.status,
             blocks=tuple(MissionBlock(topic_id=topic, exercise_ids=tuple(ids))
                          for topic, ids in groups.items()),
         )
@@ -88,7 +89,7 @@ def first_mission_router(
         if tablet != "1":
             raise AuthError("forbidden")
         try:
-            mission, created = service.start(kid)
+            mission, created = service.start(kid, request_key)
         except FirstMissionUnavailable as error:
             raise AuthError("not_found") from error
         except WaitingForConfirmation as error:

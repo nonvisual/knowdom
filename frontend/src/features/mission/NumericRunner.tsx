@@ -47,30 +47,47 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
   }
 }
 
-function RunnerStatus({ state, locale, onHome, onUnauthorized }: {
+function RunnerStatus({ state, locale, onHome, onUnauthorized, onAgain }: {
   state: RunnerState;
   locale: Locale;
   onHome: () => void;
   onUnauthorized: () => void;
+  onAgain: () => void;
 }) {
   switch (state.value) {
     case "MissionBriefing":
     case "VerdictPending":
+    case "StartingPractice":
       return <p role="status">{t(locale, "runner.loading")}</p>;
     case "Locked":
       return <button className="kd-button" onClick={onUnauthorized}>{t(locale, "runner.unlockAgain")}</button>;
     case "RewardMoment":
     case "MissionComplete":
-    case "Unavailable": {
+    case "StartFailed": {
       const reward = state.context.progress?.reward;
+      const basis = reward?.material && {
+        new: t(locale, "practice.newCoins"),
+        mixed: t(locale, "practice.mixedCoins"),
+        review: t(locale, "practice.reviewCoins"),
+      }[reward.material];
       return <>
-        {state.value === "RewardMoment" && reward &&
-          <p className="numeric-reward" role="status">{t(locale, "runner.reward")} {reward.amount}</p>}
-        {state.value === "MissionComplete" && <p role="status">{t(locale, "runner.complete")}</p>}
-        {state.value === "Unavailable" && <p role="status">{t(locale, "runner.closed")}</p>}
+        {reward && reward.amount > 0
+          ? <p className={state.value === "RewardMoment" ? "numeric-reward" : undefined} role="status">
+            {t(locale, "runner.reward")} {reward.amount}
+          </p>
+          : <p role="status">{t(locale, "runner.complete")}</p>}
+        {basis && <p>{basis}</p>}
+        {reward?.amount === 0 && <p>{t(locale, "practice.capReached")}</p>}
+        {state.value === "StartFailed" && <p role="alert">{t(locale, "practice.error")}</p>}
+        <button className="kd-button" onClick={onAgain}>{t(locale, "practice.again")}</button>
         <button className="kd-button" onClick={onHome}>{t(locale, "runner.home")}</button>
       </>;
     }
+    case "Unavailable":
+      return <>
+        <p role="status">{t(locale, "runner.closed")}</p>
+        <button className="kd-button" onClick={onHome}>{t(locale, "runner.home")}</button>
+      </>;
     default:
       return null;
   }
@@ -166,7 +183,8 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
           onClick={() => send({ type: "RETRY_REQUEST" })}>{t(locale, "runner.retryRequest")}</button>}
         <button className="kd-button" onClick={() => send({ type: "RELOAD" })}>{t(locale, "runner.reload")}</button>
       </>}
-      <RunnerStatus state={state} locale={locale} onHome={onHome} onUnauthorized={onUnauthorized} />
+      <RunnerStatus state={state} locale={locale} onHome={onHome} onUnauthorized={onUnauthorized}
+        onAgain={() => send({ type: "PRACTISE_AGAIN" })} />
     </section>
   );
 }

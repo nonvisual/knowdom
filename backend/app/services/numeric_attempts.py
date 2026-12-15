@@ -21,9 +21,8 @@ from app.core.numeric_grading import (
     review_rating,
 )
 from app.determinism import Clock
-from app.repositories import economy, numeric_attempts, onboarding
+from app.repositories import economy, first_mission, numeric_attempts, onboarding
 from app.repositories.database import make_engine
-from app.repositories.economy import BERLIN
 from app.repositories.numeric_attempts import Attempt, Prompt, Reward
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import file_report
@@ -121,14 +120,16 @@ class NumericAttempts:
             attempt = numeric_attempts.save(connection, exercise, phase, canonical, verdict, now, active_ms)
             numeric_attempts.record_request(connection, kid.id, key, attempt.id)
             if resolved(verdict, phase):
-                numeric_attempts.record_daily_review(
-                    connection, kid.id, rule, now.astimezone(BERLIN).date(), attempt.id,
-                    review_rating(verdict, phase),
-                )
+                if rule.sequence == 1:
+                    numeric_attempts.record_daily_review(
+                        connection, kid.id, rule, rule.practice_date, attempt.id, review_rating(verdict, phase),
+                    )
                 if numeric_attempts.prompt(connection, mission) is None:
                     mistakes = numeric_attempts.complete(connection, mission, now)
+                    material = first_mission.reward_material(connection, mission)
                     economy.apply(
-                        connection, TreasuryScope(kid.family_id, kid.id), MissionGrant(mission, 1, mistakes),
+                        connection, TreasuryScope(kid.family_id, kid.id),
+                        MissionGrant(mission, rule.sequence, mistakes, material),
                         f"mission_complete:{mission}", lambda: now,
                     )
             return self._submission(connection, kid, mission, attempt, rule.version, rule.key, True)

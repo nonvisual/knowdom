@@ -51,6 +51,7 @@ class PracticeSession(BaseModel):
     active_ms: int | None
     mission_id: UUID
     practice_date: date
+    sequence: int
     status: MissionStatus
     coins: int | None
     exercises: tuple[PracticeExercise, ...]
@@ -170,7 +171,7 @@ def worksheet_review_router(
             exercises = tuple(PracticeExercise.from_row(r) for r in (first, *rest))
             times = [e.active_ms for e in exercises if e.answers]
             sessions.append(PracticeSession(
-                mission_id=mission, practice_date=first.practice_date, status=first.status,
+                mission_id=mission, practice_date=first.practice_date, sequence=first.sequence, status=first.status,
                 coins=first.coins, exercises=exercises,
                 active_ms=sum(t for t in times if t is not None) if times and None not in times else None,
             ))

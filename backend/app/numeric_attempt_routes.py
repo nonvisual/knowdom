@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Reason
+from app.core.economy.policy import PracticeMaterial
 from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.numeric_attempts import AttemptRejected, NumericAttempts, Progress
@@ -33,6 +34,7 @@ class NumericPrompt(BaseModel):
 class CommittedReward(BaseModel):
     amount: int
     balance_after: int
+    material: PracticeMaterial | None
 
 
 class MissionProgress(BaseModel):
@@ -52,7 +54,7 @@ class MissionProgress(BaseModel):
                 parameters=ArithmeticDraft.model_validate_json(prompt.parameters),
             ),
             reward=None if reward is None else CommittedReward(
-                amount=reward.amount, balance_after=reward.balance_after,
+                amount=reward.amount, balance_after=reward.balance_after, material=reward.material,
             ),
         )
 

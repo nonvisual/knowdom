@@ -23,6 +23,7 @@ const session = z.object({
   active_ms: duration,
   mission_id: z.uuid(),
   practice_date: z.iso.date(),
+  sequence: z.int().positive(),
   status: z.enum(["started", "completed", "expired"]),
   coins: z.int().nonnegative().nullable(),
   exercises: z.array(exercise).min(1),
@@ -70,6 +71,7 @@ export type Observation = z.infer<typeof observation>;
 
 const progress = z.object({
   updating: z.boolean(), observations: z.array(observation), through_practice_date: z.iso.date().nullable(),
+  through_sequence: z.int().positive().nullable(),
 });
 export type Progress = z.infer<typeof progress>;
 

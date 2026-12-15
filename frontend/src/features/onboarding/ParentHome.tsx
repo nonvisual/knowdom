@@ -78,7 +78,7 @@ function Results({ parent, history, openHistory }: {
   const list = history ? query.data : query.data.slice(1);
   return <div className={history ? "parent-column" : "parent-grid"}>
     {!history && <ProgressSummary parent={parent}
-      completedDate={query.data.find((session) => session.status === "completed")?.practice_date} />}
+      completed={query.data.find((session) => session.status === "completed")} />}
     {!history && <section className="parent-panel">
       <h2>{t(locale, "parent.latest")}</h2>
       <SessionResult key={latest.mission_id} session={latest} locale={locale} />
