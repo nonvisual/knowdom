@@ -41,7 +41,8 @@ Read the complete issue and relevant project docs before proposing a plan. Retur
 2. Acceptance criteria, distinguishing explicit criteria from gaps/questions.
 3. Relevant feature IDs, code/docs areas, and trust boundaries.
 4. A minimal, ordered implementation outline.
-5. Tests and verification evidence mapped to each criterion.
+5. Tests and verification evidence mapped to each criterion, including sibling
+   operations and [real boundary fixtures](../../docs/05-verification-charter.md#boundary-regressions).
 6. Preliminary merge tier and human-escalation triggers.
 
 Do not edit files or decide material product, architecture, scope, safety/privacy/legal,

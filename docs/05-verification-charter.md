@@ -154,7 +154,7 @@ never from the PR description:
 | --- | --- | --- |
 | 1 | Only: frontend `features/**` outside `features/mission` and `features/exercise`, tests, docs, i18n resources; diff < 300 lines; adds/updates tests; all gates green; review-agent check passes | Auto-merge via GitHub merge queue |
 | 2 | Also touches: `features/mission`, `features/exercise`, exercise template data, `shared/`, `src/api`, backend `api/` routers, `schemas/`; or 300–800-line refactor; gates green | 30-minute cooldown + human skim of CI artifacts (screenshots/traces) |
-| 3 | Touches: `auth`, account recovery and erasure code, DB migrations, CI/CD config, `tools/` (gates themselves), economy, grading, and verifier code (including `services/verification/`), `specs/`, `taxonomy/` version data, `docs/09-decision-log.md`, dependency manifests; or any diff > 800 lines | Human approval required regardless of size |
+| 3 | Touches: `auth`, account recovery and erasure code, DB migrations, CI/CD config, `tools/` (gates themselves), economy, grading, and verifier code (including `services/verification/`), `specs/`, `taxonomy/` version data, `docs/09-decision-log.md`, `docs/decisions/`, dependency manifests; or any diff > 800 lines | Human approval required regardless of size |
 
 Additional rules:
 
@@ -184,6 +184,20 @@ fix is three parts — regression test, new/ tightened gate, and (if a class of 
 proved riskier than its tier) tier re-classification. "The agent promised it worked" is
 not an accepted root cause.
 
+## Boundary regressions
+
+For each affected boundary, use a fixture that exercises the actual contract.
+Record its origin and the failure it detects. Use synthetic values and strip
+credentials and personal data. A mock of the function under test is insufficient.
+
+| Change | Minimum regression evidence |
+| --- | --- |
+| CI parser or controller | Replay sanitized runner output, including unrelated diagnostics, success and missing or stale proof. |
+| Git integration | Exercise the repository's actual object format and reject malformed IDs. |
+| Migration | Seed representative pre-upgrade rows, including ambiguous historical associations; check upgrade and rollback compatibility. |
+| Authorization | Exercise reads and mutations, rejection, retry, cancellation and late responses across session changes. |
+| Mathematical classification | Isolate each predicate with a positive case and a near miss; avoid fixtures where another predicate masks removal. |
+
 ## PR evidence checklist (artifact review)
 
 Reviewing a PR means reviewing evidence, not prose:
@@ -192,6 +206,7 @@ Reviewing a PR means reviewing evidence, not prose:
       inspected the actual CI results for the current head SHA.
 - [ ] Independent Tests job logs show the expected suites executed; review explains
       any missing or skipped coverage.
+- [ ] Applicable boundary fixtures and sibling failure paths map to executed regressions.
 - [ ] `knowdom check` duration < 30s, green
 - [ ] UI: PR description shows screenshots of the changed feature and links the
       independent Playwright recording, with flow ID, tested SHA, and outcome

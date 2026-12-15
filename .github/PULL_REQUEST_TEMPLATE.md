@@ -11,3 +11,4 @@
 ## Checks
 
 <!-- Say what you checked and the result. Link the issue, detailed evidence, and any relevant design or decision. Keep required screenshots visible. -->
+<!-- Map each criterion to named tests. Identify real boundary fixtures and sibling failure paths. On recheck link prior findings and the comparison. See docs/18-review-controller.md for Review-Test and Review-Spec declarations. -->

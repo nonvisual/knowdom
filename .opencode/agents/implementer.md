@@ -16,7 +16,10 @@ update tests for functional changes. Run the required local checks through
 `knowdom` without weakening verification gates.
 
 Make code and test fixes for check failures or review findings routed back by the
-primary. Re-run the affected checks. If a fix would expand the approved scope or
+primary. Fix the failure class: enumerate sibling operations and boundaries,
+exercise each applicable variant, and report which regression fails without
+the fix. Use the [boundary matrix](../../docs/05-verification-charter.md#boundary-regressions).
+Re-run the affected checks. If a fix would expand the approved scope or
 requires a human-owned decision, stop and report it to the primary for direction.
 
 Leave the edits in the shared worktree. Return the changed paths, how the changes
