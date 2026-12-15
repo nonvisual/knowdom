@@ -74,8 +74,10 @@ its owning attempt, removing now-empty dates and retaining reviews earned by
 completed legacy missions on their existing dates. Saved attempts and grants
 do not change.
 
-The schema can roll back before repeat practice is used. The repaired review
-dates remain corrected on downgrade; a re-upgrade can reconcile any additional
-late attempts from missions still unfinished. After a repeat-practice start
+The schema can roll back before repeat practice is used, including after a
+legacy mission finishes under its original reward policy. Repaired dates
+survive downgrade. A re-upgrade reconciles still-unfinished missions against
+settled reviews on their assigned dates; it does not reconstruct completed
+missions' ratings from attempt timestamps. After a repeat-practice start
 request, extra mission or new-policy grant, downgrade refuses to discard
 repeat-practice history.

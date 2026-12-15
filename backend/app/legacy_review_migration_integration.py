@@ -5,6 +5,7 @@ from alembic import command
 from sqlalchemy import Connection, Engine, MetaData, Table, select
 
 from app.core.economy.ledger import MissionGrant, TreasuryScope
+from app.core.numeric_grading import review_rating
 from app.migrations import migration_config
 from app.progress_integration import _seed_a4_session, _seed_receipt
 from app.repositories import economy, family_data, numeric_attempts, onboarding
@@ -21,6 +22,8 @@ from app.taxonomy.catalog import load_taxonomy
 MONDAY = datetime(2026, 7, 6, 21, 59, tzinfo=UTC)
 TUESDAY = MONDAY + timedelta(minutes=2)
 MONDAY_DATE, TUESDAY_DATE = (instant.astimezone(BERLIN).date() for instant in (MONDAY, TUESDAY))
+TUESDAY_NIGHT = MONDAY + timedelta(days=1)
+WEDNESDAY = TUESDAY_NIGHT + timedelta(minutes=2)
 CURRICULUM, TAXONOMY = "DE-BB", "taxonomy/v0.1"
 
 
@@ -30,14 +33,18 @@ def _reviews(connection: Connection, kid: UUID) -> dict[tuple[date, str], tuple[
             for row in connection.execute(reviews.select().where(reviews.c.kid_id == kid))}
 
 
-def _seed_active(connection: Connection, kid: UUID, receipt: UUID) -> tuple[UUID, UUID, UUID]:
+def _seed_unfinished(
+    connection: Connection, kid: UUID, receipt: UUID, started: datetime,
+) -> tuple[UUID, tuple[UUID, ...]]:
     meta = MetaData()
     missions, exercises, attempts, pages = [
         Table(name, meta, autoload_with=connection, schema="public")
         for name in ("missions", "mission_exercises", "mission_attempts", "mission_pages")
     ]
-    mission = _seed_a4_session(connection, kid, receipt, MONDAY, 12)
-    connection.execute(missions.update().where(missions.c.id == mission).values(status="started", completed_at=None))
+    mission = _seed_a4_session(connection, kid, receipt, started, 12)
+    connection.execute(missions.update().where(missions.c.id == mission).values(
+        status="started", completed_at=None, practice_date=started.astimezone(BERLIN).date(),
+    ))
     connection.execute(pages.insert().values(mission_id=mission, receipt_id=receipt))
     connection.execute(attempts.delete().where(
         attempts.c.exercise_id.in_(select(exercises.c.id).where(exercises.c.mission_id == mission)),
@@ -49,19 +56,36 @@ def _seed_active(connection: Connection, kid: UUID, receipt: UUID) -> tuple[UUID
     connection.execute(exercises.update().where(exercises.c.mission_id == mission).values(
         acceptance=verified.acceptance.model_dump(mode="json"),
     ))
-    first, second = connection.execute(
-        exercises.select().where(exercises.c.mission_id == mission).order_by(exercises.c.ordinal).limit(2),
-    ).all()
-    good = numeric_attempts.save(connection, first.id, 1, first.answer_key, "correct", MONDAY, None)
-    numeric_attempts.save(connection, second.id, 1, "0", "incorrect", TUESDAY, None)
-    again = numeric_attempts.save(connection, second.id, 2, "0", "incorrect", TUESDAY, None)
+    ids = connection.execute(select(exercises.c.id).where(exercises.c.mission_id == mission)
+                             .order_by(exercises.c.ordinal)).scalars()
+    return mission, tuple(ids)
+
+
+def _record_legacy_review(connection: Connection, kid: UUID, attempt: numeric_attempts.Attempt) -> None:
+    day = attempt.submitted_at.astimezone(BERLIN).date()
     rule = numeric_attempts.ExerciseRule(
-        first.id, "started", "A4", CURRICULUM, TAXONOMY, first.answer_key,
-        verified.acceptance.model_dump_json(), verified.rule_version, MONDAY_DATE, 1, False,
+        attempt.exercise_id, "started", "A4", CURRICULUM, TAXONOMY, "", "", "", day, 1, False,
     )
-    numeric_attempts.record_daily_review(connection, kid, rule, MONDAY_DATE, good.id, "good")
-    numeric_attempts.record_daily_review(connection, kid, rule, TUESDAY_DATE, again.id, "again")
-    return mission, second.id, again.id
+    numeric_attempts.record_daily_review(
+        connection, kid, rule, day, attempt.id, review_rating(attempt.verdict, attempt.phase),
+    )
+
+
+def _correct_answer(connection: Connection, exercise: UUID) -> str:
+    exercises = Table("mission_exercises", MetaData(), autoload_with=connection, schema="public")
+    answer: str = connection.execute(select(exercises.c.answer_key).where(exercises.c.id == exercise)).scalar_one()
+    return answer
+
+
+def _seed_active(connection: Connection, kid: UUID, receipt: UUID) -> tuple[UUID, UUID, UUID]:
+    mission, exercises = _seed_unfinished(connection, kid, receipt, MONDAY)
+    first, second = exercises[:2]
+    good = numeric_attempts.save(connection, first, 1, _correct_answer(connection, first), "correct", MONDAY, None)
+    numeric_attempts.save(connection, second, 1, "0", "incorrect", TUESDAY, None)
+    again = numeric_attempts.save(connection, second, 2, "0", "incorrect", TUESDAY, None)
+    _record_legacy_review(connection, kid, good)
+    _record_legacy_review(connection, kid, again)
+    return mission, second, again.id
 
 
 def _finish(attempts: NumericAttempts, principal: Principal, mission_id: UUID) -> UUID:
@@ -143,3 +167,95 @@ def verify_legacy_review_upgrade(engine: Engine) -> None:
         starts.close()
         attempts.close()
     print("PASS: F-022 legacy Berlin-midnight upgrade fixes review dates, collisions and owning attempts")
+
+
+def verify_legacy_review_reupgrade_after_completion(engine: Engine) -> None:
+    url = engine.url.render_as_string(hide_password=False)
+    family = provision_local_parent(url, "legacy-rollback@example.test", "synthetic-password")
+    config = migration_config()
+    with engine.begin() as connection:
+        lock_migrations(connection)
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0015_progress")
+        kid = onboarding.create(connection, family, "amber-castle", 1, MONDAY).kid_id
+        receipt = _seed_receipt(connection, family, kid, MONDAY - timedelta(days=2))
+        monday, _, again = _seed_active(connection, kid, receipt)
+        command.upgrade(config, "0016_repeat_practice")
+        assert _reviews(connection, kid) == {(MONDAY_DATE, "A4"): ("again", again)}
+
+    principal = Principal(kid, family, Role.KID, uuid4())
+    attempts = NumericAttempts(url, lambda: TUESDAY)
+    try:
+        prompt = attempts.progress(principal, monday).prompt
+        assert prompt is not None and prompt.phase == 1
+        miss = attempts.submit(principal, monday, prompt.exercise_id, 1, "0", uuid4())
+        assert miss.created and miss.attempt.verdict == "incorrect"
+        draft = ArithmeticDraft.model_validate_json(prompt.parameters)
+        answer = str(verify(draft, load_taxonomy(CURRICULUM, TAXONOMY)).answer)
+        hard = attempts.submit(principal, monday, prompt.exercise_id, 2, answer, uuid4())
+        assert hard.created and review_rating(hard.attempt.verdict, hard.attempt.phase) == "hard"
+        assert hard.attempt.submitted_at.astimezone(BERLIN).date() == TUESDAY_DATE
+        _finish(attempts, principal, monday)
+        reward = attempts.progress(principal, monday).reward
+        assert reward == numeric_attempts.Reward(10, 10, None)
+    finally:
+        attempts.close()
+
+    with engine.begin() as connection:
+        lock_migrations(connection)
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0015_progress")
+        assert _reviews(connection, kid) == {(MONDAY_DATE, "A4"): ("again", again)}
+        _, exercises = _seed_unfinished(connection, kid, receipt, TUESDAY_NIGHT)
+        first = exercises[0]
+        good = numeric_attempts.save(
+            connection, first, 1, _correct_answer(connection, first), "correct", WEDNESDAY, None,
+        )
+        _record_legacy_review(connection, kid, good)
+        assert _reviews(connection, kid) == {
+            (MONDAY_DATE, "A4"): ("again", again), (WEDNESDAY.astimezone(BERLIN).date(), "A4"): ("good", good.id),
+        }
+
+        command.upgrade(config, "0016_repeat_practice")
+        assert _reviews(connection, kid) == {
+            (MONDAY_DATE, "A4"): ("again", again), (TUESDAY_DATE, "A4"): ("good", good.id),
+        }
+        assert numeric_attempts.reward(connection, family, kid, monday) == reward
+        assert numeric_attempts.phase_replay(connection, prompt.exercise_id, 2) == hard.attempt
+        family_data.erase(connection, family)
+    print("PASS: F-022 supported rollback after legacy completion keeps assigned dates and owners on re-upgrade")
+
+
+def verify_legacy_review_settled_collision(engine: Engine) -> None:
+    url = engine.url.render_as_string(hide_password=False)
+    family = provision_local_parent(url, "legacy-settled-review@example.test", "synthetic-password")
+    config = migration_config()
+    with engine.begin() as connection:
+        lock_migrations(connection)
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0015_progress")
+        kid = onboarding.create(connection, family, "amber-castle", 1, MONDAY).kid_id
+        receipt = _seed_receipt(connection, family, kid, MONDAY - timedelta(days=2))
+        monday_morning = TUESDAY - timedelta(days=1)
+        settled = _seed_a4_session(connection, kid, receipt, monday_morning, None)
+        exercises = Table("mission_exercises", MetaData(), autoload_with=connection, schema="public")
+        first = connection.execute(select(exercises.c.id).where(
+            exercises.c.mission_id == settled, exercises.c.ordinal == 1,
+        )).scalar_one()
+        hard = numeric_attempts.phase_replay(connection, first, 2)
+        assert hard is not None
+        _record_legacy_review(connection, kid, hard)
+
+        _, active = _seed_unfinished(connection, kid, receipt, MONDAY)
+        good = numeric_attempts.save(
+            connection, active[0], 1, _correct_answer(connection, active[0]), "correct", TUESDAY, None,
+        )
+        _record_legacy_review(connection, kid, good)
+        numeric_attempts.save(connection, active[1], 1, "0", "incorrect", TUESDAY, None)
+        assert _reviews(connection, kid) == {
+            (MONDAY_DATE, "A4"): ("hard", hard.id), (TUESDAY_DATE, "A4"): ("good", good.id),
+        }
+        command.upgrade(config, "0016_repeat_practice")
+        assert _reviews(connection, kid) == {(MONDAY_DATE, "A4"): ("hard", hard.id)}
+        family_data.erase(connection, family)
+    print("PASS: F-022 settled worst rating retains its date and owner in a legacy upgrade collision")
