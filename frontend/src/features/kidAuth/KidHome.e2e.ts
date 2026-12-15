@@ -246,11 +246,19 @@ test("parent reconciles mixed results after reload, retry and family change @F-0
   for (const lang of ["en", "de"]) {
     await page.goto(`/?lang=${lang}`);
     await expect(page.getByRole("definition")).toHaveText(["10", "1", "1"]);
+    const calendar = page.getByRole("region", { name: /Last 30 days|Letzte 30 Tage/ });
+    const days = calendar.getByRole("button");
+    await expect(days).toHaveCount(30);
+    await days.first().click();
+    await expect(calendar.locator("p")).toContainText(/: 0/);
+    await days.last().click();
+    await expect(calendar.locator("p")).toContainText(/: 1 · .* (min active|Min. aktiv)/);
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 1100 });
       const main = page.getByRole("main");
       expect(await main.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`dashboard-${lang}-${width}.png`) });
+      await calendar.screenshot({ path: testInfo.outputPath(`dashboard-calendar-${lang}-${width}.png`) });
     }
   }
   const other = await context.newPage();
@@ -265,10 +273,10 @@ test("parent reconciles mixed results after reload, retry and family change @F-0
   await expect(other.getByRole("definition")).toHaveCount(0);
 
   const sessions = [15, 14, 13, 12, 11].map((day) => ({
-    mission_id: randomUUID(), practice_date: `2026-12-${day}`, status: "completed", coins: 10,
+    mission_id: randomUUID(), practice_date: `2026-12-${day}`, status: "completed", coins: 10, active_ms: null,
     exercises: [{
       parameters: { operation: "division", operands: [23, 5] },
-      answers: ["4R2", "4R3"], outcome: "retry", solution: "4R3",
+      answers: ["4R2", "4R3"], outcome: "retry", solution: "4R3", active_ms: null,
     }],
   }));
   await page.route("**/documents/practice-history?*", (route) => {
@@ -276,6 +284,7 @@ test("parent reconciles mixed results after reload, retry and family change @F-0
     return route.fulfill({ json: recent ? sessions.slice(0, 4) : sessions });
   });
   await page.goto("/?lang=en");
+  await expect(page.getByText("Practice time unavailable")).toHaveCount(4);
   await expect(page.locator("time")).toHaveText(["Dec 15, 2026", "Dec 14, 2026", "Dec 13, 2026", "Dec 12, 2026"]);
   await page.getByRole("button", { name: /Dec 14/ }).click();
   await expect(page.getByRole("complementary")).toContainText("Submitted: 4 R 2 → 4 R 3");

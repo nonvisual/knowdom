@@ -5,9 +5,12 @@ import type { paths } from "./generated";
 import { request } from "./onboarding";
 
 const history = "/api/v1/documents/practice-history";
+const calendar = "/api/v1/documents/practice-calendar";
+const duration = z.int().nonnegative().nullable();
 const confirmed = "/api/v1/documents/confirmed";
 type Kid = paths[typeof history]["get"]["parameters"]["query"]["kid_id"];
 const exercise = z.object({
+  active_ms: duration,
   parameters: z.object({ operation, operands }),
   answers: z.array(z.string().min(1)).max(2),
   outcome: z.enum(["first", "retry", "revealed", "pending"]),
@@ -17,6 +20,7 @@ const exercise = z.object({
   return solution !== null && answers.length === (outcome === "first" ? 1 : 2);
 });
 const session = z.object({
+  active_ms: duration,
   mission_id: z.uuid(),
   practice_date: z.iso.date(),
   status: z.enum(["started", "completed", "expired"]),
@@ -40,4 +44,9 @@ export async function readSessions(token: string, kid: Kid, recent: boolean) {
 
 export async function readConfirmed(token: string, kid: Kid) {
   return z.array(previous).parse(await load(confirmed, token, { kid_id: kid }));
+}
+
+export async function readCalendar(token: string, kid: Kid) {
+  const day = z.object({ day: z.iso.date(), sessions: z.int().nonnegative(), active_ms: duration });
+  return z.array(day).length(30).parse(await load(calendar, token, { kid_id: kid }));
 }

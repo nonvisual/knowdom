@@ -4,6 +4,7 @@ import type { SnapshotFrom } from "xstate";
 
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatMathNumber, signs } from "../../shared/mathNotation";
+import { useActiveTime } from "./activeTime";
 import { numericRunner } from "./numericRunnerMachine";
 import { VerdictReport } from "./VerdictReport";
 import "./NumericRunner.css";
@@ -118,6 +119,8 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
   const [state, send] = useMachine(numericRunner, { input: { missionId } });
   const { progress, pending } = state.context;
   const prompt = pending?.prompt ?? progress?.prompt;
+  const promptKey = `${prompt?.exercise_id}:${prompt?.phase}`;
+  const timer = useActiveTime(promptKey);
   const canAnswer = state.matches("ExercisePrompt") || state.matches("RetryWithHint");
   const advance = () => send({ type: "CONTINUE" });
   const operands = prompt?.parameters.operands.map(formatMathNumber);
@@ -135,7 +138,7 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
     const answer = data.get("answer");
     if (typeof answer === "string" && answer.trim()) {
       const value = operation === "division" ? `${answer}R${data.get("remainder")}` : answer;
-      send({ type: "SUBMIT", answer: value, key: crypto.randomUUID() });
+      send({ type: "SUBMIT", answer: value, key: crypto.randomUUID(), activeMs: timer.measure() });
     }
   }
 
@@ -151,8 +154,8 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
         </div>)}
       </div>}
       {state.matches("RetryWithHint") && <p>{hints[operation]}</p>}
-      {canAnswer && <form className="kd-form-stack" onSubmit={submit}
-        key={`${prompt?.exercise_id}:${prompt?.phase}`}>
+      {canAnswer && <form ref={timer.attach} className="kd-form-stack" onSubmit={submit}
+        key={promptKey}>
         <AnswerFields division={operation === "division"} locale={locale} />
         <button className="kd-button">{t(locale, "runner.submit")}</button>
       </form>}

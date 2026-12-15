@@ -82,7 +82,16 @@ class WorksheetReview:
 
     def history(self, principal: Principal, kid: UUID, recent: bool) -> list[parent_result.PracticeRow]:
         with self._engine.connect() as connection:
-            return parent_result.history(connection, principal.family_id, kid, recent)
+            return parent_result.history(connection, principal.family_id, kid, recent, self._clock())
+
+    def calendar(self, principal: Principal, kid: UUID) -> list[parent_result.PracticeDay]:
+        now = self._clock()
+        today = now.astimezone(ZoneInfo("Europe/Berlin")).date()
+        with self._engine.connect() as connection:
+            rows = parent_result.activity(connection, principal.family_id, kid, now)
+        activity = {row.day: row for row in rows}
+        days = (today - timedelta(days=i) for i in reversed(range(30)))
+        return [activity.get(day, parent_result.PracticeDay(day, 0, None)) for day in days]
 
     def confirmed(self, principal: Principal, kid: UUID) -> list[tuple[UUID, datetime]]:
         with self._engine.connect() as connection:

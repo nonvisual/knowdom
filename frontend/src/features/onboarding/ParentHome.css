@@ -65,6 +65,20 @@
 }
 
 .parent-meta { font-size: .9rem; color: var(--kd-color-muted); font-weight: 400; }
+.practice-calendar { max-width: 24rem; margin-bottom: 1rem; border-bottom: 1px solid var(--kd-color-border); }
+.practice-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: .2rem; text-align: center; }
+.practice-days button {
+  border: none;
+  border-radius: var(--kd-radius-small);
+  color: inherit;
+  font: inherit;
+  background: var(--kd-color-surface-subtle);
+  padding: .5rem 0;
+  cursor: pointer;
+}
+.practice-days .practiced { background: var(--kd-color-primary); color: white; font-weight: bold; }
+.practice-days button[aria-pressed=true] { outline: 2px solid var(--kd-color-primary); outline-offset: 1px; }
+.practice-days button:focus-visible { text-decoration: underline; }
 .parent-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

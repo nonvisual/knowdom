@@ -47,9 +47,10 @@ export async function readNumericMission(id: string): Promise<MissionProgress> {
 }
 
 export async function submitNumericAnswer(
-  id: string, exercise: NumericPrompt, answer: string, key: string,
+  id: string, exercise: NumericPrompt, answer: string, key: string, activeMs?: number,
 ): Promise<NumericVerdict> {
   const body: Submit["requestBody"]["content"]["application/json"] = { answer, phase: exercise.phase };
+  if (activeMs !== undefined && activeMs <= 86_400_000) body.active_ms = activeMs;
   const response = await requestResponse(
     `${missionPath(id)}/exercises/${encodeURIComponent(exercise.exercise_id)}/attempts`,
     {

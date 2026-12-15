@@ -81,6 +81,7 @@ class NumericAttempts:
 
     def submit(
         self, kid: Principal, mission: UUID, exercise: UUID, phase: int, answer: str, key: UUID,
+        active_ms: int | None = None,
     ) -> Submission:
         with self._locked(kid) as (connection, now):
             rule = numeric_attempts.rule(connection, kid.family_id, kid.id, mission, exercise)
@@ -117,7 +118,7 @@ class NumericAttempts:
                 verdict = grade_integer(normalize_answer(answer), rule.key)
             else:
                 raise RuntimeError("Unsupported frozen numeric rule.")
-            attempt = numeric_attempts.save(connection, exercise, phase, canonical, verdict, now)
+            attempt = numeric_attempts.save(connection, exercise, phase, canonical, verdict, now, active_ms)
             numeric_attempts.record_request(connection, kid.id, key, attempt.id)
             if resolved(verdict, phase):
                 numeric_attempts.record_daily_review(

@@ -4,10 +4,9 @@
  */
 
 import type { operations } from "./generatedOperations";
-export type { components } from "./generatedComponents";
-export type { operations } from "./generatedOperations";
+import type { paths as More } from "./generatedPaths2";
 
-export interface paths {
+export interface paths extends More {
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -247,6 +246,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/practice-calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar */
+        get: operations["calendar_api_v1_documents_practice_calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/practice-history": {
         parameters: {
             query?: never;
@@ -468,23 +484,8 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/ready": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Ready */
-        get: operations["ready_ready_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
+export type { components } from "./generatedComponents";
+export type { operations } from "./generatedOperations";
 export type webhooks = Record<string, never>;
 export type $defs = Record<string, never>;

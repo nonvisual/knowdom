@@ -20,6 +20,7 @@ class SubmitAnswer(BaseModel):
 
     answer: Annotated[str, Field(min_length=1, max_length=MAX_ANSWER_LENGTH, strict=True)]
     phase: Annotated[int, Field(ge=1, le=2, strict=True)]
+    active_ms: Annotated[int, Field(ge=0, le=86_400_000, strict=True)] | None = None
 
 
 class NumericPrompt(BaseModel):
@@ -118,7 +119,7 @@ def numeric_attempt_router(
         if tablet != "1":
             raise AuthError("forbidden")
         try:
-            result = service.submit(kid, mission_id, exercise_id, body.phase, body.answer, key)
+            result = service.submit(kid, mission_id, exercise_id, body.phase, body.answer, key, body.active_ms)
         except AttemptRejected as error:
             raise AuthError(error.code) from error
         attempt = result.attempt

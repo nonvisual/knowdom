@@ -7,6 +7,16 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-035 — Keep active practice durations for 30 days
+
+2026-12-15 · Vladimir Fux · [#90](https://github.com/nonvisual/knowdom/issues/90)
+
+For the parent calendar, store only active duration per submitted attempt,
+without interaction logs. Include it in family exports and erase it with the
+family. Expire durations after 30 days rather than keeping them as long as
+answers: this covers the analysis window and limits child data. Older
+results keep their answers but show time as unavailable.
+
 ### DEC-034 — Lead the dashboard with the latest practice session
 
 2026-12-15 · Vladimir Fux · [#89](https://github.com/nonvisual/knowdom/issues/89)

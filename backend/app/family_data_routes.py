@@ -97,6 +97,7 @@ class ExportedAttempt(BaseModel):
     answer: str
     verdict: str
     submitted_at: datetime
+    active_ms: int | None
     review_date: date | None
     review_rating: str | None
     dispute: ExportedDispute | None
