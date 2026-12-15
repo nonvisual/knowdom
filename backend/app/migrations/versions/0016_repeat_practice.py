@@ -3,6 +3,8 @@
 import sqlalchemy as sa
 from alembic import op
 
+from app.repositories.legacy_reviews import reconcile_0016_active_reviews
+
 revision = "0016_repeat_practice"
 down_revision = "0015_progress"
 
@@ -20,6 +22,7 @@ policy = sa.table("economy_policy", *(sa.column(name) for name in (
 def upgrade() -> None:
     op.add_column("missions", sa.Column("sequence", sa.Integer(), nullable=False, server_default="1"),
                   schema="public")
+    reconcile_0016_active_reviews(op.get_bind())
     op.drop_constraint("missions_kid_id_practice_date_key", "missions", schema="public")
     op.create_unique_constraint("mission_day_sequence", "missions", ["kid_id", "practice_date", "sequence"],
                                 schema="public")

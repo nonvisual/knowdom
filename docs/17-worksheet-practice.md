@@ -67,6 +67,15 @@ original reward policy.
 
 For planned parent results and advice, see the [dashboard](18-parent-dashboard.md).
 
-Migration `0016_repeat_practice` can roll back before the new schema is used.
-After a new start or reward, downgrade refuses to discard the replay records
-or collapse multiple missions back into one per day.
+Drain old writers before upgrading to `0016_repeat_practice`. The migration
+moves resolved work from unfinished legacy missions to their original Berlin
+mission date. On affected skill/date keys it recomputes the worst rating and
+its owning attempt, removing now-empty dates and retaining reviews earned by
+completed legacy missions on their existing dates. Saved attempts and grants
+do not change.
+
+The schema can roll back before repeat practice is used. The repaired review
+dates remain corrected on downgrade; a re-upgrade can reconcile any additional
+late attempts from missions still unfinished. After a repeat-practice start
+request, extra mission or new-policy grant, downgrade refuses to discard
+repeat-practice history.

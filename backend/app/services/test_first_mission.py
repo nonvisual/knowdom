@@ -71,23 +71,42 @@ def test_f012_mixed_pages_and_due_history() -> None:
     assert practice_mix("w", "c", "abc", historical=True) == list("abc") + ["w"] * 9
 
 
-def test_f022_legacy_due_review_uses_a_matching_confirmed_page_not_a_guessed_receipt() -> None:
+def test_f022_legacy_remainder_review_prefers_remainder_source_over_exact_division() -> None:
+    exact = ConfirmedItem(
+        operands=(24, 6), answer="3R0", operation="division", layout="inline", topic_id="A3",
+        observed_mark="incorrect", verdict="incorrect",
+    )
+    remainder = exact.model_copy(update={
+        "operands": (23, 5), "answer": "4R3", "observed_mark": "correct", "verdict": "correct",
+    })
+    exact_page = SourcePage(UUID(int=1), exact.model_dump_json(), used=True)
+    remainder_page = SourcePage(UUID(int=2), remainder.model_dump_json(), used=True)
+    day = date(2026, 12, 15)
+    source = MissionSource("DE-BB", "taxonomy/v0.1", (exact_page, remainder_page))
+    planned = plan_block(source, UUID(int=3), day, 2, (_LEGACY_REMAINDER_REVIEW,))
+    assert Counter(row.receipt for row in planned) == {exact_page.receipt_id: 11, remainder_page.receipt_id: 1}
+    for row in planned:
+        assert str(row.verified.answer).endswith("R0") == (row.receipt == exact_page.receipt_id)
+
+
+_LEGACY_REMAINDER_REVIEW = DailyReview(
+    "A3:remainder", date(2026, 12, 14), "again",
+    '{"layout":"inline","operation":"division","operands":[33,7],"topic_id":"A3"}',
+)
+
+
+def test_f022_legacy_remainder_review_is_omitted_when_only_exact_division_is_available() -> None:
     addition = ConfirmedItem(
         operands=(47, 28), answer="65", observed_mark="incorrect", verdict="incorrect",
     )
-    division = ConfirmedItem(
-        operands=(23, 5), answer="4R3", operation="division", layout="inline", topic_id="A3",
+    exact = ConfirmedItem(
+        operands=(24, 6), answer="4R0", operation="division", layout="inline", topic_id="A3",
         observed_mark="correct", verdict="correct",
     )
     addition_page = SourcePage(UUID(int=1), addition.model_dump_json(), used=True)
-    division_page = SourcePage(UUID(int=2), division.model_dump_json(), used=True)
-    day = date(2026, 12, 15)
-    review = DailyReview(
-        "A3:remainder", date(2026, 12, 14), "again",
-        '{"layout":"inline","operation":"division","operands":[33,7],"topic_id":"A3"}',
-    )
-    source = MissionSource("DE-BB", "taxonomy/v0.1", (addition_page, division_page))
-    planned = plan_block(source, UUID(int=3), day, 2, (review,))
-    due = [exercise for exercise in planned if exercise.verified.topic_id == "A3"]
-    assert len(due) == 1 and due[0].receipt == division_page.receipt_id
-    assert str(due[0].verified.answer).split("R")[1] != "0"
+    exact_page = SourcePage(UUID(int=2), exact.model_dump_json(), used=True)
+    source = MissionSource("DE-BB", "taxonomy/v0.1", (addition_page, exact_page))
+    kid, day = UUID(int=3), date(2026, 12, 15)
+    planned = plan_block(source, kid, day, 2, (_LEGACY_REMAINDER_REVIEW,))
+    assert planned == plan_block(source, kid, day, 2)
+    assert len(planned) == 12 and {row.receipt for row in planned} == {addition_page.receipt_id}
