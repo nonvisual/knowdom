@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Connection, text
 
 from app.core.numeric_grading import ReviewRating, Verdict
+from app.repositories.progress import schedule
 
 
 @dataclass(frozen=True)
@@ -146,6 +147,7 @@ def complete(connection: Connection, mission: UUID, now: datetime) -> int:
     connection.execute(text("""
         UPDATE public.missions SET status = 'completed', completed_at = :now WHERE id = :mission
     """), {"mission": mission, "now": now})
+    schedule(connection, mission, now)
     mistakes: int = connection.execute(text("""
         SELECT count(*) FROM public.mission_attempts a
         JOIN public.mission_exercises e ON e.id = a.exercise_id

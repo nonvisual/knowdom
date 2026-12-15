@@ -2,14 +2,18 @@ from typing import Literal
 
 Operation = Literal["addition", "subtraction", "multiplication", "division"]
 Layout = Literal["inline", "column"]
+PracticeTopic = Literal["A2", "A3", "A4", "A5", "A6"]
 
 
-def topic_for(operation: Operation, layout: Layout) -> str:
+def topic_for(operation: Operation, layout: Layout) -> PracticeTopic:
     if operation == "division":
         return "A3"
     if layout == "inline":
         return "A2"
-    return {"addition": "A4", "subtraction": "A5", "multiplication": "A6"}[operation]
+    columns: dict[Operation, PracticeTopic] = {
+        "addition": "A4", "subtraction": "A5", "multiplication": "A6",
+    }
+    return columns[operation]
 
 
 def answer_for(operation: Operation, operands: tuple[int, ...]) -> str:

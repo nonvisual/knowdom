@@ -5,9 +5,10 @@
 
 import type { Schemas1 } from "./generatedSchemas1";
 import type { Schemas2 } from "./generatedSchemas2";
+import type { Schemas3 } from "./generatedSchemas3";
 
 export interface components {
-    schemas: Schemas1 & Schemas2;
+    schemas: Schemas1 & Schemas2 & Schemas3;
     responses: never;
     parameters: never;
     requestBodies: never;

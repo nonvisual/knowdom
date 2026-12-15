@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Disposition, Reason
+from app.core.progress import Language, Observation
 from app.services.family_data import FamilyData, ReauthenticationFailed
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.parent_auth import Principal
@@ -125,7 +126,16 @@ class ExportedMission(BaseModel):
     exercises: list[ExportedExercise]
 
 
+class ExportedProgress(BaseModel):
+    mission_id: UUID
+    locale: Language
+    day: date
+    created_at: datetime
+    observations: list[Observation]
+
+
 class FamilyExport(BaseModel):
+    progress: list[ExportedProgress]
     family_id: UUID
     parents: list[ExportedParent]
     kids: list[ExportedKid]

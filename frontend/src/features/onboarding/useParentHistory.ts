@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { RequestError } from "../../api/onboarding";
-import { readCalendar, readSessions, readConfirmed } from "../../api/parentHistory";
+import { readCalendar, readSessions, readConfirmed, readProgress, type Progress } from "../../api/parentHistory";
 import { readWorksheet } from "../../api/worksheetReview";
 import type { Locale } from "../../shared/i18n/messages";
 
@@ -12,10 +12,12 @@ export type Parent = {
   onUnauthorized: () => void;
 };
 
-function useParentRead<T>(parent: Parent, key: string, read: (access: string) => Promise<T>) {
+function useParentRead<T>(parent: Parent, key: string, read: (access: string) => Promise<T>,
+  poll: number | false = false, updating?: (data: T) => boolean) {
   return useQuery({
     queryKey: ["parent", parent.kidId, key],
     retry: false,
+    refetchInterval: ({ state }) => state.data && updating?.(state.data) ? 1500 : poll,
     gcTime: 0,
     queryFn: async () => {
       try {
@@ -33,11 +35,20 @@ function useParentRead<T>(parent: Parent, key: string, read: (access: string) =>
 export function useSessions(parent: Parent, recent: boolean) {
   const client = useQueryClient();
   const query = useParentRead(parent, recent ? "recent" : "sessions",
-    (token) => readSessions(token, parent.kidId, recent));
+    (token) => readSessions(token, parent.kidId, recent), recent ? 1500 : false);
   return { ...query, refetch: () => {
     if (recent) void client.invalidateQueries({ queryKey: ["parent", parent.kidId, "calendar"] });
+    if (recent) void client.invalidateQueries({ queryKey: ["parent", parent.kidId, `progress-${parent.locale}`] });
     return query.refetch();
   } };
+}
+
+export function useProgress(parent: Parent, completedDate: string | undefined) {
+  const updating = (data: Progress) => data.updating ||
+    (data.through_practice_date !== null && completedDate !== undefined && data.through_practice_date < completedDate);
+  const query = useParentRead(parent, `progress-${parent.locale}`,
+    (token) => readProgress(token, parent.kidId, parent.locale), 3000, updating);
+  return { ...query, updating: query.data !== undefined && updating(query.data) };
 }
 
 export function useConfirmed(parent: Parent) {
@@ -45,7 +56,7 @@ export function useConfirmed(parent: Parent) {
 }
 
 export function useCalendar(parent: Parent) {
-  return useParentRead(parent, "calendar", (token) => readCalendar(token, parent.kidId));
+  return useParentRead(parent, "calendar", (token) => readCalendar(token, parent.kidId), 3000);
 }
 
 export function usePreviousPage(parent: Parent, id: string) {

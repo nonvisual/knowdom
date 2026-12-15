@@ -10,8 +10,15 @@ from sqlalchemy import Connection
 
 from app.core.arithmetic import Layout, Operation, answer_for, topic_for
 from app.core.numeric_grading import division_answer
+from app.core.progress import Language, Progress
 from app.determinism import Clock
-from app.repositories import first_mission, onboarding, parent_result, worksheet_review
+from app.repositories import (
+    first_mission,
+    onboarding,
+    parent_result,
+    progress,
+    worksheet_review,
+)
 from app.repositories.database import make_engine
 from app.repositories.worksheet_review import StoredReceipt, Worksheet
 from app.services.llm.schemas import ExtractedItem, VisionExtraction
@@ -83,6 +90,10 @@ class WorksheetReview:
     def history(self, principal: Principal, kid: UUID, recent: bool) -> list[parent_result.PracticeRow]:
         with self._engine.connect() as connection:
             return parent_result.history(connection, principal.family_id, kid, recent, self._clock())
+
+    def summary(self, principal: Principal, kid: UUID, locale: Language) -> Progress:
+        with self._engine.begin() as connection:
+            return progress.read(connection, principal.family_id, kid, locale, self._clock())
 
     def calendar(self, principal: Principal, kid: UUID) -> list[parent_result.PracticeDay]:
         now = self._clock()

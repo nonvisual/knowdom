@@ -104,6 +104,35 @@ marks, not arithmetic correctness. It prints exact-match totals and exits
 nonzero on invalid extraction, missing or duplicate matches, or differences.
 This live benchmark is opt-in and does not run in CI.
 
+### Local progress summaries (F-003)
+
+The worker defaults to `KNOWDOM_SUMMARY_PROVIDER=ollama` for parent progress,
+even when worksheet extraction is disabled or uses `fake`. Ollama ranks
+verified observations; it cannot write the displayed text or change practice
+results. If the model or service is unavailable, or its selection is invalid,
+the worker saves the default template order. Set
+`KNOWDOM_SUMMARY_PROVIDER=templates` on the worker to opt out of summary model
+calls without changing worksheet extraction.
+
+Set `KNOWDOM_SUMMARY_MODEL` on the worker to choose a local model independently
+of `KNOWDOM_OLLAMA_MODEL`. If unset, summaries use `KNOWDOM_OLLAMA_MODEL` or the
+default `qwen3-vl:8b-instruct`. Both features connect only to `127.0.0.1` and
+share `KNOWDOM_OLLAMA_PORT` (default `11434`). Use a locally installed model
+with Ollama cloud features disabled.
+
+With Ollama running, verify the live summary worker on isolated Postgres and
+synthetic practice only:
+
+```sh
+KNOWDOM_OLLAMA_PORT=11435 KNOWDOM_SUMMARY_MODEL=qwen3-vl:8b-instruct \
+  uv run --locked knowdom test-summary-ollama
+```
+
+The command reports the model tag, digest, Ollama version, selected indices and
+the saved ordering; it fails if the worker only saves template ordering. The
+F-003 Playwright flow still uses `templates`. See the [progress API, cache and
+retention contract](docs/18-parent-dashboard.md#progress-api-and-data-lifecycle).
+
 ### Full synthetic M1 journey
 
 With the same local Ollama server running, use:

@@ -53,6 +53,42 @@ time per exercise, time of day and mistakes towards the end of sessions.
 Describe patterns without diagnosing causes such as fatigue. Let parents
 expand each conclusion to see supporting counts, dates or comparisons.
 
+### Progress API and data lifecycle
+
+- `GET /api/v1/documents/progress?kid_id=<uuid>&locale=de|en` requires a parent
+  session, is family-scoped, and returns `Cache-Control: no-store`. The server
+  caches snapshots by latest completed mission, locale and Berlin calendar
+  day; the browser must not HTTP-cache them. The 30-day observation window includes
+  that day and the preceding 29 Berlin dates.
+- When practice completes, the worker refreshes the most recently requested
+  locale (German if none). A read schedules the requested locale when its cache
+  is missing. While pending, `updating` is `true` and `observations` contains the
+  last available snapshot in that same locale, or `[]`. No eligible practice
+  returns `updating: false` and `observations: []`. The open dashboard reads
+  new saved results separately and does not wait for the worker before showing them.
+  `through_practice_date` is the practice date of the summary's latest session
+  (or `null` without a snapshot), so the dashboard can label older evidence as
+  updating as soon as it sees a newer completed session.
+- Observations are typed evidence, not generated prose. The dashboard renders
+  German or English templates. Comparisons name the topic (`topic_id`) and show
+  the matched task band and first-try counts out of each sample size, with session
+  counts. An increase in rate can occur even when the number of successes drops.
+  For comparisons across sessions or session halves, the operation, topic,
+  layout, number of operands and each operand's digit length must match.
+  Addition, subtraction and multiplication also match whether carrying,
+  borrowing or regrouping is needed; division matches whether there is a
+  remainder and how many digits the quotient has. No comparison uses exercises
+  missing those features. Each side needs at least ten such exercises across
+  three sessions and a change of at least 20 percentage points in the first-try
+  rate. Older column-addition exercises use the topic saved on their mission
+  when the exercise does not carry its own topic.
+- Re-authenticated `POST /api/v1/data/export` includes the family's unexpired
+  saved snapshots in `progress`, with mission ID, locale, day, creation time
+  and evidence. It does not include pending work. At 30 days (720 hours) from
+  creation snapshots expire, and the worker sweep deletes both saved and pending
+  rows. Re-authenticated `POST /api/v1/data/delete` deletes those rows with the
+  family, including unexpired rows.
+
 ## 4. Plan tomorrow and revisit advice · [#92](https://github.com/nonvisual/knowdom/issues/92)
 
 Recommend more, less or the same practice time tomorrow. Give total minutes,
