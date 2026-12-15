@@ -92,6 +92,7 @@ class PhotoExtraction:
     def sweep(self) -> None:
         with self._engine.begin() as connection:
             family_data.reap_erased_jobs(connection)
+            family_data.expire_timing(connection, self._clock())
             due = photo_extraction.due_photos(connection, self._clock())
         for family, photo in due:
             with self._locked(family, photo) as (connection, work):

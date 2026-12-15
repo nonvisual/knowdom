@@ -145,6 +145,9 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert len(operands) == 12 and (28, 47) not in operands
             assert "answer_key" not in str(mission)
             history = f"/api/v1/documents/practice-history?kid_id={kid}"
+            calendar = f"/api/v1/documents/practice-calendar?kid_id={kid}"
+            started_at = now
+            assert not any(d["sessions"] for d in client.get(calendar, headers=owner).json())
             pages = f"/api/v1/documents/confirmed?kid_id={kid}"
             started, = client.get(history, headers=owner).json()
             assert started["status"] == "started" and started["coins"] is None
@@ -184,6 +187,10 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             saved = client.get(history, headers=owner)
             assert saved.headers["cache-control"] == "no-store"
             session, = saved.json()
+            assert session["active_ms"] == 70_000 and session["exercises"][0]["active_ms"] == 15_000
+            days = client.get(calendar, headers=owner).json()
+            assert len(days) == 30 and days[-1]["sessions"] == 1 and days[-1]["active_ms"] == 70_000
+            assert not any(d["sessions"] for d in client.get(calendar, headers=other).json())
             assert session["coins"] == grant["amount"]
             for item, source in zip(session["exercises"], completed["exercises"], strict=True):
                 attempts = source["attempts"]
@@ -267,8 +274,17 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert prior == session and multi["mission_id"] == today["mission_id"]
             assert multi["exercises"][-1]["solution"] == answer
             assert multi["exercises"][-1]["answers"] == ["0R0", "0R0"]
+            assert multi["active_ms"] is None
+            days = client.get(calendar, headers=fresh_owner).json()
+            assert sum(day["sessions"] for day in days) == 2 and days[-1]["active_ms"] is None
             assert [a["review_rating"] for e in latest["exercises"] for a in e["attempts"]
                     if a["review_rating"]] == ["good", "again"]
+            now = started_at + timedelta(days=30)
+            fresh_owner = bearer(login(client, email, password).access_token)
+            assert client.get(history, headers=fresh_owner).json()[-1]["active_ms"] is None
+            expired = client.post(EXPORT, headers=fresh_owner, json={"password": password}).json()
+            assert expired["missions"][0]["exercises"][0]["attempts"][0]["active_ms"] is None
+            extraction.sweep()
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204
             with engine.connect() as connection:
                 assert exercise_feedback(connection) == []

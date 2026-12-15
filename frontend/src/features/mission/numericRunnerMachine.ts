@@ -6,7 +6,8 @@ import {
 } from "../../api/numericMission";
 import { RequestError } from "../../api/onboarding";
 
-type Pending = { prompt: NumericPrompt; answer: string; key: string };
+type Submission = { answer: string; key: string; activeMs?: number | undefined };
+type Pending = Submission & { prompt: NumericPrompt };
 type RunnerContext = {
   missionId: string;
   progress?: MissionProgress;
@@ -15,7 +16,7 @@ type RunnerContext = {
   animateReward?: boolean;
 };
 type RunnerEvent =
-  | { type: "SUBMIT"; answer: string; key: string }
+  | ({ type: "SUBMIT" } & Submission)
   | { type: "CONTINUE" }
   | { type: "RELOAD" }
   | { type: "RETRY_REQUEST" };
@@ -35,7 +36,7 @@ export const numericRunner = setup({
     submit: fromPromise(({ input }: { input: { missionId: string; pending?: Pending } }) => {
       if (!input.pending) throw new Error("Missing pending answer.");
       const { prompt, answer, key } = input.pending;
-      return submitNumericAnswer(input.missionId, prompt, answer, key);
+      return submitNumericAnswer(input.missionId, prompt, answer, key, input.pending.activeMs);
     }),
   },
   guards: {
@@ -49,7 +50,8 @@ export const numericRunner = setup({
   actions: {
     savePending: assign(({ context, event }) => {
       if (event.type !== "SUBMIT" || context.progress?.status !== "started") return {};
-      return { pending: { prompt: context.progress.prompt, answer: event.answer, key: event.key } };
+      return { pending: { prompt: context.progress.prompt, answer: event.answer,
+        key: event.key, activeMs: event.activeMs } };
     }),
     clearFeedback: assign({ pending: undefined, verdict: undefined }),
   },

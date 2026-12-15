@@ -7,18 +7,18 @@ never rewrite an earlier decision.
 
 ## Decisions
 
-### DEC-036 — Give the implementer a dedicated agent definition
+### DEC-037 — Give the implementer a dedicated agent definition
 
 2026-12-15 · Vladimir Fux · [#97](https://github.com/nonvisual/knowdom/pull/97)
 
-Supersedes DEC-035's choice of the built-in `general` subagent. Use a dedicated
+Supersedes DEC-036's choice of the built-in `general` subagent. Use a dedicated
 GPT-6.2 Sol `implementer` instead so the approved scope, test and fix duties,
 and handoff are explicit. Keep custom agent models in their Markdown definitions
 and built-in model overrides in `opencode.jsonc`. Astra still coordinates
 verification, the PR, and shipping. Subagents cannot delegate further, and
 the primary may still handle ordinary tasks directly.
 
-### DEC-035 — Delegate issue-to-production implementation
+### DEC-036 — Delegate issue-to-production implementation
 
 2026-12-15 · Vladimir Fux · [Autonomous development workflow](11-autonomous-development.md)
 
@@ -30,6 +30,16 @@ The primary owns verification, the PR, feedback, and shipping under existing
 approval and merge rules. Keep direct edits available for ordinary work outside
 that workflow. Subagents cannot delegate further, and the read-only planner
 and independent reviewer keep their existing responsibilities.
+
+### DEC-035 — Keep active practice durations for 30 days
+
+2026-12-15 · Vladimir Fux · [#90](https://github.com/nonvisual/knowdom/issues/90)
+
+For the parent calendar, store only active duration per submitted attempt,
+without interaction logs. Include it in family exports and erase it with the
+family. Expire durations after 30 days rather than keeping them as long as
+answers: this covers the analysis window and limits child data. Older
+results keep their answers but show time as unavailable.
 
 ### DEC-034 — Lead the dashboard with the latest practice session
 

@@ -5,6 +5,11 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -232,8 +237,22 @@ export interface Schemas2 {
             status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
             mission: components["schemas"]["MissionSummary"] | null;
         };
+        /** PracticeDay */
+        PracticeDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Sessions */
+            sessions: number;
+            /** Active Ms */
+            active_ms: number | null;
+        };
         /** PracticeExercise */
         PracticeExercise: {
+            /** Active Ms */
+            active_ms: number | null;
             parameters: components["schemas"]["ArithmeticDraft"];
             /** Answers */
             answers: string[];
@@ -247,6 +266,8 @@ export interface Schemas2 {
         };
         /** PracticeSession */
         PracticeSession: {
+            /** Active Ms */
+            active_ms: number | null;
             /**
              * Mission Id
              * Format: uuid
@@ -336,6 +357,8 @@ export interface Schemas2 {
             answer: string;
             /** Phase */
             phase: number;
+            /** Active Ms */
+            active_ms?: number | null;
         };
         /** TreasuryBalance */
         TreasuryBalance: {
