@@ -73,8 +73,9 @@ KNOWDOM_OLLAMA_PORT=11435 uv run --locked knowdom e2e --flow F-027-ollama
 ```
 
 For manual testing see the [worksheet-to-practice flow](docs/17-worksheet-practice.md).
-The flow starts an isolated app and worker, signs in as a synthetic parent,
-and uploads the [pinned synthetic worksheet](docs/fixtures/m1-a4-single-error/worksheet.png).
+The flow starts an isolated app and worker and signs in as a synthetic parent.
+A blank PNG must produce no review draft. After discarding it, the parent
+uploads the [pinned synthetic worksheet](docs/fixtures/m1-a4-single-error/worksheet.png).
 The review must show `47 + 28 = 65` and the teacher's incorrect mark. A missing
 model, failed extraction, or different transcription fails the test. The local
 Ollama worker accepts custom, identifier-free test pages (up to 64 attempted
@@ -82,11 +83,26 @@ calculations). Only the deterministic fake matches fixture pixels. The fake rema
 use for the deterministic browser flows.
 
 The command prints the Ollama version, model tag, and digest. Record those
-alongside `git rev-parse HEAD`, the test result, and the cropped
-`ollama-worksheet-review.png` in `frontend/test-results/F-027-ollama/`.
+alongside `git rev-parse HEAD`, the test result, and the cropped screenshots
+`ollama-rejected-photo.png` and `ollama-worksheet-review.png` in
+`frontend/test-results/F-027-ollama/`.
 For a manual synthetic run, set `KNOWDOM_VISION_PROVIDER=ollama` on the worker.
 Both flows accept `KNOWDOM_OLLAMA_MODEL` (default `qwen3-vl:8b-instruct`) and
 `KNOWDOM_OLLAMA_PORT` (default `11434`).
+
+To benchmark the [approved handwritten example](docs/fixtures/f027-handwritten-example2/)
+with the same local setup, run:
+
+```sh
+KNOWDOM_OLLAMA_PORT=11435 uv run --locked knowdom compare-worksheet
+```
+
+The command sends the full page through the same multi-row extraction as the
+worker. It scores only the 16 inline calculations in Part 6, matching rows by
+operation and printed operands. It compares the written answers and visible
+marks, not arithmetic correctness. It prints exact-match totals and exits
+nonzero on invalid extraction, missing or duplicate matches, or differences.
+This live benchmark is opt-in and does not run in CI.
 
 ### Full synthetic M1 journey
 

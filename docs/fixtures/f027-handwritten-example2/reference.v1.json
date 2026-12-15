@@ -1,0 +1,21 @@
+{
+  "image_sha256": "7be61e15a39fd3cc96e49c1c41d4013d3f7c2b80bf934ccd0eeeb9de7c4bdd87",
+  "rows": {
+    "1": {"answer": "300", "mark": null},
+    "2": {"answer": "500", "mark": null},
+    "3": {"answer": "300", "mark": null},
+    "4": {"answer": "700", "mark": null},
+    "5": {"answer": "200", "mark": null},
+    "6": {"answer": "12", "mark": null},
+    "7": {"answer": "30", "mark": null},
+    "8": {"answer": "56", "mark": null},
+    "9": {"answer": "400", "mark": "x"},
+    "10": {"answer": "490", "mark": null},
+    "11": {"answer": "850", "mark": null},
+    "12": {"answer": "330", "mark": null},
+    "13": {"answer": "870", "mark": null},
+    "14": {"answer": "460", "mark": "x"},
+    "15": {"answer": "380", "mark": "x"},
+    "16": {"answer": "730", "mark": null}
+  }
+}
