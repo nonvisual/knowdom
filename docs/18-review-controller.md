@@ -1,0 +1,150 @@
+# Independent review controller
+
+The controller implements [DEC-041](09-decision-log.md#dec-041--trigger-independent-review-from-verified-ci-evidence).
+It is a standalone scheduled one-shot, not a workflow running on a PR. It queues
+review from GitHub Actions evidence, posts the review as one PR comment, and reports
+the verdict in the dedicated **Independent review** check on the exact commit SHA.
+Only `APPROVE` completes the check with `success`. It never approves a PR through
+GitHub's formal review UI, merges a PR, or changes branch rules.
+
+## Discovery without publishing
+
+Use the existing GitHub CLI user login:
+
+```sh
+gh auth status
+python3 -m tools.review_controller --repo nonvisual/knowdom --dry-run
+```
+
+Run from the root of a trusted checkout. Dry-run uses the user's normal `gh` login,
+ignores `GH_TOKEN`, and neither launches the reviewer nor makes any writes. It
+prints an evidence tuple for each eligible PR or a reason for skipping it.
+Eligibility is not a review, and exit zero does not mean any PR was eligible.
+
+## Publisher setup and scheduling
+
+1. Use a protected, deployed `main` revision with an administrator-controlled Python
+   3.12 and `gh` on a trusted `PATH`. Run on a dedicated publisher account on a POSIX
+   host. Do not fetch or check out PR code in this account, and do not let an author
+   or PR modify the scheduler, checkout, executables, lock directory, or configuration.
+2. Provision a dedicated GitHub App installed only on the target repository for
+   publishing. Grant Actions read, Checks write, Pull requests read, and Issues write
+   (for the issue-comment endpoint); do not grant contents write, administration
+   or merge permissions. Keep the App key in a trusted token issuer outside both
+   the review process and this checkout. Supply a fresh short-lived installation
+   access token as `GH_TOKEN` for each one-shot. Pin the numeric **App ID**, not a
+   client ID, installation ID, username, or check name alone.
+3. Configure an absolute path to the fixed, trusted reviewer adapter. The launcher
+   must switch to an isolated reviewer account with read-only evidence access and no
+   publisher credentials, production access, or ability to write to the publisher host
+   paths. The controller strips the inherited environment from the adapter and does
+   not run PR code. The adapter must independently inspect the evidence and respect
+   the [review contract](10-pr-review-agent.md); it must not post its own comment.
+   For [the supplied adapter](../tools/reviewer_adapter.py), follow the
+   [profile instructions](10-pr-review-agent.md#operating-the-evidence-reviewer).
+   After switching accounts, set that account's `HOME` and a trusted `PATH`
+   containing `python3.12`, `gh` and `opencode`, then execute the adapter from
+   the pinned installation. Use a separate read-only `gh` login for the
+   reviewer. Publishing is scoped to `nonvisual/knowdom`; the Actions App is
+   not an independent publisher.
+4. Configure cron, launchd, or an equivalent scheduler to run the command below
+   periodically from the trusted checkout. Use exactly one publisher host per
+   repository and the same absolute lock path in a private directory for all runs.
+   The lock prevents overlapping one-shots on that host. Give the service time to
+   finish: each API call times out after 30 seconds; each reviewer after 900 seconds.
+   Capture exit status and diagnostics; do not log the token or enable shell tracing.
+   The trusted deployment or scheduler wrapper supplies `GH_TOKEN` before launch.
+
+```sh
+python3 -m tools.review_controller --repo nonvisual/knowdom \
+  --app-id "$REVIEW_APP_ID" --reviewer /srv/review/bin/reviewer-adapter \
+  --lock-file /srv/review/state/controller.lock
+```
+
+The adapter receives only a JSON object on stdin, for example
+`{"pr":42,"head":"<full commit SHA>","run":1234,"attempt":1}`. On exit zero,
+stdout must contain exactly one JSON object with the same four typed fields
+and only two additions: `verdict` (`APPROVE`, `REQUEST_CHANGES`, or
+`NEEDS_HUMAN_REVIEW`) and `report` (nonempty Markdown, max 60,000 UTF-8 bytes).
+No fences, progress logs, or other objects on stdout. The subprocess runs from `/`
+with only a system `PATH`; configure the trusted launcher accordingly. A nonzero
+exit, timeout, malformed response or wrong tuple cannot pass the check.
+
+## Evidence, failure, and recovery
+
+- The controller asks GitHub for open, non-draft, same-repository PRs against
+  `main`. For each it checks the actual latest run on the PR branch of the active
+  `verification.yml` workflow triggered by `pull_request`: it must name the exact
+   PR, current head and base and have completed successfully. An older success cannot
+  stand in for a newer queued or failed run.
+- All four exact jobs must have completed successfully in that attempt. All eleven
+  expected artifact metadata records must be unexpired, nonempty, named for
+   the exact head, and from the run, with creation times within the attempt.
+  GitHub lists artifacts at the run level, not per attempt: a partial re-run or
+  retained older artifacts can fail qualification. Use a fresh commit with a
+  complete run rather than mixing attempts. The controller does not download the
+  archives, inspect their contents, or accept PR text as evidence; the reviewer
+  must inspect the relevant logs and artifacts. Truncated or ambiguous listings
+  fail closed rather than reviewing from a sample (the controller reads at most
+   100 items per listing).
+- Use one `Closes #NN` link to the same repository in the PR description.
+  The supplied text adapter checks the issue, file and patch counts, successful
+  suite steps and filtered Tests logs. It escalates ambiguous issue links,
+  binary or oversized diffs, governance changes and frontend work requiring
+  visual proof. A successful discovery scan alone does not mean this adapter
+  can approve a PR. The check is not the separate milestone scope attestation.
+- An in-progress check is the durable reservation. The actual App ID returned by
+  GitHub must match the pinned ID **before** the adapter is invoked or a report is
+  posted. A wrong credential can attempt an in-progress reservation, but cannot
+  make a trusted success. The same App's check for the same PR, SHA, run and attempt
+  prevents redispatch on subsequent scans. A comment, even one that says `APPROVE`,
+  is never a credential or a deduplication marker.
+- The controller reads the evidence again before the comment and again before
+  completing the check. Reads and writes are not atomic: a concurrent push can
+  leave a report for an old SHA, but the check can only complete on its reserved
+  SHA. Failed or ambiguous writes, reviewer failures, or late evidence changes can
+  leave the reservation in progress. Do not retry the same reservation or forge
+  a pass; inspect GitHub and service diagnostics, fix the cause, then use a fresh
+  head and full Verification run. An in-progress reservation without a recent
+  active scan needs operator attention. Stop scheduling and revoke the App token
+  or installation if the publisher or reviewer trust boundary is compromised.
+- GitHub branch rules evaluate checks **by commit SHA**, not by PR number, Actions
+  attempt, or artifact expiry. A published result is not continuously revalidated.
+  Do not reuse a reviewed SHA across PRs or treat a same-SHA rerun as fresh review.
+  Use a fresh head when evidence must be replaced, and verify the current
+  attempt and artifact availability before a manual merge. A ruleset alone cannot
+  enforce these operational limits.
+
+## Activation preflight and ruleset binding
+
+Keep the new check advisory until the maintainer has deployed the isolated accounts,
+reviewed the requested permissions, and recorded a live preflight on an isolated
+test target. Use approved test evidence and reviewers; this document does not
+authorize external model spending. Confirm:
+
+- Dry-run skips draft/fork PRs and failed, missing, expired or stale evidence without
+  any writes. The scheduled scan reviews complete evidence without a manual trigger.
+- A real, matching `APPROVE` publishes exactly one comment and a successful
+  **Independent review** check; record its SHA, App ID, run, attempt and report link.
+  Repeat the scan to demonstrate no duplicate. Both non-approving verdicts fail.
+- A new head, a running/failed Verification attempt, and missing trusted reviewer
+  evidence block as expected. Test a head change during review. A user comment or a
+  same-name check from a different App does not satisfy the trusted check.
+- Exercise the protected target with the actual ruleset binding; confirm that a fresh,
+  fully verified and approved head clears the requirements and that absent, stale or
+  wrong-source checks cannot clear them. Test interrupted publishing and the fresh-head
+  recovery procedure. Confirm the maintainer has an approved path for mandatory
+  escalations before binding: `NEEDS_HUMAN_REVIEW` never passes this check, even
+  after a human has read the report. If any preflight item remains unresolved,
+  leave the check advisory and report the blocker.
+
+Only after preflight, bind the required status check `Independent review` to the
+dedicated GitHub App as its expected source (`integration_id` = the pinned App ID)
+in the no-bypass ruleset for `main`. Retain all four existing Verification checks
+and keep the GitHub human-approval count at zero. The existing CI rule does not
+require an up-to-date branch. Strict freshness or a merge queue remains a
+separate prerequisite for [autonomous merging](11-autonomous-development.md#protected-activation).
+This does not waive reserved human decisions or authorize auto-merge. Do not bind
+the check with “any source,” and do not enable an unprovisioned required check.
+If protection is already active and the integration goes down, pause shipping
+until the maintainer restores the trusted integration; do not bypass the ruleset.

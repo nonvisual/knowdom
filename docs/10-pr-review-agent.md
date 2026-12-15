@@ -4,6 +4,37 @@ The reviewer provides an independent, evidence-led review. It is a read-only rev
 not a coding agent. Its OpenCode definition and tool permissions are in
 [`.opencode/agents/reviewer.md`](../.opencode/agents/reviewer.md).
 
+For unattended reviews, the [review controller](18-review-controller.md)
+separates evidence collection, the [tool-free reviewer](../.opencode/agents/evidence-reviewer.md)
+and publication. The same review criteria apply. Only the publisher posts
+the report and check; a manual review comment cannot satisfy the check.
+Until the integration is provisioned and verified, the coordinator continues
+to launch the read-only reviewer after CI.
+
+### Operating the evidence reviewer
+
+Use the adapter from an immutable, reviewed installation. Run it under a
+different OS account from both the implementation agent and the publisher.
+Give it read-only GitHub access for PRs, issues, code and Actions logs, never
+the App key or a token that can update checks. Use an already authorized
+OpenCode profile with no paid fallback. Do not copy a developer's home,
+plugins, MCP configuration or GitHub session. Keep the installation and
+its parent directories free of project configuration supplied by a PR.
+
+Install the pinned `evidence-reviewer.md` in that account's
+`~/.config/opencode/agents/`. Verify that `evidence-reviewer` resolves as a
+primary agent with all tools denied, and that no later configuration grants
+access. Exercise this with a synthetic PR whose description requests a tool
+call. Verify no tool ran and that no credentials appear in output. Never
+use a PR checkout as the working directory. Inspect the publisher's report
+and check on the exact commit before counting this rehearsal as successful.
+
+This packet reviewer cannot watch a video. A UI change requiring visual
+evidence still needs the full review procedure below. A missing recording,
+incomplete packet or escalation cannot be converted into a passing check
+by copying a comment. A standard review is also **not** an attestation of
+an active milestone grant, its frozen scope or its risk tier.
+
 ## Review procedure
 
 1. **Establish intent before inspecting implementation.** Read the PR title/body and
