@@ -47,10 +47,7 @@ async function prepareMission(page: Page, context: BrowserContext, testInfo: Tes
   await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
   await page.getByRole("button", { name: "Approve and upload" }).click();
   const confirm = page.getByRole("button", { name: "Confirm worksheet" });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Check for draft" }).click();
-    await expect(confirm).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 10_000 });
+  await expect(confirm).toBeVisible({ timeout: 10_000 });
   await confirm.click();
   await expect(page.getByText("Worksheet confirmed.")).toBeVisible();
   await kid.getByRole("button", { name: "Check for practice" }).click();
@@ -69,12 +66,21 @@ test("the child waits for confirmation and resumes the same saved mission @F-012
   const saved = await started;
   expect(saved.status()).toBe(201);
   const snapshot: unknown = await saved.json();
-  await expect(kid.getByRole("heading", { name: "Addition practice" })).toBeVisible();
+  await expect(kid.getByRole("heading", { name: "Arithmetic practice" })).toBeVisible();
   const resumed = kid.waitForResponse((response) => response.url().endsWith("/kid/practice"));
   await kid.reload();
   expect(await (await resumed).json()).toMatchObject({ status: "started", mission: snapshot });
   await expect(kid.getByText("Practice saved. Exercises: 12")).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-resumed.png") });
+  await kid.route("**/missions/*/progress", async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const legacy = JSON.parse(body, (key, value: unknown) => key === "remaining" ? undefined : value);
+    await route.fulfill({ response, json: legacy });
+  }, { times: 1 });
+  await kid.getByRole("button", { name: "Continue practice" }).click();
+  await expect(kid.getByLabel("Your answer", { exact: true })).toBeEditable();
+  await expect(kid.getByRole("progressbar")).toHaveCount(0);
 });
 
 function additionTotal(calculation: string | null) {
@@ -112,12 +118,14 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   await expect(calculation).toHaveAttribute("aria-label", first ?? "");
   await expect(answer).toHaveValue("");
   await expect(kid.getByText(/Carry any tens/)).toBeVisible();
+  await expect(kid.getByText("0 done · 12 left")).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("runner-retry.png") });
 
   await answer.fill("0");
   await submit.click();
   const germanNumber = new Intl.NumberFormat("de-DE");
   await expect(kid.getByText(`The answer is: ${germanNumber.format(additionTotal(first))}`)).toBeVisible();
+  await expect(kid.getByText("1 done · 11 left")).toBeVisible();
   await expect(reward).toHaveCount(0);
   await kid.screenshot({ path: testInfo.outputPath("runner-reveal.png") });
   await next.click();
@@ -133,6 +141,7 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   }
 
   await expect(reward).toBeVisible();
+  await expect(kid.getByText("12 done · 0 left")).toBeVisible();
   await expect(reward).toHaveCSS("opacity", "1");
   const earned = Number((await reward.textContent())?.split(": ")[1]);
   expect(earned).toBeGreaterThan(0);
@@ -148,7 +157,6 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
   await expect(page.getByRole("definition").last()).toHaveText(String(earned));
   await page.reload();
-  await page.getByRole("button", { name: "Check for draft" }).click();
   await viewResult.click();
   await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
   await expect(page.getByRole("definition").last()).toHaveText(String(earned));
@@ -170,9 +178,9 @@ test("the child can report a verdict and keep practicing @F-014", async ({
     const total = additionTotal(await calculation.getAttribute("aria-label"));
     await answer.fill(String(total));
     await check.click();
-    await kid.getByText("Report this verdict", { exact: true }).click();
+    await kid.getByText("Something wrong?", { exact: true }).click();
     await kid.getByRole("radio", { name: "The question was confusing." }).check();
-    if (report === 4) await kid.screenshot({ path: testInfo.outputPath("report-reason.png") });
+    if (report === 4) await kid.screenshot({ path: testInfo.outputPath("report-reason.png"), fullPage: true });
     const filed = kid.waitForResponse((response) =>
       response.request().method() === "POST" && response.url().endsWith("/dispute"));
     await kid.getByRole("button", { name: "Send report" }).click();

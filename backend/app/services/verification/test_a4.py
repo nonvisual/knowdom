@@ -64,6 +64,7 @@ def test_f021_reviewed_worksheet_and_first_exercise_goldens() -> None:
         "topic_id": item.topic_id,
     }
     assert release == RELEASE
+    assert item.layout == "column" and item.operation == "addition"
     photographed = A4Draft(layout=item.layout, operation=item.operation, operands=item.operands)
     assert str(a4.VerifiedA4Exercise(photographed, **release).answer) == key["answer"] == "75"
 

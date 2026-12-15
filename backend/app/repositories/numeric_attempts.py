@@ -34,6 +34,7 @@ class Prompt:
     exercise_id: UUID
     parameters: str
     phase: int
+    remaining: int
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,11 @@ def rule(
     connection: Connection, family: UUID, kid: UUID, mission: UUID, exercise: UUID,
 ) -> ExerciseRule | None:
     row = connection.execute(text("""
-        SELECT e.id, m.status, m.topic_id, d.curriculum_id, d.taxonomy_version,
+        SELECT e.id, m.status, CASE e.parameters->>'topic_id'
+                 WHEN 'A2' THEN 'A2:' || left(e.parameters->>'operation', 3)
+                 WHEN 'A3' THEN CASE WHEN e.answer_key LIKE '%R0' THEN 'A3:exact' ELSE 'A3:remainder' END
+                 ELSE COALESCE(e.parameters->>'topic_id', m.topic_id) END,
+               d.curriculum_id, d.taxonomy_version,
                e.answer_key, CAST(e.acceptance AS text), e.rule_version
         FROM public.mission_exercises e
         JOIN public.missions m ON m.id = e.mission_id
@@ -68,7 +73,8 @@ def mission_status(connection: Connection, family: UUID, kid: UUID, mission: UUI
 
 def prompt(connection: Connection, mission: UUID) -> Prompt | None:
     row = connection.execute(text("""
-        SELECT e.id, CAST(e.parameters AS text), CASE WHEN a.id IS NULL THEN 1 ELSE 2 END
+        SELECT e.id, CAST(e.parameters AS text), CASE WHEN a.id IS NULL THEN 1 ELSE 2 END,
+               count(*) OVER ()
         FROM public.mission_exercises e
         LEFT JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
         WHERE e.mission_id = :mission AND (a.id IS NULL OR a.verdict = 'incorrect')
@@ -127,7 +133,10 @@ def record_daily_review(
         INSERT INTO public.mission_topic_reviews (
             kid_id, curriculum_id, taxonomy_version, topic_id, review_date, attempt_id, rating
         ) VALUES (:kid, :curriculum, :taxonomy, :topic, :day, :attempt, :rating)
-        ON CONFLICT DO NOTHING
+        ON CONFLICT (kid_id, curriculum_id, taxonomy_version, topic_id, review_date)
+        DO UPDATE SET rating = EXCLUDED.rating, attempt_id = EXCLUDED.attempt_id
+        WHERE mission_topic_reviews.rating = 'good' AND EXCLUDED.rating <> 'good'
+           OR mission_topic_reviews.rating = 'hard' AND EXCLUDED.rating = 'again'
     """), {"kid": kid, "curriculum": rule.curriculum, "taxonomy": rule.taxonomy,
            "topic": rule.topic, "day": day, "attempt": attempt, "rating": rating})
 

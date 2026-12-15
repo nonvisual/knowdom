@@ -14,6 +14,14 @@
       "pages": [38]
     },
     {
+      "id": "A2",
+      "domain": "number_operations",
+      "name_de": "Kopfrechnen",
+      "name_en": "Mental arithmetic",
+      "prereqs": ["A1"],
+      "pages": [39]
+    },
+    {
       "id": "A3",
       "domain": "number_operations",
       "name_de": "Halbschriftliche Strategien",
@@ -36,6 +44,22 @@
         "acceptance_mode": "value_equivalent",
         "units": []
       }
+    },
+    {
+      "id": "A5",
+      "domain": "number_operations",
+      "name_de": "Schriftliche Subtraktion",
+      "name_en": "Column subtraction",
+      "prereqs": ["A1", "A3"],
+      "pages": [39]
+    },
+    {
+      "id": "A6",
+      "domain": "number_operations",
+      "name_de": "Schriftliche Multiplikation",
+      "name_en": "Column multiplication",
+      "prereqs": ["A2", "A4"],
+      "pages": [39]
     }
   ],
   "reserved_ids": ["A7", "D2", "D3", "D4", "D5", "D6"]

@@ -80,7 +80,7 @@ class ModelProvider:
         raw = self._adapter.extract(
             page, received_sha256=received_sha256, scope=scope, repair=repair,
         )
-        if len(raw) <= MAX_RESPONSE_BYTES:
+        if len(raw) <= 32 * 1024:
             try:
                 result = VisionExtraction.model_validate_json(raw)
             except ValidationError:
@@ -88,6 +88,7 @@ class ModelProvider:
             else:
                 if (
                     result.curriculum_id == scope.curriculum_id
+                    and (len(raw) <= MAX_RESPONSE_BYTES or result.schema_version == "vision-extraction.v2")
                     and result.taxonomy_version == scope.taxonomy_version
                     and all(item.topic_id is None or item.topic_id in scope.topics
                             for item in result.items)

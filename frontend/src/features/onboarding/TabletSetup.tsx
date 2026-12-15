@@ -8,6 +8,7 @@ export function TabletSetup({ locale, token, onUnauthorized }: Props) {
     useTabletSetup(token, onUnauthorized);
   const messages = {
     "tablet.pinReady": t(locale, "tablet.pinReady"),
+    "tablet.pinExists": t(locale, "tablet.pinExists"),
     "tablet.setFirst": t(locale, "tablet.setFirst"),
     "tablet.copied": t(locale, "tablet.copied"),
     "tablet.error": t(locale, "tablet.error"),
@@ -35,6 +36,7 @@ export function TabletSetup({ locale, token, onUnauthorized }: Props) {
       <p><button className="kd-button" disabled={busy} onClick={generate}>{t(locale, "tablet.generate")}</button></p>
       {code && <>
         <p>{t(locale, "tablet.codeReady")}</p>
+        <p>{t(locale, "tablet.codeHelp")}</p>
         <button className="kd-button" onClick={() => void copy(code)}>{t(locale, "tablet.copy")}</button>
         {" "}
         <button className="kd-button" onClick={() => setVisible(!visible)}>
@@ -43,7 +45,7 @@ export function TabletSetup({ locale, token, onUnauthorized }: Props) {
         {visible && <p><code style={{ overflowWrap: "anywhere" }}>{code}</code></p>}
       </>}
       {message && <p role="status">{messages[message]}</p>}
-      <a href="/kid" target="_blank" rel="noopener">{t(locale, "tablet.open")}</a>
+      <a href={`/kid?lang=${locale}`} target="_blank" rel="noopener">{t(locale, "tablet.open")}</a>
     </details>
   );
 }

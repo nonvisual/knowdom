@@ -14,10 +14,10 @@ ONBOARDING_FLOWS = {"F-001", "F-005", "F-010", OLLAMA_FLOW} | FAKE_WORKER_FLOWS
 
 
 def verify_exercises() -> None:
-    print(f"A4 exercise suite: 1,000 property examples; seed {DEFAULT_PROPERTY_SEED}", flush=True)
+    print(f"Arithmetic suite: 1,000 property examples; seed {DEFAULT_PROPERTY_SEED}", flush=True)
     subprocess.run(
         [
-            sys.executable, "-m", "pytest", "backend/app/services/verification/test_a4.py",
+            sys.executable, "-m", "pytest", "backend/app/services/verification",
             "-v", "--hypothesis-profile=exercises", "--hypothesis-show-statistics",
             f"--hypothesis-seed={DEFAULT_PROPERTY_SEED}",
         ],

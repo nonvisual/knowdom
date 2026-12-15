@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { numericResult, operands, operation } from "./arithmetic";
 import type { paths } from "./generated";
 import { request, requestResponse } from "./onboarding";
 
@@ -11,11 +12,12 @@ const phase = z.union([z.literal(1), z.literal(2)]);
 const reward = z.object({ amount: z.int().nonnegative(), balance_after: z.int().nonnegative() });
 const prompt = z.object({
   exercise_id: z.uuid(),
+  remaining: z.int().min(1).max(12).optional(),
   phase,
   parameters: z.object({
-    layout: z.literal("column"), operation: z.literal("addition"),
-    operands: z.array(z.int().min(10).max(99999)).min(2).max(3),
-  }),
+    layout: z.enum(["column", "inline"]), operation, operands,
+  }).refine((row) => row.operation === "addition" || (row.operands.length === 2
+    && (row.operation !== "division" || row.operands[1] !== 0))),
 });
 const progress = z.discriminatedUnion("status", [
   z.object({ status: z.literal("started"), prompt, reward: z.null() }),
@@ -27,7 +29,7 @@ const verdict = z.object({
   exercise_id: z.uuid(),
   ordinal: phase,
   verdict: z.enum(["correct", "incorrect"]),
-  reveal_answer: z.string().regex(/^[0-9]{1,6}$/).nullable(),
+  reveal_answer: numericResult.nullable(),
   progress,
 }).refine(({ verdict, ordinal, reveal_answer }) =>
   (verdict === "incorrect" && ordinal === 2) === (reveal_answer !== null));

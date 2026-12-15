@@ -10,8 +10,11 @@ from sqlalchemy import Connection
 from app.core.disputes import Reason
 from app.core.economy.ledger import MissionGrant, TreasuryScope
 from app.core.numeric_grading import (
+    DIVISION_RULE,
     NUMERIC_INTEGER_RULE,
     InvalidAnswer,
+    division_answer,
+    grade_division,
     grade_integer,
     normalize_answer,
     resolved,
@@ -84,10 +87,10 @@ class NumericAttempts:
             if rule is None:
                 raise AttemptRejected("not_found")
             try:
-                value = normalize_answer(answer)
+                canonical = (division_answer(answer) if rule.version == DIVISION_RULE
+                             else str(normalize_answer(answer)))
             except InvalidAnswer as error:
                 raise AttemptRejected("invalid_answer") from error
-            canonical = str(value)
             existing = numeric_attempts.request_replay(connection, kid.id, key)
             if existing is not None:
                 if (existing.exercise_id, existing.phase, existing.answer) != (exercise, phase, canonical):
@@ -106,9 +109,14 @@ class NumericAttempts:
                 raise AttemptRejected("exercise_not_current")
 
             acceptance = NumericConstraints.model_validate_json(rule.acceptance)
-            if rule.version != NUMERIC_INTEGER_RULE or acceptance.acceptance_mode != "value_equivalent" or acceptance.units:
+            if acceptance.units:
                 raise RuntimeError("Unsupported frozen numeric rule.")
-            verdict = grade_integer(value, rule.key)
+            if rule.version == DIVISION_RULE and acceptance.acceptance_mode == "exact_form":
+                verdict = grade_division(canonical, rule.key)
+            elif rule.version == NUMERIC_INTEGER_RULE and acceptance.acceptance_mode == "value_equivalent":
+                verdict = grade_integer(normalize_answer(answer), rule.key)
+            else:
+                raise RuntimeError("Unsupported frozen numeric rule.")
             attempt = numeric_attempts.save(connection, exercise, phase, canonical, verdict, now)
             numeric_attempts.record_request(connection, kid.id, key, attempt.id)
             if resolved(verdict, phase):

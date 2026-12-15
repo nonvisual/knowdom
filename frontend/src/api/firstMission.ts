@@ -9,7 +9,13 @@ const mission = z.object({
   source_receipt_id: z.uuid(),
   practice_date: z.iso.date(),
   status: z.enum(["started", "completed", "expired"]),
-  blocks: z.array(z.object({ topic_id: z.literal("A4"), exercise_ids: z.array(z.uuid()).length(12) })).length(1),
+  blocks: z.array(z.object({
+    topic_id: z.enum(["A2", "A3", "A4", "A5", "A6"]), exercise_ids: z.array(z.uuid()).min(1).max(12),
+  })).min(1).max(5).refine((blocks) => {
+    const ids = blocks.flatMap((block) => block.exercise_ids);
+    return ids.length === 12 && new Set(ids).size === 12
+      && new Set(blocks.map((block) => block.topic_id)).size === blocks.length;
+  }),
 });
 const practice = z.object({
   status: z.enum(["waiting_for_confirmation", "ready", "started", "completed", "expired"]),

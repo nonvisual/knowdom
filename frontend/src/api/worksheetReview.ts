@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { numericResult, operands, operation } from "./arithmetic";
 import type { paths } from "./generated";
 import { request } from "./onboarding";
 
@@ -11,12 +12,12 @@ const mark = z.enum(["correct", "incorrect", "unmarked", "uncertain"]);
 const draft = z.object({
   coverage: z.enum(["complete", "incomplete"]),
   items: z.array(z.object({
-    operands: z.array(z.int().min(10).max(99999)).min(2).max(3),
-    observed_answer: z.string().regex(/^[0-9]{1,6}$/).nullable(),
+    operation, operands, ordinal: z.int().min(1).max(64),
+    observed_answer: numericResult.nullable(),
     observed_mark: mark,
     topic_id: z.string().nullable(),
     legibility: z.enum(["clear", "uncertain"]),
-  })).max(1),
+  })).max(64),
 });
 const receipt = z.object({
   receipt_id: z.uuid(),
@@ -26,8 +27,12 @@ const worksheet = z.object({
   document_id: z.uuid(),
   status: z.enum(["pending", "awaiting_review", "confirmed", "discarded"]),
   photo_status: z.string(),
+  elapsed_seconds: z.int().nonnegative(),
+  estimated_seconds: z.int().positive(),
   draft_revision: z.int().positive().nullable(),
   draft: draft.nullable(),
+  usable: z.array(z.int()),
+  conflicts: z.array(z.int()),
   receipt: receipt.nullable(),
 });
 const practiceResult = z.discriminatedUnion("status", [
@@ -61,9 +66,9 @@ export async function readPracticeResult(
 }
 
 export async function confirmWorksheet(
-  token: string, id: string, key: string, revision: number,
+  token: string, id: string, key: string, revision: number, excluded: number[],
 ): Promise<Receipt> {
-  const body: ConfirmRoute["requestBody"]["content"]["application/json"] = { draft_revision: revision };
+  const body: ConfirmRoute["requestBody"]["content"]["application/json"] = { draft_revision: revision, excluded };
   return receipt.parse(await request(`${documentPath(id)}/confirm`, {
     method: "POST",
     headers: {

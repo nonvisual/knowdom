@@ -1,19 +1,20 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import Connection
 
-from app.core.worksheet_review import grade_addition
+from app.core.arithmetic import Layout, Operation, answer_for, topic_for
+from app.core.numeric_grading import division_answer
 from app.determinism import Clock
-from app.repositories import onboarding, parent_result, worksheet_review
+from app.repositories import first_mission, onboarding, parent_result, worksheet_review
 from app.repositories.database import make_engine
 from app.repositories.worksheet_review import StoredReceipt, Worksheet
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import ExtractedItem, VisionExtraction
 from app.services.parent_auth import Principal
 
 ReviewFailure = Literal[
@@ -29,13 +30,24 @@ class ReviewRejected(Exception):
 
 
 class ConfirmedItem(BaseModel):
-    ordinal: Literal[1] = 1
+    ordinal: int = 1
     page: Literal[1] = 1
-    topic_id: Literal["A4"] = "A4"
+    topic_id: str = "A4"
+    layout: Layout = "column"
+    operation: Operation = "addition"
     operands: tuple[int, ...]
     answer: str
-    observed_mark: Literal["correct", "incorrect"]
+    observed_mark: Literal["correct", "incorrect", "unmarked"]
     verdict: Literal["correct", "incorrect"]
+
+
+_items = TypeAdapter(tuple[ConfirmedItem, ...])
+
+
+def receipt_items(raw: str) -> tuple[ConfirmedItem, ...]:
+    if raw.lstrip().startswith("{"):
+        return (ConfirmedItem.model_validate_json(raw),)
+    return _items.validate_json(raw)
 
 
 class WorksheetReview:
@@ -80,6 +92,7 @@ class WorksheetReview:
 
     def confirm(
         self, principal: Principal, document: UUID, key: UUID, revision: int,
+        excluded: tuple[int, ...] = (),
     ) -> tuple[Worksheet, StoredReceipt]:
         with self._locked(principal, document) as (connection, worksheet, now):
             family = principal.family_id
@@ -91,6 +104,8 @@ class WorksheetReview:
             if existing is not None:
                 if existing.revision != revision:
                     raise ReviewRejected("stale_draft")
+                if existing.excluded != excluded:
+                    raise ReviewRejected("idempotency_conflict")
                 return worksheet, existing
             if now >= worksheet.upload_expiry:
                 raise ReviewRejected("photo_expired")
@@ -98,10 +113,14 @@ class WorksheetReview:
                 raise ReviewRejected("draft_not_confirmable")
             if worksheet.revision != revision:
                 raise ReviewRejected("stale_draft")
-            item = _confirmed_item(worksheet)
+            items = _confirmed_items(worksheet, excluded)
+            day = now.astimezone(ZoneInfo("Europe/Berlin")).date()
+            current = first_mission.current(connection, family, worksheet.kid_id)
+            if current and current.practice_date == day:
+                day += timedelta(days=1)
             receipt = worksheet_review.create_receipt(
                 connection, family, document, revision, now,
-                now.astimezone(ZoneInfo("Europe/Berlin")).date(), item.model_dump_json(),
+                day, _items.dump_json(items).decode(), excluded,
             )
             worksheet_review.dispose(connection, family, document, worksheet.photo_id, "confirmed", now)
             return worksheet, receipt
@@ -119,20 +138,36 @@ class WorksheetReview:
                 worksheet_review.dispose(connection, family, document, worksheet.photo_id, "discarded", now)
 
 
-def _confirmed_item(worksheet: Worksheet) -> ConfirmedItem:
+def reviewed_item(item: ExtractedItem) -> ConfirmedItem | None:
+    topic = topic_for(item.operation, item.layout)
+    if (item.topic_id != topic or item.observed_answer is None
+            or item.observed_mark == "uncertain" or item.legibility != "clear"):
+        return None
+    answer = (division_answer(item.observed_answer) if item.operation == "division"
+              else str(int(item.observed_answer)))
+    expected = answer_for(item.operation, item.operands)
+    if item.operation != "division" and not 0 <= int(expected) <= 100000 and topic != "A4":
+        return None
+    return ConfirmedItem(
+        ordinal=item.ordinal, topic_id=topic, layout=item.layout, operation=item.operation,
+        operands=item.operands, answer=answer, observed_mark=item.observed_mark,
+        verdict="correct" if answer == expected else "incorrect",
+    )
+
+
+def _confirmed_items(worksheet: Worksheet, excluded: tuple[int, ...] = ()) -> tuple[ConfirmedItem, ...]:
     if worksheet.draft is None:
         raise ReviewRejected("draft_not_confirmable")
     draft = VisionExtraction.model_validate_json(worksheet.draft)
-    if (draft.coverage != "complete"
+    if ((draft.schema_version == "vision-extraction.v1" and draft.coverage != "complete")
             or draft.curriculum_id != worksheet.curriculum_id
-            or draft.taxonomy_version != worksheet.taxonomy_version):
+            or draft.taxonomy_version != worksheet.taxonomy_version
+            or not set(excluded).issubset(item.ordinal for item in draft.items)):
         raise ReviewRejected("draft_not_confirmable")
-    (item,) = draft.items
-    if (item.topic_id != "A4" or item.observed_answer is None
-            or item.observed_mark not in ("correct", "incorrect")):
-        raise ReviewRejected("draft_not_confirmable")
-    grade = grade_addition(item.operands, item.observed_answer, item.observed_mark)
-    return ConfirmedItem(
-        operands=grade.operands, answer=grade.answer,
-        observed_mark=grade.observed_mark, verdict=grade.verdict,
+    included = tuple(
+        checked for item in draft.items if item.ordinal not in excluded
+        and (checked := reviewed_item(item)) is not None
     )
+    if not included:
+        raise ReviewRejected("draft_not_confirmable")
+    return included

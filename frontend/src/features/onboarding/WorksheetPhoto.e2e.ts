@@ -110,7 +110,8 @@ test("a parent only sends the exact locally approved preview @F-001", async ({ p
   await approve.click();
   const response = await upload;
   expect(response.status()).toBe(202);
-  expect(await response.json()).toMatchObject({
+  const uploaded = await response.json();
+  expect(uploaded).toMatchObject({
     status: "extraction_queued", document_id: expect.any(String), photo_id: expect.any(String),
   });
   expect(response.request().postDataBuffer()).toEqual(approvedBytes);
@@ -119,6 +120,11 @@ test("a parent only sends the exact locally approved preview @F-001", async ({ p
   });
   await expect(page.getByRole("status")).toHaveText("Photo uploaded and queued for processing.");
   await expect(preview).toHaveCount(0);
-  expect(requests).toEqual([response.url()]);
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  await expect(page.getByText(/About \d+ seconds left/)).toBeVisible();
+  const statusUrl = new URL(`/api/v1/documents/${uploaded.document_id}`, response.url()).href;
+  expect(requests[0]).toBe(response.url());
+  expect(requests.length).toBeGreaterThan(1);
+  expect(requests.slice(1).every((url) => url === statusUrl)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("worksheet-queued.png") });
 });

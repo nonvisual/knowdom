@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Disposition, Reason
 from app.services.family_data import FamilyData, ReauthenticationFailed
-from app.services.generation.a4 import A4Draft
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import FrozenRule
 from app.services.worksheet_review import ConfirmedItem
@@ -47,7 +47,8 @@ class ExportedReceipt(BaseModel):
     id: UUID
     confirmed_at: datetime
     next_practice_date: date
-    confirmed_item: ConfirmedItem
+    confirmed_item: ConfirmedItem | tuple[ConfirmedItem, ...]
+    excluded: tuple[int, ...]
 
 
 class ExportedDocument(BaseModel):
@@ -75,7 +76,7 @@ class ExportedFrozenExercise(FrozenRule):
     id: UUID
     mission_id: UUID
     ordinal: int
-    parameters: A4Draft
+    parameters: ArithmeticDraft
     key_id: UUID
     template_version: str
     verifier_version: str
@@ -103,7 +104,7 @@ class ExportedAttempt(BaseModel):
 
 class ExportedExercise(BaseModel):
     id: UUID
-    parameters: A4Draft
+    parameters: ArithmeticDraft
     rule_version: str
     template_version: str
     verifier_version: str
@@ -114,6 +115,7 @@ class ExportedMission(BaseModel):
     id: UUID
     kid_id: UUID
     source_receipt_id: UUID
+    source_receipt_ids: tuple[UUID, ...]
     practice_date: date
     status: str
     started_at: datetime

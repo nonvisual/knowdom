@@ -115,7 +115,7 @@ stateDiagram-v2
     Extracting --> DraftReady : schema-valid draft (may be incomplete/uncertain)
     DraftReady --> AwaitingParentReview : parent notified
     DraftReady --> Discarded : upload+1 hour if notification stalls
-    AwaitingParentReview --> Confirmed : complete usable draft, one-action confirm or extracted-field correction
+    AwaitingParentReview --> Confirmed : confirm page with at least one usable included row
     AwaitingParentReview --> Discarded : parent rejects, chooses retake, or upload+1 hour
     Discarded --> Discarded : notify parent on expiry, once
     Confirmed --> GapsComputed : deterministic gap + prereq analysis
@@ -151,10 +151,10 @@ Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothes
   the sweep deletes the payloads and records one local M1 expiry notice.
   Expiry never extends on worker retry.
   PBT-006 checks that every draft item references the active taxonomy.
-- Only a complete, legible, unambiguous draft with closed-set topics offers
-  one-action confirmation. Uncertain/incomplete drafts permit correction
-  of existing extracted fields, a retake as a new artifact, or discard,
-  never typing missing problems. Confirmation provides a topic/timing receipt; confirmed
+- [DEC-031](17-worksheet-practice.md): show incomplete-page warnings, skip
+  unusable rows, flag mark conflicts and allow exclusions before confirming
+  the remaining legible, mapped rows once. Retake or discard a page with
+  no usable work. Confirmation provides a topic/timing receipt; confirmed
   topics inform the next unstarted mission and its parent-visible result.
 - Family erasure is terminal for queued/running jobs: a late extraction result
   cannot recreate deleted rows or objects. Identifiers visible on the sheet must

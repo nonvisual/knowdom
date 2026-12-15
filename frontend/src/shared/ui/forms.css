@@ -78,3 +78,25 @@
   color: var(--kd-color-error);
   font-weight: 650;
 }
+.kd-language {
+  display: flex;
+  justify-self: end;
+  margin-inline-start: auto;
+  border: 1px solid var(--kd-color-control-border);
+  border-radius: 2rem;
+}
+
+.kd-language button {
+  border: none;
+  border-radius: inherit;
+  padding: 0.65rem 0.9rem;
+  background: transparent;
+  color: var(--kd-color-primary-hover);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kd-language button[aria-pressed="true"] {
+  background: var(--kd-color-primary);
+  color: white;
+}

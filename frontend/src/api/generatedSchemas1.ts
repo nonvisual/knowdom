@@ -5,21 +5,6 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas1 {
-        /** A4Draft */
-        A4Draft: {
-            /**
-             * Layout
-             * @constant
-             */
-            layout: "column";
-            /**
-             * Operation
-             * @constant
-             */
-            operation: "addition";
-            /** Operands */
-            operands: number[];
-        };
         /** Applied */
         Applied: {
             /**
@@ -28,6 +13,26 @@ export interface Schemas1 {
              * @constant
              */
             ok: true;
+        };
+        /** ArithmeticDraft */
+        ArithmeticDraft: {
+            /**
+             * Layout
+             * @enum {string}
+             */
+            layout: "inline" | "column";
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "addition" | "subtraction" | "multiplication" | "division";
+            /** Operands */
+            operands: number[];
+            /**
+             * Topic Id
+             * @default A4
+             */
+            topic_id: string;
         };
         /** AuthErrorResponse */
         AuthErrorResponse: {
@@ -78,15 +83,19 @@ export interface Schemas1 {
         ConfirmWorksheet: {
             /** Draft Revision */
             draft_revision: number;
+            /**
+             * Excluded
+             * @default []
+             */
+            excluded: number[];
         };
         /** ConfirmedItem */
         ConfirmedItem: {
             /**
              * Ordinal
              * @default 1
-             * @constant
              */
-            ordinal: 1;
+            ordinal: number;
             /**
              * Page
              * @default 1
@@ -96,9 +105,20 @@ export interface Schemas1 {
             /**
              * Topic Id
              * @default A4
-             * @constant
              */
-            topic_id: "A4";
+            topic_id: string;
+            /**
+             * Layout
+             * @default column
+             * @enum {string}
+             */
+            layout: "inline" | "column";
+            /**
+             * Operation
+             * @default addition
+             * @enum {string}
+             */
+            operation: "addition" | "subtraction" | "multiplication" | "division";
             /** Operands */
             operands: number[];
             /** Answer */
@@ -107,7 +127,7 @@ export interface Schemas1 {
              * Observed Mark
              * @enum {string}
              */
-            observed_mark: "correct" | "incorrect";
+            observed_mark: "correct" | "incorrect" | "unmarked";
             /**
              * Verdict
              * @enum {string}
@@ -241,7 +261,7 @@ export interface Schemas1 {
              * Format: uuid
              */
             id: string;
-            parameters: components["schemas"]["A4Draft"];
+            parameters: components["schemas"]["ArithmeticDraft"];
             /** Rule Version */
             rule_version: string;
             /** Template Version */
@@ -270,7 +290,7 @@ export interface Schemas1 {
             mission_id: string;
             /** Ordinal */
             ordinal: number;
-            parameters: components["schemas"]["A4Draft"];
+            parameters: components["schemas"]["ArithmeticDraft"];
             /**
              * Key Id
              * Format: uuid
@@ -338,6 +358,8 @@ export interface Schemas1 {
              * Format: uuid
              */
             source_receipt_id: string;
+            /** Source Receipt Ids */
+            source_receipt_ids: string[];
             /**
              * Practice Date
              * Format: date
@@ -394,7 +416,10 @@ export interface Schemas1 {
              * Format: date
              */
             next_practice_date: string;
-            confirmed_item: components["schemas"]["ConfirmedItem"];
+            /** Confirmed Item */
+            confirmed_item: components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedItem"][];
+            /** Excluded */
+            excluded: number[];
         };
         /** ExtractedItem */
         ExtractedItem: {
@@ -404,14 +429,14 @@ export interface Schemas1 {
             page: number;
             /**
              * Layout
-             * @constant
+             * @enum {string}
              */
-            layout: "column";
+            layout: "inline" | "column";
             /**
              * Operation
-             * @constant
+             * @enum {string}
              */
-            operation: "addition";
+            operation: "addition" | "subtraction" | "multiplication" | "division";
             /** Operands */
             operands: number[];
             /** Observed Answer */
@@ -459,20 +484,5 @@ export interface Schemas1 {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
-        };
-        /** HealthResponse */
-        HealthResponse: {
-            /**
-             * Status
-             * @constant
-             */
-            status: "ok";
-        };
-        /** IntegerBounds */
-        IntegerBounds: {
-            /** Min */
-            min: number;
-            /** Max */
-            max: number;
         };
 }

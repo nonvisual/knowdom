@@ -5,6 +5,21 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** HealthResponse */
+        HealthResponse: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "ok";
+        };
+        /** IntegerBounds */
+        IntegerBounds: {
+            /** Min */
+            min: number;
+            /** Max */
+            max: number;
+        };
         /** KidSession */
         KidSession: {
             /**
@@ -58,9 +73,7 @@ export interface Schemas2 {
             /** Status */
             status: string;
             /** Blocks */
-            blocks: [
-                components["schemas"]["MissionBlock"]
-            ];
+            blocks: components["schemas"]["MissionBlock"][];
         };
         /** NumericAttemptResponse */
         NumericAttemptResponse: {
@@ -122,7 +135,9 @@ export interface Schemas2 {
             exercise_id: string;
             /** Phase */
             phase: number;
-            parameters: components["schemas"]["A4Draft"];
+            /** Remaining */
+            remaining: number;
+            parameters: components["schemas"]["ArithmeticDraft"];
         };
         /** OnboardingRequest */
         OnboardingRequest: {
@@ -313,9 +328,9 @@ export interface Schemas2 {
         VisionExtraction: {
             /**
              * Schema Version
-             * @constant
+             * @enum {string}
              */
-            schema_version: "vision-extraction.v1";
+            schema_version: "vision-extraction.v1" | "vision-extraction.v2";
             /** Curriculum Id */
             curriculum_id: string;
             /** Taxonomy Version */
@@ -358,9 +373,7 @@ export interface Schemas2 {
              */
             next_practice_date: string;
             /** Confirmed Items */
-            confirmed_items: [
-                components["schemas"]["ConfirmedItem"]
-            ];
+            confirmed_items: components["schemas"]["ConfirmedItem"][];
         };
         /** WorksheetResponse */
         WorksheetResponse: {
@@ -378,9 +391,17 @@ export interface Schemas2 {
             status: string;
             /** Photo Status */
             photo_status: string;
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /** Estimated Seconds */
+            estimated_seconds: number;
             /** Draft Revision */
             draft_revision: number | null;
             draft: components["schemas"]["VisionExtraction"] | null;
+            /** Usable */
+            usable: number[];
+            /** Conflicts */
+            conflicts: number[];
             receipt: components["schemas"]["WorksheetReceipt"] | null;
             /**
              * Expires At

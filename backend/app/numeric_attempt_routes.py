@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Reason
 from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
-from app.services.generation.a4 import A4Draft
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.numeric_attempts import AttemptRejected, NumericAttempts, Progress
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import ReportRejected
@@ -25,7 +25,8 @@ class SubmitAnswer(BaseModel):
 class NumericPrompt(BaseModel):
     exercise_id: UUID
     phase: int
-    parameters: A4Draft
+    remaining: int
+    parameters: ArithmeticDraft
 
 
 class CommittedReward(BaseModel):
@@ -46,7 +47,8 @@ class MissionProgress(BaseModel):
             status=progress.status,
             prompt=None if prompt is None else NumericPrompt(
                 exercise_id=prompt.exercise_id, phase=prompt.phase,
-                parameters=A4Draft.model_validate_json(prompt.parameters),
+                remaining=prompt.remaining,
+                parameters=ArithmeticDraft.model_validate_json(prompt.parameters),
             ),
             reward=None if reward is None else CommittedReward(
                 amount=reward.amount, balance_after=reward.balance_after,

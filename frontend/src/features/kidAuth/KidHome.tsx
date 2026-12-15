@@ -30,7 +30,7 @@ export function KidHome({ locale, initial, onUnauthorized, Runner }: {
       {view?.status === "waiting_for_confirmation" && <p>{t(locale, "practice.waiting")}</p>}
       {view?.status === "ready" && <button className="kd-button" disabled={busy}
         onClick={() => void update(true)}>{t(locale, "practice.start")}</button>}
-      {view?.mission && <p>{t(locale, "practice.saved")} {view.mission.blocks[0].exercise_ids.length}</p>}
+      {view?.mission && <p>{t(locale, "practice.saved")} {view.mission.blocks.flatMap((block) => block.exercise_ids).length}</p>}
       {view?.status === "started" && <button className="kd-button" disabled={busy}
         onClick={resume}>{t(locale, "practice.resume")}</button>}
       {error && <p role="alert">{t(locale, "practice.error")}</p>}

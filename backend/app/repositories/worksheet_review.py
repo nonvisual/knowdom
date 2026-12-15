@@ -17,6 +17,8 @@ class Worksheet:
     revision: int | None
     draft: str | None
     receipt_id: UUID | None
+    elapsed_seconds: int = 0
+    average_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -26,13 +28,25 @@ class StoredReceipt:
     confirmed_at: datetime
     next_practice_date: date
     item: str
+    excluded: tuple[int, ...]
 
 
 def load(connection: Connection, family: UUID, document: UUID, now: datetime) -> Worksheet | None:
     row = connection.execute(text("""
         SELECT d.kid_id, p.id, d.curriculum_id, d.taxonomy_version, d.status, p.status,
                p.expires_at, draft.revision,
-               CAST(draft.payload AS text), r.id
+               CAST(draft.payload AS text), r.id,
+               greatest(0, floor(extract(epoch FROM (CAST(:now AS timestamptz) - p.uploaded_at)))::int),
+               CASE WHEN d.status = 'pending' THEN (
+                   SELECT round(avg(seconds))::int FROM (
+                       SELECT extract(epoch FROM (n.created_at - prior.uploaded_at)) AS seconds
+                       FROM public.photos prior
+                       JOIN public.local_photo_notices n ON n.document_id = prior.document_id
+                       WHERE prior.family_id = :family AND n.code = 'photo_ready'
+                         AND n.created_at > prior.uploaded_at
+                       ORDER BY n.created_at DESC LIMIT 10
+                   ) recent
+               ) END
         FROM public.documents d
         JOIN public.photos p ON p.document_id = d.id AND p.family_id = d.family_id
         LEFT JOIN public.temporary_photo_drafts draft ON draft.document_id = d.id
@@ -46,24 +60,26 @@ def load(connection: Connection, family: UUID, document: UUID, now: datetime) ->
 
 def read_receipt(connection: Connection, family: UUID, document: UUID) -> StoredReceipt | None:
     row = connection.execute(text("""
-        SELECT id, draft_revision, confirmed_at, next_practice_date, CAST(confirmed_item AS text)
+        SELECT id, draft_revision, confirmed_at, next_practice_date, CAST(confirmed_item AS text), excluded
         FROM public.worksheet_receipts WHERE family_id = :family AND document_id = :document
     """), {"family": family, "document": document}).one_or_none()
-    return None if row is None else StoredReceipt(*row)
+    if row is None:
+        return None
+    return StoredReceipt(row[0], row[1], row[2], row[3], row[4], tuple(row.excluded))
 
 
 def create_receipt(
     connection: Connection, family: UUID, document: UUID, revision: int,
-    now: datetime, practice_date: date, item: str,
+    now: datetime, practice_date: date, item: str, excluded: tuple[int, ...],
 ) -> StoredReceipt:
     receipt_id = uuid4()
     connection.execute(text("""
         INSERT INTO public.worksheet_receipts (
-            id, family_id, document_id, draft_revision, confirmed_at, next_practice_date, confirmed_item
-        ) VALUES (:id, :family, :document, :revision, :now, :practice_date, CAST(:item AS jsonb))
+            id, family_id, document_id, draft_revision, confirmed_at, next_practice_date, confirmed_item, excluded
+        ) VALUES (:id, :family, :document, :revision, :now, :practice_date, CAST(:item AS jsonb), :excluded)
     """), {"id": receipt_id, "family": family, "document": document, "revision": revision,
-           "now": now, "practice_date": practice_date, "item": item})
-    return StoredReceipt(receipt_id, revision, now, practice_date, item)
+           "now": now, "practice_date": practice_date, "item": item, "excluded": list(excluded)})
+    return StoredReceipt(receipt_id, revision, now, practice_date, item, excluded)
 
 
 def record_request(

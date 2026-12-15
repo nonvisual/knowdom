@@ -26,14 +26,14 @@ test("Ollama transcribes the written answer and red cross into parent review @F-
   await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
   await page.getByRole("button", { name: "Approve and upload" }).click();
 
-  const refresh = page.getByRole("button", { name: "Check for draft" });
-  const review = page.locator("section").filter({ has: refresh }).last();
+  const review = page.locator(".worksheet-photo");
+  await expect(review.getByRole("progressbar")).toBeVisible();
+  await review.screenshot({ path: testInfo.outputPath("ollama-worksheet-progress.png") });
   const outcome = review.getByRole("heading", { name: "Review the extracted calculation" })
     .or(review.getByText("This draft is no longer available.", { exact: false }));
-  await expect(async () => {
-    await refresh.click();
-    await expect(outcome).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 280_000, intervals: [1_000, 2_000, 5_000] });
+  await expect(outcome).toBeVisible({ timeout: 280_000 });
+  await expect(review.getByRole("status")).toContainText("Worksheet ready for review");
+  await expect(review.getByRole("progressbar")).toHaveCount(0);
   await expect(review.getByText("47 + 28 = 65", { exact: true })).toBeVisible();
   await expect(review.getByText("Marked incorrect on the worksheet.", { exact: true })).toBeVisible();
   await expect(review.getByRole("button", { name: "Confirm worksheet" })).toBeEnabled();

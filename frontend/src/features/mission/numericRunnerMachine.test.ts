@@ -12,6 +12,7 @@ const chart = readFileSync(new URL("../../../../docs/04-statecharts.md", import.
 const edges = new Set([...chart.matchAll(/^\s*(\w+) --> (\w+)/gm)].map(([, from, to]) => `${from}:${to}`));
 const prompt: NumericPrompt = {
   exercise_id: "exercise",
+  remaining: 12,
   phase: 1,
   parameters: { layout: "column", operation: "addition", operands: [27, 38] },
 };

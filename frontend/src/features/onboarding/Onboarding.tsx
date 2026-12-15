@@ -1,3 +1,4 @@
+import { LanguageSwitch, useLanguage } from "../../shared/i18n/LanguageSwitch";
 import { t, type Locale } from "../../shared/i18n/messages";
 import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
@@ -9,9 +10,10 @@ import { restoreOnboarding, useOnboarding } from "./useOnboarding";
 
 export { restoreOnboarding };
 
-export function Onboarding({ locale, initial }: {
+export function Onboarding({ locale: initialLocale, initial }: {
   locale: Locale; initial: ReturnType<typeof restoreOnboarding>;
 }) {
+  const { locale, change } = useLanguage(initialLocale);
   const { screen, busy, error, submit, loadScreen, requireSignIn, kingdomNames, token } = useOnboarding(initial);
   const names: Record<typeof kingdomNames[number], string> = {
     "amber-castle": t(locale, "onboarding.name.amber-castle"),
@@ -46,6 +48,7 @@ export function Onboarding({ locale, initial }: {
           <KingdomArtwork />
         </div>
         <section className="onboarding-content" aria-labelledby="onboarding-title">
+          <LanguageSwitch locale={locale} change={change} />
           <ol className="onboarding-progress" aria-label={t(locale, "onboarding.progress")}>
             {steps.map((label, index) => (
               <li key={label} aria-current={index === step ? "step" : undefined}
