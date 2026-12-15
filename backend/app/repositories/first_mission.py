@@ -53,8 +53,7 @@ def history(
     connection: Connection, family: UUID, kid: UUID, source: MissionSource, day: date,
 ) -> tuple[DailyReview, ...]:
     rows = connection.execute(text("""
-        SELECT r.topic_id, r.review_date, r.rating, CAST(e.parameters AS text),
-               coalesce(e.source_receipt_id, m.source_receipt_id)
+        SELECT r.topic_id, r.review_date, r.rating, CAST(e.parameters AS text), e.source_receipt_id
         FROM public.mission_topic_reviews r
         JOIN public.kids k ON k.id = r.kid_id
         JOIN public.mission_attempts a ON a.id = r.attempt_id
@@ -74,7 +73,9 @@ def source(
     rows = connection.execute(text("""
         SELECT id, curriculum_id, taxonomy_version, item, used FROM (
             SELECT r.id, d.curriculum_id, d.taxonomy_version, CAST(r.confirmed_item AS text) AS item,
-                   r.confirmed_at, EXISTS (SELECT 1 FROM public.mission_pages p WHERE p.receipt_id = r.id) AS used
+                   r.confirmed_at, EXISTS (
+                       SELECT 1 FROM public.mission_pages p WHERE p.receipt_id = r.id AND p.is_new IS NOT NULL
+                   ) AS used
             FROM public.worksheet_receipts r
             JOIN public.documents d ON d.id = r.document_id AND d.family_id = r.family_id
             WHERE r.family_id = :family AND d.kid_id = :kid

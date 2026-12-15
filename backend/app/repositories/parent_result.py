@@ -110,7 +110,8 @@ def read(
             JOIN public.economy_entry l ON l.cause_type = 'mission_complete' AND l.cause_id = m.id
                 AND l.family_id = d.family_id AND l.kid_id = m.kid_id
             JOIN public.mission_pages p ON p.mission_id = m.id
-            WHERE p.receipt_id = r.id AND m.kid_id = d.kid_id AND m.status = 'completed'
+            WHERE p.receipt_id = r.id AND p.is_new IS NOT NULL
+              AND m.kid_id = d.kid_id AND m.status = 'completed'
             ORDER BY m.completed_at DESC, m.practice_date DESC, m.sequence DESC LIMIT 1
         ) result ON true
         WHERE d.id = :document AND d.family_id = :family AND d.status = 'confirmed'

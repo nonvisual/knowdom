@@ -55,6 +55,12 @@ expand each conclusion to see supporting counts, dates or comparisons.
 
 ### Progress API and data lifecycle
 
+- `GET /api/v1/documents/practice-history?kid_id=<uuid>&recent=false` returns
+  the child's sessions newest first by `(practice_date, sequence)`;
+  `recent=true` limits it to four. `practice_date` is the original Berlin
+  mission date. `sequence` is a positive, non-null, one-based position on
+  that date: 1 is the daily mission, 2 and later are extras. Neither value
+  changes on resume. Each session keeps its own ID, exercise results and coins.
 - `GET /api/v1/documents/progress?kid_id=<uuid>&locale=de|en` requires a parent
   session, is family-scoped, and returns `Cache-Control: no-store`. The server
   caches snapshots by latest completed mission, locale and Berlin calendar
@@ -66,9 +72,11 @@ expand each conclusion to see supporting counts, dates or comparisons.
   last available snapshot in that same locale, or `[]`. No eligible practice
   returns `updating: false` and `observations: []`. The open dashboard reads
   new saved results separately and does not wait for the worker before showing them.
-  `through_practice_date` is the practice date of the summary's latest session
-  (or `null` without a snapshot), so the dashboard can label older evidence as
-  updating as soon as it sees a newer completed session.
+  `through_practice_date` and `through_sequence` identify the last session
+  included in the returned snapshot (including when that snapshot is older
+  than the current results). Both are `null` without a snapshot.
+  Compare the date first, then the sequence on matching dates, to label
+  older evidence as updating as soon as a newer completed session appears.
 - Observations are typed evidence, not generated prose. The dashboard renders
   German or English templates. Comparisons name the topic (`topic_id`) and show
   the matched task band and first-try counts out of each sample size, with session

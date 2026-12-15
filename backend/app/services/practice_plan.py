@@ -40,6 +40,27 @@ def _include_new_pages(patterns: list[Pattern], required: dict[UUID, Pattern]) -
     return patterns
 
 
+def _skill(draft: ArithmeticDraft) -> tuple[str, Operation, bool]:
+    return draft.topic_id, draft.operation, draft.operation == "division" and bool(draft.operands[0] % draft.operands[1])
+
+
+def _due_patterns(
+    history: tuple[DailyReview, ...], day: date, eligible: set[UUID], confirmed: list[Pattern],
+) -> list[Pattern]:
+    reviewed_today = {row.topic for row in history if row.day == day}
+    by_skill = {_skill(pattern.draft): pattern for pattern in reversed(confirmed)}
+    due = []
+    for row in due_reviews(history, day):
+        if row.topic in reviewed_today:
+            continue
+        draft = ArithmeticDraft.model_validate_json(row.parameters)
+        if row.receipt_id is not None and row.receipt_id in eligible:
+            due.append(Pattern(row.receipt_id, draft))
+        elif pattern := by_skill.get(_skill(draft)):
+            due.append(pattern)
+    return due
+
+
 def plan_block(
     source: MissionSource, kid: UUID, day: date, sequence: int,
     history: tuple[DailyReview, ...] = (), previous: tuple[tuple[UUID, str], ...] = (),
@@ -60,17 +81,13 @@ def plan_block(
                 new_pages[page.receipt_id] = pattern
     rng.shuffle(wrong)
     rng.shuffle(correct)
-    reviewed_today = {row.topic for row in history if row.day == day}
-    due = [
-        Pattern(row.receipt_id, ArithmeticDraft.model_validate_json(row.parameters))
-        for row in due_reviews(history, day) if row.receipt_id is not None and row.receipt_id in eligible
-        and row.topic not in reviewed_today
-    ]
-    seen = {pattern.draft.identity for pattern in wrong + correct + due}
+    seen = {pattern.draft.identity for pattern in wrong + correct}
     required = dict(list(new_pages.items())[:12])
     waiting = new_pages.keys() - required.keys()
     wrong = [pattern for pattern in wrong if pattern.receipt not in waiting]
     correct = [pattern for pattern in correct if pattern.receipt not in waiting]
+    due = _due_patterns(history, day, eligible - waiting, wrong + correct)
+    seen.update(pattern.draft.identity for pattern in due)
     choices = practice_mix(wrong, correct, due, historical=not required)
     past = [(mission, ArithmeticDraft.model_validate_json(raw).identity) for mission, raw in previous]
     recency = {key: index for index, (_, key) in reversed(tuple(enumerate(past)))}

@@ -7,6 +7,17 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-045 — Give ambiguous legacy worksheets new-page credit
+
+2026-12-15 · Vladimir Fux · [#88](https://github.com/nonvisual/knowdom/issues/88) · [PR #120](https://github.com/nonvisual/knowdom/pull/120#issuecomment-7746389822)
+
+Older missions linked the candidate pool, including pages that may never
+have supplied an exercise. For DEC-044, count only proven use rather than
+treating every legacy link as use. Give ambiguous pages next-mission
+priority and one opportunity for new-page credit. This may repeat credit
+but avoids penalizing a child for unseen work. Preserve existing grants
+and allow unfinished legacy missions to complete.
+
 ### DEC-044 — Reward new, mixed and repeat practice and resume across midnight
 
 2026-12-15 · Vladimir Fux · [#88](https://github.com/nonvisual/knowdom/issues/88)

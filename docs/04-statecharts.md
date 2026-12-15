@@ -80,6 +80,8 @@ Invariants:
   worksheet links use frozen page provenance: a page is new the first mission
   that uses it (10 coins all-new, 7 mixed, 5 review before bonuses). Newly
   confirmed pages are eligible for the next mission without altering active work.
+  Ambiguous legacy page links do not count as use or establish a worksheet
+  result; the next proven use gets new-page credit (DEC-045).
 - In the [staged layout](15-staged-answers.md), track the active row and draft
   inside the prompt or retry. Confirming a valid entry unlocks the next row;
   editing a dependency invalidates the total. Only a complete submission

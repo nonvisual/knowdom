@@ -61,7 +61,7 @@ def test_pbt_019_approved_policy_applies_bonus_rounding_and_cap(
     mistakes=st.integers(min_value=0, max_value=5),
     earned_today=st.integers(min_value=0, max_value=40),
 )
-def test_f024_pbt_019_dec_043_grants_follow_material_not_order(
+def test_f024_pbt_019_dec_044_grants_follow_material_not_order(
     material: PracticeMaterial, sequence: int, mistakes: int, earned_today: int,
 ) -> None:
     expected = {"new": (15, 11, 10), "mixed": (11, 8, 7), "review": (8, 6, 5)}

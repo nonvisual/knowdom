@@ -21,6 +21,7 @@ class ExerciseRule:
     version: str
     practice_date: date
     sequence: int
+    has_frozen_source: bool
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,8 @@ def rule(
                  WHEN 'A3' THEN CASE WHEN e.answer_key LIKE '%R0' THEN 'A3:exact' ELSE 'A3:remainder' END
                  ELSE COALESCE(e.parameters->>'topic_id', m.topic_id) END,
                d.curriculum_id, d.taxonomy_version,
-               e.answer_key, CAST(e.acceptance AS text), e.rule_version, m.practice_date, m.sequence
+               e.answer_key, CAST(e.acceptance AS text), e.rule_version, m.practice_date, m.sequence,
+               e.source_receipt_id IS NOT NULL
         FROM public.mission_exercises e
         JOIN public.missions m ON m.id = e.mission_id
         JOIN public.kids k ON k.id = m.kid_id

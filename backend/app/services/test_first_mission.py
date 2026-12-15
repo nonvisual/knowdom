@@ -69,3 +69,25 @@ def test_f012_mixed_pages_and_due_history() -> None:
     assert Counter(practice_mix("w", "c", "")) == {"w": 8, "c": 4}
     assert practice_mix("", "c", "") == ["c"] * 12
     assert practice_mix("w", "c", "abc", historical=True) == list("abc") + ["w"] * 9
+
+
+def test_f022_legacy_due_review_uses_a_matching_confirmed_page_not_a_guessed_receipt() -> None:
+    addition = ConfirmedItem(
+        operands=(47, 28), answer="65", observed_mark="incorrect", verdict="incorrect",
+    )
+    division = ConfirmedItem(
+        operands=(23, 5), answer="4R3", operation="division", layout="inline", topic_id="A3",
+        observed_mark="correct", verdict="correct",
+    )
+    addition_page = SourcePage(UUID(int=1), addition.model_dump_json(), used=True)
+    division_page = SourcePage(UUID(int=2), division.model_dump_json(), used=True)
+    day = date(2026, 12, 15)
+    review = DailyReview(
+        "A3:remainder", date(2026, 12, 14), "again",
+        '{"layout":"inline","operation":"division","operands":[33,7],"topic_id":"A3"}',
+    )
+    source = MissionSource("DE-BB", "taxonomy/v0.1", (addition_page, division_page))
+    planned = plan_block(source, UUID(int=3), day, 2, (review,))
+    due = [exercise for exercise in planned if exercise.verified.topic_id == "A3"]
+    assert len(due) == 1 and due[0].receipt == division_page.receipt_id
+    assert str(due[0].verified.answer).split("R")[1] != "0"

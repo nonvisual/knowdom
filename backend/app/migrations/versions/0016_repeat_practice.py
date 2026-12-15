@@ -10,6 +10,7 @@ missions = sa.table("missions", *(sa.column(name) for name in
                    ("id", "practice_date", "started_at", "sequence")), schema="public")
 pages = sa.table("mission_pages", sa.column("receipt_id"), sa.column("mission_id"), sa.column("is_new"),
                  schema="public")
+exercises = sa.table("mission_exercises", sa.column("mission_id"), schema="public")
 policy = sa.table("economy_policy", *(sa.column(name) for name in (
     "version", "starter_coins", "first_mission_coins", "later_mission_coins", "perfect_bonus_percent",
     "one_mistake_bonus_percent", "daily_mission_cap",
@@ -35,14 +36,17 @@ def upgrade() -> None:
                                 ondelete="CASCADE"),
         schema="public",
     )
-    op.add_column("mission_pages", sa.Column("is_new", sa.Boolean(), nullable=False, server_default=sa.true()),
-                  schema="public")
+    op.add_column("mission_pages", sa.Column("is_new", sa.Boolean()), schema="public")
+    sole_pool = sa.select(pages.c.mission_id).group_by(pages.c.mission_id).having(sa.func.count() == 1)
+    has_exercises = sa.select(exercises.c.mission_id).where(exercises.c.mission_id == missions.c.id).exists()
     uses = sa.select(pages.c.mission_id, pages.c.receipt_id, sa.func.row_number().over(
         partition_by=pages.c.receipt_id, order_by=(missions.c.practice_date, missions.c.started_at, missions.c.id),
-    ).label("use_number")).join(missions, missions.c.id == pages.c.mission_id).subquery()
-    op.execute(pages.update().where(sa.tuple_(pages.c.mission_id, pages.c.receipt_id).in_(
-        sa.select(uses.c.mission_id, uses.c.receipt_id).where(uses.c.use_number > 1),
-    )).values(is_new=False))
+    ).label("use_number")).join(missions, missions.c.id == pages.c.mission_id).where(
+        pages.c.mission_id.in_(sole_pool), has_exercises,
+    ).subquery()
+    op.execute(pages.update().where(
+        pages.c.mission_id == uses.c.mission_id, pages.c.receipt_id == uses.c.receipt_id,
+    ).values(is_new=uses.c.use_number == 1))
     op.add_column("mission_exercises", sa.Column("source_receipt_id", sa.Uuid()), schema="public")
     op.create_foreign_key("exercise_page", "mission_exercises", "mission_pages",
                           ["mission_id", "source_receipt_id"], ["mission_id", "receipt_id"],

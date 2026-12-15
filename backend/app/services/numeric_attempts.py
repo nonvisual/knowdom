@@ -126,7 +126,7 @@ class NumericAttempts:
                     )
                 if numeric_attempts.prompt(connection, mission) is None:
                     mistakes = numeric_attempts.complete(connection, mission, now)
-                    material = first_mission.reward_material(connection, mission)
+                    material = first_mission.reward_material(connection, mission) if rule.has_frozen_source else None
                     economy.apply(
                         connection, TreasuryScope(kid.family_id, kid.id),
                         MissionGrant(mission, rule.sequence, mistakes, material),

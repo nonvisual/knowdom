@@ -1,6 +1,6 @@
 # From a worksheet to daily practice
 
-Decisions [DEC-030, DEC-031 and DEC-044](09-decision-log.md), [#84](https://github.com/nonvisual/knowdom/issues/84) and [#88](https://github.com/nonvisual/knowdom/issues/88).
+Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](https://github.com/nonvisual/knowdom/issues/84) and [#88](https://github.com/nonvisual/knowdom/issues/88).
 
 ## Parent
 
@@ -16,7 +16,9 @@ Decisions [DEC-030, DEC-031 and DEC-044](09-decision-log.md), [#84](https://gith
    answer, so the parent must check the actual digits before confirming.
 4. Confirm once for this page. The photo and temporary draft are deleted.
    Upload another page if needed. Pages confirmed before the child starts
-   are eligible for the next mission, even that day. A new page cannot alter
+   are eligible for the next mission, even that day. The receipt's
+   `next_practice_date` is the Berlin eligibility date, not a reservation
+   or a promise to replace unfinished practice. A new page cannot alter
    an active mission, and a pending upload never blocks practice from history.
 
 ## Child
@@ -37,10 +39,10 @@ division separate from division with a remainder.
 
 Empty slots go to mistakes, then correct work, then due review. On days
 without unused pages, start with due skills and fill from confirmed history,
-favoring past mistakes. When there are unused pages, give each a slot when
-possible and carry any overflow into the next mission. Each set freezes the
-confirmed sources it actually uses. The split is a first version, not a
-permanent rule.
+favoring past mistakes. Unused pages take priority over the quota split:
+give one slot each to up to 12 unused pages in confirmation order, and carry
+any overflow into the next mission. Each set freezes the confirmed sources
+it actually uses.
 
 ## What returns
 
@@ -55,6 +57,13 @@ Perfect and one-mistake bonuses still apply. The 40-coin cap uses the Berlin
 completion day; reaching it never stops practice. No model assigns a grade
 or reward. The worksheet shows its latest linked completed result, while
 practice history keeps each session and its own reward.
+
+Under DEC-045, a legacy single-page pool with exercises proves that page
+was used, but a multi-page pool does not prove which pages supplied exercises.
+Ambiguous links do not count as worksheet results. Those pages keep new-page
+priority until they actually supply an exercise. Older grants stay unchanged,
+and an unfinished legacy mission can finish with its frozen exercises and
+original reward policy.
 
 For planned parent results and advice, see the [dashboard](18-parent-dashboard.md).
 

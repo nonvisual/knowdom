@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.family_data_integration import verify_family_data_postgres
 from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
+from app.legacy_repeat_practice_integration import verify_legacy_repeat_practice
 from app.onboarding_integration import verify_onboarding_postgres
 from app.photo_extraction_integration import (
     verify_photo_extraction_postgres,
@@ -57,6 +58,7 @@ def run_postgres_smoke() -> None:
         verify_photo_extraction_postgres(first, first_env)
         verify_photo_retention_upgrade(second)
         verify_repeat_practice_roundtrip(second)
+        verify_legacy_repeat_practice(second)
         verify_progress_upgrade(second)
         verify_progress_window(second)
         verify_photo_backup(first_env, second, second_env)
