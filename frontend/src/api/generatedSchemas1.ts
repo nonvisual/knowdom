@@ -427,6 +427,7 @@ export interface Schemas1 {
             created_at: string;
             /** Observations */
             observations: components["schemas"]["Observation"][];
+            advice: components["schemas"]["PracticeAdvice"] | null;
         };
         /** ExportedReceipt */
         ExportedReceipt: {

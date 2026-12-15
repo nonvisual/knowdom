@@ -1,0 +1,100 @@
+import type { Page, TestInfo } from "@playwright/test";
+
+import { expect } from "../../shared/browserProof";
+
+export async function checkSavedAdvice(page: Page, testInfo: TestInfo) {
+  for (const [locale, history, archiveName, saved, noAdvice, success] of [
+    ["en", "Practice history", "Saved progress summaries", "Saved practice advice", /No time recommendation yet/, /Worth celebrating: 23/],
+    ["de", "Übungsverlauf", "Gespeicherte Fortschrittsberichte", "Gespeicherte Übungsempfehlung", /Noch keine Zeitempfehlung/, /Feiern: 23/],
+  ] as const) {
+    await page.goto(`/?lang=${locale}`);
+    await expect(page.getByText(success)).toBeVisible();
+    await page.getByRole("button", { name: history, exact: true }).click();
+    const archive = page.getByRole("region", { name: archiveName });
+    const records = archive.locator(":scope > details");
+    const latest = records.first();
+    await latest.locator(":scope > summary").click();
+    await expect(latest.getByRole("region", { name: saved })).toBeVisible();
+    await expect(latest.getByText(noAdvice)).toBeVisible();
+    await expect(latest.getByText(success)).toBeVisible();
+    const target = await latest.getByRole("heading").innerText();
+    if (locale === "en") {
+      const rollover = records.nth(1);
+      await rollover.locator(":scope > summary").click();
+      await expect(rollover.getByText("This summary was saved without practice advice.")).toBeVisible();
+      await expect(rollover.getByText(/Worth celebrating: 11/)).toBeVisible();
+      const previous = records.nth(2);
+      await previous.locator(":scope > summary").click();
+      await expect(previous.getByRole("region", { name: saved })).toBeVisible();
+      expect(await previous.getByRole("heading").innerText()).not.toBe(target);
+    }
+    await page.reload();
+    await page.getByRole("button", { name: history, exact: true }).click();
+    await latest.locator(":scope > summary").click();
+    await expect(latest.getByRole("heading")).toHaveText(target);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 1100 });
+      expect(await archive.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await archive.screenshot({ path: testInfo.outputPath(`dashboard-advice-history-${locale}-${width}.png`) });
+    }
+  }
+}
+
+export async function checkAdviceCopy(page: Page, testInfo: TestInfo) {
+  const path = "**/documents/progress?*";
+  let stale = false;
+  await page.route(path, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: {
+      ...await response.json(), tomorrow: stale ? "2026-03-31" : "2026-03-30",
+      advice: {
+        target_date: "2026-03-30", observed_days: 4, measured_days: 3, baseline_minutes: 6,
+        reason: null, direction: "more", minutes: 7, focus: "A4",
+        topics: [
+          { topic_id: "A4", minutes: 4, exercises: 27, help_count: 12, help_sessions: 2 },
+          { topic_id: "A2", minutes: 3, exercises: 9, help_count: 0, help_sessions: 0 },
+        ],
+        usual_time: { period: "evening", starts: 3, total_starts: 3, dates: 3 },
+      },
+    } });
+  });
+  for (const [locale, current, saved, total, focus, second, evidence, starts] of [
+    ["en", "Tomorrow’s practice", "Saved practice advice", "7 min total", "Column addition · 4 min",
+      "Mental arithmetic · 3 min", "Why this advice?", "3 of 3 sessions"],
+    ["de", "Üben für morgen", "Gespeicherte Übungsempfehlung", "insgesamt 7 Min.", "Schriftliche Addition · 4 Min.",
+      "Kopfrechnen · 3 Min.", "Warum diese Empfehlung?", "3 von 3 Einheiten"],
+  ] as const) {
+    stale = false;
+    await page.goto(`/?lang=${locale}`);
+    const advice = page.getByRole("region", { name: current, exact: true });
+    await expect(advice).toContainText(total);
+    await expect(advice.getByRole("listitem")).toHaveText([focus, second]);
+    await advice.getByText(evidence).click();
+    await expect(advice.getByText(starts, { exact: false })).toBeVisible();
+    const target = (await advice.getByRole("heading").innerText()).replace(current, saved);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 1100 });
+      expect(await advice.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await advice.screenshot({ path: testInfo.outputPath(`dashboard-advice-${locale}-${width}.png`) });
+    }
+    stale = true;
+    await expect(advice).toHaveCount(0);
+    await expect(page.getByRole("region", { name: saved, exact: true }).getByRole("heading")).toHaveText(target);
+  }
+  await page.unroute(path);
+}
+
+export async function checkLegacySummary(page: Page) {
+  await page.route("**/documents/progress-archive?*", async (route) => {
+    const response = await route.fetch();
+    const archive = await response.json();
+    await route.fulfill({ response, json: {
+      ...archive, entries: [{ ...archive.entries[0], advice: null }],
+    } });
+  }, { times: 1 });
+  await page.getByRole("button", { name: "Übungsverlauf", exact: true }).click();
+  const archive = page.getByRole("region", { name: "Gespeicherte Fortschrittsberichte" });
+  await archive.locator(":scope > details > summary").click();
+  await expect(archive.getByText("Dieser Bericht wurde ohne Übungsempfehlung gespeichert.")).toBeVisible();
+  await expect(archive.getByText(/Feiern: 23/)).toBeVisible();
+}

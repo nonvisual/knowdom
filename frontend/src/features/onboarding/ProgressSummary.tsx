@@ -1,5 +1,6 @@
 import type { Observation, Session } from "../../api/parentHistory";
 import { t, type Locale } from "../../shared/i18n/messages";
+import { PracticeAdvice, topicLabels } from "./PracticeAdvice";
 import { useProgress, type Parent } from "./useParentHistory";
 
 function bandLabel(band: NonNullable<Observation["band"]>, locale: Locale) {
@@ -28,12 +29,7 @@ function Finding({ item, locale }: { item: Observation; locale: Locale }) {
     morning: t(locale, "progress.morning"), afternoon: t(locale, "progress.afternoon"),
     evening: t(locale, "progress.evening"), seconds: t(locale, "progress.seconds"),
   }[item.kind].replace("{count}", String(item.count));
-  const topics = {
-    A2: t(locale, "progress.topic.A2"), A3: t(locale, "progress.topic.A3"),
-    A4: t(locale, "progress.topic.A4"), A5: t(locale, "progress.topic.A5"),
-    A6: t(locale, "progress.topic.A6"),
-  };
-  const topic = item.topic_id && topics[item.topic_id];
+  const topic = item.topic_id && topicLabels(locale)[item.topic_id];
   if (item.previous !== null && (!topic || !item.band)) return null;
   const band = item.band && bandLabel(item.band, locale);
   const evidence = item.previous !== null ? t(locale, "progress.comparison") :
@@ -59,21 +55,30 @@ function Finding({ item, locale }: { item: Observation; locale: Locale }) {
   </details>;
 }
 
+export function ProgressFindings({ items, locale }: { items: Observation[]; locale: Locale }) {
+  return <>
+    {items.slice(0, 4).map((item, index) => <Finding key={index} item={item} locale={locale} />)}
+    {items.length > 4 && <details>
+      <summary>{t(locale, "progress.more")}</summary>
+      {items.slice(4).map((item, index) => <Finding key={index} item={item} locale={locale} />)}
+    </details>}
+  </>;
+}
+
 export function ProgressSummary({ parent, completed }: { parent: Parent; completed?: Session }) {
   const { locale } = parent;
   const query = useProgress(parent, completed);
+  const snapshot = query.data;
   const items = query.data?.observations ?? [];
-  if (!items.length && !query.updating && !query.isError) return null;
+  if (!snapshot?.through_mission_id && !query.updating && !query.isError) return null;
   return <section className="parent-panel parent-insights" aria-label={t(locale, "progress.title")}>
     <h2>{t(locale, "progress.title")}</h2>
     {query.updating && <p role="status">{t(locale, "progress.updating")}</p>}
     {query.isError && <button className="parent-link" onClick={() => void query.refetch()}>
       {t(locale, "progress.retry")}
     </button>}
-    {items.slice(0, 4).map((item, index) => <Finding key={index} item={item} locale={locale} />)}
-    {items.length > 4 && <details>
-      <summary>{t(locale, "progress.more")}</summary>
-      {items.slice(4).map((item, index) => <Finding key={index} item={item} locale={locale} />)}
-    </details>}
+    {snapshot?.through_mission_id && <PracticeAdvice advice={snapshot.advice} locale={locale}
+      tomorrow={snapshot.tomorrow} />}
+    <ProgressFindings items={items} locale={locale} />
   </section>;
 }

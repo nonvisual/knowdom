@@ -5,6 +5,7 @@ import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
+import { checkAdviceCopy, checkLegacySummary, checkSavedAdvice } from "./practiceAdviceProof";
 import { checkPollingRecovery } from "./progressPollingProof";
 import { finishPerfectPractice, repeatAfterLostStart } from "./repeatPracticeProof";
 
@@ -421,6 +422,9 @@ test("parent reconciles mixed results and sees progress update from another tabl
   await checkAutomaticUpdate(page, kid, testInfo);
   await tablet.close();
   expect(tabletErrors).toEqual([]);
+  await checkSavedAdvice(page, testInfo);
+  await checkAdviceCopy(page, testInfo);
+  await checkLegacySummary(page);
   await checkComparisonCopy(page, testInfo);
   const other = await context.newPage();
   await other.goto("/?lang=en");
@@ -432,6 +436,8 @@ test("parent reconciles mixed results and sees progress update from another tabl
   await other.getByRole("button", { name: "Create profile" }).click();
   await expect(other.getByText(/Practice hasn’t started/)).toBeVisible();
   await expect(other.getByRole("definition")).toHaveCount(0);
+  await other.getByRole("button", { name: "Practice history", exact: true }).click();
+  await expect(other.getByText("No saved summaries on this page in this language.")).toBeVisible();
 
   const sessions = [15, 14, 13, 12, 11].map((day) => ({
     mission_id: randomUUID(), practice_date: `2026-12-${day}`, sequence: 1,

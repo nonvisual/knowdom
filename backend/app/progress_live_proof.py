@@ -15,6 +15,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from app.api import create_app
 from app.cli import main
+from app.core.practice_advice import recommend
 from app.core.progress import Progress, observations
 from app.integration_support import require
 from app.kid_auth_integration import COOKIE_ORIGIN, _code, _pair, _unlock
@@ -22,7 +23,7 @@ from app.onboarding_integration import PATH, PAYLOAD
 from app.postgres_fixture import isolated_postgres
 from app.progress_integration import finish_synthetic_session, progress_rows
 from app.repositories.economy import BERLIN
-from app.repositories.progress import Refresh, exercises
+from app.repositories.progress import Refresh, exercises, practice_attempts
 from app.services.llm.ollama import DEFAULT_MODEL, OllamaSummary
 from app.services.llm.provider import ProviderUnavailable, TransientProviderError
 from app.services.llm.summary import Selection
@@ -85,6 +86,7 @@ def prove_summary_ollama() -> None:
             with engine.connect() as connection:
                 job = Refresh(UUID(mission), "de", now.astimezone(BERLIN).date(), now)
                 template = observations(exercises(connection, job, now))
+                advice = recommend(job.day, practice_attempts(connection, job, now))
             with service("worker", env, module="app.progress_live_proof"):
                 wait_for("saved synthetic summary", lambda: progress_rows(engine, mission) == {"de": True}, timeout=90)
                 require(selection_path.exists(), "Worker saved template fallback, not an Ollama selection")
@@ -96,7 +98,9 @@ def prove_summary_ollama() -> None:
                 response = parent.get(f"/api/v1/documents/progress?kid_id={kid}&locale=de", headers=owner)
                 require(response.status_code == 200, "Worker result was not readable")
                 result = TypeAdapter(Progress).validate_json(response.content)
-                require(expected != template and result == Progress(False, expected, job.day, 1),
+                require(expected != template and result == Progress(
+                    False, expected, job.day, job.mission, advice, advice.target_date, 1,
+                ),
                         "Saved ranking did not demonstrate an actual reordering of the verified facts")
                 require(adapter.identity() == identity, "Ollama identity changed during the proof")
                 print(f"PASS: F-003 live worker; selected indices {json.dumps(order)}")

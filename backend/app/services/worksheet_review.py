@@ -9,7 +9,7 @@ from sqlalchemy import Connection
 
 from app.core.arithmetic import Layout, Operation, answer_for, topic_for
 from app.core.numeric_grading import division_answer
-from app.core.progress import Language, Progress
+from app.core.progress import Language, Progress, ProgressArchive
 from app.determinism import Clock
 from app.repositories import (
     onboarding,
@@ -93,6 +93,10 @@ class WorksheetReview:
     def summary(self, principal: Principal, kid: UUID, locale: Language) -> Progress:
         with self._engine.begin() as connection:
             return progress.read(connection, principal.family_id, kid, locale, self._clock())
+
+    def summary_archive(self, principal: Principal, kid: UUID, locale: Language, page: int) -> ProgressArchive:
+        with self._engine.connect() as connection:
+            return progress.archive(connection, principal.family_id, kid, locale, self._clock(), page)
 
     def calendar(self, principal: Principal, kid: UUID) -> list[parent_result.PracticeDay]:
         now = self._clock()

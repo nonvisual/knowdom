@@ -6,8 +6,10 @@ from alembic import command
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 from sqlalchemy import Connection, Engine, MetaData, Table, column, func, select, table
+from sqlalchemy.dialects.postgresql import JSONB
 
 from app.core.arithmetic import answer_for
+from app.core.practice_advice import recommend
 from app.core.progress import Observation, Progress, observations
 from app.kid_auth_integration import GUARD
 from app.migrations import migrate, migration_config
@@ -21,7 +23,8 @@ from app.services.progress import refresh
 
 _FIXTURE = Path("docs/fixtures/m1-a4-single-error")
 _PROGRESS = table(
-    "progress", column("mission_id"), column("locale"), column("observations"), column("lease"), schema="public",
+    "progress", column("mission_id"), column("locale"), column("observations", JSONB),
+    column("lease"), schema="public",
 )
 
 
@@ -54,14 +57,15 @@ def verify_progress_reclaim(engine: Engine, mission: str, now: datetime) -> date
             )
             assert replacement.lease > original.lease
             facts = observations(progress.exercises(second, replacement, reclaimed_at))
+            advice = recommend(replacement.day, progress.practice_attempts(second, replacement, reclaimed_at))
             assert facts
         with engine.begin() as late:
-            progress.save(late, original, [])
+            progress.save(late, original, [], recommend(original.day, []), reclaimed_at)
         assert progress_rows(engine, mission) == {"de": True, "en": False}
         with second.begin():
-            progress.save(second, replacement, facts)
+            progress.save(second, replacement, facts, advice, reclaimed_at)
         with engine.begin() as late:
-            progress.save(late, original, [])
+            progress.save(late, original, [], recommend(original.day, []), reclaimed_at)
     print("PASS: F-003 independent workers skip locked jobs, respect leases, and reject stale saves")
     return reclaimed_at
 
@@ -183,7 +187,7 @@ def verify_progress_upgrade(engine: Engine) -> None:
     assert refresh(engine, lambda: now, {"KNOWDOM_SUMMARY_PROVIDER": "templates"})
     with engine.begin() as connection:
         saved = progress.read(connection, family, kid, "de", now)
-    assert not saved.updating
+    assert not saved.updating and saved.advice is None
     comparison, = (fact for fact in saved.observations if fact.previous is not None)
     fixture = Path("frontend/src/shared/fixtures/f003-legacy-comparison.json")
     expected = TypeAdapter(Observation).validate_json(fixture.read_bytes())
@@ -202,7 +206,8 @@ def verify_progress_window(engine: Engine) -> None:
     outside = before.replace(hour=8) - timedelta(days=30)
     cutoff = before.replace(hour=13) - timedelta(days=29)
     settings = {"KNOWDOM_SUMMARY_PROVIDER": "templates"}
-    empty = Progress(False, [], None)
+    tomorrow = latest_day + timedelta(days=1)
+    empty = Progress(False, [], None, None, None, tomorrow)
     with engine.begin() as connection:
         kid = onboarding.create(connection, family, "amber-castle", 1, confirmed_at).kid_id
         old_kid = onboarding.create(connection, old_family, "amber-castle", 1, confirmed_at).kid_id
@@ -213,7 +218,7 @@ def verify_progress_window(engine: Engine) -> None:
         _seed_a4_session(connection, kid, receipt, cutoff, None)
         latest = _seed_a4_session(connection, kid, receipt, before.replace(hour=19), 12)
         assert progress.read(connection, old_family, old_kid, "de", before) == empty
-        assert progress.read(connection, family, kid, "de", before) == Progress(True, [], None)
+        assert progress.read(connection, family, kid, "de", before) == Progress(True, [], None, None, None, tomorrow)
     assert refresh(engine, lambda: before, settings)
     assert not refresh(engine, lambda: before, settings)
     initial = [
@@ -225,9 +230,18 @@ def verify_progress_window(engine: Engine) -> None:
         Observation(kind="evening", count=1, total=2, sessions=2),
     ]
     with engine.begin() as connection:
-        assert progress.read(connection, family, kid, "de", before) == Progress(False, initial, latest_day, 1)
-        assert progress.read(connection, old_family, old_kid, "de", after) == empty
-        assert progress.read(connection, family, kid, "de", after) == Progress(True, initial, latest_day, 1)
+        assert progress.read(connection, family, kid, "de", before) == Progress(
+            False, initial, latest_day, latest, None, tomorrow, 1,
+        )
+        legacy, = progress.archive(connection, family, kid, "de", before, 0).entries
+        assert legacy.observations == initial and legacy.advice is None
+        tomorrow += timedelta(days=1)
+        assert progress.read(connection, old_family, old_kid, "de", after) == Progress(
+            False, [], None, None, None, tomorrow,
+        )
+        assert progress.read(connection, family, kid, "de", after) == Progress(
+            True, initial, latest_day, latest, None, tomorrow, 1,
+        )
     assert refresh(engine, lambda: after, settings)
     assert not refresh(engine, lambda: after, settings)
     rolled = [
@@ -237,11 +251,13 @@ def verify_progress_window(engine: Engine) -> None:
         Observation(kind="evening", count=1, total=1, sessions=1),
     ]
     with engine.begin() as connection:
-        assert progress.read(connection, family, kid, "de", after) == Progress(False, rolled, latest_day, 1)
+        assert progress.read(connection, family, kid, "de", after) == Progress(
+            False, rolled, latest_day, latest, None, tomorrow, 1,
+        )
     print("PASS: F-003 saved observations exclude day -30 and roll day -29 out at Berlin midnight")
 
     with engine.begin() as connection:
-        assert progress.read(connection, family, kid, "en", after) == Progress(True, [], None)
+        assert progress.read(connection, family, kid, "en", after) == Progress(True, [], None, None, None, tomorrow)
     expires = after + timedelta(hours=720)
     just_before = expires - timedelta(microseconds=1)
     with engine.begin() as connection:
@@ -263,7 +279,7 @@ def verify_progress_window(engine: Engine) -> None:
     PhotoExtraction(engine, lambda: expires).sweep()
     with engine.begin() as connection:
         assert connection.execute(target_row).all() == []
-        progress.save(connection, expired_job, rolled)
+        progress.save(connection, expired_job, rolled, recommend(expired_job.day, []), expires)
     with engine.connect() as connection:
         assert connection.execute(target_row).all() == []
         facts, lease = connection.execute(control_row).one()

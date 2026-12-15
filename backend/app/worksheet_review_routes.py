@@ -4,11 +4,11 @@ from itertools import groupby
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
-from app.core.progress import Language, Progress
+from app.core.progress import Language, Progress, ProgressArchive
 from app.repositories.first_mission import MissionStatus
 from app.repositories.parent_result import PracticeDay, PracticeRow
 from app.repositories.worksheet_review import StoredReceipt
@@ -148,6 +148,15 @@ def worksheet_review_router(
     ) -> Progress:
         response.headers["Cache-Control"] = "no-store"
         return service.summary(parent, kid_id, locale)
+
+    @router.get("/progress-archive")
+    def progress_archive(
+        kid_id: UUID, locale: Language, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)], response: Response,
+        page: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    ) -> ProgressArchive:
+        response.headers["Cache-Control"] = "no-store"
+        return service.summary_archive(parent, kid_id, locale, page)
 
     @router.get("/practice-calendar")
     def calendar(

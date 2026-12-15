@@ -10,6 +10,7 @@ from sqlalchemy import Engine
 
 from app.api import create_app
 from app.core.arithmetic import answer_for
+from app.core.practice_advice import recommend
 from app.family_data_integration import ERASE, EXPORT
 from app.kid_auth_integration import COOKIE_ORIGIN, GUARD, _code, _pair, _unlock
 from app.numeric_attempt_integration import verify_numeric_attempts
@@ -163,35 +164,53 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert all(e["solution"] is None and not e["answers"] for e in started["exercises"])
             verify_numeric_attempts(tablet, client, mission["id"], owner, password)
             summary = f"/api/v1/documents/progress?kid_id={kid}&locale="
+            archive = f"/api/v1/documents/progress-archive?kid_id={kid}&locale="
             settings = {"KNOWDOM_SUMMARY_PROVIDER": "templates"}
             assert refresh(engine, lambda: now, settings)
             german = client.get(summary + "de", headers=owner).json()
             assert not german["updating"] and german["observations"][0]["total"] == 12
             assert german["through_practice_date"] == now.astimezone(BERLIN).date().isoformat()
+            assert german["advice"]["target_date"] == german["tomorrow"]
+            assert german["advice"]["reason"] == "sparse" and german["advice"]["measured_days"] == 1
             now += timedelta(microseconds=1)
             empty_summary = {
                 "updating": False, "observations": [], "through_practice_date": None, "through_sequence": None,
+                "through_mission_id": None, "advice": None, "tomorrow": german["tomorrow"],
             }
+            empty_archive = {"entries": [], "has_older": False}
             completed_id = mission["id"]
             no_parent = client.get(summary + "en")
             assert no_parent.status_code == 401 and no_parent.json() == {"code": "unauthorized"}
             child_only = tablet.get(summary + "en")
             assert child_only.status_code == 403 and child_only.json() == {"code": "forbidden"}
+            assert client.get(archive + "de").status_code == 401
+            assert tablet.get(archive + "de").status_code == 403
+            assert client.get(archive + "de", headers=other).json() == empty_archive
+            missing_kid = f"/api/v1/documents/progress-archive?kid_id={uuid4()}&locale=de"
+            assert client.get(missing_kid, headers=owner).json() == empty_archive
+            assert client.get(archive + "en", headers=owner).json() == empty_archive
             assert progress_rows(engine, completed_id) == {"de": True}
 
             pending_summary = client.get(summary + "en", headers=owner)
             assert pending_summary.status_code == 200 and pending_summary.headers["cache-control"] == "no-store"
             assert pending_summary.json() == {**empty_summary, "updating": True}
+            assert client.get(archive + "en", headers=owner).json() == empty_archive
             now = verify_progress_reclaim(engine, completed_id, now)
             ready_summary = client.get(summary + "en", headers=owner)
             assert ready_summary.status_code == 200 and ready_summary.headers["cache-control"] == "no-store"
             assert ready_summary.json() == german
+            saved_archive = client.get(archive + "en", headers=owner)
+            assert saved_archive.headers["cache-control"] == "no-store"
+            archived, = saved_archive.json()["entries"]
+            assert archived["mission_id"] == completed_id
+            assert (archived["observations"], archived["advice"]) == (german["observations"], german["advice"])
             assert not refresh(engine, lambda: now, settings)
             assert client.get(summary + "en", headers=other).json() == empty_summary
 
             snapshot = client.post(EXPORT, headers=owner, json={"password": password}).json()
             completed, = snapshot["missions"]
             assert {p["locale"] for p in snapshot["progress"]} == {"de", "en"}
+            assert all(p["advice"] == archived["advice"] for p in snapshot["progress"])
             attempt_ids = [
                 attempt["id"] for exercise in completed["exercises"] for attempt in exercise["attempts"]
             ]
@@ -315,7 +334,9 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert multi["exercises"][-1]["answers"] == ["0R0", "0R0"]
             assert multi["active_ms"] is None
             pending = client.get(summary + "en", headers=fresh_owner).json()
-            assert pending == {**german, "updating": True}
+            next_target = (now.astimezone(BERLIN).date() + timedelta(days=1)).isoformat()
+            assert pending == {**german, "updating": True, "tomorrow": next_target}
+            assert pending["advice"]["target_date"] < pending["tomorrow"]
             days = client.get(calendar, headers=fresh_owner).json()
             assert sum(day["sessions"] for day in days) == 2 and days[-1]["active_ms"] is None
             assert [a["review_rating"] for e in latest["exercises"] for a in e["attempts"]
@@ -333,6 +354,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             expired = client.post(EXPORT, headers=fresh_owner, json={"password": password}).json()
             assert expired["missions"][0]["exercises"][0]["attempts"][0]["active_ms"] is None
             assert [p["locale"] for p in expired["progress"]] == ["en"]
+            assert client.get(archive + "de", headers=fresh_owner).json() == empty_archive
             extraction.sweep()
             assert progress_rows(engine, completed["id"]) == {"en": True}
             now += timedelta(microseconds=1)
@@ -366,12 +388,15 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                 assert other_job.lease == erased_job.lease
             other_export = client.post(EXPORT, headers=fresh_other, json={"password": password}).json()["progress"]
             assert [(p["mission_id"], p["locale"]) for p in other_export] == [(other_mission, "de")]
-            assert client.get(other_summary, headers=fresh_owner).json() == empty_summary
+            assert client.get(other_summary, headers=fresh_owner).json() == {
+                **empty_summary, "tomorrow": (now.astimezone(BERLIN).date() + timedelta(days=1)).isoformat(),
+            }
             assert progress_rows(engine, new_mission) == {"de": False, "en": True}
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204
+            assert client.get(archive + "en", headers=fresh_owner).status_code == 401
             assert progress_rows(engine, new_mission) == {}
             with engine.begin() as worker:
-                progress.save(worker, erased_job, [])
+                progress.save(worker, erased_job, [], recommend(erased_job.day, []), now)
             assert progress_rows(engine, new_mission) == {}
             assert progress_rows(engine, other_mission) == {"de": True, "en": False}
             assert client.post(EXPORT, headers=fresh_other, json={"password": password}).json()["progress"] == other_export
