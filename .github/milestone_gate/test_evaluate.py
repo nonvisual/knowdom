@@ -12,7 +12,8 @@ from gate_policy import Blocked, Record, canonical, issue_digest, obj, rows, str
 from verification import ARTIFACT_PREFIXES, JOB_NAMES, REVIEW_NAME, WORKFLOW_PATH
 
 NOW = datetime(2026, 12, 15, 13, tzinfo=UTC)
-BASE, HEAD = "b" * 40, "a" * 40
+BASE = "d575a966704d3d942ac489aea7997235c7fbd3c68a807e63df8758c5fa4b8071"
+HEAD = "fec2707fe25ba4d602bfa3ea0205494e7cfdcc64dbab83b0a237251e0cc72ffa"
 DIGEST = issue_digest("Approved issue", "Frozen acceptance criteria")
 TARGET = Target("nonvisual/knowdom", 10, 11, 12, BASE, HEAD)
 DIFF_PATH = f"/compare/{BASE}...{HEAD}"
@@ -25,12 +26,17 @@ ISSUE_PATH = "/issues/17"
 EVENTS_PATH = f"{ISSUE_PATH}/events"
 SUCCESS: Record = {"status": "completed", "conclusion": "success"}
 REVIEWED = "2026-12-15T12:30:00Z"
+FROZEN = "2026-12-15T11:00:00Z"
+CREATED = "2026-12-15T10:00:00Z"
+ASSIGNMENT: Record = {"event": "milestoned", "created_at": "2026-12-15T10:30:00Z",
+                      "milestone": {"title": "Milestone 1"}}
 
 
 def manifest(tier: int) -> Record:
     return {"grants": [{
         "grant": "trial",
         "milestone_id": 13,
+        "frozen_at": FROZEN,
         "expires_at": "2026-12-16T00:00:00Z",
         "review_app_id": 14,
         "allowed_tiers": [tier],
@@ -75,7 +81,7 @@ class FixtureAPI:
         summary = canonical({
             "verdict": "APPROVE", "artifacts_reviewed": True, "scope_attested": True,
             "repository_id": 10, "pr_number": 11, "base_sha": BASE, "head_sha": HEAD, "grant": "trial",
-            "milestone_id": 13, "issue_id": 18, "issue_digest": DIGEST, "tier": tier,
+            "frozen_at": FROZEN, "milestone_id": 13, "issue_id": 18, "issue_digest": DIGEST, "tier": tier,
             "run_id": 16, "run_attempt": 1, "artifact_ids": [artifact["id"] for artifact in artifacts],
         })
         review = dict(SUCCESS, name=REVIEW_NAME, head_sha=HEAD, app={"id": 14, "slug": "reviewer"},
@@ -86,9 +92,9 @@ class FixtureAPI:
             DIFF_PATH: {"status": "ahead", "behind_by": 0,
                         "merge_base_commit": {"sha": BASE}, "files": files},
             ISSUE_PATH: {"id": 18, "number": 17, "state": "open", "closed_at": None,
-                         "milestone": {"id": 13, "state": "open"},
+                         "created_at": CREATED, "milestone": {"id": 13, "state": "open", "title": "Milestone 1"},
                          "title": "Approved issue", "body": "Frozen acceptance criteria"},
-            EVENTS_PATH: [],
+            EVENTS_PATH: [ASSIGNMENT],
             "/actions/workflows/verification.yml": {"id": 15, "path": WORKFLOW_PATH, "state": "active"},
             RUNS_PATH: listing("workflow_runs", [run]),
             "/check-suites/19": dict(SUCCESS, id=19, app={"id": 15368}, head_sha=HEAD),
@@ -100,7 +106,7 @@ class FixtureAPI:
             "headRefOid": HEAD, "baseRefOid": BASE,
             "closingIssuesReferences": {
                 "totalCount": 1, "pageInfo": {"hasNextPage": False},
-                "nodes": [{"number": 17, "fullDatabaseId": "18",
+                "nodes": [{"number": 17, "fullDatabaseId": "18", "createdAt": CREATED, "lastEditedAt": None,
                            "repository": {"nameWithOwner": "nonvisual/knowdom"}}],
             },
         }
@@ -133,16 +139,31 @@ class EligibilityTests(unittest.TestCase):
             env = {"GITHUB_EVENT_NAME": "pull_request_target", "GITHUB_EVENT_PATH": str(path),
                    "GITHUB_REPOSITORY": TARGET.repository, "GITHUB_REPOSITORY_ID": "10", "GITHUB_SHA": BASE}
             with patch.dict(os.environ, env, clear=True):
-                self.assertEqual(event_target(), TARGET)
+                target = event_target()
+                self.assertEqual(target, TARGET)
+                self.assertEqual(evaluate(FixtureAPI(), target, manifest(1), lambda: NOW).key, "trial")
                 with patch.dict(os.environ, {"GITHUB_SHA": HEAD}), self.assertRaisesRegex(Blocked, "checkout"):
                     event_target()
                 with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request"}), self.assertRaises(Blocked):
                     event_target()
+                for malformed in (HEAD[:7], HEAD[:40], HEAD[:-1], HEAD.upper(), "g" * 64):
+                    with self.subTest(malformed=malformed):
+                        with patch.dict(os.environ, {"GITHUB_SHA": malformed}), self.assertRaisesRegex(
+                            Blocked, "Invalid commit SHA",
+                        ):
+                            event_target()
+                        obj(obj(raw_event["pull_request"])["head"])["sha"] = malformed
+                        path.write_text(canonical(raw_event), encoding="utf-8")
+                        with self.assertRaisesRegex(Blocked, "Invalid commit SHA"):
+                            event_target()
 
     def test_tier1_and_exact_tier2_cooldown(self) -> None:
         for tier in (1, 2):
             with self.subTest(tier=tier):
-                self.assertEqual(evaluate(FixtureAPI(tier), TARGET, manifest(tier), lambda: NOW).key, "trial")
+                api = FixtureAPI(tier)
+                if tier == 2:
+                    api.item(DIFF_PATH, "files")["filename"] = "frontend/src/features/mission/numericRunnerMachine.ts"
+                self.assertEqual(evaluate(api, TARGET, manifest(tier), lambda: NOW).key, "trial")
         with self.assertRaisesRegex(Blocked, "cooldown"):
             evaluate(FixtureAPI(2), TARGET, manifest(2), lambda: NOW - timedelta(seconds=1))
 
@@ -160,7 +181,7 @@ class EligibilityTests(unittest.TestCase):
     def test_missing_or_untrusted_evidence_blocks(self) -> None:
         cases: list[tuple[str, Record, str]] = [
             (PR_PATH, {"draft": True}, "mergeable"),
-            (PR_PATH, {"head": {"sha": "c" * 40}}, "current"),
+            (PR_PATH, {"head": {"sha": "c" * 64}}, "current"),
             ("/git/ref/heads/main", {"object": {"type": "commit", "sha": HEAD}}, "Main has moved"),
             (DIFF_PATH, {"behind_by": 1}, "does not contain"),
             (DIFF_PATH, {"files": []}, "missing"),
@@ -245,6 +266,7 @@ class EligibilityTests(unittest.TestCase):
             "verdict": "REVISE", "scope_attested": False, "artifacts_reviewed": False,
             "run_attempt": 2, "run_id": 99, "artifact_ids": [], "issue_id": 99,
             "issue_digest": "0" * 64, "grant": "other", "pr_number": 42, "base_sha": HEAD,
+            "frozen_at": REVIEWED,
         }
         for field, value in invalid.items():
             with self.subTest(field=field):
@@ -272,6 +294,9 @@ class EligibilityTests(unittest.TestCase):
         paths = (
             "backend/app/kid_routes.py",
             "backend/app/family_data_routes.py",
+            "backend/app/numeric_attempt_routes.py",
+            "backend/app/photo_routes.py",
+            "backend/app/unvetted_routes.py",
             "frontend/src/features/bootstrap/PinEntry.tsx",
             "frontend/src/features/pairing/Panel.tsx",
             "frontend/src/features/tablet/Enroll.tsx",
@@ -287,5 +312,5 @@ class EligibilityTests(unittest.TestCase):
                         file.update(status="renamed", previous_filename=path)
                     else:
                         file.update(status="renamed", previous_filename=file["filename"], filename=path)
-                    with self.assertRaisesRegex(Blocked, "Restricted or ambiguous"):
+                    with self.assertRaisesRegex(Blocked, "Restricted or ambiguous|mechanical allowlist"):
                         evaluate(api, TARGET, manifest(2), lambda: NOW)

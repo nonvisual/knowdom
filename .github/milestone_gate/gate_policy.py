@@ -7,7 +7,7 @@ from typing import cast
 
 Record = dict[str, object]
 ACTIONS_APP_ID = 15368
-SHA = re.compile(r"[0-9a-f]{40}")
+SHA = re.compile(r"[0-9a-f]{64}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 PATH = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(?:/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*")
 RESTRICTED = re.compile(
@@ -15,7 +15,6 @@ RESTRICTED = re.compile(
     r"economy|grading|verif|audit|dependency|lockfile|config|setup|fixture|policy|reviewer|"
     r"package(?:-lock)?\.json|npm-shrinkwrap\.json"
 )
-RESTRICTED_ROUTES = {"backend/app/kid_routes.py", "backend/app/family_data_routes.py"}
 
 
 class Blocked(Exception):
@@ -98,6 +97,7 @@ class FrozenIssue:
 class Grant:
     key: str
     milestone_id: int
+    frozen_at: datetime
     expires_at: datetime
     review_app_id: int
     tiers: frozenset[int]
@@ -110,7 +110,7 @@ def load_grants(raw: object) -> dict[int, Grant]:
     lookup: dict[int, Grant] = {}
     keys: set[str] = set()
     for row in rows(manifest["grants"]):
-        require(set(row) == {"grant", "milestone_id", "expires_at", "review_app_id",
+        require(set(row) == {"grant", "milestone_id", "frozen_at", "expires_at", "review_app_id",
                              "allowed_tiers", "issues"}, "Unknown grant format")
         key = text(row["grant"])
         require(re.fullmatch(r"[a-z0-9-]{1,80}", key) is not None and key not in keys,
@@ -133,15 +133,16 @@ def load_grants(raw: object) -> dict[int, Grant]:
                     and DIGEST.fullmatch(digest) is not None, "Invalid or overlapping frozen issue")
             issues[issue_id] = FrozenIssue(identifier(issue["number"]), digest)
         require(bool(issues), "A grant must specify frozen issues")
-        grant = Grant(key, identifier(row["milestone_id"]), instant(row["expires_at"]),
+        frozen_at, expires_at = instant(row["frozen_at"]), instant(row["expires_at"])
+        require(frozen_at < expires_at, "Grant freeze must precede expiry")
+        grant = Grant(key, identifier(row["milestone_id"]), frozen_at, expires_at,
                       reviewer, tiers, issues)
         lookup.update(dict.fromkeys(issues, grant))
     return lookup
 
 
 def path_tier(path: str) -> int:
-    require(PATH.fullmatch(path) is not None and path not in RESTRICTED_ROUTES
-            and RESTRICTED.search(path.lower()) is None,
+    require(PATH.fullmatch(path) is not None and RESTRICTED.search(path.lower()) is None,
             "Restricted or ambiguous changed path requires a human")
     parts = path.split("/")
     if path.startswith("frontend/src/") and path.endswith((".ts", ".tsx", ".css", ".json")):
@@ -151,8 +152,6 @@ def path_tier(path: str) -> int:
             return 1
         if parts[2] in {"shared", "api"} and len(parts) >= 4:
             return 2
-    if re.fullmatch(r"backend/app/(?:[a-z0-9_]+_routes\.py|schemas/[a-z0-9_]+\.py)", path):
-        return 2
     raise Blocked("Changed path is outside the mechanical allowlist")
 
 

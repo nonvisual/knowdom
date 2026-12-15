@@ -21,6 +21,7 @@ Use `{"grants":[...]}` with entries in this format (illustrative values only):
 {
   "grant": "trial-2026-12",
   "milestone_id": 123,
+  "frozen_at": "2026-12-15T12:00:00Z",
   "expires_at": "2026-12-31T12:00:00Z",
   "review_app_id": 456,
   "allowed_tiers": [1, 2],
@@ -34,8 +35,19 @@ Use `{"grants":[...]}` with entries in this format (illustrative values only):
 numbers. The issue's GitHub closing relationship must be unique, same repository,
 and in the frozen grant. The issue and milestone must still be open. Any recorded
 closure or reopening blocks eligibility even if the issue is open today.
-Generate the digest from the live REST title and body exactly, including whitespace
-and a distinction between `null` and the empty string:
+
+Record `frozen_at` in UTC at the start of capturing the issue snapshot; commit
+that time and the snapshot together for maintainer review. Do not advance it to
+recover revoked authority. The issue must already exist and have evidence of
+assignment to the milestone before that instant. An issue body edit (GitHub
+GraphQL `lastEditedAt`) or title rename, milestone removal or assignment (REST
+issue events) at or after `frozen_at` revokes eligibility even if reverted.
+The same second counts as ambiguous and blocks. Missing or inconsistent
+evidence also blocks. The clock recorded in the manifest is trusted because it
+is reviewed on the protected base, not supplied by the implementation PR.
+
+Generate the digest from the live REST title and body exactly, including
+whitespace and the distinction between `null` and the empty string:
 
 ```sh
 gh api repos/OWNER/REPO/issues/123 |
@@ -43,10 +55,11 @@ gh api repos/OWNER/REPO/issues/123 |
 ```
 
 The classifier checks both sides of renames over the immutable base-to-head
-comparison. It only admits explicitly listed frontend source paths and backend
-route/schema paths; protected governance, verification and dependency files,
-auth and erasure routes, PIN/pairing/tablet paths, all docs (including the
-decision log), unknown paths, and diffs above 800 lines remain human-owned.
+comparison. It only admits allowlisted frontend source paths. Backend changes,
+including all routers and schemas, are outside this preflight's allowlist.
+Protected governance, verification and dependency files, PIN/pairing/tablet paths,
+all docs (including the decision log), unknown paths, and diffs above 800 lines
+remain human-owned.
 Tier 1 requires fewer than 300 changed lines and an added or
 updated test. Unclassifiable larger changes to otherwise Tier 1 paths go to a
 human rather than being assumed to be Tier 2 refactors. Tier 2 waits 30 minutes
@@ -69,9 +82,10 @@ decisions. Its integration must create a unique Checks API check run named
   "scope_attested": true,
   "repository_id": 10,
   "pr_number": 11,
-  "base_sha": "<40 lowercase hex>",
-  "head_sha": "<40 lowercase hex>",
+  "base_sha": "<full 64-character lowercase SHA-256 OID>",
+  "head_sha": "<full 64-character lowercase SHA-256 OID>",
   "grant": "trial-2026-12",
+  "frozen_at": "2026-12-15T12:00:00Z",
   "milestone_id": 123,
   "issue_id": 789,
   "issue_digest": "<the frozen digest>",
@@ -133,10 +147,10 @@ use a fresh PR head and obtain new verification and review.
   off and use the normal human-governed path and its existing mandatory gates.
 - Before activation, demonstrate in the protected GitHub environment both an
   eligible merge and rejected merges with no/failed verification, stale head/base,
-  absent/spoofed/revoked review, wrong/edited/closed/reopened issue, governance
-  changes, and expired/revoked grant, including revocations **after** a successful
-  evaluation. Record the results. This repository change does not perform that
-  activation or live test.
+  absent/spoofed/revoked review, wrong/edited/closed/reopened issue, reverted
+  criteria or milestone changes, governance changes, and expired/revoked grant,
+  including revocations **after** a successful evaluation. Record the results.
+  This repository change does not perform that activation or live test.
 - To revoke a grant, remove or narrow it on the protected base. If enforcement is
   ever active, first stop the autonomous merge identity/path and invalidate any
   queued or previously admitted candidates; editing this manifest alone cannot

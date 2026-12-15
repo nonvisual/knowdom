@@ -56,7 +56,7 @@ class GitHub:
                 headRefOid baseRefOid
                 closingIssuesReferences(first: 2) {
                   totalCount pageInfo { hasNextPage }
-                  nodes { fullDatabaseId number repository { nameWithOwner } }
+                  nodes { fullDatabaseId number createdAt lastEditedAt repository { nameWithOwner } }
                 }
               }
             }
