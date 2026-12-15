@@ -91,11 +91,17 @@ def test_f003_only_matched_task_bands_can_show_a_rate_change() -> None:
         for mismatch in ([24, 45], [28, 47, 21], [128, 47]):
             _check_task_band("addition", [28, 47], [19, 53], mismatch, carry, within)
         _check_task_band("subtraction", [42, 17], [52, 18], [47, 12], TaskBand("column", (2, 2), "borrow"), within)
-        _check_task_band(
-            "multiplication", [22, 23], [23, 23], [11, 12], TaskBand("column", (2, 2), "regroup"), within,
-        )
         for mismatch in ([63, 7], [78, 7]):
             _check_task_band("division", [64, 7], [58, 7], mismatch, TaskBand("column", (2, 1), "remainder", 1), within)
+
+
+def test_f003_either_source_of_multiplication_regrouping_matches_the_same_band() -> None:
+    digit_product_carry_only = [16, 12]
+    partial_sum_carry_only = [22, 23]
+    no_regroup = [11, 12]
+    regroup = TaskBand("column", (2, 2), "regroup")
+    for within in (False, True):
+        _check_task_band("multiplication", digit_product_carry_only, partial_sum_carry_only, no_regroup, regroup, within)
 
 
 def test_f003_errors_and_timing_observations_keep_their_own_evidence() -> None:
