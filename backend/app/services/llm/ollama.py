@@ -26,8 +26,9 @@ _INSTRUCTIONS = (
     "actually written below the horizontal line, even if the answer is wrong. "
     "Do not compute the sum. Record the teacher's mark (a red cross means incorrect). "
     "Do not copy personal information. Use only a topic from the provided dictionary. "
-    "Mark coverage incomplete and report an issue if the item is missing, unclear, "
-    "unmarked, unmapped, or uses an unsupported layout."
+    "Set coverage to complete and issues to [] when one clear, marked, mapped "
+    "column addition was transcribed. An incorrect answer is still complete. "
+    "Otherwise set coverage to incomplete and list only the issues you actually observe."
 )
 
 
