@@ -11,8 +11,8 @@ from tools.review_package import (
     CRITERIA,
     FIELDS,
     ChangedFile,
+    MarkdownSections,
     risk_tier,
-    section,
 )
 from tools.reviewer_adapter import API, URL
 from tools.test_review_controller import (
@@ -196,6 +196,46 @@ class ReviewPackageTest(unittest.TestCase):
         self.assertEqual(previous["findings"], findings)
         self.assertEqual(previous["human_review"], escalation)
 
+    def test_cli_ignores_fenced_examples_in_all_markers_but_preserves_their_text(self) -> None:
+        issue = self.routes["/issues/123"]
+        assert isinstance(issue, dict)
+        issue["body"] = (
+            "  ~~~markdown\r\n## Acceptance criteria\r\n- Fake criteria.\r\n  ~~~\t\r\n"
+            "## Acceptance criteria\r\n- Real criteria.\r\n## Notes\r\nNot a criterion."
+        )
+        findings = (
+            "#### Refresh cases\n"
+            f"   ````markdown\n**Reviewed head:** `{MOVED}`\n### Verification\n"
+            "```\n~~~\n    ````\n\t````\n```` not a closer\n### Human review\nFake escalation.\n"
+            f"  ````` \t\n\n{FINDING}"
+        )
+        self.controller_comment(
+            PREVIOUS, PREVIOUS,
+            f"### Intent\n~~~\n### Findings\nFake findings.\n### Human review\nFake preface.\n~~~\n\n"
+            f"### Findings\n{findings}\n\n### Verification\nPASS\n\n### Human review\nReal escalation.",
+        )
+        result = self.cli("--previous-comment", "7744501240")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        package = json.loads(result.stdout)
+        self.assertEqual(package["issue"]["acceptance_criteria"], "- Real criteria.")
+        previous = package["previous_review"]
+        self.assertEqual(previous["head"], PREVIOUS)
+        self.assertEqual(previous["findings"], findings)
+        self.assertEqual(previous["human_review"], "Real escalation.")
+
+    def test_cli_treats_the_rest_of_an_unclosed_fence_as_literal(self) -> None:
+        issue = self.routes["/issues/123"]
+        assert isinstance(issue, dict)
+        issue["body"] = "~~~markdown\n## Acceptance criteria\n- Only an example."
+        findings = "   ```md\n### Verification\nExample.\n### Human review\nFake escalation.  "
+        self.controller_comment(HEAD, HEAD, f"### Findings\n{findings}")
+        result = self.cli("--previous-comment", "7744501240")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        package = json.loads(result.stdout)
+        self.assertIsNone(package["issue"]["acceptance_criteria"])
+        self.assertEqual(package["previous_review"]["findings"], findings)
+        self.assertIsNone(package["previous_review"]["human_review"])
+
     def test_cli_requires_exact_green_ci_and_complete_current_files(self) -> None:
         original = self.routes.copy()
         fixture = Fixture()
@@ -248,9 +288,14 @@ class ReviewPackageTest(unittest.TestCase):
                 self.assert_pr_movement_blocks_export()
 
     def test_issue_criteria_are_not_invented_for_free_form_issues(self) -> None:
-        self.assertIsNone(section("Stage 4 of #86\n\nAcceptance testing is underway.", CRITERIA))
-        self.assertEqual(section("Acceptance: Preserve checks.", CRITERIA), "Preserve checks.")
-        self.assertEqual(section("**Acceptance criteria:**\n- verify CI.\n### Notes\nOther.", CRITERIA), "- verify CI.")
+        for body, expected in (
+            ("Stage 4 of #86\n\nAcceptance testing is underway.", None),
+            ("Acceptance: Preserve checks.", "Preserve checks."),
+            ("**Acceptance criteria:**\n- verify CI.\n### Notes\nOther.", "- verify CI."),
+            ("```inline` is not a fence\n    ~~~\n## Acceptance criteria\n- verify CI.", "- verify CI."),
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(MarkdownSections(body).section(CRITERIA), expected)
 
     def test_reserved_paths_are_tier_three_in_both_slots_of_a_rename(self) -> None:
         for path in (

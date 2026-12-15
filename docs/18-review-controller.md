@@ -58,6 +58,15 @@ The versioned JSON contains:
   Skipped steps remain marked skipped. The exporter does not read the logs
   or certify the contents of the archives.
 
+Extraction is limited to plain report markers and ATX headings (`#` syntax)
+on bounded issue (32,000 bytes) and review (64,000 bytes) text. It is not a
+full Markdown renderer and does not interpret list or quote containers or
+HTML. Top-level fences may start with up to three spaces and at least three
+backticks or tildes. Only a fence of the same character and at least the
+opening length, followed by whitespace alone, closes it. An unclosed fence
+treats the rest of the text as literal. Fenced text is ignored when finding
+markers, headings or the reviewed head, but kept inside extracted sections.
+
 The CLI uses the controller's current-attempt validation and checks the live PR
 identity again after the final CI evidence reads. It exits nonzero without
 JSON if the current head, successful attempt, required artifacts or complete

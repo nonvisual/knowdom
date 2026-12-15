@@ -35,9 +35,10 @@ COMPARE_FIELDS = (
     "files: [.files[] | {filename, previous_filename, status}]}"
 )
 CRITERIA = re.compile(
-    r"(?im)^(?:#{1,6}[ \t]+)?(?:\*\*)?Acceptance(?: criteria)?(?:[ \t]*:(?:\*\*)?|(?:\*\*)?[ \t]*$)"
+    r"(?im)^(?:#{1,6}[ \t]+)?(?:\*\*)?Acceptance(?: criteria)?(?:[ \t]*:(?:\*\*)?[ \t]*|(?:\*\*)?[ \t]*$)"
 )
 HEADING = re.compile(r"(?m)^(#{1,6})(?:[ \t]+|$)")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 REVIEWED_HEAD = re.compile(r"(?m)^(?:\*\*)?Reviewed head:(?:\*\*)? `([a-f0-9]{40}(?:[a-f0-9]{24})?)`")
 FINDINGS = re.compile(r"(?im)^#{1,6} Findings[ \t]*$")
 HUMAN_REVIEW = re.compile(r"(?im)^#{1,6} Human review[ \t]*$")
@@ -83,14 +84,42 @@ def bounded(value: object, limit: int, field: str) -> str:
     return value
 
 
-def section(body: str, marker: re.Pattern[str]) -> str | None:
-    match = marker.search(body)
-    if not match:
-        return None
-    heading = HEADING.match(match[0])
-    level = len(heading[1]) if heading else 6
-    end = next((peer.start() for peer in HEADING.finditer(body, match.end()) if len(peer[1]) <= level), None)
-    return body[match.end():end].strip() or None
+def mask_fences(body: str) -> str:
+    opened = ""
+    lines: list[str] = []
+    for line in body.split("\n"):
+        fence = FENCE.match(line)
+        if opened:
+            lines.append(" " * len(line))
+            if fence and fence[1][0] == opened[0] and len(fence[1]) >= len(opened) and not fence[2].strip(" \t"):
+                opened = ""
+        elif fence and (fence[1][0] == "~" or "`" not in fence[2]):
+            opened = fence[1]
+            lines.append(" " * len(line))
+        else:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+class MarkdownSections:
+    def __init__(self, body: str) -> None:
+        self.body = body.replace("\r\n", "\n").replace("\r", "\n")
+        self.prose = mask_fences(self.body)
+
+    def section(self, marker: re.Pattern[str]) -> str | None:
+        match = marker.search(self.prose)
+        if not match:
+            return None
+        heading = HEADING.match(match[0])
+        level = len(heading[1]) if heading else 6
+        end = next((peer.start() for peer in HEADING.finditer(self.prose, match.end()) if len(peer[1]) <= level), None)
+        lines = self.body[match.end():end].split("\n")
+        first, last = 0, len(lines)
+        while first < last and not lines[first].strip(" \t"):
+            first += 1
+        while first < last and not lines[last - 1].strip(" \t"):
+            last -= 1
+        return "\n".join(lines[first:last]) or None
 
 
 def changed_files(row: dict[str, object]) -> list[ChangedFile]:
@@ -140,10 +169,10 @@ def intent(gh: GitHub, pull: Pull) -> tuple[dict[str, object], int, int]:
     row = obj(gh.get(f"/issues/{issue}"))
     require(row.get("number") == issue and row.get("html_url") == url and "pull_request" not in row,
             "linked issue identity does not match")
-    body = bounded("" if row.get("body") is None else row["body"], 32_000, "issue body").replace("\r\n", "\n")
+    markdown = MarkdownSections(bounded("" if row.get("body") is None else row["body"], 32_000, "issue body"))
     issue_context = {
         "number": issue, "url": url, "title": bounded(row.get("title"), 1024, "issue title"),
-        "updated_at": row.get("updated_at"), "acceptance_criteria": section(body, CRITERIA), "body": body,
+        "updated_at": row.get("updated_at"), "acceptance_criteria": markdown.section(CRITERIA), "body": markdown.body,
     }
     changed_lines = number(pr.get("additions"), zero=True) + number(pr.get("deletions"), zero=True)
     return issue_context, number(pr.get("changedFiles"), zero=True), changed_lines
@@ -155,10 +184,10 @@ def prior_review(gh: GitHub, pull: Pull, comment: int | None) -> dict[str, objec
     row = obj(gh.get(f"/issues/comments/{comment}"))
     require(row.get("id") == comment and row.get("issue_url") == f"https://api.github.com/{API}/issues/{pull.number}",
             "previous review comment is not on this PR")
-    body = bounded(row.get("body"), 64_000, "previous review").replace("\r\n", "\n")
-    heads = set(REVIEWED_HEAD.findall(body))
-    findings = section(body, FINDINGS)
-    human_review = section(body, HUMAN_REVIEW)
+    markdown = MarkdownSections(bounded(row.get("body"), 64_000, "previous review"))
+    heads = set(REVIEWED_HEAD.findall(markdown.prose))
+    findings = markdown.section(FINDINGS)
+    human_review = markdown.section(HUMAN_REVIEW)
     require(len(heads) == 1 and (findings is not None or human_review is not None),
             "previous review has no unique reviewed head or usable findings")
     head = heads.pop()
