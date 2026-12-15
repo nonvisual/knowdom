@@ -677,3 +677,26 @@ Each entry must include:
   unaffected by the cap.
 - **References:** [#42](https://github.com/nonvisual/knowdom/issues/42),
   [#43](https://github.com/nonvisual/knowdom/issues/43).
+
+### DEC-027 — Use a real local vision model for M1 synthetic verification
+
+- **Date:** 2026-12-15
+- **Decision owner:** Vladimir Fux (maintainer, in the #45 and #46 scoping conversation).
+- **Context:** The hosted OpenAI smoke and fake-only local journey do not give
+  the maintainer a full local run that exercises real worksheet extraction.
+- **Options considered:** Keep the hosted smoke and fake-only journey; or
+  start with real on-device inference for both synthetic verification issues
+  and defer hosted provider verification.
+- **Decision:** Use a real local vision model for the #45 upload-to-review
+  E2E and for the #46 full synthetic photo-to-mission-to-result E2E for now.
+  Keep the deterministic fake available for repeatable automated checks.
+- **Rationale:** Exercise real image transcription and the app's handling of
+  model output without depending on hosted credentials or an approved route.
+- **Consequences:** Supersedes the hosted smoke and fake-only E2E assignments
+  in DEC-009, DEC-010 and DEC-023 for these issues. Local evidence does not verify a
+  hosted route or authorize real-family photos. ADR-002 still applies before
+  any hosted worksheet inference.
+- **References:** [#45](https://github.com/nonvisual/knowdom/issues/45),
+  [#46](https://github.com/nonvisual/knowdom/issues/46),
+  [DEC-009](#dec-009--openai-extraction-provider-for-m1-selected-by-configuration),
+  [DEC-010](#dec-010--locally-runnable-m1-with-local-only-email-delivery).

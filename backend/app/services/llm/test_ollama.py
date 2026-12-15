@@ -1,0 +1,110 @@
+import json
+from base64 import b64decode
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+from app.services.llm import ollama
+from app.services.llm.configuration import configured_model_provider
+from app.services.llm.provider import (
+    MAX_ATTEMPTS,
+    ExtractionScope,
+    MalformedExtraction,
+    ProviderUnavailable,
+    SanitizedPage,
+    UnsupportedFixture,
+)
+from app.services.llm.schemas import VisionExtraction
+from app.services.llm.synthetic_fixture import RECEIVED_SHA256
+
+_FIXTURE = Path(__file__).resolve().parents[4] / "docs/fixtures/m1-a4-single-error"
+_MODEL = "local-vision:example"
+_GOLDEN = (_FIXTURE / "extraction.v1.json").read_text()
+
+
+@pytest.fixture
+def transport(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    http = MagicMock()
+    monkeypatch.setattr(ollama, "HTTPConnection", http)
+    response = http.return_value.getresponse.return_value.__enter__.return_value
+    response.status = 200
+    response.length = 0
+    response.getheader.return_value = "identity"
+    return http
+
+
+def _bodies(content: str, *, model: str = _MODEL, done_reason: str = "stop") -> list[bytes]:
+    return [
+        json.dumps({"models": [{"name": _MODEL, "digest": "1" * 64}]}).encode(),
+        b'{"version":"0.40.22"}',
+        json.dumps({
+            "model": model, "done": True, "done_reason": done_reason,
+            "message": {"role": "assistant", "content": content},
+        }).encode(),
+    ]
+
+
+def _extract(page: SanitizedPage) -> VisionExtraction:
+    provider = configured_model_provider("ollama", {
+        "KNOWDOM_OLLAMA_MODEL": _MODEL, "KNOWDOM_OLLAMA_PORT": "11435",
+    })
+    return provider.vision_extractor(
+        page, received_sha256=RECEIVED_SHA256,
+        scope=ExtractionScope("DE-BB", "taxonomy/v0.1", {"A4": "Schriftliche Addition"}),
+    )
+
+
+def test_f027_ollama_worker_uses_the_local_model_and_schema(transport: MagicMock) -> None:
+    connection = transport.return_value
+    response = connection.getresponse.return_value.__enter__.return_value
+    response.read.side_effect = _bodies(_GOLDEN)
+    image = (_FIXTURE / "worksheet.png").read_bytes()
+    assert _extract(SanitizedPage("image/png", image)) == VisionExtraction.model_validate_json(_GOLDEN)
+    assert [call.args for call in transport.call_args_list] == [("127.0.0.1", 11435)] * 3
+    method, path, body, _ = connection.request.call_args.args
+    assert (method, path) == ("POST", "/api/chat")
+    request = json.loads(body)
+    assert request["model"] == _MODEL
+    assert request["format"] == VisionExtraction.model_json_schema()
+    assert b64decode(request["messages"][1]["images"][0]) == image
+    assert RECEIVED_SHA256.encode() not in body
+
+
+@pytest.mark.parametrize(
+    ("content", "model", "reason"),
+    [
+        ('{"items":[]}', _MODEL, "stop"),
+        (_GOLDEN.replace('"A4"', '"A99"'), _MODEL, "stop"),
+        (_GOLDEN, "different:model", "stop"),
+        (_GOLDEN, _MODEL, "length"),
+        (" " * 4097, _MODEL, "stop"),
+    ],
+)
+def test_f027_ollama_invalid_output_never_falls_back(
+    transport: MagicMock, content: str, model: str, reason: str,
+) -> None:
+    response = transport.return_value.getresponse.return_value.__enter__.return_value
+    response.read.side_effect = _bodies(content, model=model, done_reason=reason) * MAX_ATTEMPTS
+    with pytest.raises(MalformedExtraction):
+        _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+    assert transport.return_value.request.call_count == MAX_ATTEMPTS * 3
+
+
+@pytest.mark.parametrize("models", [[], [{"name": _MODEL, "digest": "1" * 64, "remote_host": "ollama.com"}]])
+def test_f027_ollama_missing_or_remote_model_never_receives_image(
+    transport: MagicMock, models: list[dict[str, str]],
+) -> None:
+    connection = transport.return_value
+    connection.getresponse.return_value.__enter__.return_value.read.side_effect = [
+        json.dumps({"models": models}).encode(), b'{"version":"0.40.22"}',
+    ]
+    with pytest.raises(ProviderUnavailable, match="not installed locally"):
+        _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+    assert [call.args[0] for call in connection.request.call_args_list] == ["GET", "GET"]
+
+
+def test_f027_ollama_wrong_pixels_never_reach_transport(transport: MagicMock) -> None:
+    with pytest.raises(UnsupportedFixture):
+        _extract(SanitizedPage("image/png", b"unreviewed fixture"))
+    transport.assert_not_called()
