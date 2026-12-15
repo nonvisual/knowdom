@@ -112,16 +112,17 @@ def record_request(connection: Connection, kid: UUID, key: UUID, attempt: UUID) 
 
 def save(
     connection: Connection, exercise: UUID, phase: int, answer: str, verdict: Verdict, now: datetime,
+    active_ms: int | None,
 ) -> Attempt:
     attempt = Attempt(uuid4(), exercise, phase, answer, verdict, now)
     connection.execute(text("""
         INSERT INTO public.mission_attempts (
-            id, exercise_id, phase, answer, verdict, submitted_at, exercise_snapshot
+            id, exercise_id, phase, answer, verdict, submitted_at, exercise_snapshot, active_ms
         )
-        SELECT :id, e.id, :phase, :answer, :verdict, :now, to_jsonb(e)
+        SELECT :id, e.id, :phase, :answer, :verdict, :now, to_jsonb(e), :active_ms
         FROM public.mission_exercises e WHERE e.id = :exercise
     """), {"id": attempt.id, "exercise": exercise, "phase": phase, "answer": answer,
-           "verdict": verdict, "now": now})
+           "verdict": verdict, "now": now, "active_ms": active_ms})
     return attempt
 
 

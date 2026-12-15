@@ -4,9 +4,9 @@
  */
 
 import type { components } from "./generated";
-import type { operations as MoreOperations } from "./generatedOperations2";
+import type { operations as More } from "./generatedOperations2";
 
-export interface operations extends MoreOperations {
+export interface operations extends More {
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;

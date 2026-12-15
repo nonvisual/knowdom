@@ -5,6 +5,7 @@ import { LanguageSwitch } from "../../shared/i18n/LanguageSwitch";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { signs } from "../../shared/mathNotation";
 import { SessionResult, SessionSummary } from "./SessionResult";
+import { PracticeCalendar } from "./PracticeCalendar";
 import { TabletSetup } from "./TabletSetup";
 import { useConfirmed, usePreviousPage, useSessions, type Parent } from "./useParentHistory";
 import { WorksheetPhoto } from "./WorksheetPhoto";
@@ -63,6 +64,7 @@ function Results({ parent, history, openHistory }: {
   if (query.isPending) return <p role="status">{t(locale, "practiceResult.loading")}</p>;
   const latest = query.data?.[0];
   if (query.isError || !latest) return <section className="parent-panel">
+    {!history && !query.isError && <PracticeCalendar parent={parent} />}
     {query.isError ? <p role="alert">{t(locale, "practiceResult.error")}</p> :
       <p>{t(locale, "parent.empty")}</p>}
     <button className="kd-button" disabled={query.isFetching} onClick={() => void query.refetch()}>
@@ -79,6 +81,7 @@ function Results({ parent, history, openHistory }: {
       </button>
     </section>}
     <aside className="parent-panel">
+      {!history && <PracticeCalendar parent={parent} />}
       {!history && <h2>{t(locale, "parent.recent")}</h2>}
       {!list.length && <p>{t(locale, "parent.noEarlier")}</p>}
       {list.map((session) => {

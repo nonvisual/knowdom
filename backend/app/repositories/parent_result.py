@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import Connection, text
@@ -19,13 +19,18 @@ class PracticeRow:
     retry: str | None
     verdict: Verdict | None
     solution: str | None
+    active_ms: int | None
 
 
-def history(connection: Connection, family: UUID, kid: UUID, recent: bool) -> list[PracticeRow]:
+def history(
+    connection: Connection, family: UUID, kid: UUID, recent: bool, now: datetime,
+) -> list[PracticeRow]:
     rows = connection.execute(text("""
         SELECT m.id, m.practice_date, m.status, l.amount, CAST(e.parameters AS text),
                a.answer, b.answer, coalesce(b.verdict, a.verdict),
-               CASE WHEN a.verdict = 'correct' OR b.id IS NOT NULL THEN e.answer_key END
+               CASE WHEN a.verdict = 'correct' OR b.id IS NOT NULL THEN e.answer_key END,
+               CASE WHEN a.submitted_at > :cutoff AND (b.id IS NULL OR b.submitted_at > :cutoff)
+                    THEN a.active_ms + CASE WHEN b.id IS NULL THEN 0 ELSE b.active_ms END END
         FROM (
             SELECT m.id, m.kid_id, m.practice_date, m.started_at, m.status
             FROM public.missions m JOIN public.kids k ON k.id = m.kid_id
@@ -39,8 +44,34 @@ def history(connection: Connection, family: UUID, kid: UUID, recent: bool) -> li
         LEFT JOIN public.economy_entry l ON l.family_id = :family AND l.kid_id = m.kid_id
             AND l.cause_type = 'mission_complete' AND l.cause_id = m.id
         ORDER BY m.practice_date DESC, m.started_at DESC, m.id, e.ordinal
-    """), {"family": family, "kid": kid, "limit": 4 if recent else None})
+    """), {"family": family, "kid": kid, "limit": 4 if recent else None, "cutoff": now - timedelta(days=30)})
     return [PracticeRow(*row) for row in rows]
+
+
+@dataclass(frozen=True)
+class PracticeDay:
+    day: date
+    sessions: int
+    active_ms: int | None
+
+
+def activity(connection: Connection, family: UUID, kid: UUID, now: datetime) -> list[PracticeDay]:
+    rows = connection.execute(text("""
+        WITH attempts AS (
+            SELECT (a.submitted_at AT TIME ZONE 'Europe/Berlin')::date AS day, m.id,
+                   CASE WHEN a.submitted_at > :cutoff THEN a.active_ms END AS duration
+            FROM public.kids k JOIN public.missions m ON m.kid_id = k.id
+            JOIN public.mission_exercises e ON e.mission_id = m.id
+            JOIN public.mission_attempts a ON a.exercise_id = e.id
+            WHERE k.family_id = :family AND k.id = :kid
+              AND a.submitted_at BETWEEN :start AND :now
+        )
+        SELECT day, count(DISTINCT id),
+               CASE WHEN count(duration) = count(*) THEN sum(duration) END
+        FROM attempts GROUP BY day
+    """), {"family": family, "kid": kid, "cutoff": now - timedelta(days=30),
+           "start": now - timedelta(days=31), "now": now})
+    return [PracticeDay(*row) for row in rows]
 
 
 @dataclass(frozen=True)

@@ -20,7 +20,14 @@ def active_password_hash(
     return password_hash
 
 
-def export_json(connection: Connection, family: UUID) -> str:
+def expire_timing(connection: Connection, now: datetime) -> None:
+    connection.execute(text("""
+        UPDATE public.mission_attempts SET active_ms = NULL
+        WHERE active_ms IS NOT NULL AND submitted_at <= :now - interval '720 hours'
+    """), {"now": now})
+
+
+def export_json(connection: Connection, family: UUID, now: datetime) -> str:
     payload: str = connection.execute(text("""
         SELECT CAST(jsonb_build_object(
             'family_id', CAST(:family AS uuid),
@@ -82,6 +89,8 @@ def export_json(connection: Connection, family: UUID) -> str:
                                 SELECT jsonb_build_object(
                                     'id', a.id, 'phase', a.phase, 'answer', a.answer,
                                     'verdict', a.verdict, 'submitted_at', a.submitted_at,
+                                    'active_ms', CASE WHEN a.submitted_at > :now - interval '720 hours'
+                                                      THEN a.active_ms END,
                                     'review_date', r.review_date, 'review_rating', r.rating,
                                     'dispute', CASE WHEN v.id IS NOT NULL THEN
                                         to_jsonb(v) || jsonb_build_object('exercise', a.exercise_snapshot)
@@ -100,7 +109,7 @@ def export_json(connection: Connection, family: UUID) -> str:
                 WHERE k.family_id = :family ORDER BY m.practice_date, m.id
             )
         ) AS text)
-    """), {"family": family}).scalar_one()
+    """), {"family": family, "now": now}).scalar_one()
     return payload
 
 

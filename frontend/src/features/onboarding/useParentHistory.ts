@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { RequestError } from "../../api/onboarding";
-import { readSessions, readConfirmed } from "../../api/parentHistory";
+import { readCalendar, readSessions, readConfirmed } from "../../api/parentHistory";
 import { readWorksheet } from "../../api/worksheetReview";
 import type { Locale } from "../../shared/i18n/messages";
 
@@ -31,12 +31,21 @@ function useParentRead<T>(parent: Parent, key: string, read: (access: string) =>
 }
 
 export function useSessions(parent: Parent, recent: boolean) {
-  return useParentRead(parent, recent ? "recent" : "sessions",
+  const client = useQueryClient();
+  const query = useParentRead(parent, recent ? "recent" : "sessions",
     (token) => readSessions(token, parent.kidId, recent));
+  return { ...query, refetch: () => {
+    if (recent) void client.invalidateQueries({ queryKey: ["parent", parent.kidId, "calendar"] });
+    return query.refetch();
+  } };
 }
 
 export function useConfirmed(parent: Parent) {
   return useParentRead(parent, "confirmed", (token) => readConfirmed(token, parent.kidId));
+}
+
+export function useCalendar(parent: Parent) {
+  return useParentRead(parent, "calendar", (token) => readCalendar(token, parent.kidId));
 }
 
 export function usePreviousPage(parent: Parent, id: string) {

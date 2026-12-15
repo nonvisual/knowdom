@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.repositories.first_mission import MissionStatus
-from app.repositories.parent_result import PracticeRow
+from app.repositories.parent_result import PracticeDay, PracticeRow
 from app.repositories.worksheet_review import StoredReceipt
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.schemas import VisionExtraction
@@ -26,6 +26,7 @@ Outcome = Literal["first", "retry", "revealed", "pending"]
 
 
 class PracticeExercise(BaseModel):
+    active_ms: int | None
     parameters: ArithmeticDraft
     answers: tuple[str, ...]
     outcome: Outcome
@@ -41,11 +42,12 @@ class PracticeExercise(BaseModel):
         return cls(
             parameters=ArithmeticDraft.model_validate_json(row.parameters),
             answers=tuple(a for a in (row.first, row.retry) if a is not None),
-            outcome=outcome, solution=row.solution,
+            outcome=outcome, solution=row.solution, active_ms=row.active_ms,
         )
 
 
 class PracticeSession(BaseModel):
+    active_ms: int | None
     mission_id: UUID
     practice_date: date
     status: MissionStatus
@@ -137,6 +139,14 @@ def worksheet_review_router(
             raise AuthError("not_found")
         return review
 
+    @router.get("/practice-calendar")
+    def calendar(
+        kid_id: UUID, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)], response: Response,
+    ) -> list[PracticeDay]:
+        response.headers["Cache-Control"] = "no-store"
+        return service.calendar(parent, kid_id)
+
     @router.get("/practice-history")
     def history(
         kid_id: UUID, parent: Annotated[Principal, Depends(parent_principal)],
@@ -148,9 +158,12 @@ def worksheet_review_router(
         records = service.history(parent, kid_id, recent)
         for mission, rows in groupby(records, key=lambda row: row.mission_id):
             first, *rest = rows
+            exercises = tuple(PracticeExercise.from_row(r) for r in (first, *rest))
+            times = [e.active_ms for e in exercises if e.answers]
             sessions.append(PracticeSession(
                 mission_id=mission, practice_date=first.practice_date, status=first.status,
-                coins=first.coins, exercises=tuple(PracticeExercise.from_row(r) for r in (first, *rest)),
+                coins=first.coins, exercises=exercises,
+                active_ms=sum(t for t in times if t is not None) if times and None not in times else None,
             ))
         return sessions
 

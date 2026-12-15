@@ -26,7 +26,7 @@ def verify_numeric_attempts(
     def submit(exercise: str, phase: int, answer: str, key: str | None = None) -> Response:
         return tablet.post(f"{root}/exercises/{exercise}/attempts",
                            headers={**GUARD, "Idempotency-Key": key or str(uuid4())},
-                           json={"phase": phase, "answer": answer})
+                           json={"phase": phase, "answer": answer, "active_ms": phase * 5000})
 
     assert submit(first_id, 2, "0").json() == {"code": "exercise_not_current"}
     assert submit(first_id, 1, "1e1").json() == {"code": "invalid_answer"}
@@ -88,6 +88,7 @@ def verify_numeric_attempts(
     assert snapshot["completed_at"]
     attempts = [attempt for exercise in snapshot["exercises"] for attempt in exercise["attempts"]]
     assert len(attempts) == 13
+    assert [attempt["active_ms"] for attempt in attempts] == [5000, 10000] + [5000] * 11
     assert [attempt["review_rating"] for attempt in attempts if attempt["review_rating"]] == ["again"]
     assert [entry["cause_type"] for entry in exported["ledger_entries"]] == ["starter", "mission_complete"]
     print("PASS: F-014 exact verdict, concurrent completion, reward rollback/retry and one daily review input")

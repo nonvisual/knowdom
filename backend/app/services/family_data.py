@@ -38,7 +38,7 @@ class FamilyData:
 
     def export(self, principal: Principal, password: str) -> str:
         with self._reauthenticated(principal, password) as connection:
-            return family_data.export_json(connection, principal.family_id)
+            return family_data.export_json(connection, principal.family_id, self._clock())
 
     def erase(self, principal: Principal, password: str) -> None:
         with self._reauthenticated(principal, password) as connection:

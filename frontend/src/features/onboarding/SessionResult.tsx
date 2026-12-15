@@ -1,6 +1,7 @@
 import type { Session } from "../../api/parentHistory";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatMathNumber, signs } from "../../shared/mathNotation";
+import { activeMinutes } from "./PracticeCalendar";
 
 type Exercise = Session["exercises"][number];
 type Props = { session: Session; locale: Locale };
@@ -29,6 +30,7 @@ export function SessionSummary({ session, locale }: Props) {
       {t(locale, "parent.progress").replace("{done}", String(done))
         .replace("{total}", String(session.exercises.length))}
       {session.coins !== null && t(locale, "parent.coins").replace("{coins}", String(session.coins))}
+      <div>{activeMinutes(locale, session.active_ms)}</div>
     </div>
   </>;
 }
