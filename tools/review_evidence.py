@@ -9,6 +9,12 @@ from urllib.parse import urlencode
 
 WORKFLOW = ".github/workflows/verification.yml"
 JOBS = {"Fast check", "Tests", "Artifact lifecycle model", "Secret and dependency audit"}
+TEST_GROUPS = {
+    "Non-browser tests": ("test", "verify-exercise --suite all", "smoke", "test-postgres"),
+    "Browser tests (progress and smoke)": ("e2e --flow smoke", "e2e --flow F-003", "check-fixtures browser"),
+    "Browser tests (review and login)": tuple(f"e2e --flow F-{flow}" for flow in ("029", "002", "010", "013")),
+    "Browser tests (onboarding and missions)": tuple(f"e2e --flow F-{flow}" for flow in ("001", "005", "012", "014")),
+}
 ARTIFACTS = {
     *(f"F-{flow}-playwright" for flow in ("001", "002", "003", "005", "010", "012", "013", "014", "029")),
     "browser-harness",
@@ -185,8 +191,9 @@ class Discovery:
         self.current_pull(pull)
         run, attempt, start = self.run_for(pull)
         jobs = listing(self.get(f"/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100"), "jobs")
+        names = {text(job.get("name")) for job in jobs}
         require(
-            len(jobs) == len(JOBS) and {text(job.get("name")) for job in jobs} == JOBS,
+            len(jobs) == len(names) and names in (JOBS, JOBS | TEST_GROUPS.keys()),
             "Verification job set is incomplete or ambiguous",
         )
         for job in jobs:
@@ -196,7 +203,7 @@ class Discovery:
                 "Verification job is stale, incomplete, or not successful",
             )
         job_ids = frozenset(number(job.get("id")) for job in jobs)
-        require(len(job_ids) == len(JOBS), "duplicate Verification job IDs")
+        require(len(job_ids) == len(jobs), "duplicate Verification job IDs")
         end = max(instant(job.get("completed_at")) for job in jobs)
         artifacts = listing(self.get(f"/actions/runs/{run}/artifacts?per_page=100"), "artifacts")
         expected = {f"{name}-{pull.head}" for name in ARTIFACTS}

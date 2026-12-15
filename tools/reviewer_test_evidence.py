@@ -56,12 +56,12 @@ class Case:
         raise EvidenceGap("Unsupported Review-Test identity or runner.")
 
 
-def runner_messages(raw: str, steps: set[str]) -> dict[str, list[str]]:
+def runner_messages(raw: str, steps: set[str], job_name: str = "Tests") -> dict[str, list[str]]:
     messages: dict[str, list[str]] = {step: [] for step in steps}
     groups: Counter[str] = Counter()
     for line in raw.split("\n"):
         parts = line.split("\t", 2)
-        if len(parts) != 3 or parts[0] != "Tests" or parts[1] not in steps:
+        if len(parts) != 3 or parts[0] != job_name or parts[1] not in steps:
             continue
         _, step, stamped = parts
         stamp, _, message = stamped.partition(" ")

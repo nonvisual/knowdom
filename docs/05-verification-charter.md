@@ -62,8 +62,9 @@ ritual; AGENTS.md prime directive).
 regression past 30s is a bug against this charter. Slow suites (full Playwright, TLC
 deep runs, coverage) are separate CI jobs, never the local gate.
 
-The independent CI **Tests** job executes the available suites even if lint or audit
-fails (DEC-011). The fast check still runs the fast test profile locally.
+The required CI **Tests** check collects the results of the non-browser job and
+three parallel Playwright jobs. These suites still run if lint or audit fails
+(DEC-011). The fast check still runs the fast test profile locally.
 
 ### Property-based testing catalog
 

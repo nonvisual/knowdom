@@ -1,8 +1,8 @@
 import unittest
 from datetime import UTC, datetime
 
-from tools.review_evidence import Discovery, InvalidEvidence
-from tools.test_review_controller import BASE, HEAD, REQUEST, RUNS, Fixture
+from tools.review_evidence import TEST_GROUPS, Discovery, InvalidEvidence
+from tools.test_review_controller import BASE, HEAD, JOBS, REQUEST, RUNS, Fixture
 
 
 class ReviewEvidenceTest(unittest.TestCase):
@@ -13,6 +13,23 @@ class ReviewEvidenceTest(unittest.TestCase):
         self.assertEqual(result.request(), REQUEST)
         self.assertEqual(len(result.jobs), 4)
         self.assertEqual(len(result.artifacts), 11)
+
+    def test_parallel_attempt_requires_every_group_with_fresh_success(self) -> None:
+        fixture = Fixture()
+        groups = [fixture.jobs[0] | {"id": index, "name": name}
+                  for index, name in enumerate(TEST_GROUPS, start=105)]
+        fixture.jobs.extend(groups)
+        fixture.routes[JOBS] = {"total_count": len(fixture.jobs), "jobs": fixture.jobs}
+        discovery = Discovery(fixture.api)
+        pull = discovery.pull(fixture.pull)
+        self.assertEqual(len(discovery.snapshot(pull).jobs), 8)
+        groups[-1]["conclusion"] = "skipped"
+        with self.assertRaisesRegex(InvalidEvidence, "not successful"):
+            discovery.snapshot(pull)
+        fixture.jobs.pop()
+        fixture.routes[JOBS] = {"total_count": len(fixture.jobs), "jobs": fixture.jobs}
+        with self.assertRaisesRegex(InvalidEvidence, "job set is incomplete"):
+            discovery.snapshot(pull)
 
     def test_fork_draft_closed_and_wrong_base_are_ineligible(self) -> None:
         for update in (
