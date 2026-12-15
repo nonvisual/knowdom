@@ -188,6 +188,11 @@ class Discovery:
         )
 
     def snapshot(self, pull: Pull) -> Evidence:
+        return self.inspect(pull)[0]
+
+    def inspect(
+        self, pull: Pull,
+    ) -> tuple[Evidence, list[dict[str, object]], list[dict[str, object]]]:
         self.current_pull(pull)
         run, attempt, start = self.run_for(pull)
         jobs = listing(self.get(f"/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100"), "jobs")
@@ -225,4 +230,4 @@ class Discovery:
             number(item.get("size_in_bytes"))
         artifact_ids = frozenset(number(item.get("id")) for item in artifacts)
         require(len(artifact_ids) == len(expected), "duplicate Verification artifact IDs")
-        return Evidence(pull, run, attempt, job_ids, artifact_ids)
+        return Evidence(pull, run, attempt, job_ids, artifact_ids), jobs, artifacts

@@ -1,0 +1,236 @@
+"""Export an advisory review-evidence.json from a completed Verification attempt."""
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import TypedDict
+
+from tools.review_evidence import (
+    Discovery,
+    InvalidEvidence,
+    Pull,
+    number,
+    obj,
+    records,
+    require,
+    sha,
+    text,
+)
+from tools.reviewer_adapter import (
+    API,
+    ENV_KEYS,
+    REPO,
+    URL,
+    EvidenceGap,
+    command,
+    unique_fields,
+)
+
+FIELDS = "headRefOid,baseRefOid,closingIssuesReferences,changedFiles,additions,deletions"
+COMPARE_FIELDS = (
+    "{status, base: .base_commit.sha, merge_base: .merge_base_commit.sha, "
+    "files: [.files[] | {filename, previous_filename, status}]}"
+)
+CRITERIA = re.compile(
+    r"(?im)^(?:#{1,6}[ \t]+)?(?:\*\*)?Acceptance(?: criteria)?(?:[ \t]*:(?:\*\*)?|(?:\*\*)?[ \t]*$)"
+)
+HEADING = re.compile(r"(?m)^#{1,6} ")
+REVIEWED_HEAD = re.compile(r"(?m)^(?:\*\*)?Reviewed head:(?:\*\*)? `([a-f0-9]{40}(?:[a-f0-9]{24})?)`")
+FINDINGS = re.compile(r"(?im)^#{1,6} Findings[ \t]*$")
+HUMAN_REVIEW = re.compile(r"(?im)^#{1,6} Human review[ \t]*$")
+RESERVED_DIRS = (
+    ".github", "tools", "docs/decisions", "specs", "backend/app/migrations", "backend/app/taxonomy",
+    "backend/app/core/economy", "backend/app/services/verification",
+)
+RESERVED_NAMES = {"pyproject.toml", "uv.lock", "package.json", "package-lock.json"}
+RESERVED_PATHS = {
+    "docs/09-decision-log.md", "docs/05-verification-charter.md", "backend/app/verification.py",
+    "backend/app/core/numeric_grading.py", "backend/app/repositories/economy.py", "backend/app/services/economy.py",
+}
+
+
+class ChangedFile(TypedDict):
+    path: str
+    status: str
+    previous_path: str | None
+
+
+class GitHub:
+    def __init__(self) -> None:
+        self.env = {key: value for key, value in os.environ.items() if key in ENV_KEYS}
+        self.env.setdefault("HOME", str(Path.home()))
+        self.env.update(GH_HOST="github.com", GH_PROMPT_DISABLED="1", NO_COLOR="1")
+
+    def gh(self, *args: str) -> object:
+        result: object = json.loads(
+            command(["gh", *args], Path.cwd(), self.env, 512_000, timeout=30),
+            object_pairs_hook=unique_fields,
+        )
+        return result
+
+    def get(self, path: str, *args: str) -> object:
+        return self.gh("api", "--hostname", "github.com", "--method", "GET",
+                       "--header", "X-GitHub-Api-Version: 2022-11-28", f"{API}{path}", *args)
+
+
+def bounded(value: object, limit: int, field: str) -> str:
+    require(isinstance(value, str), f"missing {field}")
+    assert isinstance(value, str)
+    require("\x00" not in value and len(value.encode()) <= limit, f"invalid or oversized {field}")
+    return value
+
+
+def section(body: str, marker: re.Pattern[str]) -> str | None:
+    match = marker.search(body)
+    if not match:
+        return None
+    end = HEADING.search(body, match.end())
+    return body[match.end():end.start() if end else None].strip() or None
+
+
+def changed_files(row: dict[str, object]) -> list[ChangedFile]:
+    files = records(row.get("files"))
+    require(len(files) < 300, "comparison file listing may be truncated")
+    result: list[ChangedFile] = []
+    for file in files:
+        status = text(file.get("status"))
+        previous = file.get("previous_filename")
+        result.append({
+            "path": bounded(file.get("filename"), 4096, "file path"),
+            "status": status,
+            "previous_path": None if previous is None else bounded(previous, 4096, "previous file path"),
+        })
+    require(len({file["path"] for file in result}) == len(files), "duplicate comparison paths")
+    return sorted(result, key=lambda file: file["path"])
+
+
+def comparison(gh: GitHub, base: str, head: str) -> dict[str, object]:
+    row = obj(gh.get(f"/compare/{base}...{head}?per_page=1", "--jq", COMPARE_FIELDS))
+    require(row.get("base") == base, "comparison returned a different base")
+    return row
+
+
+def risk_tier(files: list[ChangedFile], changed_lines: int) -> int | str:
+    if changed_lines > 800:
+        return 3
+    for file in files:
+        for path in (file["path"], file["previous_path"]):
+            if path is not None and (
+                path in RESERVED_PATHS
+                or path.rsplit("/", 1)[-1] in RESERVED_NAMES
+                or any(path == directory or path.startswith(f"{directory}/") for directory in RESERVED_DIRS)
+            ):
+                return 3
+    return "unknown"
+
+
+def intent(gh: GitHub, pull: Pull) -> tuple[dict[str, object], int, int]:
+    pr = obj(gh.gh("pr", "view", str(pull.number), "-R", REPO, "--json", FIELDS))
+    require((pr.get("baseRefOid"), pr.get("headRefOid")) == (pull.base, pull.head), "PR changed")
+    links = records(pr.get("closingIssuesReferences"))
+    require(len(links) == 1, "expected exactly one closing issue")
+    issue = number(links[0].get("number"))
+    url = f"{URL}/issues/{issue}"
+    require(links[0].get("url") == url, "closing issue is not in this repository")
+    row = obj(gh.get(f"/issues/{issue}"))
+    require(row.get("number") == issue and row.get("html_url") == url and "pull_request" not in row,
+            "linked issue identity does not match")
+    body = bounded("" if row.get("body") is None else row["body"], 32_000, "issue body").replace("\r\n", "\n")
+    issue_context = {
+        "number": issue, "url": url, "title": bounded(row.get("title"), 1024, "issue title"),
+        "updated_at": row.get("updated_at"), "acceptance_criteria": section(body, CRITERIA), "body": body,
+    }
+    changed_lines = number(pr.get("additions"), zero=True) + number(pr.get("deletions"), zero=True)
+    return issue_context, number(pr.get("changedFiles"), zero=True), changed_lines
+
+
+def prior_review(gh: GitHub, pull: Pull, comment: int | None) -> dict[str, object] | None:
+    if comment is None:
+        return None
+    row = obj(gh.get(f"/issues/comments/{comment}"))
+    require(row.get("id") == comment and row.get("issue_url") == f"https://api.github.com/{API}/issues/{pull.number}",
+            "previous review comment is not on this PR")
+    body = bounded(row.get("body"), 64_000, "previous review").replace("\r\n", "\n")
+    heads = set(REVIEWED_HEAD.findall(body))
+    findings = section(body, FINDINGS)
+    human_review = section(body, HUMAN_REVIEW)
+    require(len(heads) == 1 and (findings is not None or human_review is not None),
+            "previous review has no unique reviewed head or usable findings")
+    head = heads.pop()
+    paths: list[ChangedFile] | None = None
+    delta_status = "complete"
+    if head == pull.head:
+        paths = []
+    else:
+        try:
+            row = comparison(gh, head, pull.head)
+            require(row.get("merge_base") == head and row.get("status") == "ahead",
+                    "prior head is not an ancestor of the current head")
+            paths = changed_files(row)
+        except (EvidenceGap, InvalidEvidence):
+            delta_status = "unavailable"
+    return {
+        "head": head, "url": f"{URL}/pull/{pull.number}#issuecomment-{comment}",
+        "findings": findings, "human_review": human_review, "delta_status": delta_status,
+        "changed_paths": None if paths is None else sorted({
+            path for entry in paths for path in (entry["path"], entry["previous_path"]) if path is not None
+        }),
+    }
+
+
+def export(gh: GitHub, pr: int, head: str | None, comment: int | None) -> dict[str, object]:
+    discovery = Discovery(gh.get)
+    pull = discovery.pull(obj(gh.get(f"/pulls/{pr}")))
+    require(pull.number == pr and (head is None or head == pull.head), "PR number or expected head does not match")
+    evidence, jobs, artifacts = discovery.inspect(pull)
+    issue, count, changed_lines = intent(gh, pull)
+    compared = comparison(gh, pull.base, pull.head)
+    files = changed_files(compared)
+    require(len(files) == count, "comparison does not contain all changed PR files")
+    previous = prior_review(gh, pull, comment)
+    require(discovery.snapshot(pull) == evidence, "Verification evidence changed during export")
+    attempt_url = f"{URL}/actions/runs/{evidence.run}/attempts/{evidence.attempt}"
+    return {
+        "schema_version": 1, "repository": REPO, **evidence.request(), "base": pull.base,
+        "risk_tier": risk_tier(files, changed_lines), "changed_files": files,
+        "issue": issue, "previous_review": previous,
+        "verification": {
+            "url": attempt_url, "conclusion": "success",
+            "jobs": [{
+                "id": job["id"], "name": job["name"], "conclusion": job["conclusion"],
+                "url": f"{attempt_url}#job-{job['id']}",
+                "steps": [
+                    {key: step[key] for key in ("number", "name", "conclusion")}
+                    for step in records(job.get("steps"))
+                ],
+            } for job in sorted(jobs, key=lambda row: text(row.get("name")))],
+        },
+        "artifacts": [{
+            **{key: item[key] for key in ("name", "id", "size_in_bytes", "created_at", "expires_at")},
+            "digest": item.get("digest"),
+            "url": f"{URL}/actions/runs/{evidence.run}/artifacts/{item['id']}",
+        } for item in sorted(artifacts, key=lambda row: text(row.get("name")))],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pr", required=True, type=int)
+    parser.add_argument("--head", help="expected full PR head SHA")
+    parser.add_argument("--previous-comment", type=int, help="numeric ID of the previous review's PR comment")
+    args = parser.parse_args()
+    try:
+        result = export(GitHub(), number(args.pr), sha(args.head) if args.head is not None else None,
+                        number(args.previous_comment) if args.previous_comment is not None else None)
+        print(json.dumps(result, indent=2))
+    except (EvidenceGap, KeyError, OSError, ValueError) as exc:
+        print(f"Cannot export review evidence: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

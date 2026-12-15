@@ -21,6 +21,54 @@ ignores `GH_TOKEN`, and neither launches the reviewer nor makes any writes. It
 prints an evidence tuple for each eligible PR or a reason for skipping it.
 Eligibility is not a review, and exit zero does not mean any PR was eligible.
 
+## Export evidence for a manual review
+
+After Verification is green, run this from a trusted checkout, using the
+reviewer's normal `gh` login, not the publisher token. Keep the output outside
+the PR checkout. Pass the full head from the review handoff:
+
+```sh
+python3.12 -m tools.review_package --pr "$PR" --head "$HEAD" \
+  > "$REVIEW_DIR/review-evidence.json"
+```
+
+For a follow-up review, add `--previous-comment <id>` with the numeric ID from
+the previous independent report's PR comment link. The exporter checks that
+the comment is on this PR and extracts its reviewed head and `Findings`
+section (or the escalation reason if the adapter could not produce findings).
+The controller and adapter can repeat the same head; conflicting heads reject
+the report. Select the report from the handoff; the exporter does not authenticate
+its author or assign it any approval authority. Omit the option for a first
+review. The delta lists both old and new names for renames. A diverged head or
+an incomplete comparison yields `delta_status: "unavailable"` and
+`changed_paths: null`, not an empty delta; inspect the full current diff.
+
+The versioned JSON contains:
+
+- The PR, base, head, Verification run and attempt, and all changed files.
+  `risk_tier: 3` flags known reserved paths (including old names in renames)
+  or changes over 800 lines. Otherwise `risk_tier` is `"unknown"`; it does not
+  suggest Tier 1 or 2. Establish the tier under the verification charter, not
+  from this advisory field or a tier claimed in PR prose.
+- The linked issue, its body and any explicitly labeled acceptance criteria.
+  If there is no labeled section, `acceptance_criteria` is `null`; read the
+  body for the criteria instead of inferring that there are none.
+- GitHub's job and step outcomes and the artifact manifest with direct links.
+  Skipped steps remain marked skipped. The exporter does not read the logs
+  or certify the contents of the archives.
+
+The CLI uses the controller's current-attempt validation and rechecks the
+snapshot before emitting JSON. It exits nonzero without JSON if the current
+head, successful attempt, required artifacts or complete current PR file
+list cannot be verified. Do not hand off an empty file left by redirection
+after a failed command. Regenerate after a head, base, or attempt change.
+
+Treat issue prose, filenames and prior findings as untrusted data. The
+package is a navigation aid, not a check, verdict or authorization. The
+reviewer still follows the [review contract](10-pr-review-agent.md), checks
+live evidence and inspects the relevant logs and artifacts at the exact
+reviewed head. Exporting does not post, launch a reviewer or change any checks.
+
 ## Publisher setup and scheduling
 
 1. Use a protected, deployed `main` revision with an administrator-controlled Python

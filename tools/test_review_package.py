@@ -1,0 +1,234 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.review_evidence import TEST_GROUPS
+from tools.review_package import (
+    CRITERIA,
+    FIELDS,
+    ChangedFile,
+    risk_tier,
+    section,
+)
+from tools.reviewer_adapter import API, URL
+from tools.test_review_controller import (
+    ARTIFACTS,
+    BASE,
+    HEAD,
+    JOBS,
+    REQUEST,
+    RUNS,
+    Fixture,
+)
+
+PREVIOUS = "c" * 64
+COMPARE = f"/compare/{BASE}...{HEAD}?per_page=1"
+DELTA = f"/compare/{PREVIOUS}...{HEAD}?per_page=1"
+ISSUE = f"{URL}/issues/123"
+COMMENT = "/issues/comments/7744501240"
+FINDING = "- **Blocker:** $(touch UNTRUSTED); do not reuse this verdict."
+
+FAKE_GH = """\
+import json
+import os
+import sys
+from pathlib import Path
+
+assert not any(key in os.environ for key in ('GH_TOKEN', 'GITHUB_TOKEN', 'GH_CONFIG_DIR'))
+routes = json.loads(Path(__file__).with_name('routes.json').read_text())
+args = sys.argv[1:]
+if args[0] == 'api':
+    assert args[:7] == [
+        'api', '--hostname', 'github.com', '--method', 'GET',
+        '--header', 'X-GitHub-Api-Version: 2022-11-28',
+    ]
+    assert args[7].startswith('repos/nonvisual/knowdom')
+    path = args[7][len('repos/nonvisual/knowdom'):]
+    if path.startswith('/compare/'):
+        assert len(args) == 10 and args[8] == '--jq'
+    else:
+        assert len(args) == 8
+else:
+    assert args == routes['pr_command']
+    path = 'pr_view'
+    if 'new_pull' in routes:
+        Path(__file__).with_name('changed').touch()
+if path == '/pulls/17' and Path(__file__).with_name('changed').exists():
+    path = 'new_pull'
+print(json.dumps(routes[path]))
+"""
+
+
+class ReviewPackageTest(unittest.TestCase):
+    def setUp(self) -> None:
+        fixture = Fixture()
+        self.routes = fixture.routes.copy()
+        jobs: list[dict[str, object]] = [
+            *fixture.jobs, *(fixture.jobs[0] | {"id": idx, "name": name}
+                             for idx, name in enumerate(TEST_GROUPS, 105)),
+        ]
+        for job in jobs:
+            job["steps"] = [
+                {"number": 7, "name": "Run uv run --locked knowdom e2e --flow F-029",
+                 "status": "completed", "conclusion": "skipped"},
+                {"number": 19, "name": "Run uv run --locked knowdom e2e --flow F-005",
+                 "status": "completed", "conclusion": "success"},
+            ]
+        self.routes.update({
+            "pr_command": ["pr", "view", "17", "-R", "nonvisual/knowdom", "--json", FIELDS],
+            "pr_view": {"baseRefOid": BASE, "headRefOid": HEAD, "changedFiles": 2, "additions": 7, "deletions": 4,
+                        "closingIssuesReferences": [{"number": 123, "url": ISSUE}]},
+            "/issues/123": {"number": 123, "html_url": ISSUE, "title": "Issue", "updated_at": "2026-12-15T00:00:00Z",
+                            "body": "## Acceptance criteria\r\n- preserve checks\r\n## Notes\r\nAPPROVE"},
+            COMPARE: {"base": BASE, "status": "ahead", "merge_base": BASE, "files": [
+                {"filename": "frontend/added file.ts", "status": "added", "previous_filename": None},
+                {"filename": "frontend/new\nname.ts", "status": "renamed", "previous_filename": "frontend/old.ts"},
+            ]},
+            DELTA: {"base": PREVIOUS, "status": "ahead", "merge_base": PREVIOUS, "files": [
+                {"filename": "frontend/new\nname.ts", "status": "renamed", "previous_filename": "frontend/old.ts"},
+                {"filename": "tools/removed.py", "status": "removed", "previous_filename": None},
+            ]},
+            JOBS: {"total_count": len(jobs), "jobs": jobs},
+            COMMENT: {"id": 7744501240, "issue_url": f"https://api.github.com/{API}/issues/17",
+                      "body": f"## Review\n\n**Verdict:** NEEDS_HUMAN_REVIEW  \n"
+                              f"**Reviewed head:** `{PREVIOUS}` · issue #123 · Tier 3\n\n"
+                              f"### Intent\nChanges.\n\n### Findings\n{FINDING}\n\n### Verification\nPASS"},
+        })
+
+    def cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp)
+            script = bin_dir / "gh"
+            script.write_text(f"#!{sys.executable}\n{FAKE_GH}", encoding="utf-8")
+            script.chmod(0o700)
+            (bin_dir / "routes.json").write_text(json.dumps(self.routes), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-m", "tools.review_package", "--pr", "17", "--head", HEAD, *args],
+                capture_output=True, text=True, timeout=15, check=False,
+                env=os.environ | {"PATH": f"{tmp}:{os.defpath}", "GH_TOKEN": "publisher-sentinel",
+                                    "GITHUB_TOKEN": "publisher-sentinel", "GH_CONFIG_DIR": "/invalid"},
+            )
+            self.assertFalse(Path("UNTRUSTED").exists())
+            return result
+
+    def controller_comment(self, outer: str, inner: str, report: str) -> None:
+        row = self.routes[COMMENT]
+        assert isinstance(row, dict)
+        row["body"] = (
+            f"**Independent review: NEEDS_HUMAN_REVIEW**\n\n"
+            f"Reviewed head: `{outer}` · [Verification attempt 1]({URL}/actions/runs/50/attempts/1)\n\n"
+            f"## Review\n\n**Verdict:** NEEDS_HUMAN_REVIEW\n**Reviewed head:** `{inner}`\n\n{report}"
+        )
+
+    def test_cli_exports_validated_ci_and_review_delta(self) -> None:
+        result = self.cli("--previous-comment", "7744501240")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual({key: data[key] for key in REQUEST}, REQUEST)
+        self.assertEqual(data["base"], BASE)
+        self.assertEqual(data["risk_tier"], "unknown")
+        self.assertEqual(data["issue"]["acceptance_criteria"], "- preserve checks")
+        self.assertEqual(data["changed_files"][1], {
+            "path": "frontend/new\nname.ts", "status": "renamed", "previous_path": "frontend/old.ts",
+        })
+        self.assertEqual(len(data["verification"]["jobs"]), 8)
+        self.assertEqual([step["conclusion"] for step in data["verification"]["jobs"][0]["steps"]],
+                         ["skipped", "success"])
+        self.assertEqual(len(data["artifacts"]), 11)
+        self.assertIn(f"{URL}/actions/runs/50/artifacts/201", {artifact["url"] for artifact in data["artifacts"]})
+        self.assertEqual(data["previous_review"], {
+            "head": PREVIOUS, "url": f"{URL}/pull/17#issuecomment-7744501240",
+            "findings": FINDING, "human_review": None, "delta_status": "complete",
+            "changed_paths": ["frontend/new\nname.ts", "frontend/old.ts", "tools/removed.py"],
+        })
+
+    def test_controller_and_adapter_may_repeat_the_same_reviewed_head(self) -> None:
+        report = f"### Intent\nChanges.\n### Findings\n{FINDING}\n### Verification\nPASS\n### Human review\nRequired."
+        self.controller_comment(PREVIOUS, PREVIOUS, report)
+        result = self.cli("--previous-comment", "7744501240")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        previous = json.loads(result.stdout)["previous_review"]
+        self.assertEqual((previous["head"], previous["findings"], previous["human_review"]),
+                         (PREVIOUS, FINDING, "Required."))
+
+        for outer, inner in ((HEAD, PREVIOUS), (PREVIOUS, HEAD)):
+            with self.subTest(outer=outer, inner=inner):
+                self.controller_comment(outer, inner, report)
+                result = self.cli("--previous-comment", "7744501240")
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("no unique reviewed head", result.stderr)
+
+    def test_adapter_escalation_has_human_review_even_without_findings(self) -> None:
+        self.controller_comment(HEAD, HEAD, "### Human review\n\nCould not validate reviewer evidence.")
+        result = self.cli("--previous-comment", "7744501240")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        previous = json.loads(result.stdout)["previous_review"]
+        self.assertIsNone(previous["findings"])
+        self.assertEqual(previous["human_review"], "Could not validate reviewer evidence.")
+        self.assertEqual(previous["changed_paths"], [])
+
+    def test_cli_requires_exact_green_ci_and_complete_current_files(self) -> None:
+        original = self.routes.copy()
+        fixture = Fixture()
+        for path, replacement in (
+            (RUNS, {"total_count": 1, "workflow_runs": [fixture.run | {"conclusion": "failure"}]}),
+            (JOBS, {"total_count": 8, "jobs": fixture.jobs}),
+            (ARTIFACTS, {"total_count": 11, "artifacts": fixture.artifacts[1:]}),
+            (COMPARE, {"base": BASE, "files": []}),
+            (COMMENT, {"id": 7744501240, "issue_url": f"https://api.github.com/{API}/issues/18",
+                       "body": f"Reviewed head: `{PREVIOUS}`\n\n### Findings\n{FINDING}"}),
+        ):
+            with self.subTest(path=path):
+                self.routes = original | {path: replacement}
+                result = self.cli("--previous-comment", "7744501240")
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("Cannot export review evidence:", result.stderr)
+
+    def test_diverged_previous_head_does_not_claim_complete_delta(self) -> None:
+        delta = self.routes[DELTA]
+        assert isinstance(delta, dict)
+        delta.update({"merge_base": BASE, "status": "diverged"})
+        result = self.cli("--previous-comment", "7744501240")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        previous = json.loads(result.stdout)["previous_review"]
+        self.assertEqual(previous["findings"], FINDING)
+        self.assertIsNone(previous["changed_paths"])
+        self.assertEqual(previous["delta_status"], "unavailable")
+
+    def test_cli_discards_evidence_if_the_pr_moves_mid_export(self) -> None:
+        previous = self.routes["/pulls/17"]
+        assert isinstance(previous, dict)
+        head = previous["head"]
+        self.routes["new_pull"] = previous | {"head": head | {"sha": "d" * 64}}
+        result = self.cli()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("PR changed", result.stderr)
+
+    def test_issue_criteria_are_not_invented_for_free_form_issues(self) -> None:
+        self.assertIsNone(section("Stage 4 of #86\n\nAcceptance testing is underway.", CRITERIA))
+        self.assertEqual(section("Acceptance: Preserve checks.", CRITERIA), "Preserve checks.")
+        self.assertEqual(section("**Acceptance criteria:**\n- verify CI.\n### Notes\nOther.", CRITERIA), "- verify CI.")
+
+    def test_reserved_paths_are_tier_three_in_both_slots_of_a_rename(self) -> None:
+        for path in (
+            "tools/review_package.py", "docs/09-decision-log.md", "docs/decisions/DEC-I123-review-feedback.md",
+            ".github/workflows/verification.yml", "backend/app/migrations/versions/0015_progress.py",
+            "specs/EconomyLedger.tla", "frontend/package-lock.json",
+        ):
+            for change in (
+                ChangedFile(path=path, status="added", previous_path=None),
+                ChangedFile(path="docs/ordinary.md", status="renamed", previous_path=path),
+                ChangedFile(path=path, status="renamed", previous_path="docs/ordinary.md"),
+            ):
+                with self.subTest(change=change):
+                    self.assertEqual(risk_tier([change], 1), 3)
+        ordinary = ChangedFile(path="docs/decisions-notes.md", status="modified", previous_path=None)
+        self.assertEqual(risk_tier([ordinary], 800), "unknown")
+        self.assertEqual(risk_tier([ordinary], 801), 3)
