@@ -65,7 +65,7 @@ tasks outside this issue-to-production workflow, the primary may work directly.
    [the writing guide below](#write-the-pull-request-description). Keep unrelated changes out.
 7. **Review independently after CI.** Start the reviewer once the required CI checks
    pass on the current PR head and the required artifacts are available. While checks
-   are running, wait for their result. If they fail or evidence is missing, the primary
+   are running, follow the [review handoff](#review-handoff). If they fail or evidence is missing, the primary
    resolves the evidence gap or routes code and test fixes back to the implementer
    before requesting review. The reviewer checks intent against the issue and design,
    tests counterfactually where practical, and inspects actual CI evidence for the
@@ -75,6 +75,22 @@ tasks outside this issue-to-production workflow, the primary may work directly.
 8. **Merge by tier.** The tier is derived mechanically from changed paths, size, and
    required proof—not labels, PR text, or agent-selected classifications. Merge only
    when all applicable checks and approvals are satisfied.
+
+### Review handoff
+
+The primary owns the transition from CI to review. A PR watch delivers a
+notification; it does not start a reviewer. After a push, record the new
+head and check its current state once. If checks are pending, keep the PR
+watched and report `waiting for CI` with the short SHA. Do not poll.
+
+On a notification or resume, read the live head, jobs and artifacts. Ignore
+stale results. If the current head is ready, launch the independent reviewer
+in that turn without waiting for another prompt. Report `review started`
+only after launch succeeds. A delayed or duplicate notification for that head
+must not start a second review. Reuse an existing review only if its head and
+verification evidence are still current. If launch fails or a reviewer stops
+without a report, surface the failure and resume the missing review rather
+than reporting it as running. Link the posted verdict in the handoff.
 
 ## Write the pull request description
 
