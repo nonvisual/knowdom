@@ -88,6 +88,29 @@ For a manual synthetic run, set `KNOWDOM_VISION_PROVIDER=ollama` on the worker.
 Both flows accept `KNOWDOM_OLLAMA_MODEL` (default `qwen3-vl:8b-instruct`) and
 `KNOWDOM_OLLAMA_PORT` (default `11434`).
 
+### Full synthetic M1 journey
+
+With the same local Ollama server running, use:
+
+```sh
+git rev-parse HEAD
+KNOWDOM_OLLAMA_PORT=11435 uv run --locked knowdom e2e --flow F-001-m1
+```
+
+The command seeds an isolated Postgres volume and a synthetic parent. Playwright
+retakes the pinned photo, checks the transcription and confirms it, then finishes
+practice with a retry, a report and a reward. The worker must call Ollama and
+must never call the fake. Keep the parent tab open: it holds the worksheet link.
+The driver restarts Postgres, the API and worker, reloads that tab, and checks the
+result against the family export. It also checks access from a second family and
+erases the first family's records before removing the isolated stack.
+
+Use the **command exit status**, not just the Playwright result: export, erasure
+and model identity checks run last. Record the SHA, model tag, digest and outcome
+with the reviewed screenshots and parent and tablet videos from
+`frontend/test-results/F-001-m1/`. Run `uv run --locked knowdom test-postgres`
+for the separate concurrency, expiry and late-worker checks.
+
 The database listens on `127.0.0.1:55432` by default. See
 [`.env.example`](.env.example) for overrides. API and worker both use
 `KNOWDOM_DATABASE_URL`, read independently from their own environments; point both

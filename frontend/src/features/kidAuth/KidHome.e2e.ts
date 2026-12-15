@@ -1,20 +1,26 @@
 import { randomInt } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { access, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { BrowserContext, Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
+import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
 
 const worksheet = new URL("../../../../docs/fixtures/m1-a4-single-error/worksheet.png", import.meta.url);
 
-async function prepareMission(page: Page, context: BrowserContext, testInfo: TestInfo) {
+async function signIn(page: Page) {
   const { KNOWDOM_TEST_PARENT_EMAIL: email, KNOWDOM_TEST_PARENT_PASSWORD: password } = process.env;
   if (!email || !password) throw new Error("Missing synthetic parent fixture");
-  const pin = String(randomInt(10_000)).padStart(4, "0");
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/?lang=en");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+async function prepareMission(page: Page, context: BrowserContext, testInfo: TestInfo, local = false) {
+  const pin = String(randomInt(10_000)).padStart(4, "0");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page);
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
@@ -41,15 +47,22 @@ async function prepareMission(page: Page, context: BrowserContext, testInfo: Tes
   await expect(start).toHaveCount(0);
   await kid.screenshot({ path: testInfo.outputPath("mission-waiting.png") });
 
-  await page.getByLabel("Take or choose a worksheet photo").setInputFiles({
-    name: "worksheet.png", mimeType: "image/png", buffer: await readFile(worksheet),
-  });
-  await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
-  await page.getByRole("button", { name: "Approve and upload" }).click();
+  if (local) {
+    await page.bringToFront();
+    await reviewLocalWorksheet(page, testInfo);
+  } else {
+    await page.getByLabel("Take or choose a worksheet photo").setInputFiles({
+      name: "worksheet.png", mimeType: "image/png", buffer: await readFile(worksheet),
+    });
+    await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
+    await page.getByRole("button", { name: "Approve and upload" }).click();
+  }
   const confirm = page.getByRole("button", { name: "Confirm worksheet" });
   await expect(confirm).toBeVisible({ timeout: 10_000 });
   await confirm.click();
   await expect(page.getByText("Worksheet confirmed.")).toBeVisible();
+  await expect(page.locator("time")).toBeVisible();
+  await page.locator(".worksheet-photo").screenshot({ path: testInfo.outputPath("receipt.png") });
   await kid.getByRole("button", { name: "Check for practice" }).click();
   await expect(start).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-ready.png") });
@@ -91,7 +104,25 @@ function additionTotal(calculation: string | null) {
 test("numeric practice resumes the retry, reveals the answer and shows a committed reward @F-013", async ({
   page, context,
 }, testInfo) => {
-  const { kid, pin, start } = await prepareMission(page, context, testInfo);
+  await completePractice(page, context, testInfo, false);
+});
+
+test("local worksheet through committed practice and report @F-001-m1", async ({ page, context }, testInfo) => {
+  test.setTimeout(450_000);
+  await completePractice(page, context, testInfo, true);
+  const cache = process.env.KNOWDOM_E2E_CACHE;
+  if (!cache) throw new Error("Missing isolated restart directory");
+  await writeFile(join(cache, "restart"), "");
+  await expect(async () => access(join(cache, "ready"))).toPass({ timeout: 90_000 });
+  await page.reload();
+  await page.getByRole("button", { name: "View practice result" }).click();
+  await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
+  await expect(page.getByRole("definition").last()).toHaveText("10");
+  await page.screenshot({ path: testInfo.outputPath("restarted-result.png"), fullPage: true });
+});
+
+async function completePractice(page: Page, context: BrowserContext, testInfo: TestInfo, local: boolean) {
+  const { kid, pin, start } = await prepareMission(page, context, testInfo, local);
   const answer = kid.getByLabel("Your answer", { exact: true });
   const submit = kid.getByRole("button", { name: "Check answer", exact: true });
   const next = kid.getByRole("button", { name: "Continue", exact: true });
@@ -103,6 +134,7 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   await expect(page.getByText("The practice for this worksheet is not complete yet.")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("runner-parent-pending.png") });
 
+  await kid.bringToFront();
   await start.click();
   await expect(calculation).toBeVisible();
   const first = await calculation.getAttribute("aria-label");
@@ -136,6 +168,13 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
     await expect(reward).toHaveCount(0);
     await submit.click();
     await expect(kid.getByText("Correct!", { exact: true })).toBeVisible();
+    if (local && exercise === 1) {
+      await kid.getByText("Something wrong?", { exact: true }).click();
+      await kid.getByRole("radio", { name: "The question was confusing." }).check();
+      await kid.getByRole("button", { name: "Send report" }).click();
+      await expect(kid.getByText("Report sent. You can keep practicing.")).toBeVisible();
+      await kid.screenshot({ path: testInfo.outputPath("report-sent.png") });
+    }
     await expect(reward).toHaveCount(0);
     await next.click();
   }
@@ -162,7 +201,7 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   await expect(page.getByRole("definition").last()).toHaveText(String(earned));
   const resultPanel = page.getByRole("heading", { name: "Practice result", exact: true }).locator("..");
   await resultPanel.screenshot({ path: testInfo.outputPath("runner-parent-result.png") });
-});
+}
 
 test("the child can report a verdict and keep practicing @F-014", async ({
   page, context,

@@ -19,8 +19,8 @@ from app.repositories.database import QUEUE_SCHEMA, make_engine
 COMMAND = [sys.executable, "-m", "app.cli"]
 
 
-def wait_for(description: str, predicate: Callable[[], bool]) -> None:
-    deadline = monotonic() + 15
+def wait_for(description: str, predicate: Callable[[], bool], *, timeout: int = 15) -> None:
+    deadline = monotonic() + timeout
     while monotonic() < deadline:
         if predicate():
             return
@@ -40,9 +40,9 @@ def serves(url: str, status: int, expected: bytes) -> bool:
 
 
 @contextmanager
-def service(name: str, env: dict[str, str]) -> Iterator[None]:
+def service(name: str, env: dict[str, str], *, module: str = "app.cli") -> Iterator[None]:
     with TemporaryFile("w+t") as log:
-        process = subprocess.Popen([*COMMAND, name], env=env, stdout=log, stderr=log)
+        process = subprocess.Popen([sys.executable, "-m", module, name], env=env, stdout=log, stderr=log)
         try:
             yield
             if process.poll() is not None:
