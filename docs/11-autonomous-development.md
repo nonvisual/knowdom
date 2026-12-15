@@ -203,7 +203,7 @@ changed criteria ends authority for that issue; reopening cannot renew it.
    save the reason and exact unblock action. Leave the PR open. Skip its
    dependents and work on the next independent issue, one active task at a time.
 4. Only after [protected activation](#protected-activation) may the grant replace
-   a separate Tier 2 artifact skim or Tier 3 approval for covered work. Retain
+   a separate Tier 2 artifact skim for covered work. Tier 3 requires a human. Retain
    the Tier 2 cooldown, independent artifact inspection and mandatory reviewer
    escalations. Verify the merged SHA and closure on GitHub before advancing.
 5. Continue until complete or no work is actionable. Report merged PRs,
