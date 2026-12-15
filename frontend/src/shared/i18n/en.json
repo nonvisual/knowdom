@@ -81,7 +81,6 @@
   "report.rule": "The answer rule seemed wrong.",
   "report.send": "Send report",
   "report.sent": "Report sent. You can keep practicing.",
-  "report.limit": "You already have three open reports. You can keep practicing.",
   "report.error": "Could not send your report. Try again.",
   "runner.error": "That did not load. You can try again.",
   "runner.retryRequest": "Send again",

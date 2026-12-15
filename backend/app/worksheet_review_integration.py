@@ -16,7 +16,7 @@ from app.onboarding_integration import PATH as ONBOARDING
 from app.onboarding_integration import PAYLOAD
 from app.photo_extraction_integration import ScriptedAdapter
 from app.photo_upload_integration import FIXTURE
-from app.repositories.verdict_disputes import maintainer_queue
+from app.repositories.verdict_disputes import exercise_feedback
 from app.services.llm.provider import ModelProvider
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
@@ -164,7 +164,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                 attempt["dispute"] for exercise in reported["exercises"] for attempt in exercise["attempts"]
                 if attempt["dispute"] is not None
             ]
-            assert len(reports) == 3
+            assert len(reports) == 4
             assert reports[0]["attempt_id"] == attempt_ids[0] and reports[0]["reason"] == "answer"
             assert reports[0]["exercise"]["answer_key"] != "0"
             assert client.post(EXPORT, headers=other, json={"password": password}).json()["missions"] == []
@@ -204,7 +204,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert client.get(path, headers=fresh_owner).json()["receipt"] == receipt.model_dump(mode="json")
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204
             with engine.connect() as connection:
-                assert maintainer_queue(connection) == []
+                assert exercise_feedback(connection) == []
             assert client.get(path, headers=fresh_owner).status_code == 401
             assert client.get(result_path, headers=fresh_owner).status_code == 401
             fresh_other = bearer(login(client, other_email, password).access_token)

@@ -6,7 +6,7 @@ from httpx2 import Response
 from sqlalchemy import Engine, column, table
 
 from app.kid_auth_integration import GUARD
-from app.repositories.verdict_disputes import maintainer_queue
+from app.repositories.verdict_disputes import exercise_feedback
 
 
 def verify_verdict_reports(
@@ -35,11 +35,11 @@ def verify_verdict_reports(
     assert report(second, "wording").status_code == 201
     with ThreadPoolExecutor(max_workers=2) as pool:
         requests = [pool.submit(report, attempt, "rule") for attempt in (third, fourth)]
-        assert sorted(request.result(timeout=10).status_code for request in requests) == [201, 429]
+        assert [request.result(timeout=10).status_code for request in requests] == [201, 201]
     duplicate = report(first, "rule")
     assert duplicate.status_code == 200 and duplicate.json() == filed.json()
     with engine.connect() as connection:
-        queue = maintainer_queue(connection)
-    assert len(queue) == 3
-    assert any(filed.json()["dispute_id"] in report_json for report_json in queue)
-    print("PASS: F-014 report scope, original-rule routing, concurrent cap and retry")
+        feedback = exercise_feedback(connection)
+    assert len(feedback) == 4
+    assert any(filed.json()["dispute_id"] in report_json for report_json in feedback)
+    print("PASS: F-014 scoped exercise feedback, fourth report and deduplicated retry")
