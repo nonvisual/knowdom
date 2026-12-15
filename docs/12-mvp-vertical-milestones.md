@@ -86,8 +86,9 @@ was correct; that confirmed topic drives review rather than generic placement.
   export/erasure and late-worker exclusion; F-022 confirmed-topic first
   mission; F-020/F-021 verified numeric templates, independent keys and
   exact grading; F-010–F-014 PIN, home, mission, runner and dispute control;
-  F-028 frozen-rule replay, remediation/child notice, maintainer path and
-  corpus closure; F-024/F-030 ledger/default-policy bounds and daily cap;
+  F-028 exercise feedback with frozen attempt context
+  ([DEC-027](09-decision-log.md#dec-027--collect-exercise-feedback-without-resolving-reports-in-m1));
+  F-024/F-030 ledger/default-policy bounds and daily cap;
   F-015 animation after committed mission reward; F-029 complete `de`/`en`
   keys on shipped routes. Local auth email, if needed, uses an inspectable
   local-only mail sink while real token/expiry checks still run. No crop/mask

@@ -239,7 +239,7 @@ partially assembled first mission.
 | [#27](https://github.com/nonvisual/knowdom/issues/27)–[#30](https://github.com/nonvisual/knowdom/issues/30) | HTTP and persistence contract v1, family/kid scope and local mail; ledger cause and replay rules for #28. |
 | [#31](https://github.com/nonvisual/knowdom/issues/31)–[#36](https://github.com/nonvisual/knowdom/issues/36) | Worksheet digest, `vision-extraction.v1` schema and fake output, HTTP/persistence v1 for ingest, and lifecycle and erasure rules. |
 | [#37](https://github.com/nonvisual/knowdom/issues/37), [#39](https://github.com/nonvisual/knowdom/issues/39)–[#44](https://github.com/nonvisual/knowdom/issues/44) | HTTP/persistence v1, scoped identifiers, receipt through linked result, 12-exercise topic block and frozen rule versions. |
-| [#45](https://github.com/nonvisual/knowdom/issues/45) | Pinned synthetic worksheet and provider contract; verify upload through parent review with on-device Ollama per DEC-027. |
+| [#45](https://github.com/nonvisual/knowdom/issues/45) | Pinned synthetic worksheet and provider contract; verify upload through parent review with on-device Ollama per DEC-028. |
 | [#46](https://github.com/nonvisual/knowdom/issues/46) | Full worksheet, fake payload, contract and linked outcome. Prove the local journey and collect the milestone's deterministic and UI evidence. |
 
 After maintainer review, link the exact reviewed commit, fixture path and

@@ -199,6 +199,11 @@ Event rules (the statechart is deliberately trivial; the *invariants* carry the 
 
 ## 4. Verdict dispute lifecycle (F-014, F-028; F-006 later)
 
+M1 implements feedback capture only ([DEC-027](09-decision-log.md#dec-027--collect-exercise-feedback-without-resolving-reports-in-m1)).
+Reporting saves the reason and links the frozen attempt, once per attempt. It does
+not change the child's verdict, progress, or rewards. The lifecycle below describes
+the deferred resolution design; future model-driven processing needs its own decision.
+
 ```mermaid
 stateDiagram-v2
     [*] --> Open : Report Verdict pressed (context frozen, reason recorded)

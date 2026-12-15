@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Final
 from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
@@ -11,13 +11,9 @@ from app.repositories.verdict_disputes import ReportableAttempt
 from app.services.parent_auth import Principal
 from app.taxonomy.catalog import NumericConstraints
 
-MAX_OPEN_REPORTS = 3
-
 
 class ReportRejected(Exception):
-    def __init__(self, code: Literal["not_found", "dispute_limit"]) -> None:
-        super().__init__(code)
-        self.code = code
+    code: Final = "not_found"
 
 
 class FrozenRule(BaseModel):
@@ -42,9 +38,7 @@ def file_report(
 ) -> tuple[UUID, bool]:
     attempt = verdict_disputes.attempt(connection, kid.family_id, kid.id, mission, attempt_id)
     if attempt is None:
-        raise ReportRejected("not_found")
+        raise ReportRejected
     if attempt.dispute_id is not None:
         return attempt.dispute_id, False
-    if verdict_disputes.open_count(connection, kid.id) >= MAX_OPEN_REPORTS:
-        raise ReportRejected("dispute_limit")
     return verdict_disputes.save(connection, attempt_id, reason, replay(attempt, reason), now), True
