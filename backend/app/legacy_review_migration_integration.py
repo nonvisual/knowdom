@@ -41,9 +41,10 @@ def _seed_unfinished(
         Table(name, meta, autoload_with=connection, schema="public")
         for name in ("missions", "mission_exercises", "mission_attempts", "mission_pages")
     ]
-    mission = _seed_a4_session(connection, kid, receipt, started, 12)
+    practice_date = started.astimezone(BERLIN).date()
+    mission = _seed_a4_session(connection, kid, receipt, datetime.combine(practice_date, started.timetz()), 12)
     connection.execute(missions.update().where(missions.c.id == mission).values(
-        status="started", completed_at=None, practice_date=started.astimezone(BERLIN).date(),
+        status="started", completed_at=None, started_at=started,
     ))
     connection.execute(pages.insert().values(mission_id=mission, receipt_id=receipt))
     connection.execute(attempts.delete().where(
@@ -226,6 +227,20 @@ def verify_legacy_review_reupgrade_after_completion(engine: Engine) -> None:
     print("PASS: F-022 supported rollback after legacy completion keeps assigned dates and owners on re-upgrade")
 
 
+def _seed_settled_review(
+    connection: Connection, kid: UUID, receipt: UUID, submitted: datetime,
+) -> numeric_attempts.Attempt:
+    settled = _seed_a4_session(connection, kid, receipt, submitted, None)
+    exercises = Table("mission_exercises", MetaData(), autoload_with=connection, schema="public")
+    first = connection.execute(select(exercises.c.id).where(
+        exercises.c.mission_id == settled, exercises.c.ordinal == 1,
+    )).scalar_one()
+    hard = numeric_attempts.phase_replay(connection, first, 2)
+    assert hard is not None
+    _record_legacy_review(connection, kid, hard)
+    return hard
+
+
 def verify_legacy_review_settled_collision(engine: Engine) -> None:
     url = engine.url.render_as_string(hide_password=False)
     family = provision_local_parent(url, "legacy-settled-review@example.test", "synthetic-password")
@@ -236,15 +251,7 @@ def verify_legacy_review_settled_collision(engine: Engine) -> None:
         command.downgrade(config, "0015_progress")
         kid = onboarding.create(connection, family, "amber-castle", 1, MONDAY).kid_id
         receipt = _seed_receipt(connection, family, kid, MONDAY - timedelta(days=2))
-        monday_morning = TUESDAY - timedelta(days=1)
-        settled = _seed_a4_session(connection, kid, receipt, monday_morning, None)
-        exercises = Table("mission_exercises", MetaData(), autoload_with=connection, schema="public")
-        first = connection.execute(select(exercises.c.id).where(
-            exercises.c.mission_id == settled, exercises.c.ordinal == 1,
-        )).scalar_one()
-        hard = numeric_attempts.phase_replay(connection, first, 2)
-        assert hard is not None
-        _record_legacy_review(connection, kid, hard)
+        hard = _seed_settled_review(connection, kid, receipt, TUESDAY - timedelta(days=1))
 
         _, active = _seed_unfinished(connection, kid, receipt, MONDAY)
         good = numeric_attempts.save(
@@ -259,3 +266,96 @@ def verify_legacy_review_settled_collision(engine: Engine) -> None:
         assert _reviews(connection, kid) == {(MONDAY_DATE, "A4"): ("hard", hard.id)}
         family_data.erase(connection, family)
     print("PASS: F-022 settled worst rating retains its date and owner in a legacy upgrade collision")
+
+
+def _legacy_correct_answers(
+    connection: Connection, kid: UUID, mission: UUID, now: datetime, *, limit: int = 12,
+) -> UUID:
+    first: UUID | None = None
+    for _ in range(limit):
+        prompt = numeric_attempts.prompt(connection, mission)
+        if prompt is None:
+            break
+        assert prompt.phase == 1
+        attempt = numeric_attempts.save(
+            connection, prompt.exercise_id, 1, _correct_answer(connection, prompt.exercise_id), "correct", now, None,
+        )
+        _record_legacy_review(connection, kid, attempt)
+        if first is None:
+            first = attempt.id
+    assert first is not None
+    return first
+
+
+def _legacy_complete(
+    connection: Connection, scope: TreasuryScope, mission: UUID, now: datetime, mistakes: int,
+) -> numeric_attempts.Reward:
+    assert numeric_attempts.prompt(connection, mission) is None
+    missions = Table("missions", MetaData(), autoload_with=connection, schema="public")
+    connection.execute(missions.update().where(missions.c.id == mission).values(status="completed", completed_at=now))
+    grant = economy.apply(connection, scope, MissionGrant(mission, 1, mistakes), f"mission_complete:{mission}",
+                          lambda: now)
+    assert grant.reward_policy_version == 1
+    return numeric_attempts.Reward(grant.amount, grant.balance_after, None)
+
+
+def _verify_completion_under_rollback(engine: Engine, *, collision: bool) -> None:
+    url = engine.url.render_as_string(hide_password=False)
+    family = provision_local_parent(url, f"legacy-old-writer-{int(collision)}@example.test", "synthetic-password")
+    config = migration_config()
+    with engine.begin() as connection:
+        lock_migrations(connection)
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0015_progress")
+        kid = onboarding.create(connection, family, "amber-castle", 1, MONDAY).kid_id
+        scope = TreasuryScope(family, kid)
+        receipt = _seed_receipt(connection, family, kid, MONDAY - timedelta(days=2))
+        sunday = TUESDAY - timedelta(days=2)
+        settled = _seed_settled_review(connection, kid, receipt, sunday)
+        monday, _, again = _seed_active(connection, kid, receipt)
+        expected = {
+            (sunday.astimezone(BERLIN).date(), "A4"): ("hard", settled.id),
+            (MONDAY_DATE, "A4"): ("again", again),
+        }
+        command.upgrade(config, "0016_repeat_practice")
+        assert _reviews(connection, kid) == expected
+
+        command.downgrade(config, "0015_progress")
+        if collision:
+            _legacy_correct_answers(connection, kid, monday, TUESDAY, limit=2)
+            assert numeric_attempts.prompt(connection, monday) is not None
+            command.upgrade(config, "0016_repeat_practice")
+            assert _reviews(connection, kid) == expected
+            command.downgrade(config, "0015_progress")
+
+        monday_good = _legacy_correct_answers(connection, kid, monday, TUESDAY)
+        monday_reward = _legacy_complete(connection, scope, monday, TUESDAY, 2)
+        assert _reviews(connection, kid) == {**expected, (TUESDAY_DATE, "A4"): ("good", monday_good)}
+        if collision:
+            later = TUESDAY + timedelta(minutes=5)
+            tuesday, _ = _seed_unfinished(connection, kid, receipt, later)
+            tuesday_good = _legacy_correct_answers(connection, kid, tuesday, later)
+            tuesday_reward = _legacy_complete(connection, scope, tuesday, later, 0)
+            assert _reviews(connection, kid)[TUESDAY_DATE, "A4"] == ("good", monday_good)
+            expected[TUESDAY_DATE, "A4"] = ("good", tuesday_good)
+
+        attempts_table = Table("mission_attempts", MetaData(), autoload_with=connection, schema="public")
+        all_attempts = attempts_table.select().order_by(attempts_table.c.id)
+        saved = connection.execute(all_attempts).all()
+        for _ in range(2):
+            command.upgrade(config, "0016_repeat_practice")
+            assert _reviews(connection, kid) == expected
+            assert connection.execute(all_attempts).all() == saved
+            assert numeric_attempts.reward(connection, family, kid, monday) == monday_reward
+            if collision:
+                assert numeric_attempts.reward(connection, family, kid, tuesday) == tuesday_reward
+            command.downgrade(config, "0015_progress")
+        command.upgrade(config, "0016_repeat_practice")
+        assert _reviews(connection, kid) == expected
+        family_data.erase(connection, family)
+
+
+def verify_legacy_review_completion_under_rollback(engine: Engine) -> None:
+    for collision in (False, True):
+        _verify_completion_under_rollback(engine, collision=collision)
+    print("PASS: F-022 completion under the rolled-back writer, partial progress, hidden owners and repeat upgrades")

@@ -42,7 +42,8 @@ stateDiagram-v2
     MissionComplete --> RewardMoment : coins granted (ledger entry)
     MissionComplete --> StartingPractice : Practise again
     RewardMoment --> StartingPractice : Practise again
-    StartingPractice --> MissionBriefing : start or replay reconciled
+    StartingPractice --> MissionBriefing : start or replay returns active mission
+    StartingPractice --> KingdomHome : closed replay; refresh current practice and balance
     StartingPractice --> StartFailed : request failed
     StartFailed --> StartingPractice : retry with the same request key
     StartFailed --> KingdomHome : return home
@@ -70,7 +71,10 @@ Invariants:
   At most one mission is active per kid at a time; per-mission workload caps and
   daily economy caps apply across the sequence.
 - Concurrent start requests share the active mission. A start replay returns its
-  original mission even after completion; Postgres enforces
+  original mission even after completion. A closed replay from home or
+  completion refreshes home without loading the closed runner or starting
+  another mission. If the read fails, hide stale data and retry only the read.
+  Postgres enforces
   unique sequence allocation and at most one active mission. A retried submit returns
   the persisted verdict for (mission, exercise, phase) without a second attempt or
   ledger grant. Both default and extra missions resume across Europe/Berlin

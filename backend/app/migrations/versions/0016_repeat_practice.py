@@ -3,13 +3,13 @@
 import sqlalchemy as sa
 from alembic import op
 
-from app.repositories.legacy_reviews import reconcile_0016_active_reviews
+from app.repositories.legacy_reviews import reconcile_0016_legacy_reviews
 
 revision = "0016_repeat_practice"
 down_revision = "0015_progress"
 
 missions = sa.table("missions", *(sa.column(name) for name in
-                   ("id", "practice_date", "started_at", "sequence")), schema="public")
+                   ("id", "practice_date", "started_at", "sequence", "status", "review_date_anchored")), schema="public")
 pages = sa.table("mission_pages", sa.column("receipt_id"), sa.column("mission_id"), sa.column("is_new"),
                  schema="public")
 exercises = sa.table("mission_exercises", sa.column("mission_id"), schema="public")
@@ -22,7 +22,10 @@ policy = sa.table("economy_policy", *(sa.column(name) for name in (
 def upgrade() -> None:
     op.add_column("missions", sa.Column("sequence", sa.Integer(), nullable=False, server_default="1"),
                   schema="public")
-    reconcile_0016_active_reviews(op.get_bind())
+    op.add_column("missions", sa.Column("review_date_anchored", sa.Boolean(), nullable=False,
+                                        server_default=sa.false()), schema="public", if_not_exists=True)
+    op.execute(missions.update().where(missions.c.status == "started").values(review_date_anchored=True))
+    reconcile_0016_legacy_reviews(op.get_bind())
     op.drop_constraint("missions_kid_id_practice_date_key", "missions", schema="public")
     op.create_unique_constraint("mission_day_sequence", "missions", ["kid_id", "practice_date", "sequence"],
                                 schema="public")

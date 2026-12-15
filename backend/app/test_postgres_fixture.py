@@ -9,6 +9,7 @@ from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
 from app.legacy_repeat_practice_integration import verify_legacy_repeat_practice
 from app.legacy_review_migration_integration import (
+    verify_legacy_review_completion_under_rollback,
     verify_legacy_review_reupgrade_after_completion,
     verify_legacy_review_settled_collision,
     verify_legacy_review_upgrade,
@@ -67,6 +68,7 @@ def run_postgres_smoke() -> None:
         verify_legacy_review_upgrade(second)
         verify_legacy_review_reupgrade_after_completion(second)
         verify_legacy_review_settled_collision(second)
+        verify_legacy_review_completion_under_rollback(second)
         verify_progress_upgrade(second)
         verify_progress_window(second)
         verify_photo_backup(first_env, second, second_env)

@@ -158,3 +158,39 @@ test("PBT-016 F-012: completion can start another mission, including at the coin
     },
   ), { seed: Number(process.env.KNOWDOM_PROPERTY_SEED ?? 23), numRuns: 100 });
 });
+
+test.each(["completed", "expired"] as const)("F-012: %s repeat replay hands off once without loading it", async (status) => {
+  const loads: string[] = [];
+  let startCalls = 0;
+  let homeReturns = 0;
+  const machine = numericRunner.provide({
+    actions: { returnHome: () => { homeReturns++; } },
+    actors: {
+      load: fromPromise(async ({ input }): Promise<MissionProgress> => {
+        loads.push(input);
+        return { status: "completed", prompt: null, reward: null };
+      }),
+      start: fromPromise(async (): ReturnType<typeof startPractice> => {
+        if (++startCalls === 1) throw new Error("Lost response");
+        return {
+          mission_id: "closed-repeat", source_receipt_id: "receipt", practice_date: "2026-12-15",
+          sequence: 2, status, blocks: [],
+        };
+      }),
+    },
+  });
+  const actor = createActor(machine, { input: { missionId: "mission" } }).start();
+  try {
+    await waitFor(actor, (state) => state.matches("MissionComplete"));
+    actor.send({ type: "PRACTISE_AGAIN" });
+    await waitFor(actor, (state) => state.matches("StartFailed"));
+    actor.send({ type: "PRACTISE_AGAIN" });
+    actor.send({ type: "PRACTISE_AGAIN" });
+    const restored = await waitFor(actor, (state) => state.matches("KingdomHome"));
+    expect(restored.status).toBe("done");
+    expect(edges.has("StartingPractice:KingdomHome")).toBe(true);
+    expect({ loads, startCalls, homeReturns }).toEqual({ loads: ["mission"], startCalls: 2, homeReturns: 1 });
+  } finally {
+    actor.stop();
+  }
+});

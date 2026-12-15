@@ -122,13 +122,18 @@ function Calculation({ prompt, canAnswer }: { prompt: NumericPrompt; canAnswer: 
   </div>;
 }
 
+function showsCompletion(state: RunnerState) {
+  return state.matches("RewardMoment") || state.matches("MissionComplete") ||
+    state.matches("StartingPractice") || state.matches("StartFailed");
+}
+
 export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
   missionId: string;
   locale: Locale;
   onHome: () => void;
   onUnauthorized: () => void;
 }) {
-  const [state, send] = useMachine(numericRunner, { input: { missionId } });
+  const [state, send] = useMachine(numericRunner.provide({ actions: { returnHome: onHome } }), { input: { missionId } });
   const { progress, pending } = state.context;
   const prompt = pending?.prompt ?? progress?.prompt;
   const promptKey = `${prompt?.exercise_id}:${prompt?.phase}`;
@@ -153,8 +158,8 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
   }
 
   const count = <PracticeCount state={state} locale={locale} />;
-  if (state.matches("RewardMoment") || state.matches("MissionComplete") ||
-    state.matches("StartingPractice") || state.matches("StartFailed")) {
+  if (state.matches("KingdomHome")) return null;
+  if (showsCompletion(state)) {
     return <MissionCompletion locale={locale} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
       count={count} onHome={onHome} starting={state.matches("StartingPractice")}
       startFailed={state.matches("StartFailed")} onAgain={() => send({ type: "PRACTISE_AGAIN" })} />;

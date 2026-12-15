@@ -74,10 +74,12 @@ its owning attempt, removing now-empty dates and retaining reviews earned by
 completed legacy missions on their existing dates. Saved attempts and grants
 do not change.
 
-The schema can roll back before repeat practice is used, including after a
-legacy mission finishes under its original reward policy. Repaired dates
-survive downgrade. A re-upgrade reconciles still-unfinished missions against
-settled reviews on their assigned dates; it does not reconstruct completed
-missions' ratings from attempt timestamps. After a repeat-practice start
-request, extra mission or new-policy grant, downgrade refuses to discard
-repeat-practice history.
+The schema can roll back before repeat practice is used. A marker on each
+mission that was active on upgrade survives downgrade along with repaired
+reviews. The old writer ignores the marker. On re-upgrade, any further reviews
+from a marked mission are credited to its original Berlin date, even if it
+finished under the old writer. Unrelated completed reviews stay on their
+assigned dates. If a misplaced rating displaced legitimate work on another
+date, the migration recovers the correct owner from the saved attempts.
+After a repeat-practice start request, extra mission or new-policy grant,
+downgrade refuses to discard repeat-practice history.
