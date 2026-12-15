@@ -79,7 +79,7 @@ including parameters. Use `exercise` for a node run by `verify-exercise`
 rather than the regular `pytest` step. Example:
 
 ```text
-Review-Test: unittest tools.test_reviewer_adapter.ReviewerAdapterTests.test_117_skipped_pytest_case_cannot_use_unrelated_pass
+Review-Test: unittest tools.test_reviewer_test_evidence.ReviewerTestEvidenceTest.test_117_reconciles_real_controller_unittest_output
 Review-Spec: docs/10-pr-review-agent.md
 ```
 
