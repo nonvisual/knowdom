@@ -24,7 +24,10 @@ from app.photo_upload_integration import (
     verify_photo_upload_postgres,
 )
 from app.postgres_fixture import isolated_postgres
-from app.practice_advice_integration import verify_practice_advice
+from app.practice_advice_integration import (
+    verify_practice_advice,
+    verify_resumed_practice_advice,
+)
 from app.practice_advice_migration_integration import verify_practice_advice_migration
 from app.progress_integration import verify_progress_upgrade, verify_progress_window
 from app.repeat_practice_integration import verify_repeat_practice
@@ -75,5 +78,6 @@ def run_postgres_smoke() -> None:
         verify_practice_advice_migration(second)
         verify_progress_window(second)
         verify_practice_advice(second)
+        verify_resumed_practice_advice(second)
         verify_photo_backup(first_env, second, second_env)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")

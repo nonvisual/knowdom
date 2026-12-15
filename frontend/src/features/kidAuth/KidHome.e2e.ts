@@ -280,6 +280,23 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
   await expect(progress.getByRole("status")).toHaveCount(0);
   await checkPollingRecovery(page);
 
+  const cached = page.waitForResponse((response) =>
+    response.url().includes("/documents/progress?") && response.ok());
+  const { through_mission_id: oldMission, through_practice_date: sameDate, updating } = await (await cached).json();
+  expect(oldMission).toEqual(expect.any(String));
+  expect(sameDate).toEqual(expect.any(String));
+  expect(updating).toBe(false);
+  let newMission: string | undefined;
+  await page.route("**/documents/practice-history?*", async (route) => {
+    const response = await route.fetch();
+    const sessions = await response.json();
+    const latestCompleted = sessions.find((session: { status: string }) => session.status === "completed");
+    if (latestCompleted && latestCompleted.mission_id !== oldMission) {
+      newMission = latestCompleted.mission_id;
+      latestCompleted.practice_date = sameDate;
+    }
+    await route.fulfill({ response, json: sessions });
+  });
   let releaseResponse = () => {};
   const delayed = new Promise<void>((resolve) => { releaseResponse = resolve; });
   let pendingHeld = false;
@@ -295,9 +312,11 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
   try {
     await completeSecondPractice(kid);
     await expect(latest.getByRole("definition")).toHaveText(["12", "0", "0"]);
+    await expect.poll(() => newMission).toEqual(expect.any(String));
+    expect(newMission).not.toBe(oldMission);
+    await expect.poll(() => pendingHeld).toBe(true);
     await expect(progress.getByRole("status")).toHaveText("Updating progress…");
     await expect(initial).toBeVisible();
-    await expect.poll(() => pendingHeld).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("dashboard-cross-context-pending.png") });
   } finally {
     releaseResponse();

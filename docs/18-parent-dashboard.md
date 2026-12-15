@@ -66,6 +66,9 @@ expand each conclusion to see supporting counts, dates or comparisons.
   `Cache-Control: no-store`. The server caches snapshots by latest eligible
   completed mission, locale and request-day Berlin calendar date. The
   observation window includes that day and the preceding 29 Berlin dates.
+  A mission completed on the request's Berlin date can also supply live advice
+  when its original practice date is outside that window. This does not add
+  the old practice date to the observations or change the session's date.
 - When practice completes, the worker refreshes the most recently requested
   locale (German if none). A read schedules the requested locale when its cache
   is missing. While pending, `updating` is `true` and the response shows the
@@ -137,8 +140,8 @@ recommendations added to them.
 
 ### Coordinated release and rollback
 
-The previous release `01aa460` expects Alembic head `0015_progress`; this
-release expects `0017_practice_advice`. **These versions do not support a
+The previous schema head is `0015_progress`; this release expects
+`0017_practice_advice`. **These versions do not support a
 mixed-version deployment.** The previous API reports `/ready` as HTTP 503
 `migration_required` on the new schema, and the previous worker refuses to
 start. Keeping `observations` as a JSON array preserves stored data, not
@@ -187,13 +190,14 @@ endpoint that the previous API does not provide.
    migration lineage changes, rehearse against the actual preceding release.
 
 To rehearse from a checkout containing `0017_practice_advice`, extract the
-prior backend and frontend into a temporary directory, without switching the
-working tree. Use the existing locked frontend dependencies and Playwright
-Chromium installation:
+backend and frontend from the release actually deployed, without switching the
+working tree. The commit below is a tested example, not a rollback target
+for every deployment. Use the existing locked frontend dependencies and
+Playwright Chromium installation:
 
 ```sh
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/knowdom-prior.XXXXXX")
-git archive 01aa46005393d3e885caa04c44c88fd0701b3cfa7aa25adbd83f77784817ae53 backend frontend |
+git archive 33587f45ac6449adb0d6df097dcfd17177fd47edf4c9f6b1a8862d850383d436 backend frontend |
   tar -xf - -C "$scratch"
 ln -s "$PWD/frontend/node_modules" "$scratch/frontend/node_modules"
 uv run --locked knowdom test-postgres --prior-release "$scratch"

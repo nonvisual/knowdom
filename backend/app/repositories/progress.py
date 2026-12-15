@@ -43,14 +43,19 @@ def read(connection: Connection, family: UUID, kid: UUID, locale: Language, now:
     row = connection.execute(text("""
         INSERT INTO public.progress (mission_id, locale, day, created_at, requested_at, advice)
         SELECT m.id, :locale, (:now AT TIME ZONE 'Europe/Berlin')::date, :now, :now,
-               CASE WHEN EXISTS (
-                   SELECT 1 FROM public.progress origin WHERE origin.mission_id = m.id
-                   AND origin.day = (:now AT TIME ZONE 'Europe/Berlin')::date
-                   AND origin.advice IS NOT NULL
-               ) THEN 'null'::jsonb END
+               CASE WHEN eligible.advice THEN 'null'::jsonb END
         FROM public.missions m JOIN public.kids k ON k.id = m.kid_id
+        CROSS JOIN LATERAL (
+            SELECT EXISTS (
+                SELECT 1 FROM public.progress origin WHERE origin.mission_id = m.id
+                AND origin.day = (:now AT TIME ZONE 'Europe/Berlin')::date
+                AND origin.advice IS NOT NULL
+            ) AS advice
+        ) eligible
         WHERE k.family_id = :family AND k.id = :kid AND m.status = 'completed'
-          AND m.practice_date >= (:now AT TIME ZONE 'Europe/Berlin')::date - 29
+          AND (m.practice_date >= (:now AT TIME ZONE 'Europe/Berlin')::date - 29
+               OR (eligible.advice AND
+                   (m.completed_at AT TIME ZONE 'Europe/Berlin')::date = (:now AT TIME ZONE 'Europe/Berlin')::date))
         ORDER BY m.completed_at DESC, m.practice_date DESC, m.sequence DESC LIMIT 1
         ON CONFLICT (mission_id, locale, day) DO UPDATE SET requested_at = :now
         RETURNING observations, advice, mission_id,

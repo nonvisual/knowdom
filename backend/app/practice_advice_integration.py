@@ -1,8 +1,12 @@
 from datetime import UTC, datetime, timedelta
+from secrets import token_hex, token_urlsafe
 from uuid import UUID
 
+from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
 from sqlalchemy import Connection, Engine, MetaData, RowMapping, Table, select
 
+from app.api import create_app
 from app.core.economy.ledger import MissionGrant, StarterGrant, TreasuryScope
 from app.core.practice_advice import TopicMinutes, UsualTime, recommend
 from app.progress_integration import _seed_a4_session, _seed_receipt
@@ -10,6 +14,7 @@ from app.repositories import economy, onboarding, progress
 from app.repositories.economy import BERLIN
 from app.services.parent_auth import provision_local_parent
 from app.services.progress import refresh
+from app.test_api import bearer, login
 
 
 def _timing(connection: Connection, older: UUID, cross_midnight: UUID, stamp: datetime) -> None:
@@ -154,3 +159,68 @@ def verify_practice_advice(engine: Engine) -> None:
         assert rolled.observations == translated.observations and rolled.observations
         assert original == latest
     print("PASS: F-003 advice uses complete Berlin submission days, source boundary and immutable dated history")
+
+
+def verify_resumed_practice_advice(engine: Engine) -> None:
+    url = engine.url.render_as_string(hide_password=False)
+    email, password = "resumed-advice@example.test", token_urlsafe()
+    family = provision_local_parent(url, email, password)
+    now = datetime(2026, 6, 9, 22, 1, tzinfo=UTC)
+    today = now.astimezone(BERLIN).date()
+    started = now - timedelta(days=31)
+    practice_date = started.astimezone(BERLIN).date()
+    settings = {"KNOWDOM_SUMMARY_PROVIDER": "templates"}
+    with engine.begin() as connection:
+        kid = onboarding.create(connection, family, "amber-castle", 1, started).kid_id
+        receipt = _seed_receipt(connection, family, kid, started)
+        mission = _seed_a4_session(connection, kid, receipt, now, 12)
+        metadata = MetaData()
+        missions, exercises, attempts = [
+            Table(name, metadata, autoload_with=connection, schema="public")
+            for name in ("missions", "mission_exercises", "mission_attempts")
+        ]
+        connection.execute(missions.update().where(missions.c.id == mission).values(
+            practice_date=practice_date, started_at=started,
+        ))
+        for days_ago in range(3):
+            ids = select(exercises.c.id).where(
+                exercises.c.mission_id == mission, (exercises.c.ordinal - 1) // 4 == 2 - days_ago,
+            )
+            updated = connection.execute(attempts.update().where(attempts.c.exercise_id.in_(ids)).values(
+                submitted_at=now - timedelta(days=days_ago), active_ms=90_000,
+            ))
+            assert updated.rowcount == 4
+        progress.schedule(connection, mission, now)
+
+    with MonkeyPatch.context() as config:
+        config.setenv("KNOWDOM_DATABASE_URL", url)
+        config.setenv("KNOWDOM_PARENT_AUTH_KEY", token_hex(32))
+        config.setenv("KNOWDOM_SYNTHETIC_ONBOARDING", "1")
+        with TestClient(create_app(auth_clock=lambda: now)) as client:
+            owner = bearer(login(client, email, password).access_token)
+            summary = f"/api/v1/documents/progress?kid_id={kid}&locale="
+            archive = f"/api/v1/documents/progress-archive?kid_id={kid}&locale="
+            assert client.get(summary + "de", headers=owner).raise_for_status().json()["updating"]
+            assert client.get(summary + "en", headers=owner).raise_for_status().json()["updating"]
+            assert refresh(engine, lambda: now, settings)
+            assert refresh(engine, lambda: now, settings)
+            for locale in ("de", "en"):
+                live = client.get(summary + locale, headers=owner).raise_for_status().json()
+                archived, = client.get(archive + locale, headers=owner).raise_for_status().json()["entries"]
+                assert not live["updating"] and live["through_mission_id"] == archived["mission_id"] == str(mission)
+                assert live["through_practice_date"] == practice_date.isoformat()
+                assert live["observations"] == archived["observations"] == []
+                advice = live["advice"]
+                assert advice == archived["advice"] and archived["day"] == today.isoformat()
+                assert advice["target_date"] == live["tomorrow"] == (today + timedelta(days=1)).isoformat()
+                assert (advice["measured_days"], advice["reason"], advice["minutes"]) == (3, None, 6)
+            assert not refresh(engine, lambda: now, settings)
+
+            now += timedelta(days=1)
+            owner = bearer(login(client, email, password).access_token)
+            for locale in ("de", "en"):
+                later = client.get(summary + locale, headers=owner).raise_for_status().json()
+                assert not later["updating"] and later["advice"] is None and later["through_mission_id"] is None
+                assert client.get(archive + locale, headers=owner).raise_for_status().json()["entries"] == [archived]
+            assert not refresh(engine, lambda: now, settings)
+    print("PASS: F-003 long-resumed completion supplies same-Berlin-day live and archive advice without redating")
