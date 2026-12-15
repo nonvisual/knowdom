@@ -96,14 +96,12 @@ approved by a human in
 [the decision log](09-decision-log.md). These triggers do not prevent reporting concrete
 blockers in the same comment.
 
-For a PR that qualifies under the
-[M1 exception](11-autonomous-development.md#remaining-m1-issues-dec-023), the tier,
-size, authentication/authorization touch, or schema migration alone does not require
-`NEEDS_HUMAN_REVIEW`. Verify that the change follows the approved issue scope and
-recorded decisions, and inspect the evidence appropriate to each risk. Escalate
-scope expansion, a new human-owned decision, or changes to decision records, merge
-policy or its enforcement. An unresolved blocker or missing evidence still prevents
-`APPROVE`.
+For a [milestone run](11-autonomous-development.md#milestone-runs-dec-039),
+compare the frozen criteria, delegated limits and ledger decisions against
+the actual change. A choice inside a recorded range needs no new decision.
+The grant does not waive the escalations above. Escalate changed scope,
+governance, grants and enforcement. Report the exact head, issue, tier and
+artifacts inspected; a comment cannot substitute for a trusted reviewer check.
 
 ## PR comment format
 

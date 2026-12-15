@@ -7,6 +7,21 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-039 — Delegate a bounded milestone run, not standing merge authority
+
+2026-12-15 · Vladimir Fux · [#109](https://github.com/nonvisual/knowdom/issues/109)
+
+Repeated per-issue questions stalled local development. Instead of extending
+DEC-023 whenever a ticket moves or granting blanket authority, supersede its
+one-off approach for future runs with a maintainer-approved, frozen scope.
+Delegate reversible choices within recorded limits, keep a resumable issue
+ledger and continue independent work past blockers. Reserve spending, real
+child data, external sharing, destructive production actions, release,
+security and verification exceptions and governance for people. Preserve
+independent review and every gate. A grant can replace per-PR approval only
+within those limits after protected enforcement is proven. This change itself
+requires human review; it authorizes no run, merge or release.
+
 ### DEC-038 — Benchmark transcription on the approved handwritten example
 
 2026-12-15 · Vladimir Fux · [#45](https://github.com/nonvisual/knowdom/issues/45) · [original decision in #83](https://github.com/nonvisual/knowdom/pull/83)

@@ -32,6 +32,12 @@ within an already recorded decision do not need an entry.
 Any PR that adds or materially changes a decision-log entry requires human review before
 merge.
 
+For an explicitly authorized [milestone run](docs/11-autonomous-development.md#milestone-runs-dec-039),
+use the recorded grant as the decision for choices inside its bounds. The primary
+chooses and records reversible details in the run ledger without asking again.
+Park reserved decisions with the affected issue and continue independent work.
+Milestone membership alone grants no authority.
+
 ## Pull requests
 
 Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) and
@@ -145,8 +151,8 @@ the day — agents iterate against this gate, slow gates mean unverified agents.
 Follow the artifact checklist and risk tiers in
 [docs/05-verification-charter.md](docs/05-verification-charter.md). Auto-merge requires
 mechanical tier classification, all applicable deterministic gates and evidence, and
-the independent reviewer check. It is limited to Tier 1 and the fixed
-[M1 exception](docs/11-autonomous-development.md#remaining-m1-issues-dec-023).
+the independent reviewer check. It is limited to Tier 1 and explicitly covered
+[milestone grants](docs/11-autonomous-development.md#milestone-runs-dec-039).
 A reviewer comment alone is not an enforceable status check. Until repository/CI settings provide
 that required check and enforce the merge policy, do not claim auto-merge is active.
 

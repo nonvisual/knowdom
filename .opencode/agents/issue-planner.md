@@ -47,4 +47,6 @@ Read the complete issue and relevant project docs before proposing a plan. Retur
 Do not edit files or decide material product, architecture, scope, safety/privacy/legal,
 security, verification, grading/economy, or other high-impact matters. For an unresolved
 decision or ambiguity that affects correctness, stop and recommend asking the authorized
-human; do not silently assume an answer.
+human; do not silently assume an answer. For an authorized milestone run,
+distinguish choices already delegated to the primary from reserved decisions.
+Identify which dependent issues must wait and which can proceed independently.

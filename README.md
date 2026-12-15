@@ -327,7 +327,7 @@ feature IDs and decisions as needed.
 | [docs/07-curriculum-taxonomy.md](docs/07-curriculum-taxonomy.md) | The frozen grade-4 math topic ontology: schema, versioning, seed outline, Zahlenraum constraints. |
 | [docs/09-decision-log.md](docs/09-decision-log.md) | Human-owned, high-impact decisions and their rationale. |
 | [docs/10-pr-review-agent.md](docs/10-pr-review-agent.md) | Read-only PR review process, evidence requirements, verdicts, and escalation triggers. |
-| [docs/11-autonomous-development.md](docs/11-autonomous-development.md) | Issue-to-PR workflow, agent roles, progressive disclosure, and tiered merge prerequisites. |
+| [docs/11-autonomous-development.md](docs/11-autonomous-development.md) | Issue-to-PR workflow, [milestone authorization and resume](docs/11-autonomous-development.md#milestone-runs-dec-039), and protected merge prerequisites. |
 | [docs/12-mvp-vertical-milestones.md](docs/12-mvp-vertical-milestones.md) | Photo-first vertical MVP checkpoints: integrated demos, feature allocation, recordings, and exit evidence. |
 | [docs/15-staged-answers.md](docs/15-staged-answers.md) | Proposed F-013 guided input for partial quotients and a final answer. |
 | [docs/16-m2-mathematics.md](docs/16-m2-mathematics.md) | M2 mathematics backlog, methods, progression and coverage evidence. |
