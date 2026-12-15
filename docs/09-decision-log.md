@@ -7,18 +7,18 @@ never rewrite an earlier decision.
 
 ## Decisions
 
-### DEC-040 — Match exercise difficulty before comparing success rates
+### DEC-041 — Match exercise difficulty before comparing success rates
 
 2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91) · [PR #98](https://github.com/nonvisual/knowdom/pull/98)
 
-For DEC-039, compare exercises across sessions or session halves only when
+For DEC-040, compare exercises across sessions or session halves only when
 operation, topic, layout, operand count and digit lengths match. Match carry,
 borrowing or multiplication regrouping where applicable, and remainder
 presence and quotient length for division. Matching task size alone would
 show more trends but could mistake easier steps for improvement. Expect fewer
-comparisons; retain the sample and rate thresholds in DEC-039.
+comparisons; retain the sample and rate thresholds in DEC-040.
 
-### DEC-039 — Let Ollama prioritize verified parent observations
+### DEC-040 — Let Ollama prioritize verified parent observations
 
 2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91)
 
@@ -33,6 +33,21 @@ least ten comparable exercises across three sessions per group plus a
 Keep dated summaries and supporting counts for 30 rather than 90 days
 from creation to limit retained history. Export and erase them with the
 family. DEC-035 still applies to raw times.
+
+### DEC-039 — Delegate a bounded milestone run, not standing merge authority
+
+2026-12-15 · Vladimir Fux · [#109](https://github.com/nonvisual/knowdom/issues/109)
+
+Repeated per-issue questions stalled local development. Instead of extending
+DEC-023 whenever a ticket moves or granting blanket authority, supersede its
+one-off approach for future runs with a maintainer-approved, frozen scope.
+Delegate reversible choices within recorded limits, keep a resumable issue
+ledger and continue independent work past blockers. Reserve spending, real
+child data, external sharing, destructive production actions, release,
+security and verification exceptions and governance for people. Preserve
+independent review and every gate. A grant can replace per-PR approval only
+within those limits after protected enforcement is proven. This change itself
+requires human review; it authorizes no run, merge or release.
 
 ### DEC-038 — Benchmark transcription on the approved handwritten example
 
