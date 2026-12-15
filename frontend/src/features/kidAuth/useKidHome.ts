@@ -1,7 +1,7 @@
 import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { readKidHome, startFirstMission } from "../../api/firstMission";
+import { clearPendingStart, readKidHome, startPractice } from "../../api/firstMission";
 import { RequestError } from "../../api/onboarding";
 
 const homeKey = ["kid-home"] as const;
@@ -14,7 +14,6 @@ export function useKidHome(onUnauthorized: () => void) {
     },
   }));
   const [missionId, setMissionId] = useState<string>();
-  const key = useRef<string>(undefined);
   const home = useQuery({
     queryKey: homeKey,
     enabled: missionId === undefined,
@@ -28,7 +27,7 @@ export function useKidHome(onUnauthorized: () => void) {
       }
     },
   }, client);
-  const start = useMutation({ mutationFn: startFirstMission }, client);
+  const start = useMutation({ mutationFn: startPractice }, client);
 
   function returnHome() {
     start.reset();
@@ -37,16 +36,14 @@ export function useKidHome(onUnauthorized: () => void) {
   }
 
   return {
-    view: home.data,
+    view: home.isError ? undefined : home.data,
     busy: home.isFetching || start.isPending,
     error: home.isError || start.isError,
     missionId,
     refresh: () => { start.reset(); void home.refetch(); },
     start: () => {
-      key.current ??= crypto.randomUUID();
-      start.mutate(key.current, {
+      start.mutate(undefined, {
         onSuccess: (mission) => {
-          key.current = undefined;
           if (mission.status === "started") setMissionId(mission.mission_id);
           else void client.resetQueries({ queryKey: homeKey });
         },
@@ -56,7 +53,10 @@ export function useKidHome(onUnauthorized: () => void) {
       });
     },
     resume: () => {
-      if (home.data?.mission) setMissionId(home.data.mission.mission_id);
+      if (home.data?.mission) {
+        clearPendingStart();
+        setMissionId(home.data.mission.mission_id);
+      }
     },
     returnHome,
   };

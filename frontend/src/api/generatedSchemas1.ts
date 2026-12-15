@@ -48,6 +48,8 @@ export interface Schemas1 {
             amount: number;
             /** Balance After */
             balance_after: number;
+            /** Material */
+            material: ("new" | "mixed" | "review") | null;
         };
         /** CommittedRewardSummary */
         CommittedRewardSummary: {

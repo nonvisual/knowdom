@@ -8,6 +8,7 @@ const mission = z.object({
   mission_id: z.uuid(),
   source_receipt_id: z.uuid(),
   practice_date: z.iso.date(),
+  sequence: z.int().positive(),
   status: z.enum(["started", "completed", "expired"]),
   blocks: z.array(z.object({
     topic_id: z.enum(["A2", "A3", "A4", "A5", "A6"]), exercise_ids: z.array(z.uuid()).min(1).max(12),
@@ -31,10 +32,20 @@ export async function readKidHome(signal: AbortSignal) {
   return { ...view, balance: funds.balance };
 }
 
-export async function startFirstMission(key: string) {
+const pendingStart = "knowdom.pendingPracticeStart";
+
+export function clearPendingStart() {
+  sessionStorage.removeItem(pendingStart);
+}
+
+export async function startPractice() {
+  const key = sessionStorage.getItem(pendingStart) ?? crypto.randomUUID();
+  sessionStorage.setItem(pendingStart, key);
   const headers = { "X-Knowdom-Tablet": "1", "Idempotency-Key": key } satisfies Start["parameters"]["header"];
-  return mission.parse(await request("/api/v1/kid/missions", {
+  const result = mission.parse(await request("/api/v1/kid/missions", {
     method: "POST",
     headers,
   }));
+  if (sessionStorage.getItem(pendingStart) === key) clearPendingStart();
+  return result;
 }

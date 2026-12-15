@@ -439,9 +439,10 @@ topics, or a failed extraction block one-action confirmation: show the uncertain
 allow corrections to existing extracted fields, retake a new photo or discard; never
 require typing missing problems and never silently count absent items
 as correct. Confirmation records a small receipt with document ID, confirmed
-item count, topic IDs/names and whether they inform the next *unstarted* mission
-(today if no mission was started, otherwise tomorrow). The receipt and later
-parent-visible practice result link back to the same confirmed document.
+item count, topic IDs/names and the date the page becomes eligible. Newly
+confirmed work can inform the next unstarted mission, including that day,
+without changing active work. The receipt and later parent-visible practice
+result link back to the same confirmed document.
 
 **Extraction evaluation.** Use independently labeled *complete documents*, not
 accepted-unchanged as a proxy for accuracy. By artifact tier and pipeline
@@ -514,27 +515,27 @@ closed-set, DAG-relevance, and workload validation. Workload cap <= 12 exercises
   prerequisites or generic placement. Each exercise has its own identity,
   key and attempt record; repeated same-topic attempts do not advance
   FSRS multiple times on one day.
-The default mission is stable across re-entry (deterministic on the day's seed);
-after completion, the kid can initiate another bounded mission with its own sequence
-ID. The start/resume request uses a stable idempotency key and returns the
-existing active mission under concurrent/retried calls, rather than assembling
-another; sequence allocation and the at-most-one-active invariant are protected
-in a Postgres transaction. Submit uses (mission ID, exercise ID, attempt phase)
-as a unique idempotency key: retries return the persisted verdict, never a new
-attempt or reward. Ledger grants atomically enforce the daily cap across all
-missions, including concurrent submissions.
+The plan is deterministic for the child, Berlin date, sequence and its inputs.
+After completion, the child can start another bounded mission from confirmed
+history, without a new upload. Concurrent starts share the active mission.
+Reusing a start key returns its original mission even after completion.
+Postgres enforces unique sequences per child and date and at most one active
+mission per child. A retried submission returns the persisted verdict for
+(mission ID, exercise ID, phase), not another attempt or grant. Ledger grants
+apply the shared Berlin completion-day cap atomically; the cap does not stop practice.
 
-The mission is assembled lazily on first open and **immutable once started** — an
-artifact confirmed mid-day affects tomorrow's assembly, never today's running
-mission. At the Europe/Berlin day boundary an unfinished extra becomes closed;
-submissions against it are rejected without attempts, FSRS changes, or grants.
-The next day's default mission can start. Backlog policy: FSRS-due warm-ups sort
+The plan is assembled on start and **immutable once started**. A page confirmed
+mid-mission is eligible for the next mission, even that day. Both daily and
+extra missions resume across Berlin midnight under their original identities.
+DEC-044 bases rewards on the actual source pages; DEC-045 gives ambiguous
+legacy candidate links new-page priority until first proven use. Backlog policy: FSRS-due warm-ups sort
 by overdueness. Practice gaps sort by
 recency-weighted failure count times overdueness, within the mission cap. Excess
 items carry forward. A gap closes after crossing the configured FSRS stability
 threshold with two Good ratings at least N days apart. Version the thresholds.
-Persist attempts on submission. Same-day extra attempts remain in the attempt
-history but do not update FSRS stability or due dates; count distinct practice
+Persist attempts on submission. Only sequence 1 updates FSRS, at most once per
+skill on its original mission date. Extra attempts remain in history without
+changing stability or due dates; count distinct practice
 days separately from default and extra mission completions. Streaks count
 scheduled school days and freeze
 for vacation and illness. Difficulty ramps read difficulty bands from taxonomy data

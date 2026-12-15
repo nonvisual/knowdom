@@ -21,8 +21,12 @@ function HomePractice({ locale, view, busy, error, refresh, start, resume }: {
     {status === "waiting_for_confirmation" && <p>{t(locale, "practice.waiting")}</p>}
     {status === "completed" && <p>{t(locale, "runner.complete")}</p>}
     {status === "expired" && <p>{t(locale, "runner.closed")}</p>}
-    {status === "ready" && <button className="kd-button" disabled={busy}
-      onClick={start}>{t(locale, "practice.start")}</button>}
+    {(status === "ready" || status === "completed") && <>
+      <p>{t(locale, "practice.coinGuide")}</p>
+      <button className="kd-button" disabled={busy} onClick={start}>
+        {status === "ready" ? t(locale, "practice.start") : t(locale, "practice.again")}
+      </button>
+    </>}
     {status === "started" && mission && <>
       <p>{t(locale, "practice.saved")} {mission.blocks.flatMap((block) => block.exercise_ids).length}</p>
       <button className="kd-button" disabled={busy} onClick={resume}>{t(locale, "practice.resume")}</button>

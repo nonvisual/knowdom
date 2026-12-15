@@ -1,6 +1,6 @@
 # From a worksheet to daily practice
 
-Decisions [DEC-030 and DEC-031](09-decision-log.md), [#84](https://github.com/nonvisual/knowdom/issues/84).
+Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](https://github.com/nonvisual/knowdom/issues/84) and [#88](https://github.com/nonvisual/knowdom/issues/88).
 
 ## Parent
 
@@ -16,12 +16,16 @@ Decisions [DEC-030 and DEC-031](09-decision-log.md), [#84](https://github.com/no
    answer, so the parent must check the actual digits before confirming.
 4. Confirm once for this page. The photo and temporary draft are deleted.
    Upload another page if needed. Pages confirmed before the child starts
-   are pooled; later pages cannot alter a started set.
+   are eligible for the next mission, even that day. The receipt's
+   `next_practice_date` is the Berlin eligibility date, not a reservation
+   or a promise to replace unfinished practice. A new page cannot alter
+   an active mission, and a pending upload never blocks practice from history.
 
 ## Child
 
 Before the first confirmation, wait. Resume unfinished practice first, even
-across midnight. Then today's set is available. The app chooses the work;
+across midnight. After completing it, practise again right away or later
+from home; another photo is not needed. The app chooses the work;
 the parent does not select drills. Each set contains 12 different, verified
 problems with new numbers and similar difficulty. Division keeps exact
 division separate from division with a remainder.
@@ -34,8 +38,11 @@ division separate from division with a remainder.
 | Only mistakes and due skills | 10 | 0 | 2 |
 
 Empty slots go to mistakes, then correct work, then due review. On days
-without new uploads, start with due skills and fill from confirmed history,
-favoring past mistakes. The split is a first version, not a permanent rule.
+without unused pages, start with due skills and fill from confirmed history,
+favoring past mistakes. Unused pages take priority over the quota split:
+give one slot each to up to 12 unused pages in confirmation order, and carry
+any overflow into the next mission. Each set freezes the confirmed sources
+it actually uses.
 
 ## What returns
 
@@ -43,6 +50,36 @@ Track each child's skill by topic and operation, separating exact division
 from remainder work. One daily rating summarizes resolved problems: any
 unresolved mistake after retry means Again; otherwise any retry means Hard;
 otherwise Good. Replay those daily ratings with FSRS to find due skills.
-The day boundary is Europe/Berlin. No model assigns a grade or reward.
+Only the first mission started on a Europe/Berlin date contributes ratings,
+even if finished later. A page is new in the first mission that uses it:
+all-new pages earn 10 base coins, mixed pages earn 7 and review earns 5.
+Perfect and one-mistake bonuses still apply. The 40-coin cap uses the Berlin
+completion day; reaching it never stops practice. No model assigns a grade
+or reward. The worksheet shows its latest linked completed result, while
+practice history keeps each session and its own reward.
+
+Under DEC-045, a legacy single-page pool with exercises proves that page
+was used, but a multi-page pool does not prove which pages supplied exercises.
+Ambiguous links do not count as worksheet results. Those pages keep new-page
+priority until they actually supply an exercise. Older grants stay unchanged,
+and an unfinished legacy mission can finish with its frozen exercises and
+original reward policy.
 
 For planned parent results and advice, see the [dashboard](18-parent-dashboard.md).
+
+Drain old writers before upgrading to `0016_repeat_practice`. The migration
+moves resolved work from unfinished legacy missions to their original Berlin
+mission date. On affected skill/date keys it recomputes the worst rating and
+its owning attempt, removing now-empty dates and retaining reviews earned by
+completed legacy missions on their existing dates. Saved attempts and grants
+do not change.
+
+The schema can roll back before repeat practice is used. A marker on each
+mission that was active on upgrade survives downgrade along with repaired
+reviews. The old writer ignores the marker. On re-upgrade, any further reviews
+from a marked mission are credited to its original Berlin date, even if it
+finished under the old writer. Unrelated completed reviews stay on their
+assigned dates. If a misplaced rating displaced legitimate work on another
+date, the migration recovers the correct owner from the saved attempts.
+After a repeat-practice start request, extra mission or new-policy grant,
+downgrade refuses to discard repeat-practice history.

@@ -8,7 +8,7 @@ const balance = 1_234_567_890_123;
 async function practiceFixture(page: Page, amount: number | null, attemptStatus = 201) {
   const mission = {
     mission_id: randomUUID(), source_receipt_id: randomUUID(), practice_date: "2026-12-15",
-    status: "started", blocks: [{ topic_id: "A4", exercise_ids: Array.from({ length: 12 }, () => randomUUID()) }],
+    status: "started", sequence: 1, blocks: [{ topic_id: "A4", exercise_ids: Array.from({ length: 12 }, () => randomUUID()) }],
   };
   const prompt = {
     exercise_id: mission.blocks[0]!.exercise_ids[11], remaining: 1, phase: 1,
@@ -65,14 +65,14 @@ const proofs = [
     home: "My kingdom", start: "Start practice", title: "Arithmetic practice", answer: "Your answer",
     check: "Check answer", correct: "Correct!", next: "Continue", done: "Practice complete!",
     progress: "11 done · 1 left", earned: "Coins earned:", coins: "Coins:", total: "Coins in your kingdom:",
-    back: "Back to the kingdom", lock: "Lock tablet",
+    again: "Practise again", back: "Back to the kingdom", lock: "Lock tablet",
   },
   {
     lang: "de", motion: "reduce", amount: 0,
     home: "Mein Königreich", start: "Übung starten", title: "Rechnen üben", answer: "Deine Antwort",
     check: "Antwort prüfen", correct: "Richtig!", next: "Weiter", done: "Übung geschafft!",
     progress: "11 geschafft · noch 1", earned: "Verdiente Münzen:", coins: "Münzen:", total: "Münzen im Königreich:",
-    back: "Zurück zum Königreich", lock: "Tablet sperren",
+    again: "Noch mal üben", back: "Zurück zum Königreich", lock: "Tablet sperren",
   },
 ] as const;
 
@@ -141,10 +141,13 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     await screenshot("completion");
     const readsBeforeReturn = fixture.treasuryReads();
     await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: proof.again })).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: proof.back })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(home).toBeFocused();
     await expect(page.getByText(`${proof.coins} ${after}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: proof.again })).toBeEnabled();
     expect(fixture.treasuryReads()).toBeGreaterThan(readsBeforeReturn);
     await screenshot("returned-home");
 
@@ -185,4 +188,83 @@ for (const [amount, attemptStatus] of [[10, 201], [10, 200], [null, 201]] as con
     }
     expect(fixture.writes).toEqual(["missions", "attempts"]);
   });
+}
+
+for (const failRefresh of [false, true]) {
+  test(`closed repeat replay reconciles home ${failRefresh ? "after retrying a failed read" : "directly"} @F-012`,
+    async ({ page }) => {
+      const fixture = await practiceFixture(page, 10);
+      await page.goto("/kid?lang=en");
+      await page.getByRole("button", { name: "Start practice" }).click();
+      await page.getByRole("textbox", { name: "Your answer" }).fill("65");
+      await page.getByRole("button", { name: "Check answer" }).click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await expect(page.getByText("Coins earned: 10", { exact: true })).toBeVisible();
+
+      const blocks = [{ topic_id: "A4", exercise_ids: Array.from({ length: 12 }, () => randomUUID()) }];
+      const closed = {
+        mission_id: randomUUID(), source_receipt_id: randomUUID(), practice_date: "2026-12-15",
+        sequence: 2, status: "completed", blocks,
+      };
+      const current = { ...closed, mission_id: randomUUID(), sequence: 3, status: "started" };
+      const keys: string[] = [];
+      await page.route("**/api/v1/kid/missions", (route) => {
+        keys.push(route.request().headers()["idempotency-key"]);
+        return keys.length === 1
+          ? route.fulfill({ status: 201, json: null })
+          : route.fulfill({ status: 200, json: closed });
+      });
+      const again = page.getByRole("button", { name: "Practise again" });
+      await again.click();
+      const error = page.getByRole("alert");
+      await expect(error).toHaveText("Practice could not be loaded. Try again.");
+
+      const runnerReads: string[] = [];
+      page.on("request", (request) => {
+        const path = new URL(request.url()).pathname;
+        if (path.endsWith("/progress")) runnerReads.push(path);
+      });
+      let practiceReads = 0;
+      let treasuryReads = 0;
+      await page.route("**/api/v1/kid/practice", (route) => ++practiceReads === 1 && failRefresh
+        ? route.fulfill({ json: null })
+        : route.fulfill({ json: { status: "started", mission: current } }));
+      await page.route("**/api/v1/kid/treasury", (route) => {
+        treasuryReads++;
+        return route.fulfill({ json: { balance: 137 } });
+      });
+      await again.click();
+      await expect(page.getByRole("heading", { name: "My kingdom" })).toBeFocused();
+      const resume = page.getByRole("button", { name: "Continue practice" });
+      if (failRefresh) {
+        await expect(error).toHaveText("Practice could not be loaded. Try again.");
+        await expect(page.getByText(/^Coins:/)).toHaveCount(0);
+        await expect(resume).toHaveCount(0);
+        await page.getByRole("button", { name: "Check for practice" }).click();
+      }
+      await expect(resume).toBeEnabled();
+      await expect(page.getByText("Coins: 137", { exact: true })).toBeVisible();
+      await expect(page.getByText(/^Coins earned:|^Coins in your kingdom:/)).toHaveCount(0);
+      await expect(error).toHaveCount(0);
+      expect({ practiceReads, treasuryReads }).toEqual(failRefresh
+        ? { practiceReads: 2, treasuryReads: 2 } : { practiceReads: 1, treasuryReads: 1 });
+      expect(runnerReads).toEqual([]);
+      expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/);
+      expect(keys).toEqual([keys[0], keys[0]]);
+      expect(fixture.writes).toEqual(["missions", "attempts", "missions", "missions"]);
+
+      await page.route(`**/api/v1/kid/missions/${current.mission_id}/progress`, (route) => route.fulfill({
+        json: {
+          status: "started", reward: null,
+          prompt: {
+            exercise_id: blocks[0].exercise_ids[0], remaining: 12, phase: 1,
+            parameters: { layout: "column", operation: "addition", operands: [27, 38] },
+          },
+        },
+      }));
+      await resume.click();
+      await expect(page.getByRole("textbox", { name: "Your answer" })).toBeEditable();
+      expect(runnerReads).toEqual([`/api/v1/kid/missions/${current.mission_id}/progress`]);
+      expect(fixture.writes).toEqual(["missions", "attempts", "missions", "missions"]);
+    });
 }

@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, text
 
+from app.core.economy.policy import PracticeMaterial
 from app.core.numeric_grading import ReviewRating, Verdict
 from app.repositories.progress import schedule
 
@@ -18,6 +19,9 @@ class ExerciseRule:
     key: str
     acceptance: str
     version: str
+    practice_date: date
+    sequence: int
+    has_frozen_source: bool
 
 
 @dataclass(frozen=True)
@@ -42,6 +46,7 @@ class Prompt:
 class Reward:
     amount: int
     balance_after: int
+    material: PracticeMaterial | None
 
 
 def rule(
@@ -53,7 +58,8 @@ def rule(
                  WHEN 'A3' THEN CASE WHEN e.answer_key LIKE '%R0' THEN 'A3:exact' ELSE 'A3:remainder' END
                  ELSE COALESCE(e.parameters->>'topic_id', m.topic_id) END,
                d.curriculum_id, d.taxonomy_version,
-               e.answer_key, CAST(e.acceptance AS text), e.rule_version
+               e.answer_key, CAST(e.acceptance AS text), e.rule_version, m.practice_date, m.sequence,
+               e.source_receipt_id IS NOT NULL
         FROM public.mission_exercises e
         JOIN public.missions m ON m.id = e.mission_id
         JOIN public.kids k ON k.id = m.kid_id
@@ -158,7 +164,9 @@ def complete(connection: Connection, mission: UUID, now: datetime) -> int:
 
 def reward(connection: Connection, family: UUID, kid: UUID, mission: UUID) -> Reward | None:
     row = connection.execute(text("""
-        SELECT amount, balance_after FROM public.economy_entry
+        SELECT amount, balance_after,
+               CASE WHEN reward_policy_version = 2 THEN split_part(basis, ':', 3) END
+        FROM public.economy_entry
         WHERE family_id = :family AND kid_id = :kid
           AND cause_type = 'mission_complete' AND cause_id = :mission
     """), {"family": family, "kid": kid, "mission": mission}).one_or_none()

@@ -7,6 +7,13 @@ from sqlalchemy.dialects.postgresql import insert
 from app.family_data_integration import verify_family_data_postgres
 from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
+from app.legacy_repeat_practice_integration import verify_legacy_repeat_practice
+from app.legacy_review_migration_integration import (
+    verify_legacy_review_completion_under_rollback,
+    verify_legacy_review_reupgrade_after_completion,
+    verify_legacy_review_settled_collision,
+    verify_legacy_review_upgrade,
+)
 from app.onboarding_integration import verify_onboarding_postgres
 from app.photo_extraction_integration import (
     verify_photo_extraction_postgres,
@@ -18,6 +25,8 @@ from app.photo_upload_integration import (
 )
 from app.postgres_fixture import isolated_postgres
 from app.progress_integration import verify_progress_upgrade, verify_progress_window
+from app.repeat_practice_integration import verify_repeat_practice
+from app.repeat_practice_migration_integration import verify_repeat_practice_roundtrip
 from app.services.test_economy import run_economy_postgres
 from app.test_api import verify_parent_auth_postgres
 from app.worksheet_review_integration import verify_worksheet_review_postgres
@@ -50,9 +59,16 @@ def run_postgres_smoke() -> None:
         verify_kid_auth_postgres(first)
         verify_family_data_postgres(first)
         verify_worksheet_review_postgres(first)
+        verify_repeat_practice(first)
         verify_photo_upload_postgres(first)
         verify_photo_extraction_postgres(first, first_env)
         verify_photo_retention_upgrade(second)
+        verify_repeat_practice_roundtrip(second)
+        verify_legacy_repeat_practice(second)
+        verify_legacy_review_upgrade(second)
+        verify_legacy_review_reupgrade_after_completion(second)
+        verify_legacy_review_settled_collision(second)
+        verify_legacy_review_completion_under_rollback(second)
         verify_progress_upgrade(second)
         verify_progress_window(second)
         verify_photo_backup(first_env, second, second_env)

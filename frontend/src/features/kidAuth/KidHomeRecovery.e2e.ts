@@ -59,7 +59,7 @@ function releaseResponseBody(page: Page) {
 function savedMission(status: "started" | "completed" | "expired") {
   return {
     mission_id: randomUUID(), source_receipt_id: randomUUID(), practice_date: "2026-12-15",
-    status, blocks: [{ topic_id: "A4", exercise_ids: Array.from({ length: 12 }, () => randomUUID()) }],
+    status, sequence: 1, blocks: [{ topic_id: "A4", exercise_ids: Array.from({ length: 12 }, () => randomUUID()) }],
   };
 }
 
@@ -300,6 +300,7 @@ for (const [status, message, failRead] of [
     await expect(error).toHaveCount(0);
     await expect(page.getByText("Coins: 100", { exact: true })).toHaveCount(0);
     await expect(start).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Practise again" })).toHaveCount(status === "completed" ? 1 : 0);
     await expect(page.getByRole("button", { name: "Continue practice" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Back to the kingdom" })).toHaveCount(0);
     const expectedReads = failRead ? 3 : 2;

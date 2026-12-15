@@ -52,6 +52,7 @@ class Progress:
     updating: bool
     observations: list[Observation]
     through_practice_date: date | None
+    through_sequence: int | None = None
 
 
 def _sessions(items: list[Exercise]) -> int:

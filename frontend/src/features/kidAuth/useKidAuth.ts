@@ -1,5 +1,6 @@
 import { use, useCallback, useState, type FormEvent } from "react";
 
+import { clearPendingStart } from "../../api/firstMission";
 import { lockKid, pairTablet, readKidSession, unlockKid, type KidSession } from "../../api/kidAuth";
 import { RequestError } from "../../api/onboarding";
 
@@ -27,6 +28,7 @@ export function useKidAuth(initial: Promise<Screen>) {
   const watchExpiry = useCallback((element: HTMLElement | null) => {
     if (!element || !expires) return;
     const timer = window.setTimeout(() => {
+      clearPendingStart();
       setSelected(false);
       setScreen(locked);
     }, Math.max(0, Date.parse(expires) - Date.now()));
@@ -69,6 +71,7 @@ export function useKidAuth(initial: Promise<Screen>) {
     setMessage(undefined);
     try {
       await lockKid();
+      clearPendingStart();
       setSelected(false);
       setScreen(locked);
     } catch {
@@ -85,6 +88,6 @@ export function useKidAuth(initial: Promise<Screen>) {
   return {
     pairing, togglePairing: () => { setMessage(undefined); setSwitching(!switching); },
     screen, selected, setSelected, busy, message, submit, lock, retry, watchExpiry,
-    onUnauthorized: () => { setSelected(false); setScreen(locked); },
+    onUnauthorized: () => { clearPendingStart(); setSelected(false); setScreen(locked); },
   };
 }

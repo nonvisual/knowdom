@@ -19,7 +19,7 @@ stateDiagram-v2
     KidPinEntry --> KingdomHome : PIN ok, schoolwork confirmed
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
     WaitingForFirstWork --> KingdomHome : parent confirms photographed schoolwork
-    KingdomHome --> MissionBriefing : idempotent start/resume default or optional extra
+    KingdomHome --> MissionBriefing : idempotent start, Practise again, or resume
     MissionBriefing --> WarmUp : begin with due topics
     MissionBriefing --> Practice : no warm-up due
     WarmUp --> ExercisePrompt
@@ -40,15 +40,19 @@ stateDiagram-v2
     Reveal --> MissionComplete : final exercise resolved
     MissionComplete --> KingdomHome : no grant due (extra mission remains available)
     MissionComplete --> RewardMoment : coins granted (ledger entry)
+    MissionComplete --> StartingPractice : Practise again
+    RewardMoment --> StartingPractice : Practise again
+    StartingPractice --> MissionBriefing : start or replay returns active mission
+    StartingPractice --> KingdomHome : closed replay; refresh current practice and balance
+    StartingPractice --> StartFailed : request failed
+    StartFailed --> StartingPractice : retry with the same request key
+    StartFailed --> KingdomHome : return home
     RewardMoment --> KingdomHome
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
-    ExercisePrompt --> KidPinEntry : app closed mid-mission (same-day resume)
+    ExercisePrompt --> KidPinEntry : app closed mid-mission (resume even after midnight)
     RetryWithHint --> KidPinEntry : lock or close
     VerdictPending --> KidPinEntry : lock or close
     MissionBriefing --> RetryWithHint : resume persisted first failure
-    ExercisePrompt --> KingdomHome : unfinished extra expires at Berlin midnight
-    RetryWithHint --> KingdomHome : unfinished extra expires
-    VerdictPending --> KingdomHome : submission rejected after extra expiry
 ```
 
 Invariants:
@@ -60,17 +64,28 @@ Invariants:
   computed from unconfirmed work, and no active first mission. The first
   mission targets topics from parent-confirmed photographed work. Confirmed work with
   no errors can seed a light mixed review; later gapless days work likewise.
-- The default mission is deterministic for (kid, date). The kid may start additional
-  bounded missions after completing the previous mission; each has a distinct
+- The plan is deterministic for (kid, date, sequence) and its inputs. The kid may
+  start another mission from confirmed history after completing the previous
+  mission, even after reaching the cap or while a new upload is pending. Each has a distinct
   (kid, date, sequence) identity and re-entry resumes it without regeneration.
   At most one mission is active per kid at a time; per-mission workload caps and
   daily economy caps apply across the sequence.
-- A concurrent/retried start returns the existing active mission; Postgres enforces
+- Concurrent start requests share the active mission. A start replay returns its
+  original mission even after completion. A closed replay from home or
+  completion refreshes home without loading the closed runner or starting
+  another mission. If the read fails, hide stale data and retry only the read.
+  Postgres enforces
   unique sequence allocation and at most one active mission. A retried submit returns
   the persisted verdict for (mission, exercise, phase) without a second attempt or
-  ledger grant. At Europe/Berlin midnight unfinished extras close, reject late
-  submissions, and no longer block the new day's default; their partial attempt
-  history remains. Same-day extra attempts never advance FSRS or due dates.
+  ledger grant. Both default and extra missions resume across Europe/Berlin
+  midnight under their original identity. Only the default (sequence 1) advances
+  FSRS, at most once per skill on its original mission day. The completion-day
+  cap is shared by all missions, including carried-over missions. Rewards and
+  worksheet links use frozen page provenance: a page is new the first mission
+  that uses it (10 coins all-new, 7 mixed, 5 review before bonuses). Newly
+  confirmed pages are eligible for the next mission without altering active work.
+  Ambiguous legacy page links do not count as use or establish a worksheet
+  result; the next proven use gets new-page credit (DEC-045).
 - In the [staged layout](15-staged-answers.md), track the active row and draft
   inside the prompt or retry. Confirming a valid entry unlocks the next row;
   editing a dependency invalidates the total. Only a complete submission
