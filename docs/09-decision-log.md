@@ -7,7 +7,7 @@ never rewrite an earlier decision.
 
 ## Decisions
 
-### DEC-036 — Let Ollama prioritize verified parent observations
+### DEC-039 — Let Ollama prioritize verified parent observations
 
 2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91)
 
@@ -22,6 +22,44 @@ least ten comparable exercises across three sessions per group plus a
 Keep dated summaries and supporting counts for 30 rather than 90 days
 from creation to limit retained history. Export and erase them with the
 family. DEC-035 still applies to raw times.
+
+### DEC-038 — Benchmark transcription on the approved handwritten example
+
+2026-12-15 · Vladimir Fux · [#45](https://github.com/nonvisual/knowdom/issues/45) · [original decision in #83](https://github.com/nonvisual/knowdom/pull/83)
+
+The synthetic single addition verifies upload and review but not multiple
+handwritten answers and correction marks. Rather than keep only that fixture
+or publish both supplied examples, use only `example2`, the AI-generated
+worksheet with handwriting. The maintainer confirmed that the visible photo
+contains no private information and directed removal of camera metadata before
+publication. Exclude `example1`, which reproduces a publisher's worksheet.
+The pinned reference records visible answers and marks, not grades. The
+benchmark exercises the current multi-row local extraction without changing
+the app's extraction contract, retention rules, or hosted inference approval.
+
+### DEC-037 — Give the implementer a dedicated agent definition
+
+2026-12-15 · Vladimir Fux · [#97](https://github.com/nonvisual/knowdom/pull/97)
+
+Supersedes DEC-036's choice of the built-in `general` subagent. Use a dedicated
+GPT-6.2 Sol `implementer` instead so the approved scope, test and fix duties,
+and handoff are explicit. Keep custom agent models in their Markdown definitions
+and built-in model overrides in `opencode.jsonc`. Astra still coordinates
+verification, the PR, and shipping. Subagents cannot delegate further, and
+the primary may still handle ordinary tasks directly.
+
+### DEC-036 — Delegate issue-to-production implementation
+
+2026-12-15 · Vladimir Fux · [Autonomous development workflow](11-autonomous-development.md)
+
+Use GPT-6.3 Astra to coordinate and GPT-6.2 Sol for the repository's subagents.
+For work taken from issue to production, replace primary-agent implementation
+with a direct handoff to the built-in `general` subagent for code, tests, and
+follow-up fixes. Reusing `general` avoids a separate implementer definition.
+The primary owns verification, the PR, feedback, and shipping under existing
+approval and merge rules. Keep direct edits available for ordinary work outside
+that workflow. Subagents cannot delegate further, and the read-only planner
+and independent reviewer keep their existing responsibilities.
 
 ### DEC-035 — Keep active practice durations for 30 days
 
