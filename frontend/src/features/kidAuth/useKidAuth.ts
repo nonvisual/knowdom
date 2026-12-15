@@ -2,18 +2,15 @@ import { use, useCallback, useState, type FormEvent } from "react";
 
 import { lockKid, pairTablet, readKidSession, unlockKid, type KidSession } from "../../api/kidAuth";
 import { RequestError } from "../../api/onboarding";
-import type { KidHomeView } from "../../api/firstMission";
-import { restoreKidHome } from "./useKidHome";
 
-type Screen = (KidSession & { home?: KidHomeView }) | { status: "unavailable" };
+type Screen = KidSession | { status: "unavailable" };
 type Message = "tablet.error" | "tablet.badCode" | "tablet.badPin" | "tablet.pinLocked";
 
 const locked: KidSession = { status: "locked", kid_id: null, expires_at: null };
 
 export async function restoreKidSession(): Promise<Screen> {
   try {
-    const session = await readKidSession();
-    return session.status === "unlocked" ? { ...session, home: await restoreKidHome() } : session;
+    return await readKidSession();
   } catch {
     return { status: "unavailable" };
   }
@@ -27,7 +24,7 @@ export function useKidAuth(initial: Promise<Screen>) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message>();
   const expires = screen.status === "unlocked" ? screen.expires_at : null;
-  const watchExpiry = useCallback((element: HTMLParagraphElement | null) => {
+  const watchExpiry = useCallback((element: HTMLElement | null) => {
     if (!element || !expires) return;
     const timer = window.setTimeout(() => {
       setSelected(false);

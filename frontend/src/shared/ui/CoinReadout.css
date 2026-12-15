@@ -1,0 +1,22 @@
+.coin-readout {
+  margin: 0;
+  min-width: 0;
+  container-type: inline-size;
+  color: var(--kd-color-notice);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.coin-readout svg {
+  margin-inline-end: var(--kd-space-2);
+  vertical-align: middle;
+}
+
+.coin-readout strong {
+  display: block;
+  margin-block-start: var(--kd-space-1);
+  color: var(--kd-color-text);
+  font-size: clamp(1.35rem, 8cqi, 2rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}

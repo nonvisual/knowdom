@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
 
@@ -62,7 +62,7 @@ test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", 
     await expect(kid).toHaveURL(/lang=en/);
     await kid.getByRole("button", { name: "Deutsch" }).click();
     await kid.getByRole("button", { name: "Entsperren" }).click();
-    await expect(kid.getByText("Du bist angemeldet.")).toBeVisible();
+    await expect(kid.getByRole("heading", { name: "Mein Königreich" })).toBeVisible();
     await kid.screenshot({ path: testInfo.outputPath("kid-unlocked.png") });
     await kid.getByRole("button", { name: "Tablet sperren" }).click();
     await expect(kid.getByRole("button", { name: "Mein Profil" })).toBeVisible();
@@ -80,9 +80,57 @@ test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", 
     await kid.getByRole("button", { name: "Mein Profil" }).click();
     await kid.getByLabel("Vierstellige PIN").fill(pin);
     await kid.getByRole("button", { name: "Entsperren" }).click();
-    await expect(kid.getByText("Du bist angemeldet.")).toBeVisible();
+    await expect(kid.getByRole("heading", { name: "Mein Königreich" })).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     await tablet.close();
   }
 });
+
+for (const exit of ["lock", "expiry"] as const) {
+  test(`home cache is not reused after ${exit} @F-010`, async ({ page }) => {
+    const now = Date.parse("2026-12-15T12:00:00Z");
+    const kidId = randomUUID();
+    let renewed = false;
+    await page.clock.install({ time: now });
+    await page.route("**/api/v1/kid/session", (route) => route.fulfill({
+      json: { status: "unlocked", kid_id: kidId, expires_at: new Date(now + (renewed ? 300_000 : 60_000)).toISOString() },
+    }));
+    await page.route("**/api/v1/kid/practice", (route) => route.fulfill({
+      json: { status: "waiting_for_confirmation", mission: null },
+    }));
+    await page.route("**/api/v1/kid/lock", (route) => route.fulfill({ status: 204 }));
+    await page.route("**/api/v1/kid/unlock", (route) => {
+      renewed = true;
+      return route.fulfill({ json: { ok: true } });
+    });
+    let release = () => {};
+    const freshTreasury = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/v1/kid/treasury", async (route) => {
+      if (renewed) {
+        await freshTreasury;
+        await route.fulfill({ json: { balance: 321 } });
+      } else await route.fulfill({ json: { balance: 123 } });
+    });
+
+    await page.goto("/kid?lang=en");
+    const oldCoins = page.getByText("Coins: 123", { exact: true });
+    await expect(oldCoins).toBeVisible();
+    if (exit === "lock") await page.getByRole("button", { name: "Lock tablet" }).click();
+    else await page.clock.fastForward(61_000);
+    await expect(page.getByRole("heading", { name: "Child sign-in" })).toBeVisible();
+    await expect(oldCoins).toHaveCount(0);
+
+    await page.getByRole("button", { name: "My profile" }).click();
+    await page.getByLabel("Four-digit PIN").fill("1234");
+    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    try {
+      await expect(page.getByRole("heading", { name: "My kingdom" })).toBeVisible();
+      await expect(page.getByText("One moment…")).toBeVisible();
+      await expect(oldCoins).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(page.getByText("Coins: 321", { exact: true })).toBeVisible();
+  });
+}
