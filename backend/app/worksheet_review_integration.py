@@ -17,7 +17,12 @@ from app.onboarding_integration import PATH as ONBOARDING
 from app.onboarding_integration import PAYLOAD
 from app.photo_extraction_integration import ScriptedAdapter
 from app.photo_upload_integration import FIXTURE
-from app.progress_integration import finish_synthetic_session, progress_rows
+from app.progress_integration import (
+    finish_synthetic_session,
+    progress_rows,
+    verify_progress_reclaim,
+)
+from app.repositories import progress
 from app.repositories.economy import BERLIN
 from app.repositories.verdict_disputes import exercise_feedback
 from app.services.extraction import extraction_scope
@@ -38,7 +43,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
     email, other_email = "review@example.test", "review-other@example.test"
     family = provision_local_parent(url, email, password)
     other_family = provision_local_parent(url, other_email, password)
-    now = datetime.now(UTC)
+    now = datetime(2026, 1, 15, 12, tzinfo=UTC)
     fixture = Path("docs/fixtures/m1-a4-single-error/extraction.v1.json").read_bytes()
     incomplete = b"""{
         "schema_version":"vision-extraction.v1","curriculum_id":"DE-BB",
@@ -165,9 +170,20 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert german["through_practice_date"] == now.astimezone(BERLIN).date().isoformat()
             now += timedelta(microseconds=1)
             empty_summary = {"updating": False, "observations": [], "through_practice_date": None}
-            assert client.get(summary + "en", headers=owner).json() == {**empty_summary, "updating": True}
-            assert refresh(engine, lambda: now, settings)
-            assert client.get(summary + "en", headers=owner).json() == german
+            completed_id = mission["id"]
+            no_parent = client.get(summary + "en")
+            assert no_parent.status_code == 401 and no_parent.json() == {"code": "unauthorized"}
+            child_only = tablet.get(summary + "en")
+            assert child_only.status_code == 403 and child_only.json() == {"code": "forbidden"}
+            assert progress_rows(engine, completed_id) == {"de": True}
+
+            pending_summary = client.get(summary + "en", headers=owner)
+            assert pending_summary.status_code == 200 and pending_summary.headers["cache-control"] == "no-store"
+            assert pending_summary.json() == {**empty_summary, "updating": True}
+            now = verify_progress_reclaim(engine, completed_id, now)
+            ready_summary = client.get(summary + "en", headers=owner)
+            assert ready_summary.status_code == 200 and ready_summary.headers["cache-control"] == "no-store"
+            assert ready_summary.json() == german
             assert not refresh(engine, lambda: now, settings)
             assert client.get(summary + "en", headers=other).json() == empty_summary
 
@@ -332,17 +348,29 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert refresh(engine, lambda: now, settings)
             assert not refresh(engine, lambda: now, settings)
             assert client.get(summary + "de", headers=fresh_owner).json()["updating"]
+            with engine.begin() as worker:
+                erased_job = progress.claim(worker, now)
+                assert erased_job is not None
+                assert (erased_job.mission, erased_job.locale) == (UUID(new_mission), "de")
             other_summary = f"/api/v1/documents/progress?kid_id={other_profile.json()['kid_id']}&locale=en"
             assert client.get(other_summary, headers=fresh_other).json()["updating"]
+            with engine.begin() as worker:
+                other_job = progress.claim(worker, now)
+                assert other_job is not None
+                assert (other_job.mission, other_job.locale) == (UUID(other_mission), "en")
+                assert other_job.lease == erased_job.lease
             other_export = client.post(EXPORT, headers=fresh_other, json={"password": password}).json()["progress"]
             assert [(p["mission_id"], p["locale"]) for p in other_export] == [(other_mission, "de")]
             assert client.get(other_summary, headers=fresh_owner).json() == empty_summary
             assert progress_rows(engine, new_mission) == {"de": False, "en": True}
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204
             assert progress_rows(engine, new_mission) == {}
+            with engine.begin() as worker:
+                progress.save(worker, erased_job, [])
+            assert progress_rows(engine, new_mission) == {}
             assert progress_rows(engine, other_mission) == {"de": True, "en": False}
             assert client.post(EXPORT, headers=fresh_other, json={"password": password}).json()["progress"] == other_export
-            print("PASS: F-003 family erasure physically removes saved and pending snapshots, not another family's")
+            print("PASS: F-003 erasure removes saved and claimed pending snapshots despite a late save")
             with engine.connect() as connection:
                 assert exercise_feedback(connection) == []
             assert client.get(path, headers=fresh_owner).status_code == 401

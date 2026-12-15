@@ -8,7 +8,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import Connection, Engine, MetaData, Table, column, func, select, table
 
 from app.core.arithmetic import answer_for
-from app.core.progress import Observation, Progress
+from app.core.progress import Observation, Progress, observations
 from app.kid_auth_integration import GUARD
 from app.migrations import migrate, migration_config
 from app.photo_extraction_integration import ScriptedAdapter
@@ -20,7 +20,9 @@ from app.services.photo_extraction import PhotoExtraction
 from app.services.progress import refresh
 
 _FIXTURE = Path("docs/fixtures/m1-a4-single-error")
-_PROGRESS = table("progress", column("mission_id"), column("locale"), column("observations"), schema="public")
+_PROGRESS = table(
+    "progress", column("mission_id"), column("locale"), column("observations"), column("lease"), schema="public",
+)
 
 
 def progress_rows(engine: Engine, mission: str) -> dict[str, bool]:
@@ -32,6 +34,36 @@ def progress_rows(engine: Engine, mission: str) -> dict[str, bool]:
     snapshots = {locale: saved for locale, saved in rows}
     assert len(snapshots) == len(rows)
     return snapshots
+
+
+def verify_progress_reclaim(engine: Engine, mission: str, now: datetime) -> datetime:
+    with engine.connect() as second:
+        with engine.begin() as first:
+            original = progress.claim(first, now)
+            assert original is not None and (original.mission, original.locale) == (UUID(mission), "en")
+            with second.begin():
+                second.execute(select(func.set_config("lock_timeout", "2s", True)))
+                assert progress.claim(second, now) is None
+        with second.begin():
+            assert progress.claim(second, original.lease - timedelta(microseconds=1)) is None
+            reclaimed_at = original.lease + timedelta(microseconds=1)
+            replacement = progress.claim(second, reclaimed_at)
+            assert replacement is not None
+            assert (replacement.mission, replacement.locale, replacement.day) == (
+                original.mission, original.locale, original.day,
+            )
+            assert replacement.lease > original.lease
+            facts = observations(progress.exercises(second, replacement, reclaimed_at))
+            assert facts
+        with engine.begin() as late:
+            progress.save(late, original, [])
+        assert progress_rows(engine, mission) == {"de": True, "en": False}
+        with second.begin():
+            progress.save(second, replacement, facts)
+        with engine.begin() as late:
+            progress.save(late, original, [])
+    print("PASS: F-003 independent workers skip locked jobs, respect leases, and reject stale saves")
+    return reclaimed_at
 
 
 def finish_synthetic_session(
@@ -71,7 +103,7 @@ def finish_synthetic_session(
 
 def _seed_a4_session(
     connection: Connection, kid: UUID, receipt: UUID, now: datetime, modern_a4_count: int | None,
-) -> None:
+) -> UUID:
     metadata = MetaData()
     missions, exercises, attempts = [
         Table(name, metadata, autoload_with=connection, schema="public")
@@ -109,6 +141,7 @@ def _seed_a4_session(
             id=uuid4(), exercise_id=exercise, phase=phase, answer=answer, verdict="correct", submitted_at=now,
             exercise_snapshot=snapshot,
         ))
+    return mission
 
 
 def _seed_receipt(connection: Connection, family: UUID, kid: UUID, confirmed_at: datetime) -> UUID:
@@ -178,7 +211,7 @@ def verify_progress_window(engine: Engine) -> None:
         _seed_a4_session(connection, old_kid, old_receipt, outside, 12)
         _seed_a4_session(connection, kid, receipt, outside, 12)
         _seed_a4_session(connection, kid, receipt, cutoff, None)
-        _seed_a4_session(connection, kid, receipt, before.replace(hour=19), 12)
+        latest = _seed_a4_session(connection, kid, receipt, before.replace(hour=19), 12)
         assert progress.read(connection, old_family, old_kid, "de", before) == empty
         assert progress.read(connection, family, kid, "de", before) == Progress(True, [], None)
     assert refresh(engine, lambda: before, settings)
@@ -206,3 +239,33 @@ def verify_progress_window(engine: Engine) -> None:
     with engine.begin() as connection:
         assert progress.read(connection, family, kid, "de", after) == Progress(False, rolled, latest_day)
     print("PASS: F-003 saved observations exclude day -30 and roll day -29 out at Berlin midnight")
+
+    with engine.begin() as connection:
+        assert progress.read(connection, family, kid, "en", after) == Progress(True, [], None)
+    expires = after + timedelta(hours=720)
+    just_before = expires - timedelta(microseconds=1)
+    with engine.begin() as connection:
+        expired_job = progress.claim(connection, just_before)
+        assert expired_job is not None and (expired_job.mission, expired_job.locale) == (latest, "en")
+        assert expired_job.lease > expires
+        control = _seed_a4_session(connection, old_kid, old_receipt, just_before, 12)
+        progress.schedule(connection, control, just_before)
+        control_job = progress.claim(connection, just_before)
+        assert control_job is not None and control_job.mission == control
+        assert control_job.lease == expired_job.lease
+    pending_row = select(_PROGRESS.c.observations, _PROGRESS.c.lease)
+    target_row = pending_row.where(_PROGRESS.c.mission_id == latest, _PROGRESS.c.locale == "en")
+    control_row = pending_row.where(_PROGRESS.c.mission_id == control)
+    PhotoExtraction(engine, lambda: just_before).sweep()
+    with engine.connect() as connection:
+        facts, lease = connection.execute(target_row).one()
+        assert facts is None and lease == expired_job.lease
+    PhotoExtraction(engine, lambda: expires).sweep()
+    with engine.begin() as connection:
+        assert connection.execute(target_row).all() == []
+        progress.save(connection, expired_job, rolled)
+    with engine.connect() as connection:
+        assert connection.execute(target_row).all() == []
+        facts, lease = connection.execute(control_row).one()
+        assert facts is None and lease == control_job.lease
+    print("PASS: F-003 sweep removes claimed pending snapshots at 720 hours and late saves cannot restore them")
