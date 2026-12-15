@@ -22,7 +22,7 @@ repository entry point is [AGENTS.md](../AGENTS.md).
 | --- | --- | --- |
 | Issue planner | Clarify intent, acceptance criteria, risk/tier, implementation outline, and proof plan. The configuration is [`.opencode/agents/issue-planner.md`](../.opencode/agents/issue-planner.md). | Edit source, decide human-owned matters, or turn ambiguity into an assumption. |
 | Primary agent (Astra) | Coordinate planning and implementation; own verification, the PR, review and CI feedback, and shipping under the existing approval and merge rules. | Implement code or tests, including follow-up fixes, in this workflow. |
-| Implementer (`general`, Sol) | Own code and tests within the approved scope, including follow-up fixes; run required local checks and return the results. | Delegate to another subagent, treat its own tests or review as independent approval, or expand scope without approval. |
+| [Implementer (Sol)](../.opencode/agents/implementer.md) | Own code and tests within the approved scope, including follow-up fixes; run required local checks and hand the changes and results back to the primary. | Delegate, expand scope without approval, act as the independent reviewer, or handle commits, pushes, PRs, or merges. |
 | Deterministic verification | Run repository gates, tests, and applicable exercise/E2E/TLC checks against the PR head. | Be replaced by an agent’s assertion that checks passed. |
 | Independent reviewer | Follow [the review contract](10-pr-review-agent.md); inspect intent, diff, proof, and risks independently; post one complete verdict. | Edit, commit, push, merge, or silently repair the implementation. |
 | UI verification agent | For UI changes, drive the changed flow with synthetic fixtures and record the required evidence described in [the charter](05-verification-charter.md). | Use real child data, credentials, or personal information. |
@@ -49,10 +49,12 @@ tasks outside this issue-to-production workflow, the primary may work directly.
    safety/privacy/legal, security, verification, grading/economy, or other high-impact
    choices. Record the decision in [the decision log](09-decision-log.md) before
    implementation. If approval is absent, stop rather than implementing a proposal.
-4. **Implement narrowly.** The primary delegates the approved plan to `general`. The
-   implementer adds or updates tests in the same PR as functional changes and must not
-   weaken verification gates. If new evidence changes scope or reveals a new human
-   decision, pause and seek direction.
+4. **Implement narrowly.** The primary gives `implementer` the approved scope,
+   acceptance criteria, and required checks. The implementer adds or updates tests
+   alongside functional changes, runs the required local checks without weakening
+   verification gates, and returns the changes, check results, and blockers to the
+   primary. If new evidence changes scope or reveals a new human decision, pause
+   and seek direction.
 5. **Verify.** The primary coordinates the required `knowdom` commands from
    [AGENTS.md](../AGENTS.md), plus relevant targeted checks, and checks their results.
    Include UI recordings, TLC output, schema round-trip proof, Hypothesis seeds/coverage,

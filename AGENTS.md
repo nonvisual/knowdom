@@ -50,12 +50,13 @@ never edit source, commit, push, merge, or silently repair findings.
 
 For issue-to-production work, follow
 [docs/11-autonomous-development.md](docs/11-autonomous-development.md). The Astra
-primary agent delegates code and test implementation to the Sol `general` subagent,
-including fixes for failed checks and review feedback. The primary gives the
-implementer the approved scope, acceptance criteria, and required checks, and
-coordinates verification, the PR, feedback, and shipping under existing approval
-and merge rules. Subagents must not delegate further. Ordinary tasks outside this
-workflow can be handled directly by the primary agent.
+primary agent delegates code and test implementation to the Sol
+[implementer](.opencode/agents/implementer.md), including fixes for failed checks
+and review feedback. The primary gives the implementer the approved scope,
+acceptance criteria, and required checks, and coordinates verification, the PR,
+feedback, and shipping under existing approval and merge rules. Subagents must
+not delegate further. Ordinary tasks outside this workflow can be handled directly
+by the primary agent.
 
 Use the issue planner when scoping an issue, implement only approved scope, and rely on
 deterministic gates plus independent review. Work issues sequentially unless stable

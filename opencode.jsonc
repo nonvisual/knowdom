@@ -17,12 +17,6 @@
       "permissions": [
         { "action": "subagent", "resource": "*", "effect": "deny" }
       ]
-    },
-    "issue-planner": {
-      "model": "openai/gpt-6.2-sol"
-    },
-    "reviewer": {
-      "model": "openai/gpt-6.2-sol"
     }
   }
 }

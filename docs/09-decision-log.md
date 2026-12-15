@@ -7,6 +7,17 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-036 — Give the implementer a dedicated agent definition
+
+2026-12-15 · Vladimir Fux · [#97](https://github.com/nonvisual/knowdom/pull/97)
+
+Supersedes DEC-035's choice of the built-in `general` subagent. Use a dedicated
+GPT-6.2 Sol `implementer` instead so the approved scope, test and fix duties,
+and handoff are explicit. Keep custom agent models in their Markdown definitions
+and built-in model overrides in `opencode.jsonc`. Astra still coordinates
+verification, the PR, and shipping. Subagents cannot delegate further, and
+the primary may still handle ordinary tasks directly.
+
 ### DEC-035 — Delegate issue-to-production implementation
 
 2026-12-15 · Vladimir Fux · [Autonomous development workflow](11-autonomous-development.md)
