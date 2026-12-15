@@ -42,6 +42,7 @@ def main() -> int:
     parent.add_argument("email")
     commands.add_parser("worker", help="run Procrastinate in the foreground")
     commands.add_parser("local-photo-inbox", help="show synthetic photo notices on local Postgres")
+    commands.add_parser("disputes", help="list reports awaiting maintainer review")
     commands.add_parser("frontend", help="run Vite in the foreground")
     fast = commands.add_parser("check", help="run the timed fast verification gate")
     suites = commands.add_parser("test", help="run the Python and frontend test suites")
@@ -55,7 +56,7 @@ def main() -> int:
     browser.add_argument(
         "--flow", required=True,
         choices=[
-            "F-001", "F-002", "F-005", "F-010", "F-012", "F-013", "F-029",
+            "F-001", "F-002", "F-005", "F-010", "F-012", "F-013", "F-014", "F-029",
             "smoke", "smoke-console-error", "smoke-page-error",
         ],
     )
@@ -146,6 +147,17 @@ def main() -> int:
                         os.environ.get("KNOWDOM_FRONTEND_PORT", "5173"),
                     ],
                 )
+            case "disputes":
+                from app.repositories.database import make_engine
+                from app.repositories.verdict_disputes import maintainer_queue
+
+                engine = make_engine(database_url(), hide_parameters=True)
+                try:
+                    with engine.connect() as connection:
+                        for report in maintainer_queue(connection):
+                            print(report)
+                finally:
+                    engine.dispose()
             case "check":
                 check(args.seed)
             case "test":

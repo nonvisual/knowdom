@@ -5,15 +5,17 @@ import type { SnapshotFrom } from "xstate";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatMathNumber } from "../../shared/mathNotation";
 import { numericRunner } from "./numericRunnerMachine";
+import { VerdictReport } from "./VerdictReport";
 import "./NumericRunner.css";
 
 const plus = "+";
 type RunnerState = SnapshotFrom<typeof numericRunner>;
 
-function RunnerFeedback({ state, locale, onContinue }: {
+function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
   state: RunnerState;
   locale: Locale;
   onContinue: () => void;
+  onUnauthorized: () => void;
 }) {
   const feedbackMessages = {
     VerdictCorrect: t(locale, "runner.correct"),
@@ -27,11 +29,14 @@ function RunnerFeedback({ state, locale, onContinue }: {
     case "Reveal":
     case "InvalidAnswer": {
       const revealed = state.context.verdict?.reveal_answer;
+      const attempt = state.value !== "InvalidAnswer" && state.context.verdict?.attempt_id;
       return <>
         <p role={state.value === "InvalidAnswer" ? "alert" : "status"}>
           {feedbackMessages[state.value]}
           {state.value === "Reveal" && revealed && <> <strong>{formatMathNumber(Number(revealed))}</strong></>}
         </p>
+        {attempt && <VerdictReport key={attempt} attempt={attempt} mission={state.context.missionId}
+          locale={locale} onUnauthorized={onUnauthorized} />}
         <button className="kd-button" onClick={onContinue}>{t(locale, "runner.continue")}</button>
       </>;
     }
@@ -110,7 +115,7 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
         </label>
         <button className="kd-button">{t(locale, "runner.submit")}</button>
       </form>}
-      <RunnerFeedback state={state} locale={locale} onContinue={advance} />
+      <RunnerFeedback state={state} locale={locale} onContinue={advance} onUnauthorized={onUnauthorized} />
       {(state.matches("LoadFailed") || state.matches("SubmitFailed")) && <>
         <p role="alert">{t(locale, "runner.error")}</p>
         {state.matches("SubmitFailed") && <button className="kd-button"

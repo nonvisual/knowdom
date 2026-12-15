@@ -189,6 +189,18 @@ jobs:
             frontend/test-results/F-013/**/runner-*.png
             frontend/test-results/F-013/**/*.webm
           if-no-files-found: error
+      - run: uv run --locked knowdom e2e --flow F-014
+        id: verdict-report-flow
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - name: Retain F-014 verdict report recording and screenshots
+        if: ${{ !cancelled() && steps.verdict-report-flow.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: F-014-playwright-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            frontend/test-results/F-014/**/report-*.png
+            frontend/test-results/F-014/**/*.webm
+          if-no-files-found: error
       - run: uv run --locked knowdom check-fixtures browser
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain synthetic browser smoke and deliberate-failure evidence
@@ -220,7 +232,7 @@ jobs:
           curl --fail --silent --show-error --location --remote-name \
             https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
           sha256sum --check <<'SUMS'
-          a44d1d017b5f3c3c3e55434793e4ab35e740d08f3da2327b4733a184f90ed8b6  tla2tools.jar
+          23fd7a13617b05a86f2ed3de0d86776968fa1f4096bbff2f5db98190728d091d  tla2tools.jar
           SUMS
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           echo "KNOWDOM_TLA2TOOLS_JAR=$RUNNER_TEMP/tla2tools.jar" >> "$GITHUB_ENV"

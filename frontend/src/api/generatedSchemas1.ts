@@ -35,7 +35,7 @@ export interface Schemas1 {
              * Code
              * @enum {string}
              */
-            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "invalid_answer" | "mission_closed" | "exercise_not_current";
+            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "invalid_answer" | "mission_closed" | "exercise_not_current" | "dispute_limit";
         };
         /** CommittedReward */
         CommittedReward: {
@@ -169,6 +169,7 @@ export interface Schemas1 {
             review_date: string | null;
             /** Review Rating */
             review_rating: string | null;
+            dispute: components["schemas"]["ExportedDispute"] | null;
         };
         /** ExportedConsent */
         ExportedConsent: {
@@ -181,6 +182,35 @@ export interface Schemas1 {
             granted_at: string;
             /** Method */
             method: string;
+        };
+        /** ExportedDispute */
+        ExportedDispute: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "answer" | "wording" | "rule";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "maintainer_review" | "eligible_for_remediation";
+            /**
+             * Reported At
+             * Format: date-time
+             */
+            reported_at: string;
+            exercise: components["schemas"]["ExportedFrozenExercise"];
         };
         /** ExportedDocument */
         ExportedDocument: {
@@ -220,6 +250,36 @@ export interface Schemas1 {
             verifier_version: string;
             /** Attempts */
             attempts: components["schemas"]["ExportedAttempt"][];
+        };
+        /** ExportedFrozenExercise */
+        ExportedFrozenExercise: {
+            /** Answer Key */
+            answer_key: string;
+            /** Rule Version */
+            rule_version: string;
+            acceptance: components["schemas"]["NumericConstraints"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /** Ordinal */
+            ordinal: number;
+            parameters: components["schemas"]["A4Draft"];
+            /**
+             * Key Id
+             * Format: uuid
+             */
+            key_id: string;
+            /** Template Version */
+            template_version: string;
+            /** Verifier Version */
+            verifier_version: string;
         };
         /** ExportedKid */
         ExportedKid: {
@@ -408,61 +468,11 @@ export interface Schemas1 {
              */
             status: "ok";
         };
-        /** KidSession */
-        KidSession: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "unpaired" | "locked" | "unlocked";
-            /** Kid Id */
-            kid_id?: string | null;
-            /** Expires At */
-            expires_at?: string | null;
-        };
-        /** LoginRequest */
-        LoginRequest: {
-            /** Email */
-            email: string;
-            /** Password */
-            password: string;
-        };
-        /** MissionBlock */
-        MissionBlock: {
-            /** Topic Id */
-            topic_id: string;
-            /** Exercise Ids */
-            exercise_ids: string[];
-        };
-        /** MissionProgress */
-        MissionProgress: {
-            /** Status */
-            status: string;
-            prompt: components["schemas"]["NumericPrompt"] | null;
-            reward: components["schemas"]["CommittedReward"] | null;
-        };
-        /** MissionSummary */
-        MissionSummary: {
-            /**
-             * Mission Id
-             * Format: uuid
-             */
-            mission_id: string;
-            /**
-             * Source Receipt Id
-             * Format: uuid
-             */
-            source_receipt_id: string;
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-            /** Status */
-            status: string;
-            /** Blocks */
-            blocks: [
-                components["schemas"]["MissionBlock"]
-            ];
+        /** IntegerBounds */
+        IntegerBounds: {
+            /** Min */
+            min: number;
+            /** Max */
+            max: number;
         };
 }

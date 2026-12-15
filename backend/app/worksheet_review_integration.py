@@ -16,11 +16,13 @@ from app.onboarding_integration import PATH as ONBOARDING
 from app.onboarding_integration import PAYLOAD
 from app.photo_extraction_integration import ScriptedAdapter
 from app.photo_upload_integration import FIXTURE
+from app.repositories.verdict_disputes import maintainer_queue
 from app.services.llm.provider import ModelProvider
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
 from app.services.test_photo_sanitization import synthetic_photo
 from app.test_api import bearer, login
+from app.verdict_dispute_integration import verify_verdict_reports
 from app.worksheet_review_routes import WorksheetReceipt
 
 
@@ -143,6 +145,29 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
 
             snapshot = client.post(EXPORT, headers=owner, json={"password": password}).json()
             completed, = snapshot["missions"]
+            attempt_ids = [
+                attempt["id"] for exercise in completed["exercises"] for attempt in exercise["attempts"]
+            ]
+            assert client.post(ONBOARDING, json=PAYLOAD,
+                               headers={**other, "Idempotency-Key": str(uuid4())}).status_code == 200
+            assert client.put("/api/v1/parent/kid-pin", headers=other, json={"pin": pin}).status_code == 204
+            with TestClient(app, base_url=COOKIE_ORIGIN) as stranger:
+                assert _pair(stranger, _code(client, other)) == 204
+                assert _unlock(stranger, pin) == 200
+                verify_verdict_reports(
+                    engine, tablet, stranger, client, owner, completed["id"], attempt_ids,
+                    completed["exercises"][0]["id"],
+                )
+            snapshot = client.post(EXPORT, headers=owner, json={"password": password}).json()
+            reported, = snapshot["missions"]
+            reports = [
+                attempt["dispute"] for exercise in reported["exercises"] for attempt in exercise["attempts"]
+                if attempt["dispute"] is not None
+            ]
+            assert len(reports) == 3
+            assert reports[0]["attempt_id"] == attempt_ids[0] and reports[0]["reason"] == "answer"
+            assert reports[0]["exercise"]["answer_key"] != "0"
+            assert client.post(EXPORT, headers=other, json={"password": password}).json()["missions"] == []
             _, grant = snapshot["ledger_entries"]
             result = client.get(result_path, headers=owner)
             assert result.headers["cache-control"] == "no-store"
@@ -150,9 +175,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                 "status": "completed", "result_id": completed["id"], "mission_id": completed["id"],
                 "source_receipt_id": str(receipt.receipt_id), "document_id": str(receipt.document_id),
                 "kid_id": kid, "correct_exercise_count": 11,
-                "attempt_ids": [
-                    attempt["id"] for exercise in completed["exercises"] for attempt in exercise["attempts"]
-                ],
+                "attempt_ids": attempt_ids,
                 "committed_reward_summary": {
                     "mission_completion_entry_id": grant["id"], "mission_completion_amount": grant["amount"],
                 },
@@ -180,6 +203,8 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                                headers={**fresh_owner, "Idempotency-Key": str(uuid4())}).status_code == 410
             assert client.get(path, headers=fresh_owner).json()["receipt"] == receipt.model_dump(mode="json")
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204
+            with engine.connect() as connection:
+                assert maintainer_queue(connection) == []
             assert client.get(path, headers=fresh_owner).status_code == 401
             assert client.get(result_path, headers=fresh_owner).status_code == 401
             fresh_other = bearer(login(client, other_email, password).access_token)

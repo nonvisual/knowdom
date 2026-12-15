@@ -7,6 +7,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection
 
+from app.core.disputes import Reason
 from app.core.economy.ledger import MissionGrant, TreasuryScope
 from app.core.numeric_grading import (
     NUMERIC_INTEGER_RULE,
@@ -22,6 +23,7 @@ from app.repositories.database import make_engine
 from app.repositories.economy import BERLIN
 from app.repositories.numeric_attempts import Attempt, Prompt, Reward
 from app.services.parent_auth import Principal
+from app.services.verdict_disputes import file_report
 from app.taxonomy.catalog import NumericConstraints
 
 AttemptFailure = Literal[
@@ -69,6 +71,10 @@ class NumericAttempts:
     def progress(self, kid: Principal, mission: UUID) -> Progress:
         with self._locked(kid) as (connection, _):
             return self._progress(connection, kid, mission)
+
+    def report(self, kid: Principal, mission: UUID, attempt: UUID, reason: Reason) -> tuple[UUID, bool]:
+        with self._locked(kid) as (connection, now):
+            return file_report(connection, kid, mission, attempt, reason, now)
 
     def submit(
         self, kid: Principal, mission: UUID, exercise: UUID, phase: int, answer: str, key: UUID,

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 
 DEFAULT_PROPERTY_SEED = 23
-ONBOARDING_FLOWS = {"F-001", "F-002", "F-005", "F-010", "F-012", "F-013"}
+ONBOARDING_FLOWS = {"F-001", "F-002", "F-005", "F-010", "F-012", "F-013", "F-014"}
 
 
 def verify_exercises() -> None:
@@ -80,7 +80,7 @@ def e2e(flow: str) -> None:
         if key in {"CI", "HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH"}
     }
     stack = (
-        onboarding_browser(start_worker=flow in {"F-002", "F-012", "F-013"})
+        onboarding_browser(start_worker=flow in {"F-002", "F-012", "F-013", "F-014"})
         if flow in ONBOARDING_FLOWS else nullcontext(dict[str, str]())
     )
     with TemporaryDirectory(prefix="knowdom-browser-") as cache, stack as browser_env:

@@ -155,3 +155,27 @@ test("numeric practice resumes the retry, reveals the answer and shows a committ
   const resultPanel = page.getByRole("heading", { name: "Practice result", exact: true }).locator("..");
   await resultPanel.screenshot({ path: testInfo.outputPath("runner-parent-result.png") });
 });
+
+test("the child can report a verdict and keep practicing @F-014", async ({
+  page, context,
+}, testInfo) => {
+  const { kid, start } = await prepareMission(page, context, testInfo);
+  await kid.bringToFront();
+  await start.click();
+  const answer = kid.getByLabel("Your answer", { exact: true });
+  const check = kid.getByRole("button", { name: "Check answer", exact: true });
+  const next = kid.getByRole("button", { name: "Continue", exact: true });
+  await answer.fill("0");
+  await check.click();
+  await kid.getByText("Report this verdict", { exact: true }).click();
+  await kid.getByRole("radio", { name: "The question was confusing." }).check();
+  await kid.screenshot({ path: testInfo.outputPath("report-reason.png") });
+  const filed = kid.waitForResponse((response) =>
+    response.request().method() === "POST" && response.url().endsWith("/dispute"));
+  await kid.getByRole("button", { name: "Send report" }).click();
+  expect((await filed).status()).toBe(201);
+  await expect(kid.getByText("Report sent. You can keep practicing.")).toBeVisible();
+  await kid.screenshot({ path: testInfo.outputPath("report-sent.png") });
+  await next.click();
+  await expect(answer).toBeEditable();
+});
