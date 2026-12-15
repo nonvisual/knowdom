@@ -5,6 +5,34 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** FamilyExport */
+        FamilyExport: {
+            /** Progress */
+            progress: components["schemas"]["ExportedProgress"][];
+            /**
+             * Family Id
+             * Format: uuid
+             */
+            family_id: string;
+            /** Parents */
+            parents: components["schemas"]["ExportedParent"][];
+            /** Kids */
+            kids: components["schemas"]["ExportedKid"][];
+            /** Documents */
+            documents: components["schemas"]["ExportedDocument"][];
+            /** Ledger Entries */
+            ledger_entries: components["schemas"]["ExportedLedgerEntry"][];
+            /** Missions */
+            missions: components["schemas"]["ExportedMission"][];
+        };
+        /** FamilyResponse */
+        FamilyResponse: {
+            /**
+             * Family Id
+             * Format: uuid
+             */
+            family_id: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -143,6 +171,31 @@ export interface Schemas2 {
             /** Remaining */
             remaining: number;
             parameters: components["schemas"]["ArithmeticDraft"];
+        };
+        /** Observation */
+        Observation: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "solved" | "finished" | "first" | "help" | "offOne" | "offTen" | "remainder" | "improved" | "declined" | "endingUp" | "endingDown" | "days" | "morning" | "afternoon" | "evening" | "seconds";
+            /** Operation */
+            operation?: ("addition" | "subtraction" | "multiplication" | "division") | null;
+            /** Topic Id */
+            topic_id?: ("A2" | "A3" | "A4" | "A5" | "A6") | null;
+            /** Count */
+            count: number;
+            /** Total */
+            total: number;
+            /** Sessions */
+            sessions: number;
+            /** Previous */
+            previous?: number | null;
+            /** Previous Total */
+            previous_total?: number | null;
+            /** Previous Sessions */
+            previous_sessions?: number | null;
+            band?: components["schemas"]["TaskBand"] | null;
         };
         /** OnboardingRequest */
         OnboardingRequest: {
@@ -301,6 +354,15 @@ export interface Schemas2 {
              */
             confirmed_at: string;
         };
+        /** Progress */
+        Progress: {
+            /** Updating */
+            updating: boolean;
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+            /** Through Practice Date */
+            through_practice_date: string | null;
+        };
         /** QueuedPhoto */
         QueuedPhoto: {
             /**
@@ -360,6 +422,23 @@ export interface Schemas2 {
             /** Active Ms */
             active_ms?: number | null;
         };
+        /** TaskBand */
+        TaskBand: {
+            /**
+             * Layout
+             * @enum {string}
+             */
+            layout: "inline" | "column";
+            /** Operand Digits */
+            operand_digits: number[];
+            /**
+             * Feature
+             * @enum {string}
+             */
+            feature: "carry" | "noCarry" | "borrow" | "noBorrow" | "regroup" | "noRegroup" | "remainder" | "noRemainder";
+            /** Quotient Digits */
+            quotient_digits?: number | null;
+        };
         /** TreasuryBalance */
         TreasuryBalance: {
             /** Balance */
@@ -394,90 +473,5 @@ export interface Schemas2 {
              * Format: uuid
              */
             dispute_id: string;
-        };
-        /** VisionExtraction */
-        VisionExtraction: {
-            /**
-             * Schema Version
-             * @enum {string}
-             */
-            schema_version: "vision-extraction.v1" | "vision-extraction.v2";
-            /** Curriculum Id */
-            curriculum_id: string;
-            /** Taxonomy Version */
-            taxonomy_version: string;
-            /**
-             * Coverage
-             * @enum {string}
-             */
-            coverage: "complete" | "incomplete";
-            /** Items */
-            items: components["schemas"]["ExtractedItem"][];
-            /** Issues */
-            issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
-        };
-        /** WorksheetReceipt */
-        WorksheetReceipt: {
-            /**
-             * Receipt Id
-             * Format: uuid
-             */
-            receipt_id: string;
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /**
-             * Confirmed At
-             * Format: date-time
-             */
-            confirmed_at: string;
-            /**
-             * Next Practice Date
-             * Format: date
-             */
-            next_practice_date: string;
-            /** Confirmed Items */
-            confirmed_items: components["schemas"]["ConfirmedItem"][];
-        };
-        /** WorksheetResponse */
-        WorksheetResponse: {
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /** Status */
-            status: string;
-            /** Photo Status */
-            photo_status: string;
-            /** Elapsed Seconds */
-            elapsed_seconds: number;
-            /** Estimated Seconds */
-            estimated_seconds: number;
-            /** Draft Revision */
-            draft_revision: number | null;
-            draft: components["schemas"]["VisionExtraction"] | null;
-            /** Usable */
-            usable: number[];
-            /** Conflicts */
-            conflicts: number[];
-            receipt: components["schemas"]["WorksheetReceipt"] | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
         };
 }

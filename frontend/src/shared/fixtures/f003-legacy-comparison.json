@@ -1,0 +1,17 @@
+{
+  "kind": "improved",
+  "operation": "addition",
+  "topic_id": "A4",
+  "count": 10,
+  "total": 10,
+  "sessions": 3,
+  "previous": 18,
+  "previous_total": 36,
+  "previous_sessions": 3,
+  "band": {
+    "layout": "column",
+    "operand_digits": [2, 2],
+    "feature": "carry",
+    "quotient_digits": null
+  }
+}

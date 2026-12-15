@@ -1,10 +1,11 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { BrowserContext, Page, TestInfo } from "@playwright/test";
+import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
+import { checkPollingRecovery } from "./progressPollingProof";
 
 const worksheet = new URL("../../../../docs/fixtures/m1-a4-single-error/worksheet.png", import.meta.url);
 
@@ -17,7 +18,9 @@ async function signIn(page: Page) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-async function prepareMission(page: Page, context: BrowserContext, testInfo: TestInfo, local = false) {
+async function prepareMission(
+  page: Page, context: BrowserContext, testInfo: TestInfo, local = false, tablet = context,
+) {
   const pin = String(randomInt(10_000)).padStart(4, "0");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page);
@@ -36,7 +39,7 @@ async function prepareMission(page: Page, context: BrowserContext, testInfo: Tes
   const pairingCode = await page.evaluate(() => navigator.clipboard.readText());
   await page.evaluate(() => navigator.clipboard.writeText(""));
 
-  const kid = await context.newPage();
+  const kid = await tablet.newPage();
   await kid.goto("/kid?lang=en");
   await kid.getByLabel("Pairing code").fill(pairingCode);
   await kid.getByRole("button", { name: "Pair tablet" }).click();
@@ -126,9 +129,9 @@ test("local worksheet through committed practice and report @F-001-m1", async ({
 });
 
 async function completePractice(
-  page: Page, context: BrowserContext, testInfo: TestInfo, local: boolean, mixed = false,
+  page: Page, context: BrowserContext, testInfo: TestInfo, local: boolean, mixed = false, tablet = context,
 ) {
-  const { kid, pin, start } = await prepareMission(page, context, testInfo, local);
+  const { kid, pin, start } = await prepareMission(page, context, testInfo, local, tablet);
   const answer = kid.getByLabel("Your answer", { exact: true });
   const submit = kid.getByRole("button", { name: "Check answer", exact: true });
   const next = kid.getByRole("button", { name: "Continue", exact: true });
@@ -222,13 +225,139 @@ async function completePractice(
   await expect(page.getByRole("definition").last()).toHaveText(String(earned));
   const resultPanel = page.getByRole("heading", { name: "Practice result", exact: true }).locator("..");
   await resultPanel.screenshot({ path: testInfo.outputPath("runner-parent-result.png") });
+  return kid;
 }
 
-test("parent reconciles mixed results after reload, retry and family change @F-003", async ({
-  page, context,
+async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
+  const cache = process.env.KNOWDOM_E2E_CACHE;
+  if (!cache) throw new Error("Missing isolated F-003 fixture directory");
+  await page.clock.install();
+  await page.goto("/?lang=en");
+  await page.bringToFront();
+  const progress = page.getByRole("region", { name: /Practice progress/ });
+  const initial = progress.getByText(/Worth celebrating: 11/);
+  await expect(initial).toBeVisible();
+  const dayChange = page.waitForResponse(async (response) =>
+    response.url().includes("/documents/progress?") && response.ok() &&
+    (await response.json()).updating === true);
+  await writeFile(join(cache, "next-practice-day"), "");
+  await dayChange;
+  await expect(progress.getByRole("status")).toHaveText("Updating progress…");
+  await expect(progress.getByRole("status")).toHaveCount(0);
+  await expect(initial).toBeVisible();
+  await writeFile(join(cache, "hold-progress"), "");
+  const navigations: string[] = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) navigations.push(frame.url());
+  });
+  const focused = () => page.evaluate(() => document.hasFocus() && document.visibilityState === "visible");
+  expect(await focused()).toBe(true);
+  const latest = page.getByRole("heading", { name: "Latest practice" }).locator("..");
+  await expect(latest.getByRole("definition")).toHaveText(["10", "1", "1"]);
+  await expect(progress.getByRole("status")).toHaveCount(0);
+  await checkPollingRecovery(page);
+
+  let releaseResponse = () => {};
+  const delayed = new Promise<void>((resolve) => { releaseResponse = resolve; });
+  let pendingHeld = false;
+  const hold = async (route: Route) => {
+    const response = await route.fetch();
+    if (response.ok() && (await response.json()).updating === true) {
+      pendingHeld = true;
+      await delayed;
+    }
+    await route.fulfill({ response });
+  };
+  await page.route("**/documents/progress?*", hold);
+  try {
+    await completeSecondPractice(kid);
+    await expect(latest.getByRole("definition")).toHaveText(["12", "0", "0"]);
+    await expect(progress.getByRole("status")).toHaveText("Updating progress…");
+    await expect(initial).toBeVisible();
+    await expect.poll(() => pendingHeld).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("dashboard-cross-context-pending.png") });
+  } finally {
+    releaseResponse();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await writeFile(join(cache, "release-progress"), "");
+  await expect(progress.getByText(/Worth celebrating: 23/)).toBeVisible();
+  await expect(initial).toHaveCount(0);
+  await expect(progress.getByRole("status")).toHaveCount(0);
+  expect(await focused()).toBe(true);
+  expect(navigations).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("dashboard-cross-context-ready.png") });
+}
+
+async function completeSecondPractice(kid: Page) {
+  await kid.reload();
+  await kid.getByRole("button", { name: "Start practice" }).click();
+  const calculation = kid.getByRole("img", { name: /^\d.* \+ \d/ });
+  for (let exercise = 0; exercise < 12; exercise++) {
+    const total = additionTotal(await calculation.getAttribute("aria-label"));
+    await kid.getByLabel("Your answer", { exact: true }).fill(String(total));
+    await kid.getByRole("button", { name: "Check answer", exact: true }).click();
+    await expect(kid.getByText("Correct!", { exact: true })).toBeVisible();
+    await kid.getByRole("button", { name: "Continue", exact: true }).click();
+  }
+  await expect(kid.getByText(/^Coins earned: /)).toBeVisible();
+}
+
+async function checkComparisonCopy(page: Page, testInfo: TestInfo) {
+  const legacyComparison = JSON.parse(await readFile(
+    new URL("../../shared/fixtures/f003-legacy-comparison.json", import.meta.url), "utf8",
+  ));
+  const declined = {
+    ...legacyComparison, kind: "declined", previous: 30, previous_total: 30, count: 0,
+    band: { ...legacyComparison.band, feature: "noCarry" },
+  };
+  await page.route("**/documents/progress?*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), observations: [
+      legacyComparison,
+      declined,
+      { ...declined, topic_id: "A2", band: { ...declined.band, layout: "inline" } },
+    ] } });
+  });
+  for (const [lang, columnTopic, higher, mentalTopic, lower, carry, noCarry, digits] of [
+    ["en", "Column addition", "Higher first-try success rate", "Mental arithmetic", "Lower first-try success rate",
+      "With carrying", "Without carrying", "Operand digits: 2, 2"],
+    ["de", "Schriftliche Addition", "Höherer Anteil richtiger erster Versuche",
+      "Kopfrechnen", "Niedrigerer Anteil richtiger erster Versuche", "Mit Übertrag", "Ohne Übertrag",
+      "Stellen der Zahlen: 2, 2"],
+  ] as const) {
+    await page.goto(`/?lang=${lang}`);
+    const progress = page.getByRole("region", { name: /Practice progress|Übungsfortschritt/ });
+    for (const [topic, band, label, counts] of [[columnTopic, carry, higher, "18/36 → 10/10"],
+      [columnTopic, noCarry, lower, "30/30 → 0/10"], [mentalTopic, noCarry, lower, "30/30 → 0/10"]]) {
+      const summary = progress.locator("summary").filter({ hasText: topic }).filter({ hasText: `${band}: ${label}` });
+      await expect(summary).toContainText(digits);
+      await summary.click();
+      const evidence = summary.locator("..").locator("p");
+      await expect(evidence).toContainText(topic);
+      await expect(evidence).toContainText(band);
+      await expect(evidence).toContainText(counts);
+    }
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 1100 });
+      expect(await progress.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await progress.screenshot({ path: testInfo.outputPath(`dashboard-topic-comparisons-${lang}-${width}.png`) });
+    }
+  }
+  await page.unroute("**/documents/progress?*");
+}
+
+test("parent reconciles mixed results and sees progress update from another tablet @F-003", async ({
+  page, context, browser,
 }, testInfo) => {
   test.setTimeout(90_000);
-  await completePractice(page, context, testInfo, false, true);
+  const tablet = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL, recordVideo: { dir: testInfo.outputDir },
+  });
+  const tabletErrors: string[] = [];
+  tablet.on("console", (message) => { if (message.type() === "error") tabletErrors.push(message.text()); });
+  tablet.on("weberror", (event) => tabletErrors.push(event.error().message));
+  const kid = await completePractice(page, context, testInfo, false, true, tablet);
   await page.route("**/documents/practice-history?*", (route) => route.fulfill({ json: null }), { times: 1 });
   await page.reload();
   await expect(page.getByRole("alert")).toBeVisible();
@@ -246,6 +375,11 @@ test("parent reconciles mixed results after reload, retry and family change @F-0
   for (const lang of ["en", "de"]) {
     await page.goto(`/?lang=${lang}`);
     await expect(page.getByRole("definition")).toHaveText(["10", "1", "1"]);
+    const progress = page.getByRole("region", { name: lang === "en" ? /Practice progress/ : /Übungsfortschritt/ });
+    const success = progress.getByText(lang === "en" ? /Worth celebrating: 11/ : /Feiern: 11/);
+    await expect(success).toBeVisible({ timeout: 45_000 });
+    await success.click();
+    await expect(progress.getByText(lang === "en" ? /11 of 12 exercises/ : /11 von 12 Aufgaben/)).toBeVisible();
     const calendar = page.getByRole("region", { name: /Last 30 days|Letzte 30 Tage/ });
     const days = calendar.getByRole("button");
     await expect(days).toHaveCount(30);
@@ -258,9 +392,14 @@ test("parent reconciles mixed results after reload, retry and family change @F-0
       const main = page.getByRole("main");
       expect(await main.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`dashboard-${lang}-${width}.png`) });
+      await progress.screenshot({ path: testInfo.outputPath(`dashboard-progress-${lang}-${width}.png`) });
       await calendar.screenshot({ path: testInfo.outputPath(`dashboard-calendar-${lang}-${width}.png`) });
     }
   }
+  await checkAutomaticUpdate(page, kid, testInfo);
+  await tablet.close();
+  expect(tabletErrors).toEqual([]);
+  await checkComparisonCopy(page, testInfo);
   const other = await context.newPage();
   await other.goto("/?lang=en");
   await other.getByLabel("Email").fill("another@example.test");

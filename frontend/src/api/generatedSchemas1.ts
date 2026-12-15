@@ -401,6 +401,31 @@ export interface Schemas1 {
             /** Email */
             email: string;
         };
+        /** ExportedProgress */
+        ExportedProgress: {
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "de" | "en";
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+        };
         /** ExportedReceipt */
         ExportedReceipt: {
             /**
@@ -455,31 +480,5 @@ export interface Schemas1 {
              * @enum {string}
              */
             legibility: "clear" | "uncertain";
-        };
-        /** FamilyExport */
-        FamilyExport: {
-            /**
-             * Family Id
-             * Format: uuid
-             */
-            family_id: string;
-            /** Parents */
-            parents: components["schemas"]["ExportedParent"][];
-            /** Kids */
-            kids: components["schemas"]["ExportedKid"][];
-            /** Documents */
-            documents: components["schemas"]["ExportedDocument"][];
-            /** Ledger Entries */
-            ledger_entries: components["schemas"]["ExportedLedgerEntry"][];
-            /** Missions */
-            missions: components["schemas"]["ExportedMission"][];
-        };
-        /** FamilyResponse */
-        FamilyResponse: {
-            /**
-             * Family Id
-             * Format: uuid
-             */
-            family_id: string;
         };
 }

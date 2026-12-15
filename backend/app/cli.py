@@ -68,6 +68,7 @@ def main() -> int:
     fixtures.add_argument("group", choices=["fast", "audit", "browser"])
     commands.add_parser("smoke", help="verify local bootstrap in an isolated Compose project")
     commands.add_parser("test-postgres", help="verify isolated Postgres test fixtures")
+    commands.add_parser("test-summary-ollama", help="verify live local summary ordering on isolated synthetic practice")
     model = commands.add_parser("tlc", help="model-check the bounded artifact and ledger specs")
     model.add_argument(
         "--negative", nargs="?", const="artifact", choices=["artifact", "ledger", "compensation"],
@@ -190,6 +191,10 @@ def main() -> int:
                 from app.test_postgres_fixture import run_postgres_smoke
 
                 run_postgres_smoke()
+            case "test-summary-ollama":
+                from app.progress_live_proof import prove_summary_ollama
+
+                prove_summary_ollama()
     except subprocess.CalledProcessError as error:
         return error.returncode
     except DBAPIError as error:

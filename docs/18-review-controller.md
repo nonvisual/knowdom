@@ -1,6 +1,6 @@
 # Independent review controller
 
-The controller implements [DEC-041](09-decision-log.md#dec-041--trigger-independent-review-from-verified-ci-evidence).
+The controller implements [DEC-043](09-decision-log.md#dec-043--trigger-independent-review-from-verified-ci-evidence).
 It is a standalone scheduled one-shot, not a workflow running on a PR. It queues
 review from GitHub Actions evidence, posts the review as one PR comment, and reports
 the verdict in the dedicated **Independent review** check on the exact commit SHA.

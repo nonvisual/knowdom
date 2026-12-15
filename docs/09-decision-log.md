@@ -7,7 +7,7 @@ never rewrite an earlier decision.
 
 ## Decisions
 
-### DEC-041 — Trigger independent review from verified CI evidence
+### DEC-043 — Trigger independent review from verified CI evidence
 
 2026-12-15 · Vladimir Fux · [#117](https://github.com/nonvisual/knowdom/issues/117) · [M1a](https://github.com/nonvisual/knowdom/issues/111)
 
@@ -19,6 +19,33 @@ implementing account cannot establish independence. Only an explicit APPROVE
 with matching evidence passes. Provision and test the publisher before making
 the check mandatory so a missing integration cannot strand every solo PR.
 Preserve reserved decisions and keep automated merging off.
+
+### DEC-042 — Match exercise difficulty before comparing success rates
+
+2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91) · [PR #98](https://github.com/nonvisual/knowdom/pull/98)
+
+For DEC-041, compare exercises across sessions or session halves only when
+operation, topic, layout, operand count and digit lengths match. Match carry,
+borrowing or multiplication regrouping where applicable, and remainder
+presence and quotient length for division. Matching task size alone would
+show more trends but could mistake easier steps for improvement. Expect fewer
+comparisons; retain the sample and rate thresholds in DEC-041.
+
+### DEC-041 — Let Ollama prioritize verified parent observations
+
+2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91)
+
+For DEC-033 stage three, let a separately configurable summary model (same
+as vision for local tests) select verified observations instead of writing
+prose. Render facts and explanations from German and English templates so
+unsupported claims cannot reach parents. Fall back to the app's ordering.
+Celebrate from session one. Prefer conservative evidence over early signals:
+require three matching errors across two sessions for recurrence and at
+least ten comparable exercises across three sessions per group plus a
+20 percentage point first-try gap for comparisons. Never diagnose causes.
+Keep dated summaries and supporting counts for 30 rather than 90 days
+from creation to limit retained history. Export and erase them with the
+family. DEC-035 still applies to raw times.
 
 ### DEC-040 — Require CI without a second maintainer
 

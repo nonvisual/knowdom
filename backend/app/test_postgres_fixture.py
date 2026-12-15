@@ -17,6 +17,7 @@ from app.photo_upload_integration import (
     verify_photo_upload_postgres,
 )
 from app.postgres_fixture import isolated_postgres
+from app.progress_integration import verify_progress_upgrade, verify_progress_window
 from app.services.test_economy import run_economy_postgres
 from app.test_api import verify_parent_auth_postgres
 from app.worksheet_review_integration import verify_worksheet_review_postgres
@@ -52,5 +53,7 @@ def run_postgres_smoke() -> None:
         verify_photo_upload_postgres(first)
         verify_photo_extraction_postgres(first, first_env)
         verify_photo_retention_upgrade(second)
+        verify_progress_upgrade(second)
+        verify_progress_window(second)
         verify_photo_backup(first_env, second, second_env)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")
