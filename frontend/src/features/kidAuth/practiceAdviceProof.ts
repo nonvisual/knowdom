@@ -42,9 +42,18 @@ export async function checkSavedAdvice(page: Page, testInfo: TestInfo) {
 
 export async function checkArchivePaging(page: Page, testInfo: TestInfo) {
   const path = "**/documents/progress-archive?*";
+  let releaseFailure = () => {};
+  const pendingFailure = new Promise<void>((resolve) => { releaseFailure = resolve; });
+  let failOlderOnce = true;
   await page.route(path, async (route) => {
     const url = new URL(route.request().url());
     const index = url.searchParams.get("page");
+    if (index === "1" && failOlderOnce) {
+      failOlderOnce = false;
+      await pendingFailure;
+      await route.fulfill({ json: null });
+      return;
+    }
     // Split the real saved entries into two small pages; Postgres tests the actual page size.
     url.searchParams.set("page", "0");
     const response = await route.fetch({ url: url.toString() });
@@ -73,7 +82,20 @@ export async function checkArchivePaging(page: Page, testInfo: TestInfo) {
     await expect(newer).toHaveCount(0);
     await archive.screenshot({ path: testInfo.outputPath("dashboard-advice-history-page-1.png") });
 
-    await Promise.all([expectPage("1"), older.click()]);
+    const failedPage = expectPage("1");
+    await older.click();
+    await expect(archive.getByRole("status")).toHaveText("Loading saved summaries…");
+    releaseFailure();
+    expect(await (await failedPage).json()).toBeNull();
+    const retry = archive.getByRole("alert").getByRole("button", { name: "Progress unavailable. Try again" });
+    await expect(retry).toBeVisible();
+    await expect(archive.getByText("No saved summaries on this page in this language.")).toHaveCount(0);
+    await expect(newer).toBeVisible();
+    await expect(older).toHaveCount(0);
+    await archive.screenshot({ path: testInfo.outputPath("dashboard-advice-history-page-error.png") });
+
+    await Promise.all([expectPage("1"), retry.click()]);
+    await expect(retry).toHaveCount(0);
     await expect(older).toHaveCount(0);
     await expect(entries).toHaveCount(2);
     await entries.first().locator(":scope > summary").click();
@@ -88,7 +110,8 @@ export async function checkArchivePaging(page: Page, testInfo: TestInfo) {
     await expect(older).toBeVisible();
     await expect(newer).toHaveCount(0);
   } finally {
-    await page.unroute(path);
+    releaseFailure();
+    await page.unrouteAll({ behavior: "wait" });
   }
 }
 

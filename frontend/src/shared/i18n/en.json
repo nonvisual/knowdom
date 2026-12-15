@@ -24,6 +24,7 @@
   "parent.progress": "{done} of {total} exercises completed",
   "parent.calendar": "Last 30 days",
   "archive.title": "Saved progress summaries",
+  "archive.loading": "Loading saved summaries…",
   "archive.empty": "No saved summaries on this page in this language.",
   "archive.entry": "{date} at {time} · Summary {number}",
   "archive.newer": "Newer summaries",

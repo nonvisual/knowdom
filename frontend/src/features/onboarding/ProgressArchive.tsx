@@ -12,7 +12,7 @@ export function ProgressArchive({ parent }: { parent: Parent }) {
   const clock = new Intl.DateTimeFormat(locale, { timeStyle: "medium", timeZone: "Europe/Berlin" });
   return <section className="parent-panel parent-column parent-archive" aria-label={t(locale, "archive.title")}>
     <h2>{t(locale, "archive.title")}</h2>
-    {query.isPending && <p role="status">{t(locale, "parent.loading")}</p>}
+    {query.isPending && <p role="status">{t(locale, "archive.loading")}</p>}
     {query.isError && <p role="alert">
       <button className="parent-link" onClick={() => void query.refetch()}>{t(locale, "progress.retry")}</button>
     </p>}

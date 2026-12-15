@@ -186,6 +186,14 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert client.get(archive + "de").status_code == 401
             assert tablet.get(archive + "de").status_code == 403
             assert client.get(archive + "de", headers=other).json() == empty_archive
+            for invalid in ("-1", "1.5", "1000001"):
+                rejected = client.get(archive + f"de&page={invalid}", headers=owner)
+                assert rejected.status_code == 422 and rejected.json() == {"code": "invalid_request"}
+            assert client.get(archive + "de&page=1000000", headers=owner).json() == empty_archive
+            foreign_page = client.get(archive + "de&page=1", headers=other)
+            assert foreign_page.status_code == 200 and foreign_page.headers["cache-control"] == "no-store"
+            assert foreign_page.json() == empty_archive
+            print("PASS: F-003 archive HTTP validates page bounds and scopes explicit page reads")
             missing_kid = f"/api/v1/documents/progress-archive?kid_id={uuid4()}&locale=de"
             assert client.get(missing_kid, headers=owner).json() == empty_archive
             assert client.get(archive + "en", headers=owner).json() == empty_archive

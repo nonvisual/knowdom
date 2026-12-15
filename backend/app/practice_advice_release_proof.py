@@ -1,18 +1,22 @@
-"""Opt-in F-003 rehearsal with real prior API and worker processes."""
+"""Opt-in F-003 rehearsal with real prior API, worker and frontend."""
 
+import os
+import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from secrets import token_hex, token_urlsafe
+from tempfile import TemporaryDirectory
 
 from alembic import command
 from httpx2 import Client
 from pydantic import JsonValue
 from sqlalchemy import Engine
 
+from app.core.economy.ledger import MissionGrant, TreasuryScope
 from app.migrations import migration_config
 from app.postgres_fixture import isolated_postgres
 from app.progress_integration import _seed_a4_session, _seed_receipt, progress_rows
-from app.repositories import onboarding, progress
+from app.repositories import economy, onboarding, progress
 from app.repositories.database import lock_migrations
 from app.services.parent_auth import provision_local_parent
 from app.test_cli import expect_failure, serves, service, wait_for, worker_count
@@ -46,12 +50,37 @@ def _export(client: Client, password: str) -> list[dict[str, JsonValue]]:
     return result
 
 
+def _restored_dashboard(prior: Path, env: dict[str, str], email: str, password: str) -> None:
+    with TemporaryDirectory(prefix="knowdom-rollback-browser-") as cache:
+        browser_env = {
+            **env,
+            "KNOWDOM_E2E_FLOW": "F-003-rollback",
+            "KNOWDOM_E2E_CACHE": cache,
+            "VITE_KNOWDOM_SYNTHETIC_ONBOARDING": "1",
+            "KNOWDOM_TEST_PARENT_EMAIL": email,
+            "KNOWDOM_TEST_PARENT_PASSWORD": password,
+        }
+        if "PLAYWRIGHT_BROWSERS_PATH" in os.environ:
+            browser_env["PLAYWRIGHT_BROWSERS_PATH"] = os.environ["PLAYWRIGHT_BROWSERS_PATH"]
+        frontend = f"http://127.0.0.1:{env['KNOWDOM_FRONTEND_PORT']}"
+        with service("frontend", browser_env, cwd=prior):
+            wait_for("restored prior frontend", lambda: serves(frontend, 200, b"<title>Knowdom</title>"))
+            subprocess.run(
+                ["npm", "--prefix", "frontend", "run", "test:browser"], env=browser_env, check=True, timeout=90,
+            )
+
+
 def verify_practice_advice_release(prior: Path) -> None:
-    prior_backend = prior.resolve() / "backend"
+    prior = prior.resolve()
+    prior_backend = prior / "backend"
     if not (prior_backend / "app" / "migrations" / "versions" / "0015_progress.py").is_file() or (
         prior_backend / "app" / "migrations" / "versions" / "0017_practice_advice.py"
     ).exists():
         raise ValueError("Provide the extracted prior source tree at 01aa460, not the current checkout.")
+    if not (prior / "frontend" / "vite.config.ts").is_file() or not (
+        prior / "frontend" / "node_modules" / "vite" / "bin" / "vite.js"
+    ).is_file():
+        raise ValueError("Extract the prior frontend too and link its node_modules as in docs/18-parent-dashboard.md.")
 
     with isolated_postgres() as (engine, env):
         url = engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
@@ -69,6 +98,8 @@ def verify_practice_advice_release(prior: Path) -> None:
             kid = onboarding.create(connection, family, "amber-castle", 1, then).kid_id
             receipt = _seed_receipt(connection, family, kid, then)
             legacy = _seed_a4_session(connection, kid, receipt, then, 12)
+            scope = TreasuryScope(family, kid)
+            economy.apply(connection, scope, MissionGrant(legacy, 1, 0), "proof-legacy-mission", lambda: then)
 
         with service("api", old_env), service("worker", old_env), Client(base_url=api) as parent:
             wait_for("old API on 0015", lambda: serves(ready, 200, b'"ready"'))
@@ -88,6 +119,7 @@ def verify_practice_advice_release(prior: Path) -> None:
         now = datetime.now(UTC)
         with engine.begin() as connection:
             current = _seed_a4_session(connection, kid, receipt, now, 12)
+            economy.apply(connection, scope, MissionGrant(current, 2, 0), "proof-current-mission", lambda: now)
             progress.schedule(connection, current, now)
         with service("api", env), service("worker", env), Client(base_url=api) as parent:
             wait_for("new API on 0017", lambda: serves(ready, 200, b'"ready"'))
@@ -112,5 +144,6 @@ def verify_practice_advice_release(prior: Path) -> None:
             assert _export(parent, password) == [
                 {key: value for key, value in entry.items() if key != "advice"} for entry in (before, saved)
             ]
+            _restored_dashboard(prior, old_env, email, password)
         print("PASS: targeted 0017-to-0015 downgrade restored prior API /ready 200 and worker registration;"
               " both saved observations and the parent export survived without advice")

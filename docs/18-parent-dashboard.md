@@ -142,16 +142,22 @@ release expects `0017_practice_advice`. **These versions do not support a
 mixed-version deployment.** The previous API reports `/ready` as HTTP 503
 `migration_required` on the new schema, and the previous worker refuses to
 start. Keeping `observations` as a JSON array preserves stored data, not
-mixed-version readiness.
+mixed-version readiness. The new frontend also requires fields and an archive
+endpoint that the previous API does not provide.
 
-1. Stop or drain the previous API and worker before migrating, and take a
-   database backup. Run `knowdom migrate upgrade` from the new release. Then
-   start its API and worker together; check `/ready`, worker startup, and a
-   saved summary before reopening traffic.
-2. To roll back, stop the new API and worker first. Run the following targeted
-   downgrade from the **new** release against the intended database with its
-   normal database configuration. Do not use `knowdom migrate downgrade`:
-   it downgrades to base, not to the previous release.
+1. Put the parent site and API ingress in maintenance before migrating. Stop
+   serving the previous frontend app shell and drain the previous API and
+   worker; already-open tabs must not reach a mismatched API during cutover.
+   Take a database backup. Run `knowdom migrate upgrade` from the new
+   release. Start its API and worker and deploy its matching frontend. Check
+   `/ready`, worker startup, and a saved summary in a browser before reopening
+   traffic.
+2. To roll back, take the site and API ingress back into maintenance. Stop
+   serving the new frontend app shell, and stop the new API and worker before
+   downgrading. Run the following targeted downgrade from the **new**
+   release against the intended database with its normal database
+   configuration. Do not use `knowdom migrate downgrade`: it downgrades to
+   base, not to the previous release.
 
    ```sh
    uv run --locked python - <<'PY'
@@ -170,19 +176,26 @@ mixed-version readiness.
    PY
    ```
 
-3. This removes saved advice, not observations. Start the previous API and
-   worker together; check `/ready`, worker startup, an existing saved
-   summary, and a re-authenticated export. Re-upgrading will not restore
-   the removed advice. If the migration lineage changes, rehearse again
-   against the actual preceding release rather than using this target blindly.
+3. This removes saved advice, not observations. Restore the previous frontend
+   entry page and its matching assets alongside the previous API and worker.
+   Before reopening traffic, check `/ready`, worker startup, a saved dashboard
+   in the restored frontend, and a re-authenticated export. Make sure the
+   entry page no longer serves the replaced frontend from cache. After either
+   cutover, parents who already had the dashboard open should reload it or
+   close and reopen the tab to load the matching frontend. Sign in again if
+   prompted. Re-upgrading will not restore the removed advice. If the
+   migration lineage changes, rehearse against the actual preceding release.
 
 To rehearse from a checkout containing `0017_practice_advice`, extract the
-prior backend into a temporary directory, without switching the working tree:
+prior backend and frontend into a temporary directory, without switching the
+working tree. Use the existing locked frontend dependencies and Playwright
+Chromium installation:
 
 ```sh
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/knowdom-prior.XXXXXX")
-git archive 01aa46005393d3e885caa04c44c88fd0701b3cfa7aa25adbd83f77784817ae53 backend |
+git archive 01aa46005393d3e885caa04c44c88fd0701b3cfa7aa25adbd83f77784817ae53 backend frontend |
   tar -xf - -C "$scratch"
+ln -s "$PWD/frontend/node_modules" "$scratch/frontend/node_modules"
 uv run --locked knowdom test-postgres --prior-release "$scratch"
 ```
 
@@ -190,7 +203,11 @@ The opt-in proof uses a disposable Postgres instance and synthetic family. It
 starts the actual prior and new API and worker using the same dependency lock.
 It checks the prior release's readiness failure on the new schema, then
 checks prior readiness, worker registration, saved observations and export
-after the targeted downgrade.
+after the targeted downgrade. It also serves the restored prior frontend
+locally and signs in and reloads the saved dashboard in Chromium. The
+`F-003-rollback` browser proof writes evidence to
+`frontend/test-results/F-003-rollback/`. This rehearsal does not exercise a
+production cache or traffic switch.
 Regular `knowdom test-postgres` still checks the migration and old storage
 projections without requiring prior source.
 

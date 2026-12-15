@@ -24,6 +24,7 @@
   "parent.progress": "{done} von {total} Aufgaben abgeschlossen",
   "parent.calendar": "Letzte 30 Tage",
   "archive.title": "Gespeicherte Fortschrittsberichte",
+  "archive.loading": "Gespeicherte Berichte werden geladen…",
   "archive.empty": "Auf dieser Seite gibt es keine gespeicherten Berichte in dieser Sprache.",
   "archive.entry": "{date} um {time} · Bericht {number}",
   "archive.newer": "Neuere Berichte",
