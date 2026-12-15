@@ -189,6 +189,18 @@ jobs:
             frontend/test-results/F-013/**/runner-*.png
             frontend/test-results/F-013/**/*.webm
           if-no-files-found: error
+      - run: uv run --locked knowdom e2e --flow F-014
+        id: verdict-report-flow
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - name: Retain F-014 verdict report recording and screenshots
+        if: ${{ !cancelled() && steps.verdict-report-flow.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: F-014-playwright-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            frontend/test-results/F-014/**/report-*.png
+            frontend/test-results/F-014/**/*.webm
+          if-no-files-found: error
       - run: uv run --locked knowdom check-fixtures browser
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain synthetic browser smoke and deliberate-failure evidence

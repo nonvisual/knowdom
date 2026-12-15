@@ -662,3 +662,18 @@ Each entry must include:
   This does not authorize new dependencies.
 - **References:** [PR #76](https://github.com/nonvisual/knowdom/pull/76),
   [mission UI #41](https://github.com/nonvisual/knowdom/issues/41).
+
+### DEC-026 — Cap open verdict reports in M1
+
+- **Date:** 2026-12-15
+- **Decision owner:** Vladimir Fux (maintainer, approved in the #42 implementation discussion).
+- **Context:** The dispute statechart requires a per-child cap on open reports.
+- **Options considered:** A single open report, three open reports, or no cap.
+- **Decision and rationale:** Allow three open reports per child so they can flag
+  several issues without leaving the review backlog unbounded. Repeated reports
+  for the same attempt use the original case and do not consume additional slots.
+- **Consequences:** A fourth distinct report waits until a case closes. Case
+  closure and the cooldown after dismissals are deferred to #43; practice is
+  unaffected by the cap.
+- **References:** [#42](https://github.com/nonvisual/knowdom/issues/42),
+  [#43](https://github.com/nonvisual/knowdom/issues/43).

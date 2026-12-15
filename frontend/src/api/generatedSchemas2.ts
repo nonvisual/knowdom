@@ -5,6 +5,63 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** KidSession */
+        KidSession: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unpaired" | "locked" | "unlocked";
+            /** Kid Id */
+            kid_id?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+        };
+        /** LoginRequest */
+        LoginRequest: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** MissionBlock */
+        MissionBlock: {
+            /** Topic Id */
+            topic_id: string;
+            /** Exercise Ids */
+            exercise_ids: string[];
+        };
+        /** MissionProgress */
+        MissionProgress: {
+            /** Status */
+            status: string;
+            prompt: components["schemas"]["NumericPrompt"] | null;
+            reward: components["schemas"]["CommittedReward"] | null;
+        };
+        /** MissionSummary */
+        MissionSummary: {
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Source Receipt Id
+             * Format: uuid
+             */
+            source_receipt_id: string;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Status */
+            status: string;
+            /** Blocks */
+            blocks: [
+                components["schemas"]["MissionBlock"]
+            ];
+        };
         /** NumericAttemptResponse */
         NumericAttemptResponse: {
             /**
@@ -41,6 +98,20 @@ export interface Schemas2 {
             /** Reveal Answer */
             reveal_answer: string | null;
             progress: components["schemas"]["MissionProgress"];
+        };
+        /** NumericConstraints */
+        NumericConstraints: {
+            /** Zahlraum */
+            zahlraum: number;
+            term_operands: components["schemas"]["IntegerBounds"];
+            digits: components["schemas"]["IntegerBounds"];
+            /**
+             * Acceptance Mode
+             * @enum {string}
+             */
+            acceptance_mode: "exact_form" | "value_equivalent" | "canonical_form_required";
+            /** Units */
+            units: string[];
         };
         /** NumericPrompt */
         NumericPrompt: {
@@ -175,6 +246,14 @@ export interface Schemas2 {
             /** Refresh Token */
             refresh_token: string;
         };
+        /** ReportVerdict */
+        ReportVerdict: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "answer" | "wording" | "rule";
+        };
         /** SessionTokens */
         SessionTokens: {
             /**
@@ -221,6 +300,14 @@ export interface Schemas2 {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VerdictReportResponse */
+        VerdictReportResponse: {
+            /**
+             * Dispute Id
+             * Format: uuid
+             */
+            dispute_id: string;
         };
         /** VisionExtraction */
         VisionExtraction: {

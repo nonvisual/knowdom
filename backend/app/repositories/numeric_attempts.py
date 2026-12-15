@@ -109,8 +109,11 @@ def save(
 ) -> Attempt:
     attempt = Attempt(uuid4(), exercise, phase, answer, verdict, now)
     connection.execute(text("""
-        INSERT INTO public.mission_attempts (id, exercise_id, phase, answer, verdict, submitted_at)
-        VALUES (:id, :exercise, :phase, :answer, :verdict, :now)
+        INSERT INTO public.mission_attempts (
+            id, exercise_id, phase, answer, verdict, submitted_at, exercise_snapshot
+        )
+        SELECT :id, e.id, :phase, :answer, :verdict, :now, to_jsonb(e)
+        FROM public.mission_exercises e WHERE e.id = :exercise
     """), {"id": attempt.id, "exercise": exercise, "phase": phase, "answer": answer,
            "verdict": verdict, "now": now})
     return attempt

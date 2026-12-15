@@ -4,6 +4,9 @@ import type { paths } from "./generated";
 import { request, requestResponse } from "./onboarding";
 
 type Submit = paths["/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/attempts"]["post"];
+type Report = paths["/api/v1/kid/missions/{mission_id}/attempts/{attempt_id}/dispute"]["post"];
+type ReportBody = Report["requestBody"]["content"]["application/json"];
+export const reportReason = z.enum(["answer", "wording", "rule"] satisfies ReportBody["reason"][]);
 const phase = z.union([z.literal(1), z.literal(2)]);
 const reward = z.object({ amount: z.int().nonnegative(), balance_after: z.int().nonnegative() });
 const prompt = z.object({
@@ -58,4 +61,13 @@ export async function submitNumericAnswer(
     throw new Error("Verdict does not match the submitted exercise and phase.");
   }
   return { ...result, created: response.status === 201 };
+}
+
+export async function reportNumericVerdict(id: string, attempt: string, body: ReportBody) {
+  const result = await request(`${missionPath(id)}/attempts/${encodeURIComponent(attempt)}/dispute`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Knowdom-Tablet": "1" },
+    body: JSON.stringify(body),
+  });
+  return z.object({ dispute_id: z.uuid() }).parse(result);
 }

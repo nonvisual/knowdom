@@ -78,10 +78,14 @@ def export_json(connection: Connection, family: UUID) -> str:
                                 SELECT jsonb_build_object(
                                     'id', a.id, 'phase', a.phase, 'answer', a.answer,
                                     'verdict', a.verdict, 'submitted_at', a.submitted_at,
-                                    'review_date', r.review_date, 'review_rating', r.rating
+                                    'review_date', r.review_date, 'review_rating', r.rating,
+                                    'dispute', CASE WHEN v.id IS NOT NULL THEN
+                                        to_jsonb(v) || jsonb_build_object('exercise', a.exercise_snapshot)
+                                    END
                                 )
                                 FROM public.mission_attempts a
                                 LEFT JOIN public.mission_topic_reviews r ON r.attempt_id = a.id
+                                LEFT JOIN public.verdict_disputes v ON v.attempt_id = a.id
                                 WHERE a.exercise_id = e.id ORDER BY a.phase
                             )
                         )

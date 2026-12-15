@@ -7,10 +7,12 @@ from fastapi import APIRouter, Depends, Header, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
+from app.core.disputes import Reason
 from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
 from app.services.generation.a4 import A4Draft
 from app.services.numeric_attempts import AttemptRejected, NumericAttempts, Progress
 from app.services.parent_auth import Principal
+from app.services.verdict_disputes import ReportRejected
 
 
 class SubmitAnswer(BaseModel):
@@ -65,6 +67,16 @@ class NumericAttemptResponse(BaseModel):
     progress: MissionProgress
 
 
+class ReportVerdict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Reason
+
+
+class VerdictReportResponse(BaseModel):
+    dispute_id: UUID
+
+
 def numeric_attempt_router(
     attempts: NumericAttempts | None, kid_principal: Callable[..., Principal],
 ) -> APIRouter:
@@ -116,5 +128,25 @@ def numeric_attempt_router(
             rule_version=result.rule_version, submitted_at=attempt.submitted_at,
             reveal_answer=result.reveal, progress=MissionProgress.from_progress(result.progress),
         )
+
+    @router.post(
+        "/{mission_id}/attempts/{attempt_id}/dispute", status_code=201,
+        responses={200: {"model": VerdictReportResponse}, 429: {"model": AuthErrorResponse}},
+    )
+    def report(
+        mission_id: UUID, attempt_id: UUID, body: ReportVerdict, response: Response,
+        kid: Annotated[Principal, Depends(kid_principal)],
+        service: Annotated[NumericAttempts, Depends(enabled)],
+        tablet: Annotated[str, Header(alias="X-Knowdom-Tablet")],
+    ) -> VerdictReportResponse:
+        if tablet != "1":
+            raise AuthError("forbidden")
+        try:
+            dispute_id, created = service.report(kid, mission_id, attempt_id, body.reason)
+        except (AttemptRejected, ReportRejected) as error:
+            raise AuthError(error.code) from error
+        response.headers["Cache-Control"] = "no-store"
+        response.status_code = 201 if created else 200
+        return VerdictReportResponse(dispute_id=dispute_id)
 
     return router

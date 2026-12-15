@@ -7,9 +7,11 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
+from app.core.disputes import Disposition, Reason
 from app.services.family_data import FamilyData, ReauthenticationFailed
 from app.services.generation.a4 import A4Draft
 from app.services.parent_auth import Principal
+from app.services.verdict_disputes import FrozenRule
 from app.services.worksheet_review import ConfirmedItem
 
 
@@ -69,6 +71,25 @@ class ExportedLedgerEntry(BaseModel):
     balance_after: int
 
 
+class ExportedFrozenExercise(FrozenRule):
+    id: UUID
+    mission_id: UUID
+    ordinal: int
+    parameters: A4Draft
+    key_id: UUID
+    template_version: str
+    verifier_version: str
+
+
+class ExportedDispute(BaseModel):
+    id: UUID
+    attempt_id: UUID
+    reason: Reason
+    status: Disposition
+    reported_at: datetime
+    exercise: ExportedFrozenExercise
+
+
 class ExportedAttempt(BaseModel):
     id: UUID
     phase: int
@@ -77,6 +98,7 @@ class ExportedAttempt(BaseModel):
     submitted_at: datetime
     review_date: date | None
     review_rating: str | None
+    dispute: ExportedDispute | None
 
 
 class ExportedExercise(BaseModel):
