@@ -23,6 +23,7 @@ test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", 
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.getByText("Set up a tablet", { exact: true }).click();
   await expect(page.getByRole("link", { name: "Open child sign-in" })).toHaveAttribute("href", "/kid?lang=en");
   await page.getByLabel("Four-digit PIN").fill(pin);

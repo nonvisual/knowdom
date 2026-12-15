@@ -33,6 +33,7 @@ test("a parent only sends the exact locally approved preview @F-001", async ({ p
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
+  await page.getByRole("button", { name: "Worksheets" }).click();
 
   const choose = page.getByLabel("Take or choose a worksheet photo");
   const preview = page.getByRole("img", { name: "Worksheet photo to approve" });

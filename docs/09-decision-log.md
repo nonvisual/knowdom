@@ -7,6 +7,16 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-034 — Lead the dashboard with the latest practice session
+
+2026-12-15 · Vladimir Fux · [#89](https://github.com/nonvisual/knowdom/issues/89)
+
+For DEC-033 stage one, show the latest session with the three previous
+sessions beside it on desktop and below it on phones. Keep the full list in
+Practice history instead of filling the dashboard with every session. Show
+retries and reveals first so parents can find where help was needed; expand
+to see first-try answers. This adds one step to inspect older sessions.
+
 ### DEC-033 — Give parents session results and progress advice
 
 2026-12-15 · Vladimir Fux · [#86](https://github.com/nonvisual/knowdom/issues/86)

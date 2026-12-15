@@ -14,6 +14,7 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
+  await page.getByRole("button", { name: "Worksheets" }).click();
 
   const choose = page.getByLabel("Take or choose a worksheet photo");
   const approve = page.getByRole("button", { name: "Approve and upload" });
@@ -47,5 +48,9 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   await expect(page.locator("time")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("worksheet-receipt.png"), fullPage: true });
   await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
   await expect(page.getByRole("status")).toHaveText("Worksheet confirmed.");
+  await page.getByRole("button", { name: "Previous confirmed worksheets" }).click();
+  await page.getByRole("button", { name: /Worksheet 1 ·/ }).click();
+  await expect(page.getByRole("listitem")).toContainText(" + ");
 });

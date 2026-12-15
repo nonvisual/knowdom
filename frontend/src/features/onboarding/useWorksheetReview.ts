@@ -1,4 +1,4 @@
-import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { RequestError } from "../../api/onboarding";
@@ -8,6 +8,7 @@ export function useWorksheetReview(
   documentId: string, token: () => string | null, onUnauthorized: () => void, onRetake: () => void,
 ) {
   const [client] = useState(() => new QueryClient());
+  const parentClient = useQueryClient();
   const [confirmKeys] = useState(() => new Map<string, string>());
   const [excluded, setExcluded] = useState<number[]>([]);
   const [discardKey] = useState(() => crypto.randomUUID());
@@ -27,6 +28,7 @@ export function useWorksheetReview(
     gcTime: 0,
     onSuccess: (receipt) => {
       client.removeQueries({ queryKey: ["worksheet", documentId] });
+      if (receipt) void parentClient.invalidateQueries({ queryKey: ["parent", receipt.kid_id, "confirmed"] });
       if (!receipt) onRetake();
     },
   }, client);

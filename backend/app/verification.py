@@ -10,7 +10,7 @@ from time import monotonic
 DEFAULT_PROPERTY_SEED = 23
 M1_FLOW = "F-001-m1"
 OLLAMA_FLOWS = {"F-027-ollama", M1_FLOW}
-FAKE_WORKER_FLOWS = {"F-002", "F-012", "F-013", "F-014"}
+FAKE_WORKER_FLOWS = {"F-002", "F-003", "F-012", "F-013", "F-014"}
 ONBOARDING_FLOWS = {"F-001", "F-005", "F-010"} | OLLAMA_FLOWS | FAKE_WORKER_FLOWS
 
 
@@ -106,7 +106,9 @@ def e2e(flow: str) -> None:
         if flow not in ONBOARDING_FLOWS:
             subprocess.run(command, env=env, check=True)
             return
-        with onboarding_browser(worker_env=worker_env, m1=flow == M1_FLOW) as (browser_env, restart):
+        with onboarding_browser(
+            worker_env=worker_env, m1=flow == M1_FLOW, second_family=flow == "F-003",
+        ) as (browser_env, restart):
             env.update(browser_env)
             if flow == M1_FLOW:
                 from app.test_cli import wait_for

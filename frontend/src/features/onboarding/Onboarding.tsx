@@ -3,8 +3,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import { KingdomArtwork } from "./KingdomArtwork";
-import { TabletSetup } from "./TabletSetup";
-import { WorksheetPhoto } from "./WorksheetPhoto";
+import { ParentHome } from "./ParentHome";
 import "./Onboarding.css";
 import { restoreOnboarding, useOnboarding } from "./useOnboarding";
 
@@ -20,16 +19,19 @@ export function Onboarding({ locale: initialLocale, initial }: {
     cloudwood: t(locale, "onboarding.name.cloudwood"),
     "silver-grove": t(locale, "onboarding.name.silver-grove"),
   };
+  if (screen.status === "photo_prompt") {
+    return <ParentHome key={screen.kid_id} kidId={screen.kid_id} name={names[screen.kingdom_name]}
+      locale={locale} change={change} token={token} onUnauthorized={requireSignIn} />;
+  }
   const steps = [
     t(locale, "onboarding.stepAccount"),
     t(locale, "onboarding.stepKingdom"),
-    t(locale, "onboarding.stepPhoto"),
+    t(locale, "parent.dashboard"),
   ];
-  const step = screen.status === "photo_prompt" ? 2 : screen.status === "pending" ? 1 : 0;
+  const step = screen.status === "pending" ? 1 : 0;
   const heading = {
     sign_in: t(locale, "onboarding.loginHeading"),
     pending: t(locale, "onboarding.heading"),
-    photo_prompt: t(locale, "onboarding.photoHeading"),
     unavailable: t(locale, "onboarding.unavailableHeading"),
   }[screen.status];
 
@@ -111,23 +113,6 @@ export function Onboarding({ locale: initialLocale, initial }: {
                 <button className="kd-button onboarding-action">{t(locale, "onboarding.create")}</button>
               </fieldset>
             </form>
-          )}
-          {screen.status === "photo_prompt" && (
-            <div className="onboarding-photo">
-              <span className="onboarding-kingdom">{names[screen.kingdom_name]}</span>
-              <div className="kd-panel-subtle onboarding-photo-note">
-                <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-                  <path d="M10 5h12l5 5v17H10ZM22 5v6h5M14 16h9m-9 4h9m-9 4h6M5 5v22"
-                    fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
-                    strokeLinejoin="round" />
-                </svg>
-                <p>{t(locale, "onboarding.photoInstructions")}</p>
-              </div>
-              <WorksheetPhoto locale={locale} kidId={screen.kid_id}
-                token={token} onUnauthorized={requireSignIn} />
-              <TabletSetup locale={locale} token={token}
-                onUnauthorized={requireSignIn} />
-            </div>
           )}
         </section>
       </div>

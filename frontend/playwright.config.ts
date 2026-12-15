@@ -17,7 +17,7 @@ export default defineConfig({
     baseURL,
     viewport: { width: 1280, height: 720 },
     video: "on",
-    trace: ["F-010", "F-001", "F-001-m1", "F-002", "F-012", "F-013", "F-014", "F-027-ollama"].includes(flow)
+    trace: ["F-010", "F-001", "F-001-m1", "F-002", "F-003", "F-012", "F-013", "F-014", "F-027-ollama"].includes(flow)
       ? "off" : "retain-on-failure",
     screenshot: flow === "F-010" ? "off" : "only-on-failure",
   },

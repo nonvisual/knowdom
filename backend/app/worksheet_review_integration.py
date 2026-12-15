@@ -144,6 +144,12 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             operands = {tuple(sorted(exercise["parameters"]["operands"])) for exercise in mission["exercises"]}
             assert len(operands) == 12 and (28, 47) not in operands
             assert "answer_key" not in str(mission)
+            history = f"/api/v1/documents/practice-history?kid_id={kid}"
+            pages = f"/api/v1/documents/confirmed?kid_id={kid}"
+            started, = client.get(history, headers=owner).json()
+            assert started["status"] == "started" and started["coins"] is None
+            assert len(started["exercises"]) == 12
+            assert all(e["solution"] is None and not e["answers"] for e in started["exercises"])
             verify_numeric_attempts(tablet, client, mission["id"], owner, password)
 
             snapshot = client.post(EXPORT, headers=owner, json={"password": password}).json()
@@ -172,6 +178,18 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert reports[0]["exercise"]["answer_key"] != "0"
             assert client.post(EXPORT, headers=other, json={"password": password}).json()["missions"] == []
             _, grant = snapshot["ledger_entries"]
+            assert client.get(history, headers=other).json() == []
+            assert client.get(pages, headers=other).json() == []
+            assert client.get(pages, headers=owner).json()[0]["document_id"] == str(receipt.document_id)
+            saved = client.get(history, headers=owner)
+            assert saved.headers["cache-control"] == "no-store"
+            session, = saved.json()
+            assert session["coins"] == grant["amount"]
+            for item, source in zip(session["exercises"], completed["exercises"], strict=True):
+                attempts = source["attempts"]
+                assert item["answers"] == [a["answer"] for a in attempts]
+                expected = "first" if len(attempts) == 1 else "retry"
+                assert item["outcome"] == (expected if attempts[-1]["verdict"] == "correct" else "revealed")
             result = client.get(result_path, headers=owner)
             assert result.headers["cache-control"] == "no-store"
             assert result.json() == {
@@ -245,6 +263,10 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             exported = client.post(EXPORT, headers=fresh_owner, json={"password": password}).json()
             latest = exported["missions"][-1]
             assert len(latest["source_receipt_ids"]) == 2
+            multi, prior = client.get(history, headers=fresh_owner).json()
+            assert prior == session and multi["mission_id"] == today["mission_id"]
+            assert multi["exercises"][-1]["solution"] == answer
+            assert multi["exercises"][-1]["answers"] == ["0R0", "0R0"]
             assert [a["review_rating"] for e in latest["exercises"] for a in e["attempts"]
                     if a["review_rating"]] == ["good", "again"]
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204

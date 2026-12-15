@@ -11,7 +11,7 @@ from app.test_cli import COMMAND, serves, service, wait_for
 
 @contextmanager
 def onboarding_browser(
-    *, worker_env: Mapping[str, str] | None = None, m1: bool = False,
+    *, worker_env: Mapping[str, str] | None = None, m1: bool = False, second_family: bool = False,
 ) -> Iterator[tuple[dict[str, str], Callable[[], None]]]:
     with isolated_stack() as env:
         subprocess.run([*COMMAND, "db", "start"], env=env, check=True, timeout=90)
@@ -20,6 +20,8 @@ def onboarding_browser(
         email = "onboarding@example.test"
         password = token_urlsafe()
         provision_local_parent(url, email, password)
+        if second_family:
+            provision_local_parent(url, "another@example.test", password)
         env.update(KNOWDOM_PARENT_AUTH_KEY=token_hex(32), KNOWDOM_SYNTHETIC_ONBOARDING="1")
         ready = f"http://127.0.0.1:{env['KNOWDOM_API_PORT']}/ready"
         with ExitStack() as processes:

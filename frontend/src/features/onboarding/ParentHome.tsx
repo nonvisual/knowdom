@@ -1,0 +1,148 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { LanguageSwitch } from "../../shared/i18n/LanguageSwitch";
+import { t, type Locale } from "../../shared/i18n/messages";
+import { signs } from "../../shared/mathNotation";
+import { SessionResult, SessionSummary } from "./SessionResult";
+import { TabletSetup } from "./TabletSetup";
+import { useConfirmed, usePreviousPage, useSessions, type Parent } from "./useParentHistory";
+import { WorksheetPhoto } from "./WorksheetPhoto";
+import "./ParentHome.css";
+
+type Section = "dashboard" | "worksheets" | "history" | "settings";
+
+function PreviousPage({ parent, id }: { parent: Parent; id: string }) {
+  const { locale } = parent;
+  const query = usePreviousPage(parent, id);
+  if (query.isPending) return <p>{t(locale, "parent.loading")}</p>;
+  if (query.isError || !query.data.receipt) return <>
+    <p role="alert">{t(locale, "review.error")}</p>
+    <button className="kd-button" onClick={() => void query.refetch()}>{t(locale, "onboarding.retry")}</button>
+  </>;
+  const marks = {
+    correct: t(locale, "review.mark.correct"), incorrect: t(locale, "review.mark.incorrect"),
+    unmarked: t(locale, "review.mark.unmarked"),
+  };
+  return <ol>{query.data.receipt.confirmed_items.map((item, index) => (
+    <li key={index}>{[item.operands.join(` ${signs[item.operation]} `), item.answer].join(" = ")}
+      <div>{marks[item.observed_mark]}</div>
+    </li>
+  ))}</ol>;
+}
+
+function PreviousWorksheets({ parent }: { parent: Parent }) {
+  const { locale } = parent;
+  const [selected, select] = useState<string>();
+  const query = useConfirmed(parent);
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  if (query.isPending) return <p>{t(locale, "parent.loading")}</p>;
+  if (query.isError) return <>
+    <p role="alert">{t(locale, "review.error")}</p>
+    <button className="kd-button" onClick={() => void query.refetch()}>{t(locale, "onboarding.retry")}</button>
+  </>;
+  if (!query.data.length) return <p>{t(locale, "parent.noPages")}</p>;
+  return query.data.map(({ document_id: id, confirmed_at: at }, index) => (
+    <div key={id}>
+      <button className="parent-link" aria-expanded={selected === id}
+        onClick={() => select(selected === id ? undefined : id)}>
+        {t(locale, "parent.page").replace("{number}", String(query.data.length - index))
+          .replace("{date}", date.format(new Date(at)))}
+      </button>
+      {selected === id && <PreviousPage parent={parent} id={id} />}
+    </div>
+  ));
+}
+
+function Results({ parent, history, openHistory }: {
+  parent: Parent; history: boolean; openHistory: () => void;
+}) {
+  const { locale } = parent;
+  const query = useSessions(parent, !history);
+  const [selected, select] = useState<string>();
+  if (query.isPending) return <p role="status">{t(locale, "practiceResult.loading")}</p>;
+  const latest = query.data?.[0];
+  if (query.isError || !latest) return <section className="parent-panel">
+    {query.isError ? <p role="alert">{t(locale, "practiceResult.error")}</p> :
+      <p>{t(locale, "parent.empty")}</p>}
+    <button className="kd-button" disabled={query.isFetching} onClick={() => void query.refetch()}>
+      {query.isError ? t(locale, "onboarding.retry") : t(locale, "practiceResult.refresh")}
+    </button>
+  </section>;
+  const list = history ? query.data : query.data.slice(1);
+  return <div className={history ? "parent-column" : "parent-grid"}>
+    {!history && <section className="parent-panel">
+      <h2>{t(locale, "parent.latest")}</h2>
+      <SessionResult key={latest.mission_id} session={latest} locale={locale} />
+      <button className="parent-link" disabled={query.isFetching} onClick={() => void query.refetch()}>
+        {t(locale, "practiceResult.refresh")}
+      </button>
+    </section>}
+    <aside className="parent-panel">
+      {!history && <h2>{t(locale, "parent.recent")}</h2>}
+      {!list.length && <p>{t(locale, "parent.noEarlier")}</p>}
+      {list.map((session) => {
+        const id = session.mission_id;
+        const expanded = selected === id;
+        return <div key={id} className="parent-entry">
+          <button className="parent-link" aria-expanded={expanded}
+            onClick={() => select(expanded ? undefined : id)}>
+            <SessionSummary session={session} locale={locale} />
+          </button>
+          {expanded && <SessionResult session={session} locale={locale} hideSummary />}
+        </div>;
+      })}
+      {!history && <button className="parent-link" onClick={openHistory}>
+        {t(locale, "parent.all")}
+      </button>}
+    </aside>
+  </div>;
+}
+
+export function ParentHome({ name, change, ...parent }: Parent & {
+  name: string; change: (locale: Locale) => void;
+}) {
+  const { locale } = parent;
+  const [client] = useState(() => new QueryClient());
+  const [section, navigate] = useState<Section>("dashboard");
+  const [previous, showPrevious] = useState(false);
+  const titles = {
+    dashboard: t(locale, "parent.dashboard"), worksheets: t(locale, "parent.worksheets"),
+    history: t(locale, "parent.history"), settings: t(locale, "parent.settings"),
+  };
+  const sections = ["dashboard", "worksheets", "history", "settings"] as const;
+  return <QueryClientProvider client={client}>
+    <main className="kd-theme parent-home">
+      <nav>
+        <strong>{t(locale, "onboarding.brand")}</strong>
+        {sections.map((key) => <button key={key} className="parent-link"
+          aria-current={section === key ? "page" : undefined} onClick={() => navigate(key)}>
+          {titles[key]}
+        </button>)}
+      </nav>
+      <div className="parent-body">
+        <h1 className="kd-display-heading">{titles[section]}</h1>
+        {section === "settings" && <section className="parent-panel parent-column">
+          <h2>{t(locale, "parent.profile").replace("{name}", name)}</h2>
+          <LanguageSwitch locale={locale} change={change} />
+          <TabletSetup {...parent} />
+        </section>}
+        {section === "worksheets" && <div className="parent-column">
+          <section className="parent-panel">
+            <p>{t(locale, "onboarding.photoInstructions")}</p>
+            <WorksheetPhoto {...parent} />
+          </section>
+          <section className="parent-panel">
+            <button className="parent-link" aria-expanded={previous} onClick={() => showPrevious(!previous)}>
+              {t(locale, "parent.previous")}
+            </button>
+            {previous && <PreviousWorksheets parent={parent} />}
+          </section>
+        </div>}
+        {(section === "dashboard" || section === "history") &&
+          <Results key={section} parent={parent} history={section === "history"}
+            openHistory={() => navigate("history")} />}
+      </div>
+    </main>
+  </QueryClientProvider>;
+}

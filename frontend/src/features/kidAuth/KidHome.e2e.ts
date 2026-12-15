@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BrowserContext, Page, TestInfo } from "@playwright/test";
@@ -24,6 +24,8 @@ async function prepareMission(page: Page, context: BrowserContext, testInfo: Tes
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
+  await expect(page.getByText(/Practice hasn’t started/)).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.getByText("Set up a tablet", { exact: true }).click();
   await page.getByLabel("Four-digit PIN").fill(pin);
   await page.getByLabel("Repeat PIN").fill(pin);
@@ -47,6 +49,7 @@ async function prepareMission(page: Page, context: BrowserContext, testInfo: Tes
   await expect(start).toHaveCount(0);
   await kid.screenshot({ path: testInfo.outputPath("mission-waiting.png") });
 
+  await page.getByRole("button", { name: "Worksheets" }).click();
   if (local) {
     await page.bringToFront();
     await reviewLocalWorksheet(page, testInfo);
@@ -115,13 +118,16 @@ test("local worksheet through committed practice and report @F-001-m1", async ({
   await writeFile(join(cache, "restart"), "");
   await expect(async () => access(join(cache, "ready"))).toPass({ timeout: 90_000 });
   await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
   await page.getByRole("button", { name: "View practice result" }).click();
   await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
   await expect(page.getByRole("definition").last()).toHaveText("10");
   await page.screenshot({ path: testInfo.outputPath("restarted-result.png"), fullPage: true });
 });
 
-async function completePractice(page: Page, context: BrowserContext, testInfo: TestInfo, local: boolean) {
+async function completePractice(
+  page: Page, context: BrowserContext, testInfo: TestInfo, local: boolean, mixed = false,
+) {
   const { kid, pin, start } = await prepareMission(page, context, testInfo, local);
   const answer = kid.getByLabel("Your answer", { exact: true });
   const submit = kid.getByRole("button", { name: "Check answer", exact: true });
@@ -141,6 +147,14 @@ async function completePractice(page: Page, context: BrowserContext, testInfo: T
   await answer.fill("0");
   await submit.click();
   await expect(kid.getByText(/Try once more/)).toBeVisible();
+  if (mixed) {
+    await page.getByRole("button", { name: "Dashboard" }).click();
+    await expect(page.getByText("In progress")).toBeVisible();
+    await expect(page.getByText("Unfinished")).toBeVisible();
+    await expect(page.getByText(/Correct answer:/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Worksheets" }).click();
+    await viewResult.click();
+  }
   await expect(submit).toHaveCount(0);
   await kid.getByRole("button", { name: "Lock tablet", exact: true }).click();
   await kid.getByRole("button", { name: "My profile" }).click();
@@ -164,6 +178,12 @@ async function completePractice(page: Page, context: BrowserContext, testInfo: T
 
   for (let exercise = 1; exercise < 12; exercise++) {
     const total = additionTotal(await calculation.getAttribute("aria-label"));
+    if (mixed && exercise === 1) {
+      await answer.fill("0");
+      await submit.click();
+      await expect(kid.getByText(/Try once more/)).toBeVisible();
+      await next.click();
+    }
     await answer.fill(String(total));
     await expect(reward).toHaveCount(0);
     await submit.click();
@@ -196,12 +216,74 @@ async function completePractice(page: Page, context: BrowserContext, testInfo: T
   await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
   await expect(page.getByRole("definition").last()).toHaveText(String(earned));
   await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
   await viewResult.click();
   await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
   await expect(page.getByRole("definition").last()).toHaveText(String(earned));
   const resultPanel = page.getByRole("heading", { name: "Practice result", exact: true }).locator("..");
   await resultPanel.screenshot({ path: testInfo.outputPath("runner-parent-result.png") });
 }
+
+test("parent reconciles mixed results after reload, retry and family change @F-003", async ({
+  page, context,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await completePractice(page, context, testInfo, false, true);
+  await page.route("**/documents/practice-history?*", (route) => route.fulfill({ json: null }), { times: 1 });
+  await page.reload();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("definition")).toHaveCount(0);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("definition")).toHaveText(["10", "1", "1"]);
+  await expect(page.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("listitem").first()).toContainText("Submitted: 0 → 0");
+  await expect(page.getByRole("listitem").last()).toContainText(/Submitted: 0 → [1-9]/);
+  await page.getByText(/Show first-try/).click();
+  await expect(page.getByRole("listitem")).toHaveCount(12);
+  await page.getByRole("button", { name: /All sessions/ }).click();
+  await page.getByRole("button", { name: /12 of 12/ }).click();
+  await expect(page.getByRole("definition")).toHaveText(["10", "1", "1"]);
+  for (const lang of ["en", "de"]) {
+    await page.goto(`/?lang=${lang}`);
+    await expect(page.getByRole("definition")).toHaveText(["10", "1", "1"]);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 1100 });
+      const main = page.getByRole("main");
+      expect(await main.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`dashboard-${lang}-${width}.png`) });
+    }
+  }
+  const other = await context.newPage();
+  await other.goto("/?lang=en");
+  await other.getByLabel("Email").fill("another@example.test");
+  await other.getByLabel("Password").fill(process.env.KNOWDOM_TEST_PARENT_PASSWORD ?? "");
+  await other.getByRole("button", { name: "Sign in" }).click();
+  await other.getByRole("radio", { name: "Cloudwood" }).check();
+  await other.getByRole("checkbox").check();
+  await other.getByRole("button", { name: "Create profile" }).click();
+  await expect(other.getByText(/Practice hasn’t started/)).toBeVisible();
+  await expect(other.getByRole("definition")).toHaveCount(0);
+
+  const sessions = [15, 14, 13, 12, 11].map((day) => ({
+    mission_id: randomUUID(), practice_date: `2026-12-${day}`, status: "completed", coins: 10,
+    exercises: [{
+      parameters: { operation: "division", operands: [23, 5] },
+      answers: ["4R2", "4R3"], outcome: "retry", solution: "4R3",
+    }],
+  }));
+  await page.route("**/documents/practice-history?*", (route) => {
+    const recent = new URL(route.request().url()).searchParams.get("recent") === "true";
+    return route.fulfill({ json: recent ? sessions.slice(0, 4) : sessions });
+  });
+  await page.goto("/?lang=en");
+  await expect(page.locator("time")).toHaveText(["Dec 15, 2026", "Dec 14, 2026", "Dec 13, 2026", "Dec 12, 2026"]);
+  await page.getByRole("button", { name: /Dec 14/ }).click();
+  await expect(page.getByRole("complementary")).toContainText("Submitted: 4 R 2 → 4 R 3");
+  await page.getByRole("button", { name: /All sessions/ }).click();
+  await expect(page.locator("time")).toHaveCount(5);
+  await page.getByRole("button", { name: /Dec 11/ }).click();
+  await expect(page.getByText("Correct answer: 4 R 3")).toBeVisible();
+});
 
 test("the child can report a verdict and keep practicing @F-014", async ({
   page, context,

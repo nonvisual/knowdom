@@ -56,7 +56,8 @@ def main() -> int:
     browser.add_argument(
         "--flow", required=True,
         choices=[
-            "F-001", "F-001-m1", "F-002", "F-005", "F-010", "F-012", "F-013", "F-014", "F-027-ollama", "F-029",
+            "F-001", "F-001-m1", "F-002", "F-003", "F-005", "F-010", "F-012", "F-013", "F-014",
+            "F-027-ollama", "F-029",
             "smoke", "smoke-console-error", "smoke-page-error",
         ],
     )

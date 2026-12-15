@@ -1,6 +1,6 @@
 import { expect, test } from "../../shared/browserProof";
 
-test("a parent consents, creates a profile and returns to the photo prompt @F-005", async ({
+test("a parent consents, creates a profile and returns to the dashboard @F-005", async ({
   page,
 }, testInfo) => {
   const { KNOWDOM_TEST_PARENT_EMAIL: email, KNOWDOM_TEST_PARENT_PASSWORD: password } = process.env;
@@ -22,17 +22,20 @@ test("a parent consents, creates a profile and returns to the photo prompt @F-00
   await consent.check();
   await page.getByRole("button", { name: "Profil erstellen" }).click();
 
-  await expect(page.getByRole("heading", { name: "Fotografiere dein erstes Arbeitsblatt" })).toBeVisible();
-  await expect(page.getByText("Wolkenwald")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
+  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await expect(page.getByText(/Wolkenwald/)).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Fotografiere dein erstes Arbeitsblatt" })).toBeVisible();
-  await expect(page.getByText("Wolkenwald")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
+  await page.getByRole("button", { name: "Arbeitsblätter" }).click();
+  await expect(page.locator("input[type=file]")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("onboarding-photo-prompt.png") });
   await page.goto("/?lang=en");
-  await expect(page.getByRole("heading", { name: "Take your first schoolwork photo" })).toBeVisible();
-  await expect(page.getByText("Cloudwood")).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByText(/Cloudwood/)).toBeVisible();
+  await page.getByRole("button", { name: "Worksheets" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  const prompt = page.getByRole("heading", { name: "Take your first schoolwork photo" });
+  const prompt = page.getByRole("heading", { name: "Worksheets" });
   await expect(prompt).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("onboarding-mobile.png") });
 });

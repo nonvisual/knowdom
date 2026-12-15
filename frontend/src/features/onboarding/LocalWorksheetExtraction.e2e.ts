@@ -12,5 +12,6 @@ test("Ollama transcribes the written answer and red cross into parent review @F-
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
+  await page.getByRole("button", { name: "Worksheets" }).click();
   await reviewLocalWorksheet(page, testInfo);
 });

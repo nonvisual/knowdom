@@ -80,6 +80,14 @@ class WorksheetReview:
             draft = None if worksheet.draft is None else VisionExtraction.model_validate_json(worksheet.draft)
             return worksheet, draft, receipt
 
+    def history(self, principal: Principal, kid: UUID, recent: bool) -> list[parent_result.PracticeRow]:
+        with self._engine.connect() as connection:
+            return parent_result.history(connection, principal.family_id, kid, recent)
+
+    def confirmed(self, principal: Principal, kid: UUID) -> list[tuple[UUID, datetime]]:
+        with self._engine.connect() as connection:
+            return worksheet_review.confirmed(connection, principal.family_id, kid)
+
     def result(self, principal: Principal, document: UUID) -> parent_result.CommittedResult | None:
         with self._engine.begin() as connection:
             family = principal.family_id
