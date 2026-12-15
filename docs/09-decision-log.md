@@ -6,6 +6,19 @@ ID (`DEC-I<number>-<slug>`), date, owner and issue/PR links. In a few sentences 
 problem, alternatives, choice, reason and consequences. Supersede by ID;
 never rewrite an earlier decision.
 
+Start each record with `# DEC-I<number>-<slug> — <title>`, matching the file
+name, then `YYYY-MM-DD · Owner · [#issue](...)` with a link to the matching
+GitHub issue or a related PR. Use lowercase words separated by hyphens for the
+slug. Keep one decision per file. New or materially changed records require
+human review.
+
+Generate the local index from the repository root with
+`uv run --locked python -m tools.decision_index > docs/decision-index.md`.
+The generated file is ignored by Git. It links to both individual records and
+the unchanged historical headings below. Run
+`uv run --locked python -m tools.decision_index --check` to validate without
+writing an index.
+
 ## Historical decisions
 
 ### DEC-043 — Trigger independent review from verified CI evidence

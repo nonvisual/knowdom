@@ -331,7 +331,8 @@ def test_evidence(steps: list[dict[str, object]], raw: str, job_name: str,
 def scope_check(patches: list[dict[str, object]]) -> None:
     paths = {text(path) for file in patches for path in (file["filename"], file.get("previous_filename"))
              if path is not None}
-    require("docs/09-decision-log.md" not in paths, "Decision-log changes require human review.")
+    require(not any(path in {"docs/09-decision-log.md", "docs/decisions"} or path.startswith("docs/decisions/")
+                    for path in paths), "Decision-log changes require human review.")
     require(not paths.intersection({
         ".github/workflows/verification.yml", "backend/app/verification.py", "tools/python_tests.py",
         "tools/review_controller.py", "tools/review_evidence.py", "tools/reviewer_adapter.py",
