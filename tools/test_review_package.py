@@ -4,8 +4,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from itertools import product
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.review_evidence import TEST_GROUPS
 from tools.review_package import (
@@ -15,6 +18,7 @@ from tools.review_package import (
     HUMAN_REVIEW,
     ChangedFile,
     MarkdownSections,
+    main,
     risk_tier,
 )
 from tools.reviewer_adapter import API, URL
@@ -59,16 +63,7 @@ if args[0] == 'api':
 else:
     assert args == routes['pr_command']
     path = 'pr_view'
-changed = Path(__file__).with_name('changed')
-if path == '/pulls/17' and changed.exists():
-    path = 'new_pull'
 print(json.dumps(routes[path]))
-if 'new_pull' in routes and path == routes['move_during']:
-    seen = Path(__file__).with_name('artifact_seen')
-    if path == 'pr_view' or seen.exists():
-        changed.touch()
-    else:
-        seen.touch()
 """
 
 
@@ -109,6 +104,40 @@ class ReviewPackageTest(unittest.TestCase):
         })
 
     def cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        argv = ["--pr", "17", "--head", HEAD, *args]
+        move_during = self.routes.get("move_during")
+        reads_before_move = 2 if move_during == ARTIFACTS else 1
+
+        def fake_command(
+            command: list[str], _cwd: Path, _env: dict[str, str], _limit: int, *, timeout: int,
+        ) -> str:
+            nonlocal reads_before_move
+            self.assertEqual(command[0], "gh")
+            if command[1:] == self.routes["pr_command"]:
+                path = "pr_view"
+            else:
+                self.assertEqual(command[1], "api")
+                self.assertTrue(command[8].startswith(API))
+                path = command[8].removeprefix(API)
+            if path == "/pulls/17" and reads_before_move == 0:
+                path = "new_pull"
+            if path == move_during and reads_before_move:
+                reads_before_move -= 1
+            self.assertIn(path, self.routes)
+            return json.dumps(self.routes[path])
+
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            patch("sys.argv", ["tools.review_package", *argv]),
+            patch("tools.review_package.command", new=fake_command),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            returncode = main()
+        self.assertFalse(Path("UNTRUSTED").exists())
+        return subprocess.CompletedProcess(argv, returncode, stdout.getvalue(), stderr.getvalue())
+
+    def cli_subprocess(self, *args: str) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir = Path(tmp)
             script = bin_dir / "gh"
@@ -134,7 +163,7 @@ class ReviewPackageTest(unittest.TestCase):
         )
 
     def test_cli_exports_validated_ci_and_review_delta(self) -> None:
-        result = self.cli("--previous-comment", "7744501240")
+        result = self.cli_subprocess("--previous-comment", "7744501240")
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
         self.assertEqual({key: data[key] for key in REQUEST}, REQUEST)
