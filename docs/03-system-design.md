@@ -280,7 +280,7 @@ the bounds, never remove the validator.
 knowledom/
 ├── AGENTS.md                    # agent law (read first)
 ├── README.md
-├── docs/                        # 01..08 + reviews/, this file is 03
+├── docs/                        # product, architecture and verification
 ├── backend/
 │   ├── pyproject.toml           # uv-managed
 │   ├── corpus/                  # injection + dispute + golden-sample DATA
@@ -580,7 +580,7 @@ step-by-step explanation. Attempt recorded with phase; FSRS rating emitted; econ
 grant computed from the active validated RewardPolicy (never by the model, never by
 the client).
 
-### Parent signals and weekly digest (F-007, F-032; F-003 later)
+### Parent signals and weekly digest (F-007, F-032)
 
 The MVP parent surface has *intervention signals* with concrete suggested actions
 when something is off: broken ingestion streak, mission
@@ -591,10 +591,8 @@ loop — and rendered through i18n templates in both locales. The loop's own hea
 a signal: if the parent stops photographing, the app says so instead of dying
 silently.
 
-The F-003 weak-topics dashboard, including LLM-proposed weak-topic identification,
-is deferred. Any future model proposal must be validated against confirmed gaps
-and practice history; MVP mission scheduling continues to use deterministic topic
-records without a dashboard.
+The [F-003 dashboard](18-parent-dashboard.md) gives parents advice based on
+verified practice records. Its summaries never drive scheduling or alerts.
 
 The weekly digest (F-032) is an async job that assembles a structured snapshot of the
 week (mastery deltas, default and extra missions completed separately, distinct

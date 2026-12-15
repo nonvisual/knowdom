@@ -115,40 +115,13 @@ was correct; that confirmed topic drives review rather than generic placement.
   Exercise/verdict/dispute properties, injection corpus and remediation,
   PIN lockout and auth/family isolation, idempotent
   starts/submits/grants, no unconfirmed gap, duplicate/EXIF/received-byte
-  handling, seven-day stalled expiry, 24-hour purge and erasure racing a
+  handling, one-hour stalled expiry, purge and erasure racing a
   running job have executable tests. Demonstrate the waiting state and
   retake before upload when a synthetic identifier appears. The complete
   `--flow F-001` (including incomplete drafts and crop/mask) exits M2.
 
-**M1 implementation handoff (ordered issue-sized slices, not tickets yet):**
-
-1. Establish the reviewed taxonomy subset, `m1-a4-single-error` fixture,
-   typed photo/document/draft/receipt/mission/attempt/ledger contracts and
-   deterministic fake extraction output; specify configured OpenAI and fake
-   provider adapters plus local-only mail transport. Prove schema, topic
-   and fixture consistency without claiming a runnable user journey.
-2. Deliver parent auth/consent, identifier-free capture/preview/retake,
-   on-device and server EXIF removal, temporary upload, extraction worker,
-   idempotency, expiry, erasure and family isolation. Verify synthetic upload,
-   duplicate and erasure races against the contracts from slice 1.
-3. Deliver complete-draft review, parent confirmation, gap/receipt persistence
-   and rejection/retake paths. Verify no unconfirmed mission or mastery and
-   that a discarded artifact has no confirmation receipt.
-4. Deliver 12 distinct verified exercises from the confirmed topic, the
-   topic-block scheduler, kid PIN/waiting state, runner, verdict/retry/dispute
-   and bounded committed reward. Verify deterministic core and persistence
-   independently.
-5. Connect parent result to the confirmed document; start all services
-   locally with the fake adapter and inspectable local mail, then run the
-   integrated browser journey, properties, exercise/TLC gates and
-   independently recorded UI journey for the M1 **checkpoint**, not for
-   each preceding slice. Separately prove the live OpenAI adapter against
-   an identifier-free synthetic photo after EU-route verification.
-
-Before creating implementation issues, pin API/data contracts and fixture
-bytes, choose issue boundaries with the issue planner under docs/11, and
-map each issue to its own focused proof. Do not mark the milestone complete
-from isolated slice tests or waive its integrated exit gate.
+The [original handoff](14-m1-first-photo-contracts.md) is archived. Isolated
+slice tests do not replace the integrated exit gate.
 
 ## M2 — Realistic schoolwork still produces trustworthy practice
 
@@ -276,6 +249,7 @@ synthetic-only checkpoint or fake provider satisfies that gate.
 
 | Full MVP by | Feature IDs | Earlier slice / completion boundary |
 | --- | --- | --- |
+| [Dashboard stages 1–4](18-parent-dashboard.md) | F-003 | Session results through advice; no assignment to a numbered milestone yet. |
 | M1 | F-014, F-025, F-026, F-027, F-028 | First-photo verdict/dispute, reviewed taxonomy and retention gates work with synthetic evidence; F-027 additionally needs verified EU routing and a live OpenAI synthetic-image smoke test. |
 | M2 | F-002, F-008, F-010, F-013, F-020, F-021 | M1's review, PIN and numeric template slice expands to incomplete/multi-page review, recovery, answer types and vetted templates. |
 | M3 | F-009, F-011, F-012, F-015, F-022, F-023, F-024, F-030 | M1 implements erasure, ledger/cap and targeted mission; M3 proves Postgres extraction/erasure races, concurrent starts, retry submissions and the shared atomic cap across extra missions. |
@@ -289,7 +263,7 @@ whole-document quality evidence and legal review. F-024's M1 ledger proof is not
 Postgres cross-mission atomic-cap proof. The pilot gate remains separate
 even after full MVP acceptance. This accounts for every **MVP** and **Stub**
 ID in docs/02. Its **Later**
-IDs (F-003/F-004/F-006/F-018/F-031/F-042/F-044/F-045) remain outside
+IDs (F-004/F-006/F-018/F-031/F-042/F-044/F-045) remain outside
 the milestones. Each future issue should name its F-IDs, the photo-to-result
 journey it advances, and criterion-to-proof mapping; follow
 [docs/11](11-autonomous-development.md) for issue planning and review.

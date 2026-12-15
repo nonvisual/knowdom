@@ -45,13 +45,4 @@ unresolved mistake after retry means Again; otherwise any retry means Hard;
 otherwise Good. Replay those daily ratings with FSRS to find due skills.
 The day boundary is Europe/Berlin. No model assigns a grade or reward.
 
-**Later:** investigate LLM diagnosis of which exercises are difficult and
-why, using evidence from attempts. No diagnosis or adaptive weighting is
-part of this version.
-
-## Verification change
-
-The original M1 contract pinned exactly three nodes and required A4 to be
-last. That would reject A6, which depends on A4. The Tier 3 change pins all
-six nodes and every prerequisite edge, and checks their topological order.
-The original A4 fixture and its answer remain pinned.
+For planned parent results and advice, see the [dashboard](18-parent-dashboard.md).
