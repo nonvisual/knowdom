@@ -1,11 +1,44 @@
+.numeric-runner {
+  min-width: 0;
+  padding: clamp(1rem, 5vw, 2rem);
+  border: 1px solid var(--kd-color-border);
+  border-radius: var(--kd-radius-panel);
+  background: var(--kd-color-surface-raised);
+}
+
+.numeric-runner h1,
+.numeric-runner p {
+  margin: 0;
+}
+
+.numeric-runner h1:not(.kd-display-heading) {
+  font: 700 1.35rem/1.2 var(--kd-font-display);
+}
+
+.numeric-exercise {
+  display: grid;
+  place-items: center;
+  padding: var(--kd-space-4);
+  border-radius: var(--kd-radius-control);
+  background: var(--kd-color-primary-subtle);
+}
+
 .numeric-calculation {
-  justify-self: start;
-  width: max-content;
-  padding-inline-start: 1.5em;
+  padding-inline-start: 1.15em;
   border-bottom: 2px solid currentColor;
-  font-size: 1.5rem;
+  max-width: 100%;
+  font-size: clamp(1.35rem, 5.6vw, 2.45rem);
+  line-height: 1.25;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
   text-align: end;
+}
+
+.numeric-calculation:not(:has(div)) {
+  padding: 0;
+  border: 0;
+  text-align: center;
 }
 
 .numeric-calculation div {
@@ -14,19 +47,36 @@
 
 .numeric-calculation span {
   position: absolute;
-  inset-inline-start: -1.5em;
+  inset-inline-start: -1.15em;
+}
+
+.mission-completion {
+  text-align: center;
+}
+
+.completion-coins {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--kd-space-3);
+}
+
+.completion-coin {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  padding: var(--kd-space-3);
+  border: 1px solid var(--kd-color-border);
+  border-radius: var(--kd-radius-control);
+  background: var(--kd-color-notice-surface);
 }
 
 .numeric-reward {
-  font-size: 1.5rem;
-  font-weight: 700;
   animation: numeric-coin-reward 420ms ease-out;
 }
 
 @keyframes numeric-coin-reward {
   from {
-    opacity: 0;
-    transform: translateY(0.5rem) scale(0.9);
+    transform: translateY(0.35rem) scale(0.96);
   }
 }
 

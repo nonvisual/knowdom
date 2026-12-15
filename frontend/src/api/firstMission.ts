@@ -24,10 +24,10 @@ const practice = z.object({
 });
 const treasury = z.object({ balance: z.int().nonnegative() });
 
-export async function readKidHome() {
+export async function readKidHome(signal: AbortSignal) {
   const [view, funds] = await Promise.all([
-    request("/api/v1/kid/practice").then((value) => practice.parse(value)),
-    request("/api/v1/kid/treasury").then((value) => treasury.parse(value)),
+    request("/api/v1/kid/practice", { signal }).then((value) => practice.parse(value)),
+    request("/api/v1/kid/treasury", { signal }).then((value) => treasury.parse(value)),
   ]);
   return { ...view, balance: funds.balance };
 }
@@ -46,8 +46,6 @@ export async function startPractice() {
     method: "POST",
     headers,
   }));
-  clearPendingStart();
+  if (sessionStorage.getItem(pendingStart) === key) clearPendingStart();
   return result;
 }
-
-export type KidHomeView = Awaited<ReturnType<typeof readKidHome>>;

@@ -104,6 +104,7 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   await expect(kid.getByRole("progressbar")).toHaveCount(0);
   const firstProblems = await finishPerfectPractice(kid);
   await expect(kid.getByText("Coins earned: 15")).toBeVisible();
+  await expect(kid.getByText("Coins in your kingdom: 115")).toBeVisible();
   await expect(kid.getByText(/This was new work: 10 coins/)).toBeVisible();
   const again = kid.getByRole("button", { name: "Practise again" });
   await expect(again).toBeVisible();
@@ -113,6 +114,7 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   expect(secondProblems).toHaveLength(12);
   expect(secondProblems.every((problem) => !firstProblems.includes(problem))).toBe(true);
   await expect(kid.getByText("Coins earned: 8")).toBeVisible();
+  await expect(kid.getByText("Coins in your kingdom: 123")).toBeVisible();
   await expect(kid.getByText(/This was review: 5 coins/)).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-complete.png") });
   await kid.getByRole("button", { name: "Back to the kingdom" }).click();

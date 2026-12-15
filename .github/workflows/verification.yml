@@ -57,8 +57,8 @@ jobs:
       - run: uv run --locked knowdom check-fixtures fast
         if: ${{ !cancelled() && steps.check-python.outcome == 'success' && steps.check-frontend.outcome == 'success' }}
 
-  tests:
-    name: Tests
+  core-tests:
+    name: Non-browser tests
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -82,12 +82,35 @@ jobs:
         if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.frontend.outcome == 'success' }}
       - run: uv run --locked knowdom test-postgres
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+
+  browser-progress:
+    name: Browser tests (progress and smoke)
+    runs-on: ubuntu-24.04
+    env:
+      BROWSER_GROUP: progress-and-smoke
+    # Balance groups using CI step timings; F-003 takes about 45 seconds by itself.
+    steps: &browser-steps
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: '0.13.15'
+      - run: uv sync --locked
+        id: python
+      - run: npm ci --prefix frontend
+        id: frontend
       - run: npm --prefix frontend exec --offline -- playwright install --with-deps chromium
         id: chromium
         if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
       - run: uv run --locked knowdom e2e --flow F-029
         id: locale-flow
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'review-and-login' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Check that F-029 produced all visual evidence
         if: ${{ !cancelled() && steps.locale-flow.outcome == 'success' }}
         shell: bash
@@ -99,17 +122,17 @@ jobs:
             fi
           done
       - name: Retain F-029 Playwright recording and screenshots
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'review-and-login' && steps.chromium.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: F-029-playwright-${{ github.event.pull_request.head.sha || github.sha }}
           path: frontend/test-results/F-029/
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow smoke
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'progress-and-smoke' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - run: uv run --locked knowdom e2e --flow F-001
         id: worksheet-flow
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'onboarding-and-missions' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain F-001 photo approval recording and screenshots
         if: ${{ !cancelled() && steps.worksheet-flow.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -121,7 +144,7 @@ jobs:
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-002
         id: worksheet-review-flow
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'review-and-login' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain F-002 worksheet review recording and screenshots
         if: ${{ !cancelled() && steps.worksheet-review-flow.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -133,7 +156,7 @@ jobs:
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-003
         id: parent-results-flow
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'progress-and-smoke' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain F-003 parent dashboard recording and screenshots
         if: ${{ !cancelled() && steps.parent-results-flow.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -145,7 +168,7 @@ jobs:
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-005
         id: onboarding-flow
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'onboarding-and-missions' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Check that F-005 produced all visual evidence
         if: ${{ !cancelled() && steps.onboarding-flow.outcome == 'success' }}
         shell: bash
@@ -167,7 +190,7 @@ jobs:
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-010
         id: kid-login-flow
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'review-and-login' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain F-010 recording and screenshots
         if: ${{ !cancelled() && steps.kid-login-flow.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -179,7 +202,7 @@ jobs:
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-012
         id: first-mission-flow
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'onboarding-and-missions' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain F-012 first mission recording and screenshots
         if: ${{ !cancelled() && steps.first-mission-flow.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -191,7 +214,7 @@ jobs:
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-013
         id: numeric-runner-flow
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'review-and-login' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain F-013 numeric runner recording and screenshots
         if: ${{ !cancelled() && steps.numeric-runner-flow.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -203,7 +226,7 @@ jobs:
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-014
         id: verdict-report-flow
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'onboarding-and-missions' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain F-014 verdict report recording and screenshots
         if: ${{ !cancelled() && steps.verdict-report-flow.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -214,9 +237,9 @@ jobs:
             frontend/test-results/F-014/**/*.webm
           if-no-files-found: error
       - run: uv run --locked knowdom check-fixtures browser
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'progress-and-smoke' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
       - name: Retain synthetic browser smoke and deliberate-failure evidence
-        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && env.BROWSER_GROUP == 'progress-and-smoke' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: browser-harness-${{ github.event.pull_request.head.sha || github.sha }}
@@ -224,6 +247,34 @@ jobs:
             frontend/test-results/smoke*/
             frontend/playwright-report/smoke*/
           if-no-files-found: error
+
+  browser-review:
+    name: Browser tests (review and login)
+    runs-on: ubuntu-24.04
+    env:
+      BROWSER_GROUP: review-and-login
+    steps: *browser-steps
+
+  browser-missions:
+    name: Browser tests (onboarding and missions)
+    runs-on: ubuntu-24.04
+    env:
+      BROWSER_GROUP: onboarding-and-missions
+    steps: *browser-steps
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    needs: [core-tests, browser-progress, browser-review, browser-missions]
+    if: ${{ always() }}
+    steps:
+      - name: Require all test jobs to pass
+        shell: bash
+        env:
+          TEST_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$TEST_RESULTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$TEST_RESULTS"
 
   tlc:
     name: Artifact lifecycle model

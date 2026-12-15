@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools import reviewer_adapter as adapter
+from tools.review_evidence import TEST_GROUPS
 
 TARGET = adapter.Request(pr=17, head="a" * 64, run=81, attempt=2)
 BASE = "b" * 64
@@ -74,6 +75,8 @@ class ReviewerAdapterTests(unittest.TestCase):
         self.job: dict[str, object] = {
             "name": "Tests", "head_sha": TARGET["head"], "id": 501, "conclusion": "success", "steps": self.steps,
         }
+        self.groups: list[dict[str, object]] = []
+        self.group_logs: dict[str, str] = {}
         self.issue_body = "Scope must be checked against [the spec](docs/scope.md#behavior)."
         self.sources = {"tools/test_scope.py": UNIT_SOURCE, "docs/scope.md": "Scope spec: ordinary input is allowed.",
                         "backend/app/test_scope.py": PYTEST_SOURCE}
@@ -154,9 +157,11 @@ class ReviewerAdapterTests(unittest.TestCase):
             case ["gh", "api", "repos/nonvisual/knowdom/actions/runs/81/attempts/2"]:
                 return json.dumps(self.attempt)
             case ["gh", "api", "repos/nonvisual/knowdom/actions/runs/81/attempts/2/jobs?per_page=100"]:
-                return json.dumps({"total_count": 1, "jobs": [self.job]})
+                return json.dumps({"total_count": 1 + len(self.groups), "jobs": [self.job, *self.groups]})
             case ["gh", "run", "view", "81", "-R", adapter.REPO, "--attempt", "2", "--job", "501", "--log"]:
                 return self.logs
+            case ["gh", "run", "view", "81", "-R", adapter.REPO, "--attempt", "2", "--job", job_id, "--log"]:
+                return self.group_logs[job_id]
             case _:
                 self.fail(f"Unexpected command: {args}")
 
@@ -183,6 +188,27 @@ class ReviewerAdapterTests(unittest.TestCase):
         self.assertEqual(packet["named_test_evidence"], [
             {"runner": "unittest", "id": UNIT, "step": adapter.TEST, "path": "tools/test_scope.py", "outcome": "ok"},
         ])
+
+    def test_117_requires_successful_steps_and_logs_from_each_parallel_test_job(self) -> None:
+        for job_id, (name, commands) in enumerate(TEST_GROUPS.items(), start=502):
+            step_names = {f"{adapter.TEST_STEP}{command}" for command in commands}
+            steps = [step for step in self.steps if step["name"] in step_names]
+            self.groups.append(self.job | {"name": name, "id": job_id, "steps": steps})
+            self.group_logs[str(job_id)] = "\n".join(
+                line.replace("Tests\t", f"{name}\t", 1)
+                for line in self.logs.splitlines() if line.split("\t")[1] in step_names
+            )
+        self.job["steps"] = []
+        self.assertEqual(json.loads(self.invoke()[1])["verdict"], "APPROVE")
+        with patch.dict(self.groups[-1], {"head_sha": OLD_HEAD}):
+            self.assertEqual(json.loads(self.invoke()[1])["verdict"], "NEEDS_HUMAN_REVIEW")
+        with patch.dict(self.groups[-1], {"steps": []}):
+            self.assertEqual(json.loads(self.invoke()[1])["verdict"], "NEEDS_HUMAN_REVIEW")
+        with patch.dict(self.group_logs, {str(self.groups[-1]["id"]): self.logs}):
+            self.assertEqual(json.loads(self.invoke()[1])["verdict"], "NEEDS_HUMAN_REVIEW")
+        self.groups.pop()
+        self.assertEqual(json.loads(self.invoke()[1])["verdict"], "NEEDS_HUMAN_REVIEW")
+        self.assertEqual(self.model_calls, 1)
 
     def test_117_escapes_malformed_or_truncated_model_output(self) -> None:
         for response in (events(reason="length"), events(head=OLD_HEAD), events().splitlines()[1],
