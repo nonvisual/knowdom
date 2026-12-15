@@ -4,12 +4,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from itertools import product
 from pathlib import Path
 
 from tools.review_evidence import TEST_GROUPS
 from tools.review_package import (
     CRITERIA,
     FIELDS,
+    FINDINGS,
+    HUMAN_REVIEW,
     ChangedFile,
     MarkdownSections,
     risk_tier,
@@ -236,6 +239,33 @@ class ReviewPackageTest(unittest.TestCase):
         self.assertEqual(package["previous_review"]["findings"], findings)
         self.assertIsNone(package["previous_review"]["human_review"])
 
+    def test_cli_extracts_wrapped_sections_and_stops_at_indented_peer_headings(self) -> None:
+        issue = self.routes["/issues/123"]
+        assert isinstance(issue, dict)
+        issue["body"] = "  ##\tAcceptance criteria ###\n- Actual criteria.\n   ##  Notes ##\nNot a criterion."
+        findings = f"    Original indentation and trailing spaces.  \n\n   ####\tRefresh ###\n{FINDING}"
+        self.controller_comment(
+            PREVIOUS, PREVIOUS,
+            f" ###\tFindings ###\n{findings}\n   ### Verification ##\nPASS\n"
+            "  ###  Human review #\nMaintainer needed.\n   ##\tFollow-up ###\nNot an escalation.",
+        )
+        result = self.cli("--previous-comment", "7744501240")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        package = json.loads(result.stdout)
+        self.assertEqual(package["issue"]["acceptance_criteria"], "- Actual criteria.")
+        self.assertEqual(package["previous_review"]["findings"], findings)
+        self.assertEqual(package["previous_review"]["human_review"], "Maintainer needed.")
+
+    def test_cli_rejects_repeated_findings_instead_of_dropping_blockers(self) -> None:
+        self.controller_comment(
+            PREVIOUS, PREVIOUS,
+            "### Findings\nNone.\n   ###\tFindings ###\n- A blocker.\n### Human review\nRequired.",
+        )
+        result = self.cli("--previous-comment", "7744501240")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("ambiguous repeated section marker; read the source text", result.stderr)
+
     def test_cli_requires_exact_green_ci_and_complete_current_files(self) -> None:
         original = self.routes.copy()
         fixture = Fixture()
@@ -293,9 +323,27 @@ class ReviewPackageTest(unittest.TestCase):
             ("Acceptance: Preserve checks.", "Preserve checks."),
             ("**Acceptance criteria:**\n- verify CI.\n### Notes\nOther.", "- verify CI."),
             ("```inline` is not a fence\n    ~~~\n## Acceptance criteria\n- verify CI.", "- verify CI."),
+            ("   ##\tAcceptance: Preserve checks. ###\n- And CI.\n  ## Notes", "Preserve checks.\n- And CI."),
         ):
             with self.subTest(body=body):
-                self.assertEqual(MarkdownSections(body).section(CRITERIA), expected)
+                self.assertEqual(MarkdownSections(body).section(CRITERIA, plain=True), expected)
+
+    def test_atx_variants_apply_to_all_markers_and_section_boundaries(self) -> None:
+        markers = (("Acceptance criteria", CRITERIA), ("Findings", FINDINGS), ("Human review", HUMAN_REVIEW))
+        for (title, marker), indent, level, sep, suffix in product(
+            markers, range(4), range(1, 7), (" ", "  ", "\t"), ("", " ### \t"),
+        ):
+            with self.subTest(title=title, indent=indent, level=level, sep=sep, suffix=suffix):
+                opening = f"{' ' * indent}{'#' * level}{sep}{title}{suffix}"
+                ending = f"{' ' * indent}{'#' * level}{sep}Other section{suffix}"
+                self.assertEqual(MarkdownSections(f"{opening}\n- Keep.\n{ending}\n- Exclude.").section(marker), "- Keep.")
+
+    def test_atx_invalid_marker_lines_and_boundaries_remain_literal(self) -> None:
+        for invalid in ("    ### Findings", "\t### Findings", "####### Findings", "###Findings", "### Findings###"):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(MarkdownSections(f"{invalid}\n- Example.").section(FINDINGS))
+        body = "### Findings\n    ### Indented code\n####### Seven\n###No space\n   ##\t###\nExclude."
+        self.assertEqual(MarkdownSections(body).section(FINDINGS), "    ### Indented code\n####### Seven\n###No space")
 
     def test_reserved_paths_are_tier_three_in_both_slots_of_a_rename(self) -> None:
         for path in (

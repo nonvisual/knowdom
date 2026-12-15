@@ -58,10 +58,18 @@ The versioned JSON contains:
   Skipped steps remain marked skipped. The exporter does not read the logs
   or certify the contents of the archives.
 
-Extraction is limited to plain report markers and ATX headings (`#` syntax)
-on bounded issue (32,000 bytes) and review (64,000 bytes) text. It is not a
-full Markdown renderer and does not interpret list or quote containers or
-HTML. Top-level fences may start with up to three spaces and at least three
+Extraction is limited to the supported plain markers and top-level ATX
+headings on bounded issue (32,000 bytes) and review (64,000 bytes) text.
+Section starts and boundaries use the same heading syntax: up to three
+leading spaces, one to six `#` characters, then spaces or tabs (or end of
+line). Whitespace-separated closing hashes are optional. A section keeps
+its nested headings and ends at the next heading of the same or higher
+level. If a section marker appears more than once, the exporter fails
+without JSON rather than dropping a section; read the source text.
+
+The exporter is not a full Markdown renderer and does not interpret list or
+quote containers, HTML, or Setext headings. Top-level fences may start with
+up to three spaces and at least three
 backticks or tildes. Only a fence of the same character and at least the
 opening length, followed by whitespace alone, closes it. An unclosed fence
 treats the rest of the text as literal. Fenced text is ignored when finding

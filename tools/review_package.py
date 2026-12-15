@@ -35,13 +35,13 @@ COMPARE_FIELDS = (
     "files: [.files[] | {filename, previous_filename, status}]}"
 )
 CRITERIA = re.compile(
-    r"(?im)^(?:#{1,6}[ \t]+)?(?:\*\*)?Acceptance(?: criteria)?(?:[ \t]*:(?:\*\*)?[ \t]*|(?:\*\*)?[ \t]*$)"
+    r"(?im)^(?:\*\*)?Acceptance(?: criteria)?(?:[ \t]*:(?:\*\*)?[ \t]*|(?:\*\*)?[ \t]*$)"
 )
-HEADING = re.compile(r"(?m)^(#{1,6})(?:[ \t]+|$)")
+ATX_HEADING = re.compile(r"(?m)^ {0,3}(#{1,6})(?=[ \t]|$)([^\n]*)$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 REVIEWED_HEAD = re.compile(r"(?m)^(?:\*\*)?Reviewed head:(?:\*\*)? `([a-f0-9]{40}(?:[a-f0-9]{24})?)`")
-FINDINGS = re.compile(r"(?im)^#{1,6} Findings[ \t]*$")
-HUMAN_REVIEW = re.compile(r"(?im)^#{1,6} Human review[ \t]*$")
+FINDINGS = re.compile(r"(?i)^Findings[ \t]*$")
+HUMAN_REVIEW = re.compile(r"(?i)^Human review[ \t]*$")
 RESERVED_DIRS = (
     ".github", "tools", "docs/decisions", "specs", "backend/app/migrations", "backend/app/taxonomy",
     "backend/app/core/economy", "backend/app/services/verification",
@@ -105,15 +105,25 @@ class MarkdownSections:
     def __init__(self, body: str) -> None:
         self.body = body.replace("\r\n", "\n").replace("\r", "\n")
         self.prose = mask_fences(self.body)
+        self.headings = list(ATX_HEADING.finditer(self.prose))
 
-    def section(self, marker: re.Pattern[str]) -> str | None:
-        match = marker.search(self.prose)
-        if not match:
+    def section(self, marker: re.Pattern[str], *, plain: bool = False) -> str | None:
+        starts = []
+        for heading in self.headings:
+            raw = heading[2].rstrip(" \t")
+            prefix = raw.rstrip("#")
+            title = prefix.rstrip(" \t") if prefix != raw and prefix.endswith((" ", "\t")) else heading[2]
+            title = title.lstrip(" \t")
+            if match := marker.match(title):
+                starts.append((heading.end(), len(heading[1]), title[match.end():]))
+        if plain:
+            starts.extend((match.end(), 6, "") for match in marker.finditer(self.prose))
+        require(len(starts) <= 1, "ambiguous repeated section marker; read the source text")
+        if not starts:
             return None
-        heading = HEADING.match(match[0])
-        level = len(heading[1]) if heading else 6
-        end = next((peer.start() for peer in HEADING.finditer(self.prose, match.end()) if len(peer[1]) <= level), None)
-        lines = self.body[match.end():end].split("\n")
+        start, level, inline = starts[0]
+        end = next((peer.start() for peer in self.headings if peer.start() >= start and len(peer[1]) <= level), None)
+        lines = (inline + self.body[start:end]).split("\n")
         first, last = 0, len(lines)
         while first < last and not lines[first].strip(" \t"):
             first += 1
@@ -172,7 +182,8 @@ def intent(gh: GitHub, pull: Pull) -> tuple[dict[str, object], int, int]:
     markdown = MarkdownSections(bounded("" if row.get("body") is None else row["body"], 32_000, "issue body"))
     issue_context = {
         "number": issue, "url": url, "title": bounded(row.get("title"), 1024, "issue title"),
-        "updated_at": row.get("updated_at"), "acceptance_criteria": markdown.section(CRITERIA), "body": markdown.body,
+        "updated_at": row.get("updated_at"), "acceptance_criteria": markdown.section(CRITERIA, plain=True),
+        "body": markdown.body,
     }
     changed_lines = number(pr.get("additions"), zero=True) + number(pr.get("deletions"), zero=True)
     return issue_context, number(pr.get("changedFiles"), zero=True), changed_lines
