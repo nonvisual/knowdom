@@ -4,7 +4,8 @@ from datetime import date
 from typing import Literal
 from uuid import UUID
 
-from app.core.arithmetic import Operation, PracticeTopic
+from app.core.arithmetic import Layout, Operation, PracticeTopic
+from app.core.progress_band import TaskBand, task_band
 
 Language = Literal["de", "en"]
 Kind = Literal[
@@ -19,8 +20,8 @@ class Exercise:
     mission: UUID
     day: date
     hour: int
-    operation: Operation
-    topic: PracticeTopic
+    operation: Operation | None
+    topic: PracticeTopic | None
     position: int
     length: int
     answer: str
@@ -28,6 +29,8 @@ class Exercise:
     first: bool
     solved: bool
     active_ms: int | None
+    layout: Layout | None
+    operands: list[int] | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -41,12 +44,14 @@ class Observation:
     previous: int | None = None
     previous_total: int | None = None
     previous_sessions: int | None = None
+    band: TaskBand | None = None
 
 
 @dataclass(frozen=True)
 class Progress:
     updating: bool
     observations: list[Observation]
+    through_practice_date: date | None
 
 
 def _sessions(items: list[Exercise]) -> int:
@@ -54,7 +59,7 @@ def _sessions(items: list[Exercise]) -> int:
 
 
 def _compare(
-    before: list[Exercise], after: list[Exercise], up: Kind, down: Kind,
+    before: list[Exercise], after: list[Exercise], up: Kind, down: Kind, band: TaskBand,
 ) -> list[Observation]:
     if min(len(before), len(after)) < 10 or min(_sessions(before), _sessions(after)) < 3:
         return []
@@ -67,6 +72,7 @@ def _compare(
         kind=up if gap > 0 else down, operation=after[0].operation, topic_id=after[0].topic,
         count=new, total=len(after), sessions=_sessions(after),
         previous=old, previous_total=len(before), previous_sessions=_sessions(before),
+        band=band,
     )]
 
 
@@ -98,12 +104,14 @@ def observations(items: list[Exercise]) -> list[Observation]:
 
     solved = sum(item.solved for item in items)
     add("solved" if solved else "finished", solved or len(items), len(items), items)
-    operations: dict[Operation, list[Exercise]] = defaultdict(list)
-    topics: dict[tuple[Operation, PracticeTopic], list[Exercise]] = defaultdict(list)
+    operations: dict[Operation | None, list[Exercise]] = defaultdict(list)
+    bands: dict[tuple[Operation | None, PracticeTopic | None, TaskBand], list[Exercise]] = defaultdict(list)
     starts: dict[UUID, Exercise] = {}
     for item in items:
         operations[item.operation].append(item)
-        topics[item.operation, item.topic].append(item)
+        band = task_band(item.operation, item.topic, item.layout, item.operands)
+        if band is not None:
+            bands[item.operation, item.topic, band].append(item)
         starts[item.mission] = item
     for operation, group in operations.items():
         first = sum(e.first for e in group)
@@ -120,16 +128,16 @@ def observations(items: list[Exercise]) -> list[Observation]:
             if len(matches) >= 3 and _sessions(matches) >= 2:
                 add(kind, len(matches), len(group), matches, operation)
 
-    for group in topics.values():
+    for (_, _, band), group in bands.items():
         missions = list(dict.fromkeys(e.mission for e in group))
         earlier = set(missions[:len(missions) // 2])
         result.extend(_compare([e for e in group if e.mission in earlier],
-                               [e for e in group if e.mission not in earlier], "improved", "declined"))
+                               [e for e in group if e.mission not in earlier], "improved", "declined", band))
         start = [e for e in group if e.position <= e.length // 2]
         end = [e for e in group if e.position > (e.length + 1) // 2]
         paired = {e.mission for e in start} & {e.mission for e in end}
         result.extend(_compare([e for e in start if e.mission in paired],
-                               [e for e in end if e.mission in paired], "endingUp", "endingDown"))
+                               [e for e in end if e.mission in paired], "endingUp", "endingDown", band))
 
     days = sorted({item.day for item in items})
     streak = longest = 1

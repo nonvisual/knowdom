@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { BrowserContext, Page, TestInfo } from "@playwright/test";
+import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
@@ -252,7 +252,41 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
   expect(await focused()).toBe(true);
   const latest = page.getByRole("heading", { name: "Latest practice" }).locator("..");
   await expect(latest.getByRole("definition")).toHaveText(["10", "1", "1"]);
+  await expect(progress.getByRole("status")).toHaveCount(0);
 
+  let releaseResponse = () => {};
+  const delayed = new Promise<void>((resolve) => { releaseResponse = resolve; });
+  let pendingHeld = false;
+  const hold = async (route: Route) => {
+    const response = await route.fetch();
+    if (response.ok() && (await response.json()).updating === true) {
+      pendingHeld = true;
+      await delayed;
+    }
+    await route.fulfill({ response });
+  };
+  await page.route("**/documents/progress?*", hold);
+  try {
+    await completeSecondPractice(kid);
+    await expect(latest.getByRole("definition")).toHaveText(["12", "0", "0"]);
+    await expect(progress.getByRole("status")).toHaveText("Updating progress…");
+    await expect(initial).toBeVisible();
+    await expect.poll(() => pendingHeld).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("dashboard-cross-context-pending.png") });
+  } finally {
+    releaseResponse();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await writeFile(join(cache, "release-progress"), "");
+  await expect(progress.getByText(/Worth celebrating: 23/)).toBeVisible();
+  await expect(initial).toHaveCount(0);
+  await expect(progress.getByRole("status")).toHaveCount(0);
+  expect(await focused()).toBe(true);
+  expect(navigations).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("dashboard-cross-context-ready.png") });
+}
+
+async function completeSecondPractice(kid: Page) {
   await kid.reload();
   await kid.getByRole("button", { name: "Start practice" }).click();
   const calculation = kid.getByRole("img", { name: /^\d.* \+ \d/ });
@@ -264,39 +298,42 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
     await kid.getByRole("button", { name: "Continue", exact: true }).click();
   }
   await expect(kid.getByText(/^Coins earned: /)).toBeVisible();
-  await expect(latest.getByRole("definition")).toHaveText(["12", "0", "0"]);
-  await expect(progress.getByRole("status")).toHaveText("Updating progress…");
-  await expect(initial).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("dashboard-cross-context-pending.png") });
-  await writeFile(join(cache, "release-progress"), "");
-  await expect(progress.getByText(/Worth celebrating: 23/)).toBeVisible();
-  await expect(initial).toHaveCount(0);
-  await expect(progress.getByRole("status")).toHaveCount(0);
-  expect(await focused()).toBe(true);
-  expect(navigations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("dashboard-cross-context-ready.png") });
 }
 
 async function checkComparisonCopy(page: Page, testInfo: TestInfo) {
-  const comparison = { operation: "addition", previous_total: 30, total: 10, sessions: 3, previous_sessions: 3 };
-  await page.route("**/documents/progress?*", (route) => route.fulfill({
-    json: { updating: false, observations: [
-      { ...comparison, kind: "improved", topic_id: "A4", previous: 15, count: 10 },
-      { ...comparison, kind: "declined", topic_id: "A2", previous: 30, count: 0 },
-    ] },
-  }));
-  for (const [lang, higherTopic, higher, lowerTopic, lower] of [
-    ["en", "Column addition", "Higher first-try success rate", "Mental arithmetic", "Lower first-try success rate"],
+  const legacyComparison = JSON.parse(await readFile(
+    new URL("../../shared/fixtures/f003-legacy-comparison.json", import.meta.url), "utf8",
+  ));
+  const declined = {
+    ...legacyComparison, kind: "declined", previous: 30, previous_total: 30, count: 0,
+    band: { ...legacyComparison.band, feature: "noCarry" },
+  };
+  await page.route("**/documents/progress?*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), observations: [
+      legacyComparison,
+      declined,
+      { ...declined, topic_id: "A2", band: { ...declined.band, layout: "inline" } },
+    ] } });
+  });
+  for (const [lang, columnTopic, higher, mentalTopic, lower, carry, noCarry, digits] of [
+    ["en", "Column addition", "Higher first-try success rate", "Mental arithmetic", "Lower first-try success rate",
+      "With carrying", "Without carrying", "Operand digits: 2, 2"],
     ["de", "Schriftliche Addition", "Höherer Anteil richtiger erster Versuche",
-      "Kopfrechnen", "Niedrigerer Anteil richtiger erster Versuche"],
+      "Kopfrechnen", "Niedrigerer Anteil richtiger erster Versuche", "Mit Übertrag", "Ohne Übertrag",
+      "Stellen der Zahlen: 2, 2"],
   ] as const) {
     await page.goto(`/?lang=${lang}`);
     const progress = page.getByRole("region", { name: /Practice progress|Übungsfortschritt/ });
-    for (const [topic, label, counts] of [[higherTopic, higher, "15/30 → 10/10"], [lowerTopic, lower, "30/30 → 0/10"]]) {
-      const finding = progress.locator("details").filter({ hasText: `${topic}: ${label}` });
-      await finding.locator("summary").click();
-      await expect(finding.locator("p")).toContainText(topic);
-      await expect(finding.locator("p")).toContainText(counts);
+    for (const [topic, band, label, counts] of [[columnTopic, carry, higher, "18/36 → 10/10"],
+      [columnTopic, noCarry, lower, "30/30 → 0/10"], [mentalTopic, noCarry, lower, "30/30 → 0/10"]]) {
+      const summary = progress.locator("summary").filter({ hasText: topic }).filter({ hasText: `${band}: ${label}` });
+      await expect(summary).toContainText(digits);
+      await summary.click();
+      const evidence = summary.locator("..").locator("p");
+      await expect(evidence).toContainText(topic);
+      await expect(evidence).toContainText(band);
+      await expect(evidence).toContainText(counts);
     }
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 1100 });

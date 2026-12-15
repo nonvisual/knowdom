@@ -5,6 +5,27 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** VisionExtraction */
+        VisionExtraction: {
+            /**
+             * Schema Version
+             * @enum {string}
+             */
+            schema_version: "vision-extraction.v1" | "vision-extraction.v2";
+            /** Curriculum Id */
+            curriculum_id: string;
+            /** Taxonomy Version */
+            taxonomy_version: string;
+            /**
+             * Coverage
+             * @enum {string}
+             */
+            coverage: "complete" | "incomplete";
+            /** Items */
+            items: components["schemas"]["ExtractedItem"][];
+            /** Issues */
+            issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
+        };
         /** WorksheetReceipt */
         WorksheetReceipt: {
             /**

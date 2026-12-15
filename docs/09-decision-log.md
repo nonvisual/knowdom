@@ -7,6 +7,17 @@ never rewrite an earlier decision.
 
 ## Decisions
 
+### DEC-040 — Match exercise difficulty before comparing success rates
+
+2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91) · [PR #98](https://github.com/nonvisual/knowdom/pull/98)
+
+For DEC-039, compare exercises across sessions or session halves only when
+operation, topic, layout, operand count and digit lengths match. Match carry,
+borrowing or multiplication regrouping where applicable, and remainder
+presence and quotient length for division. Matching task size alone would
+show more trends but could mistake easier steps for improvement. Expect fewer
+comparisons; retain the sample and rate thresholds in DEC-039.
+
 ### DEC-039 — Let Ollama prioritize verified parent observations
 
 2026-12-15 · Vladimir Fux · [#91](https://github.com/nonvisual/knowdom/issues/91)

@@ -66,10 +66,22 @@ expand each conclusion to see supporting counts, dates or comparisons.
   last available snapshot in that same locale, or `[]`. No eligible practice
   returns `updating: false` and `observations: []`. The open dashboard reads
   new saved results separately and does not wait for the worker before showing them.
+  `through_practice_date` is the practice date of the summary's latest session
+  (or `null` without a snapshot), so the dashboard can label older evidence as
+  updating as soon as it sees a newer completed session.
 - Observations are typed evidence, not generated prose. The dashboard renders
   German or English templates. Comparisons name the topic (`topic_id`) and show
-  first-try counts out of each sample size, with session counts. An increase in
-  rate can occur even when the number of successes drops.
+  the matched task band and first-try counts out of each sample size, with session
+  counts. An increase in rate can occur even when the number of successes drops.
+  For comparisons across sessions or session halves, the operation, topic,
+  layout, number of operands and each operand's digit length must match.
+  Addition, subtraction and multiplication also match whether carrying,
+  borrowing or regrouping is needed; division matches whether there is a
+  remainder and how many digits the quotient has. No comparison uses exercises
+  missing those features. Each side needs at least ten such exercises across
+  three sessions and a change of at least 20 percentage points in the first-try
+  rate. Older column-addition exercises use the topic saved on their mission
+  when the exercise does not carry its own topic.
 - Re-authenticated `POST /api/v1/data/export` includes the family's unexpired
   saved snapshots in `progress`, with mission ID, locale, day, creation time
   and evidence. It does not include pending work. At 30 days (720 hours) from

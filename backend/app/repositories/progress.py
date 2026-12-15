@@ -33,20 +33,22 @@ def read(connection: Connection, family: UUID, kid: UUID, locale: Language, now:
           AND m.practice_date >= (:now AT TIME ZONE 'Europe/Berlin')::date - 29
         ORDER BY m.completed_at DESC, m.id LIMIT 1
         ON CONFLICT (mission_id, locale, day) DO UPDATE SET requested_at = :now
-        RETURNING observations
+        RETURNING observations, (SELECT practice_date FROM public.missions WHERE id = progress.mission_id)
     """), params).one_or_none()
     if row is None:
-        return Progress(updating=False, observations=[])
+        return Progress(updating=False, observations=[], through_practice_date=None)
     if row.observations is not None:
-        return Progress(updating=False, observations=_facts.validate_python(row.observations))
+        return Progress(False, _facts.validate_python(row.observations), row.practice_date)
     previous = connection.execute(text("""
-        SELECT p.observations FROM public.progress p
+        SELECT p.observations, m.practice_date FROM public.progress p
         JOIN public.missions m ON m.id = p.mission_id JOIN public.kids k ON k.id = m.kid_id
         WHERE k.family_id = :family AND k.id = :kid AND p.locale = :locale
           AND p.created_at > :now - interval '720 hours' AND p.observations IS NOT NULL
         ORDER BY m.completed_at DESC, p.day DESC LIMIT 1
-    """), params).scalar_one_or_none()
-    return Progress(updating=True, observations=_facts.validate_python(previous or []))
+    """), params).one_or_none()
+    if previous is None:
+        return Progress(updating=True, observations=[], through_practice_date=None)
+    return Progress(True, _facts.validate_python(previous.observations), previous.practice_date)
 
 
 @dataclass(frozen=True)
@@ -73,11 +75,12 @@ def claim(connection: Connection, now: datetime) -> Refresh | None:
 def exercises(connection: Connection, job: Refresh, now: datetime) -> list[Exercise]:
     rows = connection.execute(text("""
         SELECT m.id, m.practice_date, extract(hour FROM m.started_at AT TIME ZONE 'Europe/Berlin')::int,
-               e.parameters->>'operation', e.parameters->>'topic_id',
+               e.parameters->>'operation', coalesce(e.parameters->>'topic_id', m.topic_id),
                e.ordinal, count(*) OVER (PARTITION BY m.id), a.answer, e.answer_key,
                a.verdict = 'correct', coalesce(b.verdict, a.verdict) = 'correct',
                CASE WHEN a.submitted_at > :now - interval '720 hours'
-                    THEN a.active_ms + CASE WHEN b.id IS NULL THEN 0 ELSE b.active_ms END END
+                    THEN a.active_ms + CASE WHEN b.id IS NULL THEN 0 ELSE b.active_ms END END,
+               e.parameters->>'layout', e.parameters->'operands'
         FROM public.missions target
         JOIN public.missions m ON m.kid_id = target.kid_id AND m.completed_at <= target.completed_at
         JOIN public.mission_exercises e ON e.mission_id = m.id

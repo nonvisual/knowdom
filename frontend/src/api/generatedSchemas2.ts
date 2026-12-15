@@ -195,6 +195,7 @@ export interface Schemas2 {
             previous_total?: number | null;
             /** Previous Sessions */
             previous_sessions?: number | null;
+            band?: components["schemas"]["TaskBand"] | null;
         };
         /** OnboardingRequest */
         OnboardingRequest: {
@@ -359,6 +360,8 @@ export interface Schemas2 {
             updating: boolean;
             /** Observations */
             observations: components["schemas"]["Observation"][];
+            /** Through Practice Date */
+            through_practice_date: string | null;
         };
         /** QueuedPhoto */
         QueuedPhoto: {
@@ -419,6 +422,23 @@ export interface Schemas2 {
             /** Active Ms */
             active_ms?: number | null;
         };
+        /** TaskBand */
+        TaskBand: {
+            /**
+             * Layout
+             * @enum {string}
+             */
+            layout: "inline" | "column";
+            /** Operand Digits */
+            operand_digits: number[];
+            /**
+             * Feature
+             * @enum {string}
+             */
+            feature: "carry" | "noCarry" | "borrow" | "noBorrow" | "regroup" | "noRegroup" | "remainder" | "noRemainder";
+            /** Quotient Digits */
+            quotient_digits?: number | null;
+        };
         /** TreasuryBalance */
         TreasuryBalance: {
             /** Balance */
@@ -453,26 +473,5 @@ export interface Schemas2 {
              * Format: uuid
              */
             dispute_id: string;
-        };
-        /** VisionExtraction */
-        VisionExtraction: {
-            /**
-             * Schema Version
-             * @enum {string}
-             */
-            schema_version: "vision-extraction.v1" | "vision-extraction.v2";
-            /** Curriculum Id */
-            curriculum_id: string;
-            /** Taxonomy Version */
-            taxonomy_version: string;
-            /**
-             * Coverage
-             * @enum {string}
-             */
-            coverage: "complete" | "incomplete";
-            /** Items */
-            items: components["schemas"]["ExtractedItem"][];
-            /** Issues */
-            issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
         };
 }

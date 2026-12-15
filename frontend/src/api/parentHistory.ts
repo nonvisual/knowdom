@@ -59,10 +59,21 @@ const observation = z.object({
   topic_id: z.enum(["A2", "A3", "A4", "A5", "A6"]).nullish(),
   count: z.int().nonnegative(), total: z.int().positive(), sessions: z.int().positive(),
   previous: duration, previous_total: duration, previous_sessions: duration,
+  band: z.object({
+    layout: z.enum(["inline", "column"]),
+    operand_digits: z.array(z.int().min(1).max(5)).min(2).max(3),
+    feature: z.enum(["carry", "noCarry", "borrow", "noBorrow", "regroup", "noRegroup", "remainder", "noRemainder"]),
+    quotient_digits: z.int().min(1).max(5).nullable(),
+  }).nullish(),
 });
 export type Observation = z.infer<typeof observation>;
 
+const progress = z.object({
+  updating: z.boolean(), observations: z.array(observation), through_practice_date: z.iso.date().nullable(),
+});
+export type Progress = z.infer<typeof progress>;
+
 export async function readProgress(token: string, kid: Kid, locale: "de" | "en") {
   const result = await load("/api/v1/documents/progress", token, { kid_id: kid, locale });
-  return z.object({ updating: z.boolean(), observations: z.array(observation) }).parse(result);
+  return progress.parse(result);
 }

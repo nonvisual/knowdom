@@ -2,6 +2,21 @@ import type { Observation } from "../../api/parentHistory";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { useProgress, type Parent } from "./useParentHistory";
 
+function bandLabel(band: NonNullable<Observation["band"]>, locale: Locale) {
+  const { layout, operand_digits, feature, quotient_digits } = band;
+  const digits = t(locale, "progress.band.digits").replace("{digits}", operand_digits.join(", "));
+  const quotient = quotient_digits === null ? "" :
+    t(locale, "progress.band.quotient").replace("{count}", String(quotient_digits));
+  const arrangement = layout === "column" ? t(locale, "progress.band.column") : t(locale, "progress.band.inline");
+  const step = {
+    carry: t(locale, "progress.band.carry"), noCarry: t(locale, "progress.band.noCarry"),
+    borrow: t(locale, "progress.band.borrow"), noBorrow: t(locale, "progress.band.noBorrow"),
+    regroup: t(locale, "progress.band.regroup"), noRegroup: t(locale, "progress.band.noRegroup"),
+    remainder: t(locale, "progress.band.remainder"), noRemainder: t(locale, "progress.band.noRemainder"),
+  }[feature];
+  return [arrangement, digits, step, quotient].filter(Boolean).join(" · ");
+}
+
 function Finding({ item, locale }: { item: Observation; locale: Locale }) {
   const label = {
     solved: t(locale, "progress.solved"), finished: t(locale, "progress.finished"),
@@ -19,7 +34,8 @@ function Finding({ item, locale }: { item: Observation; locale: Locale }) {
     A6: t(locale, "progress.topic.A6"),
   };
   const topic = item.topic_id && topics[item.topic_id];
-  if (item.previous !== null && !topic) return null;
+  if (item.previous !== null && (!topic || !item.band)) return null;
+  const band = item.band && bandLabel(item.band, locale);
   const evidence = item.previous !== null ? t(locale, "progress.comparison") :
     item.kind === "days" ? t(locale, "progress.streak") :
     item.kind === "seconds" ? t(locale, "progress.measured") :
@@ -30,12 +46,12 @@ function Finding({ item, locale }: { item: Observation; locale: Locale }) {
     .replace("{count}", String(item.count)).replace("{total}", String(item.total))
     .replace("{sessions}", String(item.sessions)).replace("{old}", String(item.previous))
     .replace("{before}", String(item.previous_total)).replace("{earlier}", String(item.previous_sessions))
-    .replace("{topic}", topic ?? "");
+    .replace("{topic}", [topic, band].filter(Boolean).join(" · "));
   const operations = {
     addition: t(locale, "parent.addition"), subtraction: t(locale, "parent.subtraction"),
     multiplication: t(locale, "parent.multiplication"), division: t(locale, "parent.division"),
   };
-  const scope = [item.operation && operations[item.operation], topic].filter(Boolean).join(" · ");
+  const scope = [item.operation && operations[item.operation], topic, band].filter(Boolean).join(" · ");
   const heading = scope ? `${scope}: ${label}` : label;
   return <details>
     <summary>{heading}</summary>
@@ -43,16 +59,17 @@ function Finding({ item, locale }: { item: Observation; locale: Locale }) {
   </details>;
 }
 
-export function ProgressSummary({ parent }: { parent: Parent }) {
+export function ProgressSummary({ parent, completedDate }: { parent: Parent; completedDate?: string }) {
   const { locale } = parent;
-  const query = useProgress(parent);
+  const query = useProgress(parent, completedDate);
   const items = query.data?.observations ?? [];
-  if (!items.length && !query.data?.updating && !query.isError) return null;
+  if (!items.length && !query.updating && !query.isError) return null;
   return <section className="parent-panel parent-insights" aria-label={t(locale, "progress.title")}>
     <h2>{t(locale, "progress.title")}</h2>
-    {query.isError ? <button className="parent-link" onClick={() => void query.refetch()}>
+    {query.updating && <p role="status">{t(locale, "progress.updating")}</p>}
+    {query.isError && <button className="parent-link" onClick={() => void query.refetch()}>
       {t(locale, "progress.retry")}
-    </button> : query.data?.updating && <p role="status">{t(locale, "progress.updating")}</p>}
+    </button>}
     {items.slice(0, 4).map((item, index) => <Finding key={index} item={item} locale={locale} />)}
     {items.length > 4 && <details>
       <summary>{t(locale, "progress.more")}</summary>

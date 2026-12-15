@@ -18,6 +18,7 @@ from app.onboarding_integration import PAYLOAD
 from app.photo_extraction_integration import ScriptedAdapter
 from app.photo_upload_integration import FIXTURE
 from app.progress_integration import finish_synthetic_session, progress_rows
+from app.repositories.economy import BERLIN
 from app.repositories.verdict_disputes import exercise_feedback
 from app.services.extraction import extraction_scope
 from app.services.llm.provider import ModelProvider
@@ -161,12 +162,14 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert refresh(engine, lambda: now, settings)
             german = client.get(summary + "de", headers=owner).json()
             assert not german["updating"] and german["observations"][0]["total"] == 12
+            assert german["through_practice_date"] == now.astimezone(BERLIN).date().isoformat()
             now += timedelta(microseconds=1)
-            assert client.get(summary + "en", headers=owner).json() == {"updating": True, "observations": []}
+            empty_summary = {"updating": False, "observations": [], "through_practice_date": None}
+            assert client.get(summary + "en", headers=owner).json() == {**empty_summary, "updating": True}
             assert refresh(engine, lambda: now, settings)
             assert client.get(summary + "en", headers=owner).json() == german
             assert not refresh(engine, lambda: now, settings)
-            assert client.get(summary + "en", headers=other).json() == {"updating": False, "observations": []}
+            assert client.get(summary + "en", headers=other).json() == empty_summary
 
             snapshot = client.post(EXPORT, headers=owner, json={"password": password}).json()
             completed, = snapshot["missions"]
@@ -333,7 +336,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert client.get(other_summary, headers=fresh_other).json()["updating"]
             other_export = client.post(EXPORT, headers=fresh_other, json={"password": password}).json()["progress"]
             assert [(p["mission_id"], p["locale"]) for p in other_export] == [(other_mission, "de")]
-            assert client.get(other_summary, headers=fresh_owner).json() == {"updating": False, "observations": []}
+            assert client.get(other_summary, headers=fresh_owner).json() == empty_summary
             assert progress_rows(engine, new_mission) == {"de": False, "en": True}
             assert client.post(ERASE, headers=fresh_owner, json={"password": password}).status_code == 204
             assert progress_rows(engine, new_mission) == {}

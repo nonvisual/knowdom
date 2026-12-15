@@ -96,7 +96,7 @@ def prove_summary_ollama() -> None:
                 response = parent.get(f"/api/v1/documents/progress?kid_id={kid}&locale=de", headers=owner)
                 require(response.status_code == 200, "Worker result was not readable")
                 result = TypeAdapter(Progress).validate_json(response.content)
-                require(expected != template and result == Progress(False, expected),
+                require(expected != template and result == Progress(False, expected, job.day),
                         "Saved ranking did not demonstrate an actual reordering of the verified facts")
                 require(adapter.identity() == identity, "Ollama identity changed during the proof")
                 print(f"PASS: F-003 live worker; selected indices {json.dumps(order)}")
