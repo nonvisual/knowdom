@@ -146,21 +146,22 @@ fast-check (frontend):
 
 ## Step 4 — Risk-based auto-merge gates
 
-CI classifies each PR mechanically (paths, diff size, tests added, files touched) —
+Autonomous eligibility requires mechanical classification (paths, diff size, tests added, files touched) —
 never from the PR description:
 
 | Tier | Mechanical criteria | Policy |
 | --- | --- | --- |
 | 1 | Only: frontend `features/**` outside `features/mission` and `features/exercise`, tests, docs, i18n resources; diff < 300 lines; adds/updates tests; all gates green; review-agent check passes | Auto-merge via GitHub merge queue |
 | 2 | Also touches: `features/mission`, `features/exercise`, exercise template data, `shared/`, `src/api`, backend `api/` routers, `schemas/`; or 300–800-line refactor; gates green | 30-minute cooldown + human skim of CI artifacts (screenshots/traces) |
-| 3 | Touches: `auth`, account recovery and erasure code, DB migrations, CI/CD config, `tools/` (gates themselves), economy, grading, and verifier code (including `services/verification/`), `specs/`, `taxonomy/` version data, `docs/09-decision-log.md`, dependency manifests; or any diff > 800 lines | Human approval required regardless of size, subject to the fixed M1 exception below |
+| 3 | Touches: `auth`, account recovery and erasure code, DB migrations, CI/CD config, `tools/` (gates themselves), economy, grading, and verifier code (including `services/verification/`), `specs/`, `taxonomy/` version data, `docs/09-decision-log.md`, dependency manifests; or any diff > 800 lines | Human approval required regardless of size, subject to the bounded grant below |
 
 Additional rules:
 
-- The [remaining M1 issue exception](11-autonomous-development.md#remaining-m1-issues-dec-023)
-  replaces separate Tier 2 artifact approval and Tier 3 merge approval for the listed
-  issues once the required GitHub controls are active. It preserves applicable evidence,
-  independent review and the Tier 2 cooldown.
+- A [milestone grant](11-autonomous-development.md#milestone-runs-dec-039) can
+  replace separate Tier 2 artifact approval or Tier 3 merge approval only for
+  its frozen scope after protected activation. Preserve evidence, independent
+  review, mandatory escalations and the Tier 2 cooldown. Never auto-merge
+  governance, grant, decision-log or enforcement changes.
 - The review-agent check follows
   [the PR review contract](10-pr-review-agent.md): it is read-only, checks intent against
   issues/design docs, validates proof and tests, examines risk boundaries, and posts its
@@ -198,7 +199,7 @@ Reviewing a PR means reviewing evidence, not prose:
 - [ ] Schema: migration + round-trip output
 - [ ] Core logic: Hypothesis seeds + coverage delta for touched modules
 - [ ] Grading/economy/verifier touched: Tier 3 classification + human approval or
-  verified M1 exception eligibility
+  verified milestone grant within recorded limits
 - [ ] New correction encoding: rule added to Step 2 table if this is the second offense
 
 For the full issue-to-PR workflow, role boundaries, and auto-merge prerequisites, see
