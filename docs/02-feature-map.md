@@ -39,11 +39,11 @@ These features ship with working behavior in v1.
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
 | F-010 | KidLogin | MVP | Avatar + 4-digit PIN on a shared tablet; rate-limited with lockout; PIN-lockout recovery via parent re-auth (F-008); German UI. |
-| F-011 | KingdomHome | MVP | Before first schoolwork confirmation show a waiting state; afterward show a simple home with mission call-to-action, treasury/earned coins, streak, and basic progress stats. No customizable kingdom or visual kingdom scene in MVP. |
-| F-012 | DailyMission | MVP | Default bounded daily mission (~10 min, 10–12 distinct verified exercises, <=12), then optional kid-initiated extras. Start/resume and submit are idempotent under concurrency; unfinished extras close at Europe/Berlin midnight; same-day extra attempts do not advance FSRS. First mission waits for parent-confirmed photographed schoolwork; even one mapped item (right or wrong) produces 12 similar, varied verified exercises on that topic, not generic placement. Shared daily earn cap applies. |
+| F-011 | KingdomHome | MVP | Show the saved balance and the next practice action on the unlocked kingdom home. Before first confirmation show a waiting state; afterward offer Start, Resume, or Practise again as appropriate. No customizable kingdom or visual kingdom scene in MVP. |
+| F-012 | DailyMission | MVP | Bounded missions (~10 min, 10–12 distinct verified exercises, <=12). After completing a mission, practise again from confirmed work without another upload. Concurrent starts share one active mission; start and submit retries preserve their original identities. Unfinished missions resume across Europe/Berlin midnight. The first mission waits for parent-confirmed photographed schoolwork; one mapped item (right or wrong) supplies 12 varied verified exercises on that topic. The shared completion-day earn cap never blocks practice. |
 | F-013 | ExerciseRunner | MVP | Renders multiple choice, numeric, fraction keypad or value+unit. [Staged numeric layout](15-staged-answers.md) requires intermediate entries before the final answer. Records attempts and latency per exercise submission. |
 | F-014 | VerdictFeedback | MVP | Correct/incorrect verdict with one guided retry, then a step-by-step reveal; **Report Verdict button** files a dispute (reason picker, rate-limited) with full context attached. |
-| F-015 | RewardMoment | MVP | Coin animation on mission completion and weekly streak milestones (streaks count scheduled school days and freeze during vacation/illness); deterministic grant rules from the default RewardPolicy (adaptive tuning deferred — ADR-009 scope note). |
+| F-015 | RewardMoment | MVP | Show coins earned and the saved balance separately at mission completion. Animate new positive grants without replaying on reload, and respect reduced motion. Weekly streak milestones count scheduled school days and freeze during vacation/illness; adaptive reward tuning is deferred (ADR-009). |
 
 ### System (not user-visible, but tracked here because they carry guarantees)
 
@@ -51,7 +51,7 @@ These features ship with working behavior in v1.
 | --- | --- | --- | --- |
 | F-020 | ExerciseGeneration | MVP | Verified parameterized drills and vetted word-problem templates in the first pilot. LLM drill drafting and scenario slot filling are deferred pending separate evidence. Every item passes the verifier. |
 | F-021 | VerificationCore | MVP | SymPy-based exact-arithmetic verifier: answer keys derived only here (generators emit operands and structure — the draft schema has no key field), per-exercise acceptance-policy checks, MCQ well-formedness with near-miss distractor classes, Zahlenraum bounds, unit checks, deterministic readability gates. The trust anchor of the product. |
-| F-022 | SpacedScheduler | MVP | FSRS scheduling on topic mastery; deterministic; per-mission exercise cap and at most one block per topic (multiple distinct exercises per block); Europe/Berlin day boundary and overdueness backlog. Same-topic attempts do not advance FSRS more than once per day; extra missions can reuse topics without same-day FSRS advancement or exceeding shared daily earn caps. |
+| F-022 | SpacedScheduler | MVP | Deterministic FSRS scheduling on topic mastery, with at most one block per topic and a per-mission exercise cap. Only the first mission on a Europe/Berlin date advances FSRS, at most once per skill on its original date, even if completed later. Extra missions can reuse topics without changing due dates. |
 | F-023 | PrereqDiagnosis | MVP | Deterministic prerequisite analysis over the taxonomy DAG: failed topic + weak prerequisite => schedule the basic. |
 | F-024 | EconomyLedger | MVP | Deterministic, idempotent, event-sourced ledger executing the active bounded RewardPolicy; hard daily earn caps. TLA+-specified invariants; PBT-mirrored in code. |
 | F-025 | TaxonomyService | MVP | Serves the active versioned taxonomy (topics, prerequisite edges, Zahlenraum constraints) to prompts, generators, and the scheduler. |
@@ -101,7 +101,7 @@ These features are designed for but do not ship in v1.
 ## Golden E2E flows (runtime verification drives these)
 
 - `--flow F-001` Whole loop: synthetic photo -> usable extraction draft -> parent confirms and sees topic/timing receipt -> kid completes next targeted practice -> parent sees linked result. Also exercise incomplete-draft/retake path and M2 local crop/mask before upload.
-- `--flow F-012` Mission: kid PIN login -> daily mission -> exercises -> verdicts -> complete -> reward -> home stats updated -> optional extra mission.
+- `--flow F-012` Mission: kid PIN login -> first verified mission -> reload and resume -> complete -> reward -> practise again without uploading -> home stats updated.
 - `--flow F-014` M1 exercise feedback: verdict -> report -> confirmation -> continue practicing. A fourth distinct report is accepted.
 - `--flow F-024` Economy: complete mission -> earn -> treasury updates (earning and treasury in v1).
 - `--flow F-005` Onboarding: consent -> kid profile -> PIN -> starter grant -> identifier-free schoolwork photo prompt -> waiting state until parent confirms that photo; unsuitable photos require retake.

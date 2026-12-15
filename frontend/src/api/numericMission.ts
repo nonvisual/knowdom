@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { numericResult, operands, operation } from "./arithmetic";
-import type { paths } from "./generated";
+import type { components, paths } from "./generated";
 import { request, requestResponse } from "./onboarding";
 
 type Submit = paths["/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/attempts"]["post"];
@@ -9,7 +9,11 @@ type Report = paths["/api/v1/kid/missions/{mission_id}/attempts/{attempt_id}/dis
 type ReportBody = Report["requestBody"]["content"]["application/json"];
 export const reportReason = z.enum(["answer", "wording", "rule"] satisfies ReportBody["reason"][]);
 const phase = z.union([z.literal(1), z.literal(2)]);
-const reward = z.object({ amount: z.int().nonnegative(), balance_after: z.int().nonnegative() });
+type Material = NonNullable<components["schemas"]["CommittedReward"]["material"]>;
+const reward = z.object({
+  amount: z.int().nonnegative(), balance_after: z.int().nonnegative(),
+  material: z.enum(["new", "mixed", "review"] satisfies Material[]).nullish(),
+});
 const prompt = z.object({
   exercise_id: z.uuid(),
   remaining: z.int().min(1).max(12).optional(),

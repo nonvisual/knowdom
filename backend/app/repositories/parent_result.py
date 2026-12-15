@@ -12,6 +12,7 @@ from app.repositories.first_mission import MissionStatus
 class PracticeRow:
     mission_id: UUID
     practice_date: date
+    sequence: int
     status: MissionStatus
     coins: int | None
     parameters: str
@@ -26,16 +27,16 @@ def history(
     connection: Connection, family: UUID, kid: UUID, recent: bool, now: datetime,
 ) -> list[PracticeRow]:
     rows = connection.execute(text("""
-        SELECT m.id, m.practice_date, m.status, l.amount, CAST(e.parameters AS text),
+        SELECT m.id, m.practice_date, m.sequence, m.status, l.amount, CAST(e.parameters AS text),
                a.answer, b.answer, coalesce(b.verdict, a.verdict),
                CASE WHEN a.verdict = 'correct' OR b.id IS NOT NULL THEN e.answer_key END,
                CASE WHEN a.submitted_at > :cutoff AND (b.id IS NULL OR b.submitted_at > :cutoff)
                     THEN a.active_ms + CASE WHEN b.id IS NULL THEN 0 ELSE b.active_ms END END
         FROM (
-            SELECT m.id, m.kid_id, m.practice_date, m.started_at, m.status
+            SELECT m.id, m.kid_id, m.practice_date, m.sequence, m.status
             FROM public.missions m JOIN public.kids k ON k.id = m.kid_id
             WHERE k.family_id = :family AND k.id = :kid
-            ORDER BY m.practice_date DESC, m.started_at DESC, m.id
+            ORDER BY m.practice_date DESC, m.sequence DESC
             LIMIT :limit
         ) m
         JOIN public.mission_exercises e ON e.mission_id = m.id
@@ -43,7 +44,7 @@ def history(
         LEFT JOIN public.mission_attempts b ON b.exercise_id = e.id AND b.phase = 2
         LEFT JOIN public.economy_entry l ON l.family_id = :family AND l.kid_id = m.kid_id
             AND l.cause_type = 'mission_complete' AND l.cause_id = m.id
-        ORDER BY m.practice_date DESC, m.started_at DESC, m.id, e.ordinal
+        ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal
     """), {"family": family, "kid": kid, "limit": 4 if recent else None, "cutoff": now - timedelta(days=30)})
     return [PracticeRow(*row) for row in rows]
 
@@ -109,8 +110,9 @@ def read(
             JOIN public.economy_entry l ON l.cause_type = 'mission_complete' AND l.cause_id = m.id
                 AND l.family_id = d.family_id AND l.kid_id = m.kid_id
             JOIN public.mission_pages p ON p.mission_id = m.id
-            WHERE p.receipt_id = r.id AND m.kid_id = d.kid_id AND m.status = 'completed'
-            ORDER BY m.practice_date DESC LIMIT 1
+            WHERE p.receipt_id = r.id AND p.is_new IS NOT NULL
+              AND m.kid_id = d.kid_id AND m.status = 'completed'
+            ORDER BY m.completed_at DESC, m.practice_date DESC, m.sequence DESC LIMIT 1
         ) result ON true
         WHERE d.id = :document AND d.family_id = :family AND d.status = 'confirmed'
     """), {"family": family, "document": document}).one_or_none()

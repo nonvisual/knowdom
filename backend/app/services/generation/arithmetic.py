@@ -33,7 +33,7 @@ class ArithmeticDraft(BaseModel):
         return self.operation, self.normalized_operands
 
 
-def variant(source: ArithmeticDraft, rng: Random, *, broaden: bool) -> ArithmeticDraft:
+def variant(source: ArithmeticDraft, rng: Random, *, broaden: bool, expand: bool = False) -> ArithmeticDraft:
     operation = source.operation
     left, right = source.operands[:2]
 
@@ -44,6 +44,8 @@ def variant(source: ArithmeticDraft, rng: Random, *, broaden: bool) -> Arithmeti
         if broaden:
             upper = min(maximum, upper * 2)
             lower = max(minimum, lower // 2)
+        if expand:
+            upper = min(maximum, upper * 3)
         return rng.randint(lower, upper)
 
     operands: tuple[int, ...]

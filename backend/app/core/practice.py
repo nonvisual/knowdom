@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import TypeVar
+from uuid import UUID
 
 from app.core.numeric_grading import ReviewRating
 
@@ -15,6 +16,7 @@ class DailyReview:
     day: date
     rating: ReviewRating
     parameters: str
+    receipt_id: UUID | None = None
 
 
 def practice_mix(

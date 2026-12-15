@@ -169,7 +169,9 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert not german["updating"] and german["observations"][0]["total"] == 12
             assert german["through_practice_date"] == now.astimezone(BERLIN).date().isoformat()
             now += timedelta(microseconds=1)
-            empty_summary = {"updating": False, "observations": [], "through_practice_date": None}
+            empty_summary = {
+                "updating": False, "observations": [], "through_practice_date": None, "through_sequence": None,
+            }
             completed_id = mission["id"]
             no_parent = client.get(summary + "en")
             assert no_parent.status_code == 401 and no_parent.json() == {"code": "unauthorized"}
@@ -285,7 +287,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             now += timedelta(days=1)
             fresh_owner = bearer(login(client, email, password).access_token)
             assert _unlock(tablet, pin) == 200
-            assert tablet.get(practice_path).json()["status"] == "ready"
+            assert tablet.get(practice_path).json()["status"] == "completed"
             assert start()[0] == 201
             today = tablet.get(practice_path).json()["mission"]
             assert {b["topic_id"]: len(b["exercise_ids"]) for b in today["blocks"]} == {"A4": 8, "A3": 4}
@@ -303,7 +305,10 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                 assert client.get(f"{page}/result", headers=fresh_owner).json()["mission_id"] == today["mission_id"]
             exported = client.post(EXPORT, headers=fresh_owner, json={"password": password}).json()
             latest = exported["missions"][-1]
-            assert len(latest["source_receipt_ids"]) == 2
+            assert set(latest["source_receipt_ids"]) >= {
+                client.get(f"{page}/result", headers=fresh_owner).json()["source_receipt_id"]
+                for page in (mixed_path, unrelated_path)
+            }
             multi, prior = client.get(history, headers=fresh_owner).json()
             assert prior == session and multi["mission_id"] == today["mission_id"]
             assert multi["exercises"][-1]["solution"] == answer

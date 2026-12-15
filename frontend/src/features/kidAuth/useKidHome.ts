@@ -1,46 +1,63 @@
+import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { readKidHome, startFirstMission, type KidHomeView } from "../../api/firstMission";
+import { clearPendingStart, readKidHome, startPractice } from "../../api/firstMission";
 import { RequestError } from "../../api/onboarding";
 
-export async function restoreKidHome() {
-  try {
-    return await readKidHome();
-  } catch {
-    return undefined;
-  }
-}
+const homeKey = ["kid-home"] as const;
 
-export function useKidHome(initial: KidHomeView | undefined, onUnauthorized: () => void) {
-  const [view, setView] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(!initial);
-  const [key] = useState(() => crypto.randomUUID());
-  const [running, setRunning] = useState(false);
-
-  async function update(start: boolean) {
-    setBusy(true);
-    setError(false);
-    try {
-      if (start && view) {
-        const mission = await startFirstMission(key);
-        setView({ ...view, mission, status: mission.status });
-        setRunning(mission.status === "started");
-      } else {
-        setView(await readKidHome());
+export function useKidHome(onUnauthorized: () => void) {
+  const [client] = useState(() => new QueryClient({
+    defaultOptions: {
+      queries: { gcTime: 0, networkMode: "always" },
+      mutations: { gcTime: 0, networkMode: "always" },
+    },
+  }));
+  const [missionId, setMissionId] = useState<string>();
+  const home = useQuery({
+    queryKey: homeKey,
+    enabled: missionId === undefined,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      try {
+        return await readKidHome(signal);
+      } catch (error) {
+        if (!signal.aborted && error instanceof RequestError && error.status === 401) onUnauthorized();
+        throw error;
       }
-    } catch (failure) {
-      if (failure instanceof RequestError && failure.status === 401) onUnauthorized();
-      else setError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+  }, client);
+  const start = useMutation({ mutationFn: startPractice }, client);
 
   function returnHome() {
-    setRunning(false);
-    void update(false);
+    start.reset();
+    void client.resetQueries({ queryKey: homeKey });
+    setMissionId(undefined);
   }
 
-  return { view, busy, error, update, running, resume: () => setRunning(true), returnHome };
+  return {
+    view: home.isError ? undefined : home.data,
+    busy: home.isFetching || start.isPending,
+    error: home.isError || start.isError,
+    missionId,
+    refresh: () => { start.reset(); void home.refetch(); },
+    start: () => {
+      start.mutate(undefined, {
+        onSuccess: (mission) => {
+          if (mission.status === "started") setMissionId(mission.mission_id);
+          else void client.resetQueries({ queryKey: homeKey });
+        },
+        onError: (error) => {
+          if (error instanceof RequestError && error.status === 401) onUnauthorized();
+        },
+      });
+    },
+    resume: () => {
+      if (home.data?.mission) {
+        clearPendingStart();
+        setMissionId(home.data.mission.mission_id);
+      }
+    },
+    returnHome,
+  };
 }

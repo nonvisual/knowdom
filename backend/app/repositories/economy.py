@@ -45,9 +45,9 @@ def balance(connection: Connection, scope: TreasuryScope) -> int:
     return 0 if result is None else result
 
 
-def _policy(connection: Connection) -> RewardPolicy:
+def _policy(connection: Connection, version: int) -> RewardPolicy:
     row = connection.execute(
-        text("SELECT * FROM public.economy_policy WHERE version = 1")
+        text("SELECT * FROM public.economy_policy WHERE version = :version"), {"version": version},
     ).mappings().one()
     return RewardPolicy(
         version=row["version"],
@@ -70,13 +70,17 @@ def apply(
     """Apply inside the caller's write transaction; the result is durable after commit."""
     if not 1 <= len(request_key) <= 255 or "\0" in request_key:
         raise ValueError("Invalid idempotency key.")
+    policy_version = 1
     match command:
         case StarterGrant():
             cause_type, cause_id, basis = Cause.STARTER, scope.kid_id, ""
-        case MissionGrant(mission_id, sequence, mistakes):
+        case MissionGrant(mission_id, sequence, mistakes, material):
             cause_type, cause_id, basis = (
                 Cause.MISSION_COMPLETE, mission_id, f"{sequence}:{mistakes}"
             )
+            if material is not None:
+                policy_version = 2
+                basis = f"{basis}:{material}"
         case Compensation(remediation_id, requested_debit):
             cause_type, cause_id, basis = Cause.COMPENSATION, remediation_id, str(requested_debit)
     owner = {"family_id": scope.family_id, "kid_id": scope.kid_id}
@@ -106,7 +110,7 @@ def apply(
             AND cause_type = :cause_type AND cause_id = :cause_id
     """), cause).mappings().one_or_none()
     if row is None:
-        policy = _policy(connection)
+        policy = _policy(connection, policy_version)
         instant = clock()
         if instant.utcoffset() is None:
             raise ValueError("Ledger clock must supply an aware instant.")
@@ -115,14 +119,14 @@ def apply(
         match command:
             case StarterGrant():
                 amount = policy.starter_coins
-            case MissionGrant(_, sequence, mistakes):
+            case MissionGrant(_, sequence, mistakes, material):
                 earned_today: int = connection.execute(text("""
                     SELECT COALESCE(SUM(amount), 0) FROM public.economy_entry
                     WHERE family_id = :family_id AND kid_id = :kid_id
                         AND cause_type = 'mission_complete' AND reward_day = :reward_day
                 """), {**owner, "reward_day": day}).scalar_one()
                 amount = policy.mission_reward(
-                    sequence=sequence, mistakes=mistakes, earned_today=earned_today
+                    sequence=sequence, mistakes=mistakes, earned_today=earned_today, material=material,
                 )
             case Compensation(_, requested_debit):
                 amount = compensation_amount(requested_debit, current_balance)

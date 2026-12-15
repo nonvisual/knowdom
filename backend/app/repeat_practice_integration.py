@@ -1,0 +1,277 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from threading import Barrier
+from uuid import UUID, uuid4
+
+from fastapi.testclient import TestClient
+from httpx2 import Response
+from pytest import MonkeyPatch
+from sqlalchemy import Engine, MetaData, Table
+from sqlalchemy.exc import IntegrityError
+
+from app.api import create_app
+from app.core.arithmetic import answer_for
+from app.family_data_integration import ERASE
+from app.first_mission_routes import MissionSummary
+from app.kid_auth_integration import COOKIE_ORIGIN, GUARD, _code, _pair, _unlock
+from app.numeric_attempt_routes import (
+    MissionProgress,
+    NumericAttemptResponse,
+    NumericPrompt,
+)
+from app.onboarding_integration import PATH as ONBOARDING
+from app.onboarding_integration import PAYLOAD
+from app.photo_extraction_integration import ScriptedAdapter
+from app.repeat_practice_migration_integration import (
+    verify_repeat_practice_downgrade_guard,
+)
+from app.services.llm.provider import ModelProvider
+from app.services.parent_auth import provision_local_parent
+from app.services.photo_extraction import PhotoExtraction
+from app.services.progress import refresh
+from app.services.test_photo_sanitization import synthetic_photo
+from app.test_api import bearer, login
+from app.worksheet_review_routes import WorksheetReceipt
+
+MISSIONS = "/api/v1/kid/missions"
+PRACTICE = "/api/v1/kid/practice"
+FIRST_PAGE = Path("docs/fixtures/m1-a4-single-error/extraction.v1.json").read_bytes()
+SECOND_PAGE = b"""{
+  "schema_version": "vision-extraction.v2", "curriculum_id": "DE-BB",
+  "taxonomy_version": "taxonomy/v0.1", "coverage": "complete", "issues": [],
+  "items": [{"page":1,"ordinal":1,"operation":"multiplication","layout":"inline","operands":[7,8],
+             "observed_answer":"56","observed_mark":"correct","legibility":"clear","topic_id":"A2"}]
+}"""
+
+
+def _key() -> dict[str, str]:
+    return {"Idempotency-Key": str(uuid4())}
+
+
+def _start(tablet: TestClient, key: dict[str, str], expected_status: int) -> MissionSummary:
+    response = tablet.post(MISSIONS, headers={**GUARD, **key})
+    assert response.status_code == expected_status, response.text
+    return MissionSummary.model_validate_json(response.content)
+
+
+def _prompt(tablet: TestClient, mission: MissionSummary) -> NumericPrompt:
+    prompt = MissionProgress.model_validate_json(tablet.get(f"{MISSIONS}/{mission.mission_id}/progress").content).prompt
+    assert prompt is not None
+    return prompt
+
+
+def _answer(
+    tablet: TestClient, mission: MissionSummary, prompt: NumericPrompt, key: dict[str, str], *, wrong: bool = False,
+) -> Response:
+    draft = prompt.parameters
+    answer = answer_for(draft.operation, draft.operands)
+    if wrong:
+        answer = "0R0" if draft.operation == "division" else str(int(answer) + 1)
+    return tablet.post(
+        f"{MISSIONS}/{mission.mission_id}/exercises/{prompt.exercise_id}/attempts", headers={**GUARD, **key},
+        json={"phase": prompt.phase, "answer": answer},
+    )
+
+
+def _finish(
+    tablet: TestClient, mission: MissionSummary,
+) -> tuple[NumericAttemptResponse, set[tuple[str, tuple[int, ...]]]]:
+    identities: set[tuple[str, tuple[int, ...]]] = set()
+    for remaining in range(12, 0, -1):
+        prompt = _prompt(tablet, mission)
+        assert prompt.remaining == remaining
+        identities.add(prompt.parameters.identity)
+        key = _key()
+        response = _answer(tablet, mission, prompt, key)
+        assert response.status_code == 201
+    committed = NumericAttemptResponse.model_validate_json(response.content)
+    assert committed.progress.status == "completed" and committed.progress.reward is not None
+    assert len(identities) == 12
+    for retry in (key, _key()):
+        replay = _answer(tablet, mission, prompt, retry)
+        assert replay.status_code == 200 and replay.json() == response.json()
+    return committed, identities
+
+
+def _duplicate_starts(tablet: TestClient) -> tuple[MissionSummary, tuple[dict[str, str], ...]]:
+    barrier = Barrier(2, timeout=5)
+
+    def start(key: dict[str, str]) -> Response:
+        barrier.wait()
+        return tablet.post(MISSIONS, headers={**GUARD, **key})
+
+    keys = (_key(), _key())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(start, key) for key in keys]
+        results = [job.result(timeout=10) for job in jobs]
+    assert sorted(result.status_code for result in results) == [200, 201]
+    assert results[0].json() == results[1].json()
+    return MissionSummary.model_validate_json(results[0].content), keys
+
+
+def verify_repeat_practice(engine: Engine) -> None:
+    url = engine.url.render_as_string(hide_password=False)
+    email, password = "repeat-practice@example.test", "synthetic-password"
+    family = provision_local_parent(url, email, password)
+    now = datetime(2026, 7, 1, 21, 58, tzinfo=UTC)
+    with MonkeyPatch.context() as config:
+        config.setenv("KNOWDOM_DATABASE_URL", url)
+        config.setenv("KNOWDOM_PARENT_AUTH_KEY", "a" * 64)
+        config.setenv("KNOWDOM_SYNTHETIC_ONBOARDING", "1")
+        app = create_app(auth_clock=lambda: now)
+        with TestClient(app) as parent, TestClient(app, base_url=COOKIE_ORIGIN) as tablet:
+            owner = bearer(login(parent, email, password).access_token)
+            profile = parent.post(ONBOARDING, json=PAYLOAD, headers={**owner, **_key()})
+            assert profile.status_code == 200
+            kid = profile.json()["kid_id"]
+            pin = "2473"
+            assert parent.put("/api/v1/parent/kid-pin", headers=owner, json={"pin": pin}).status_code == 204
+            assert _pair(tablet, _code(parent, owner)) == 204
+            assert _unlock(tablet, pin) == 200
+            assert tablet.get(PRACTICE).json()["status"] == "waiting_for_confirmation"
+
+            def upload(color: tuple[int, int, int], fixture: bytes) -> str:
+                response = parent.post(f"/api/v1/kids/{kid}/documents", content=synthetic_photo(color), headers={
+                    **owner, **_key(), "Content-Type": "image/png", "X-Photo-Attestation": "1",
+                })
+                assert response.status_code == 202
+                PhotoExtraction(engine, lambda: now).process(
+                    family, UUID(response.json()["photo_id"]), ModelProvider(ScriptedAdapter(lambda: fixture)),
+                )
+                return f"/api/v1/documents/{response.json()['document_id']}"
+
+            def confirm(path: str) -> WorksheetReceipt:
+                response = parent.post(f"{path}/confirm", headers={**owner, **_key()}, json={"draft_revision": 1})
+                assert response.status_code == 200, response.text
+                return WorksheetReceipt.model_validate_json(response.content)
+
+            original = upload((7, 8, 24), FIRST_PAGE)
+            first_receipt = confirm(original)
+            daily, first_keys = _duplicate_starts(tablet)
+            assert daily.sequence == 1
+            assert daily.source_receipt_id == first_receipt.receipt_id
+            _prove_single_active(engine, UUID(kid), daily)
+            first, first_problems = _finish(tablet, daily)
+            assert first.progress.reward is not None and first.progress.reward.amount == 15
+            assert tablet.get(PRACTICE).json()["status"] == "completed"
+            pending = upload((21, 13, 1), SECOND_PAGE)
+            second_key = _key()
+            review = _start(tablet, second_key, 201)
+            assert review.sequence == 2 and review.practice_date == daily.practice_date
+            persisted = tablet.get(PRACTICE).json()
+            new_receipt = confirm(pending)
+            assert new_receipt.next_practice_date == daily.practice_date
+            assert tablet.get(PRACTICE).json() == persisted
+            assert parent.get(pending + "/result", headers=owner).json() == {"status": "pending"}
+            second, second_problems = _finish(tablet, review)
+            assert not (first_problems & second_problems)
+            assert second.progress.reward is not None and second.progress.reward.amount == 8
+            assert second.progress.reward.material == "review"
+            prior_result = parent.get(original + "/result", headers=owner).json()
+            assert prior_result["mission_id"] == str(review.mission_id)
+            assert prior_result["committed_reward_summary"]["mission_completion_amount"] == 8
+
+            mixed = _start(tablet, _key(), 201)
+            assert mixed.sequence == 3 and {block.topic_id for block in mixed.blocks} == {"A2", "A4"}
+            for key in first_keys:
+                replay = _start(tablet, key, 200)
+                assert replay.mission_id == daily.mission_id and replay.status == "completed"
+            assert _start(tablet, second_key, 200).mission_id == review.mission_id
+            assert parent.get(original + "/result", headers=owner).json() == prior_result
+            third, _ = _finish(tablet, mixed)
+            assert third.progress.reward is not None and third.progress.reward.amount == 11
+            assert third.progress.reward.material == "mixed"
+            for worksheet in (original, pending):
+                result = parent.get(worksheet + "/result", headers=owner).json()
+                assert result["mission_id"] == str(mixed.mission_id)
+                assert result["attempt_ids"][-1] == str(third.attempt_id)
+                assert result["committed_reward_summary"]["mission_completion_amount"] == 11
+            _verify_same_day_reporting(parent, engine, now, owner, kid, (mixed, review, daily))
+            for sequence, expected in ((4, 6), (5, 0)):
+                extra = _start(tablet, _key(), 201)
+                assert extra.sequence == sequence
+                completed, _ = _finish(tablet, extra)
+                assert completed.progress.reward is not None and completed.progress.reward.amount == expected
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 140}
+
+            extra = _start(tablet, _key(), 201)
+            miss = _answer(tablet, extra, _prompt(tablet, extra), _key(), wrong=True)
+            assert miss.status_code == 201 and miss.json()["verdict"] == "incorrect"
+            retry = _prompt(tablet, extra)
+            assert retry.phase == 2
+            now += timedelta(minutes=3)
+            with TestClient(create_app(auth_clock=lambda: now), base_url=COOKIE_ORIGIN,
+                            cookies=tablet.cookies) as reloaded:
+                assert _start(reloaded, _key(), 200) == extra
+                assert _prompt(reloaded, extra) == retry
+                completion, _ = _finish(reloaded, extra)
+            assert completion.progress.reward is not None and completion.progress.reward.amount == 6
+            assert completion.progress.reward.balance_after == 146
+
+            now += timedelta(hours=23, minutes=58)
+            assert _unlock(tablet, pin) == 200
+            next_daily = _start(tablet, _key(), 201)
+            assert next_daily.sequence == 1 and next_daily.practice_date == daily.practice_date + timedelta(days=1)
+            now += timedelta(minutes=2)
+            assert _start(tablet, _key(), 200) == next_daily
+            _finish(tablet, next_daily)
+            third_daily = _start(tablet, _key(), 201)
+            assert third_daily.sequence == 1 and third_daily.practice_date == daily.practice_date + timedelta(days=2)
+            _finish(tablet, third_daily)
+            _verify_review_dates(engine, UUID(kid), daily, next_daily, third_daily)
+            verify_repeat_practice_downgrade_guard(engine)
+            owner = bearer(login(parent, email, password).access_token)
+            assert parent.post(ERASE, headers=owner, json={"password": password}).status_code == 204
+    print("PASS: F-012/F-022/F-024 concurrent start, start and submission replay, frozen pages, repeat sets, "
+          "latest linked results, shared cap, midnight resume and original-day reviews")
+
+
+def _prove_single_active(engine: Engine, kid: UUID, daily: MissionSummary) -> None:
+    with engine.begin() as connection:
+        missions = Table("missions", MetaData(), autoload_with=connection, schema="public")
+        try:
+            with connection.begin_nested():
+                connection.execute(missions.insert().values(
+                    id=uuid4(), kid_id=kid, source_receipt_id=daily.source_receipt_id,
+                    practice_date=daily.practice_date + timedelta(days=1), sequence=1, status="started",
+                    started_at=datetime(2026, 7, 2, tzinfo=UTC), topic_id="A4",
+                ))
+        except IntegrityError as error:
+            assert "mission_one_active" in str(error.orig)
+        else:
+            raise AssertionError("A second active mission crossed the database boundary")
+
+
+def _verify_same_day_reporting(
+    parent: TestClient, engine: Engine, now: datetime, owner: dict[str, str],
+    kid: str, missions: tuple[MissionSummary, ...],
+) -> None:
+    history = parent.get(f"/api/v1/documents/practice-history?kid_id={kid}", headers=owner).json()
+    assert [(row["mission_id"], row["coins"]) for row in history] == [
+        (str(mission.mission_id), coins) for mission, coins in zip(missions, (11, 8, 15), strict=True)
+    ]
+    while refresh(engine, lambda: now, {"KNOWDOM_SUMMARY_PROVIDER": "templates"}):
+        pass
+    summary = parent.get(f"/api/v1/documents/progress?kid_id={kid}&locale=de", headers=owner).json()
+    assert not summary["updating"] and summary["observations"][0]["total"] == 36
+    assert (summary["through_practice_date"], summary["through_sequence"]) == (
+        missions[0].practice_date.isoformat(), missions[0].sequence,
+    )
+
+
+def _verify_review_dates(engine: Engine, kid: UUID, *daily: MissionSummary) -> None:
+    with engine.connect() as connection:
+        meta = MetaData()
+        topics, attempts, exercises = (
+            Table(name, meta, autoload_with=connection, schema="public")
+            for name in ("mission_topic_reviews", "mission_attempts", "mission_exercises")
+        )
+        rows = connection.execute(
+            topics.join(attempts, topics.c.attempt_id == attempts.c.id)
+            .join(exercises, attempts.c.exercise_id == exercises.c.id)
+            .select().where(topics.c.kid_id == kid),
+        )
+        assert {(row.mission_id, row.review_date) for row in rows} == {
+            (mission.mission_id, mission.practice_date) for mission in daily
+        }

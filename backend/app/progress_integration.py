@@ -225,9 +225,9 @@ def verify_progress_window(engine: Engine) -> None:
         Observation(kind="evening", count=1, total=2, sessions=2),
     ]
     with engine.begin() as connection:
-        assert progress.read(connection, family, kid, "de", before) == Progress(False, initial, latest_day)
+        assert progress.read(connection, family, kid, "de", before) == Progress(False, initial, latest_day, 1)
         assert progress.read(connection, old_family, old_kid, "de", after) == empty
-        assert progress.read(connection, family, kid, "de", after) == Progress(True, initial, latest_day)
+        assert progress.read(connection, family, kid, "de", after) == Progress(True, initial, latest_day, 1)
     assert refresh(engine, lambda: after, settings)
     assert not refresh(engine, lambda: after, settings)
     rolled = [
@@ -237,7 +237,7 @@ def verify_progress_window(engine: Engine) -> None:
         Observation(kind="evening", count=1, total=1, sessions=1),
     ]
     with engine.begin() as connection:
-        assert progress.read(connection, family, kid, "de", after) == Progress(False, rolled, latest_day)
+        assert progress.read(connection, family, kid, "de", after) == Progress(False, rolled, latest_day, 1)
     print("PASS: F-003 saved observations exclude day -30 and roll day -29 out at Berlin midnight")
 
     with engine.begin() as connection:

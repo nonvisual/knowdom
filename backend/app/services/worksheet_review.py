@@ -3,7 +3,6 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import Connection
@@ -13,13 +12,13 @@ from app.core.numeric_grading import division_answer
 from app.core.progress import Language, Progress
 from app.determinism import Clock
 from app.repositories import (
-    first_mission,
     onboarding,
     parent_result,
     progress,
     worksheet_review,
 )
 from app.repositories.database import make_engine
+from app.repositories.economy import BERLIN
 from app.repositories.worksheet_review import StoredReceipt, Worksheet
 from app.services.llm.schemas import ExtractedItem, VisionExtraction
 from app.services.parent_auth import Principal
@@ -97,7 +96,7 @@ class WorksheetReview:
 
     def calendar(self, principal: Principal, kid: UUID) -> list[parent_result.PracticeDay]:
         now = self._clock()
-        today = now.astimezone(ZoneInfo("Europe/Berlin")).date()
+        today = now.astimezone(BERLIN).date()
         with self._engine.connect() as connection:
             rows = parent_result.activity(connection, principal.family_id, kid, now)
         activity = {row.day: row for row in rows}
@@ -142,10 +141,7 @@ class WorksheetReview:
             if worksheet.revision != revision:
                 raise ReviewRejected("stale_draft")
             items = _confirmed_items(worksheet, excluded)
-            day = now.astimezone(ZoneInfo("Europe/Berlin")).date()
-            current = first_mission.current(connection, family, worksheet.kid_id)
-            if current and current.practice_date == day:
-                day += timedelta(days=1)
+            day = now.astimezone(BERLIN).date()
             receipt = worksheet_review.create_receipt(
                 connection, family, document, revision, now,
                 day, _items.dump_json(items).decode(), excluded,
