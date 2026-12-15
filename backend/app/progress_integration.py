@@ -160,7 +160,7 @@ def _seed_receipt(connection: Connection, family: UUID, kid: UUID, confirmed_at:
     connection.execute(receipts.insert().values(
         id=receipt, family_id=family, document_id=document, draft_revision=1,
         confirmed_at=confirmed_at, next_practice_date=confirmed_at.date() + timedelta(days=1),
-        confirmed_item={},
+        confirmed_item={"operands": [21, 39], "answer": "60", "observed_mark": "correct", "verdict": "correct"},
     ))
     return receipt
 

@@ -62,21 +62,31 @@ expand each conclusion to see supporting counts, dates or comparisons.
   that date: 1 is the daily mission, 2 and later are extras. Neither value
   changes on resume. Each session keeps its own ID, exercise results and coins.
 - `GET /api/v1/documents/progress?kid_id=<uuid>&locale=de|en` requires a parent
-  session, is family-scoped, and returns `Cache-Control: no-store`. The server
-  caches snapshots by latest completed mission, locale and Berlin calendar
-  day; the browser must not HTTP-cache them. The 30-day observation window includes
-  that day and the preceding 29 Berlin dates.
+  session, scopes results to that family's requested child, and returns
+  `Cache-Control: no-store`. The server caches snapshots by latest eligible
+  completed mission, locale and request-day Berlin calendar date. The
+  observation window includes that day and the preceding 29 Berlin dates.
 - When practice completes, the worker refreshes the most recently requested
   locale (German if none). A read schedules the requested locale when its cache
-  is missing. While pending, `updating` is `true` and `observations` contains the
-  last available snapshot in that same locale, or `[]`. No eligible practice
-  returns `updating: false` and `observations: []`. The open dashboard reads
-  new saved results separately and does not wait for the worker before showing them.
-  `through_practice_date` and `through_sequence` identify the last session
-  included in the returned snapshot (including when that snapshot is older
-  than the current results). Both are `null` without a snapshot.
-  Compare the date first, then the sequence on matching dates, to label
-  older evidence as updating as soon as a newer completed session appears.
+  is missing. While pending, `updating` is `true` and the response shows the
+  most recent saved, unexpired snapshot for that child in the same locale. Its
+  `observations`, `through_mission_id`, `through_practice_date`, `through_sequence`, and `advice`
+  all come from that snapshot. Without one, `observations` is `[]` and the
+  other four fields are `null`. If there is no eligible practice, the same
+  empty fields are returned with `updating: false`.
+- `through_mission_id` identifies the completed mission in the returned
+  snapshot. The dashboard reads results separately and compares
+  `through_practice_date` first, then `through_sequence` on matching dates, to
+  flag older evidence as soon as a newer result appears. The response's `tomorrow` is
+  always the next Berlin date at request time, including on an empty response.
+  The snapshot's `advice.target_date` is pinned to the day after the source
+  mission's Berlin completion date. If the dates differ, the advice is shown as
+  saved advice for its stated date, not tomorrow's plan.
+- A non-null `advice` contains the deterministic evidence and either a plan
+  or a reason for abstaining. Legacy snapshots and later request-day
+  observations-only refreshes have `advice: null`. Changing locale can request
+  observations, but cannot create advice for a newer date from an old
+  completion. Legacy summaries are not backfilled with advice.
 - Observations are typed evidence, not generated prose. The dashboard renders
   German or English templates. Comparisons name the topic (`topic_id`) and show
   the matched task band and first-try counts out of each sample size, with session
@@ -90,12 +100,25 @@ expand each conclusion to see supporting counts, dates or comparisons.
   three sessions and a change of at least 20 percentage points in the first-try
   rate. Older column-addition exercises use the topic saved on their mission
   when the exercise does not carry its own topic.
-- Re-authenticated `POST /api/v1/data/export` includes the family's unexpired
-  saved snapshots in `progress`, with mission ID, locale, day, creation time
-  and evidence. It does not include pending work. At 30 days (720 hours) from
-  creation snapshots expire, and the worker sweep deletes both saved and pending
-  rows. Re-authenticated `POST /api/v1/data/delete` deletes those rows with the
-  family, including unexpired rows.
+- `GET /api/v1/documents/progress-archive?kid_id=<uuid>&locale=de|en&page=0`
+  requires a parent session and filters by the signed-in family, requested
+  child and selected locale. It is read-only: it does not queue work or call a
+  model. It returns `Cache-Control: no-store` and only saved, unexpired snapshots.
+  `page` is an integer from 0 to 1,000,000 (default 0); each page has up to 12
+  `entries` and `has_older` reports whether there is another page. Entries
+  contain `mission_id`, `day`, `created_at`, `observations`, and nullable
+  `advice`. Ordering is descending creation time, snapshot day, and mission
+  completion time, then ascending mission ID. Same-day snapshots stay
+  individually reachable. A child outside the family and a page with no
+  matching saved entries both return an empty list and `has_older: false`.
+- Re-authenticated `POST /api/v1/data/export` includes all of the family's
+  unexpired saved snapshots across locales in `progress`. Each includes
+  `mission_id`, `locale`, `day`, `created_at`, `observations` and `advice`
+  (including its target date and evidence, or `null`). Pending snapshots are
+  excluded. Snapshots expire 720 hours after creation; the worker sweep
+  deletes both saved and pending rows. Re-authenticated
+  `POST /api/v1/data/delete` erases those rows with the family, including
+  unexpired rows. Advice does not extend raw active-time retention.
 
 ## 4. Plan tomorrow and revisit advice · [#92](https://github.com/nonvisual/knowdom/issues/92)
 
@@ -111,6 +134,65 @@ habit. Each saved recommendation keeps its target date and evidence, follows
 the summary’s expiry, export and erasure, and remains available in the language
 in which the summary was saved. Earlier summaries remain readable without new
 recommendations added to them.
+
+### Coordinated release and rollback
+
+The previous release `01aa460` expects Alembic head `0015_progress`; this
+release expects `0017_practice_advice`. **These versions do not support a
+mixed-version deployment.** The previous API reports `/ready` as HTTP 503
+`migration_required` on the new schema, and the previous worker refuses to
+start. Keeping `observations` as a JSON array preserves stored data, not
+mixed-version readiness.
+
+1. Stop or drain the previous API and worker before migrating, and take a
+   database backup. Run `knowdom migrate upgrade` from the new release. Then
+   start its API and worker together; check `/ready`, worker startup, and a
+   saved summary before reopening traffic.
+2. To roll back, stop the new API and worker first. Run the following targeted
+   downgrade from the **new** release against the intended database with its
+   normal database configuration. Do not use `knowdom migrate downgrade`:
+   it downgrades to base, not to the previous release.
+
+   ```sh
+   uv run --locked python - <<'PY'
+   from alembic import command
+   from app.config import database_url
+   from app.migrations import migration_config
+   from app.repositories.database import lock_migrations, make_engine
+
+   engine = make_engine(database_url())
+   with engine.begin() as connection:
+       lock_migrations(connection)
+       config = migration_config()
+       config.attributes["connection"] = connection
+       command.downgrade(config, "0015_progress")
+   engine.dispose()
+   PY
+   ```
+
+3. This removes saved advice, not observations. Start the previous API and
+   worker together; check `/ready`, worker startup, an existing saved
+   summary, and a re-authenticated export. Re-upgrading will not restore
+   the removed advice. If the migration lineage changes, rehearse again
+   against the actual preceding release rather than using this target blindly.
+
+To rehearse from a checkout containing `0017_practice_advice`, extract the
+prior backend into a temporary directory, without switching the working tree:
+
+```sh
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/knowdom-prior.XXXXXX")
+git archive 01aa46005393d3e885caa04c44c88fd0701b3cfa7aa25adbd83f77784817ae53 backend |
+  tar -xf - -C "$scratch"
+uv run --locked knowdom test-postgres --prior-release "$scratch"
+```
+
+The opt-in proof uses a disposable Postgres instance and synthetic family. It
+starts the actual prior and new API and worker using the same dependency lock.
+It checks the prior release's readiness failure on the new schema, then
+checks prior readiness, worker registration, saved observations and export
+after the targeted downgrade.
+Regular `knowdom test-postgres` still checks the migration and old storage
+projections without requiring prior source.
 
 ## Boundaries
 

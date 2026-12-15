@@ -5,7 +5,7 @@ import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
-import { checkAdviceCopy, checkLegacySummary, checkSavedAdvice } from "./practiceAdviceProof";
+import { checkAdviceCopy, checkArchivePaging, checkLegacySummary, checkSavedAdvice } from "./practiceAdviceProof";
 import { checkPollingRecovery } from "./progressPollingProof";
 import { finishPerfectPractice, repeatAfterLostStart } from "./repeatPracticeProof";
 
@@ -423,6 +423,7 @@ test("parent reconciles mixed results and sees progress update from another tabl
   await tablet.close();
   expect(tabletErrors).toEqual([]);
   await checkSavedAdvice(page, testInfo);
+  await checkArchivePaging(page, testInfo);
   await checkAdviceCopy(page, testInfo);
   await checkLegacySummary(page);
   await checkComparisonCopy(page, testInfo);

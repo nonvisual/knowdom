@@ -40,6 +40,58 @@ export async function checkSavedAdvice(page: Page, testInfo: TestInfo) {
   }
 }
 
+export async function checkArchivePaging(page: Page, testInfo: TestInfo) {
+  const path = "**/documents/progress-archive?*";
+  await page.route(path, async (route) => {
+    const url = new URL(route.request().url());
+    const index = url.searchParams.get("page");
+    // Split the real saved entries into two small pages; Postgres tests the actual page size.
+    url.searchParams.set("page", "0");
+    const response = await route.fetch({ url: url.toString() });
+    const { entries } = await response.json();
+    await route.fulfill({ response, json: {
+      entries: index === "0" ? entries.slice(0, 1) : entries.slice(1),
+      has_older: index === "0",
+    } });
+  });
+  try {
+    await page.goto("/?lang=en");
+    const archive = page.getByRole("region", { name: "Saved progress summaries" });
+    const entries = archive.locator(":scope > details");
+    const older = archive.getByRole("button", { name: "Older summaries" });
+    const newer = archive.getByRole("button", { name: "Newer summaries" });
+    const expectPage = (index: string) => page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith("/progress-archive") && url.searchParams.get("page") === index &&
+        url.searchParams.get("locale") === "en" && response.ok();
+    });
+
+    await Promise.all([expectPage("0"), page.getByRole("button", { name: "Practice history", exact: true }).click()]);
+    await expect(entries).toHaveCount(1);
+    await entries.first().locator(":scope > summary").click();
+    await expect(archive.getByText(/Worth celebrating: 23/)).toBeVisible();
+    await expect(newer).toHaveCount(0);
+    await archive.screenshot({ path: testInfo.outputPath("dashboard-advice-history-page-1.png") });
+
+    await Promise.all([expectPage("1"), older.click()]);
+    await expect(older).toHaveCount(0);
+    await expect(entries).toHaveCount(2);
+    await entries.first().locator(":scope > summary").click();
+    await expect(archive.getByText(/Worth celebrating: 11/).first()).toBeVisible();
+    await expect(archive.getByText(/Worth celebrating: 23/)).toHaveCount(0);
+    await archive.screenshot({ path: testInfo.outputPath("dashboard-advice-history-page-2.png") });
+
+    await Promise.all([expectPage("0"), newer.click()]);
+    await expect(entries).toHaveCount(1);
+    await entries.first().locator(":scope > summary").click();
+    await expect(archive.getByText(/Worth celebrating: 23/)).toBeVisible();
+    await expect(older).toBeVisible();
+    await expect(newer).toHaveCount(0);
+  } finally {
+    await page.unroute(path);
+  }
+}
+
 export async function checkAdviceCopy(page: Page, testInfo: TestInfo) {
   const path = "**/documents/progress?*";
   let stale = false;

@@ -1,11 +1,12 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import Connection, Engine, MetaData, Table, select
+from sqlalchemy import Connection, Engine, MetaData, RowMapping, Table, select
 
+from app.core.economy.ledger import MissionGrant, StarterGrant, TreasuryScope
 from app.core.practice_advice import TopicMinutes, UsualTime, recommend
 from app.progress_integration import _seed_a4_session, _seed_receipt
-from app.repositories import onboarding, progress
+from app.repositories import economy, onboarding, progress
 from app.repositories.economy import BERLIN
 from app.services.parent_auth import provision_local_parent
 from app.services.progress import refresh
@@ -32,6 +33,40 @@ def _timing(connection: Connection, older: UUID, cross_midnight: UUID, stamp: da
     ).values(active_ms=60_000, submitted_at=stamp - timedelta(minutes=2)))
 
 
+def _practice_state(connection: Connection, kid: UUID) -> dict[str, list[RowMapping]]:
+    metadata = MetaData()
+    missions = Table("missions", metadata, autoload_with=connection, schema="public")
+    exercises = Table("mission_exercises", metadata, autoload_with=connection, schema="public")
+    attempts = Table("mission_attempts", metadata, autoload_with=connection, schema="public")
+    mission_ids = select(missions.c.id).where(missions.c.kid_id == kid)
+    exercise_ids = select(exercises.c.id).where(exercises.c.mission_id.in_(mission_ids))
+    statements = [select(missions).where(missions.c.kid_id == kid),
+                  select(exercises).where(exercises.c.mission_id.in_(mission_ids)),
+                  select(attempts).where(attempts.c.exercise_id.in_(exercise_ids))]
+    for name in ("mission_topic_reviews", "economy_entry", "economy_treasury", "economy_request"):
+        table = Table(name, metadata, autoload_with=connection, schema="public")
+        statements.append(select(table).where(table.c.kid_id == kid))
+    return {table.name: list(connection.execute(stmt.order_by(*table.primary_key.columns)).mappings())
+            for stmt in statements for table in stmt.get_final_froms() if isinstance(table, Table)}
+
+
+def _seed_practice_state(connection: Connection, family: UUID, kid: UUID, mission: UUID, stamp: datetime) -> None:
+    metadata = MetaData()
+    exercises = Table("mission_exercises", metadata, autoload_with=connection, schema="public")
+    attempts = Table("mission_attempts", metadata, autoload_with=connection, schema="public")
+    reviews = Table("mission_topic_reviews", metadata, autoload_with=connection, schema="public")
+    attempt = connection.execute(select(attempts.c.id).join(exercises).where(
+        exercises.c.mission_id == mission, exercises.c.ordinal == 1, attempts.c.phase == 2,
+    )).scalar_one()
+    connection.execute(reviews.insert().values(
+        kid_id=kid, curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1", topic_id="A4",
+        review_date=stamp.astimezone(BERLIN).date(), attempt_id=attempt, rating="good",
+    ))
+    scope = TreasuryScope(family, kid)
+    economy.apply(connection, scope, StarterGrant(), "synthetic-starter", lambda: stamp)
+    economy.apply(connection, scope, MissionGrant(mission, 1, 6), "synthetic-mission", lambda: stamp)
+
+
 def verify_practice_advice(engine: Engine) -> None:
     url = engine.url.render_as_string(hide_password=False)
     family = provision_local_parent(url, "practice-advice@example.test", "synthetic-password")
@@ -49,11 +84,15 @@ def verify_practice_advice(engine: Engine) -> None:
         _timing(connection, older, cross_midnight, midnight)
         progress.schedule(connection, cross_midnight, midnight)
         newer = _seed_a4_session(connection, kid, receipt, now, 12)  # No timing; not in the older snapshot.
+        _seed_practice_state(connection, family, kid, cross_midnight, midnight)
+        before_advice = _practice_state(connection, kid)
+        assert len(before_advice) == 7 and all(before_advice.values())
 
     # Starts are counted once on their own civil dates. Attempts spanning midnight give
     # 6 minutes on each date, without counting one retried exercise as two outcomes.
     assert refresh(engine, lambda: now, settings)
     with engine.begin() as connection:
+        assert _practice_state(connection, kid) == before_advice
         progress.schedule(connection, newer, now)
         pending = progress.read(connection, family, kid, "de", now)
         prior, = progress.archive(connection, family, kid, "de", now, 0).entries
@@ -67,6 +106,7 @@ def verify_practice_advice(engine: Engine) -> None:
         assert advice.topics == (TopicMinutes("A4", 4, 27, 12, 2), TopicMinutes("A2", 3, 9, 0, 0))
         assert advice.usual_time == UsualTime("evening", 3, 3, 3)
         assert not progress.archive(connection, family, kid, "en", now, 0).entries
+    print("PASS: F-003 positive 7-minute advice refresh leaves missions, exercises, attempts, topic reviews and ledger unchanged")
 
     assert refresh(engine, lambda: now, settings)
     with engine.begin() as connection:
