@@ -84,6 +84,7 @@ class PathEligibilityTests(unittest.TestCase):
         for path in (
             ".github/workflows/verification.yml",
             "docs/09-decision-log.md",
+            "docs/decisions/DEC-I123-review-feedback.md",
             "AGENTS.md",
             "tools/repository_hygiene.py",
             ".opencode/agents/reviewer.md",

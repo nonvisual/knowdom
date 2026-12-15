@@ -333,6 +333,27 @@ class ReviewerAdapterTests(unittest.TestCase):
             self.assertIn("Decision-log", json.loads(self.invoke()[1])["report"])
         self.assertEqual(self.model_calls, 0)
 
+    def test_123_escalates_decision_record_changes_and_both_ends_of_renames(self) -> None:
+        decision = "docs/decisions/DEC-I123-review-feedback.md"
+        ordinary = self.patches[0]["filename"]
+        for status, source, target, added, deleted, diff in (
+            ("added", None, decision, 1, 0, "@@ -0,0 +1 @@\n+new"),
+            ("removed", None, decision, 0, 1, "@@ -1 +0,0 @@\n-old"),
+            ("modified", None, decision, 1, 1, "@@ -1 +1 @@\n-old\n+new"),
+            ("renamed", decision, ordinary, 1, 1, "@@ -1 +1 @@\n-old\n+new"),
+            ("renamed", ordinary, decision, 1, 1, "@@ -1 +1 @@\n-old\n+new"),
+        ):
+            with self.subTest(status=status, source=source, target=target):
+                changes = {"filename": target, "status": status, "patch": diff}
+                if source is not None:
+                    changes["previous_filename"] = source
+                with patch.dict(self.patches[0], changes), \
+                        patch.dict(self.pr, {"files": [{"path": target, "additions": added, "deletions": deleted}]}):
+                    result = json.loads(self.invoke()[1])
+                self.assertEqual(result["verdict"], "NEEDS_HUMAN_REVIEW")
+                self.assertIn("Decision-log changes require human review.", result["report"])
+        self.assertEqual(self.model_calls, 0)
+
     def test_117_discards_approval_if_pr_changes_while_model_runs(self) -> None:
         self.changed_on_final_read = True
         self.assertEqual(json.loads(self.invoke()[1])["verdict"], "NEEDS_HUMAN_REVIEW")

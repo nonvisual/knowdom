@@ -1,0 +1,28 @@
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-001	﻿2026-12-15T19:15:59.6216367Z ##[group]Run uv run --locked knowdom e2e --flow F-001
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-001	2026-12-15T19:15:59.6246044Z ##[endgroup]
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-001	2026-12-15T19:16:25.5987707Z > test:browser
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-001	2026-12-15T19:16:25.5988174Z > playwright test
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-001	2026-12-15T19:16:27.4102485Z Running 1 test using 1 worker
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-001	2026-12-15T19:16:30.9353459Z   ✓  1 src/features/onboarding/WorksheetPhoto.e2e.ts:25:1 › a parent only sends the exact locally approved preview @F-001 (3.0s)
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-001	2026-12-15T19:16:31.1740374Z   1 passed (5.0s)
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-005	﻿2026-12-15T19:16:34.0414068Z ##[group]Run uv run --locked knowdom e2e --flow F-005
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-005	2026-12-15T19:16:34.0445678Z ##[endgroup]
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-005	2026-12-15T19:16:38.6224666Z > test:browser
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-005	2026-12-15T19:16:38.6225127Z > playwright test
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-005	2026-12-15T19:16:40.0921215Z Running 1 test using 1 worker
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-005	2026-12-15T19:16:45.2360973Z   ✓  1 src/features/onboarding/Onboarding.e2e.ts:3:1 › a parent consents, creates a profile and returns to the dashboard @F-005 (4.7s)
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-005	2026-12-15T19:16:45.4701696Z   1 passed (6.4s)
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-012	﻿2026-12-15T19:16:48.1225101Z ##[group]Run uv run --locked knowdom e2e --flow F-012
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-012	2026-12-15T19:16:48.1257089Z ##[endgroup]
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-012	2026-12-15T19:16:52.6882542Z > test:browser
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-012	2026-12-15T19:16:52.6883172Z > playwright test
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-012	2026-12-15T19:16:54.1614777Z Running 1 test using 1 worker
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-012	2026-12-15T19:17:03.2329414Z   ✓  1 src/features/kidAuth/KidHome.e2e.ts:78:1 › the child waits for confirmation and resumes the same saved mission @F-012 (8.6s)
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-012	2026-12-15T19:17:03.4737585Z   1 passed (10.3s)
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-014	﻿2026-12-15T19:17:06.3230503Z ##[group]Run uv run --locked knowdom e2e --flow F-014
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-014	2026-12-15T19:17:06.3262142Z ##[endgroup]
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-014	2026-12-15T19:17:10.8932146Z > test:browser
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-014	2026-12-15T19:17:10.8932686Z > playwright test
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-014	2026-12-15T19:17:12.3624131Z Running 1 test using 1 worker
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-014	2026-12-15T19:17:21.9625912Z   ✓  1 src/features/kidAuth/KidHome.e2e.ts:436:1 › the child can report a verdict and keep practicing @F-014 (9.1s)
+Browser tests (onboarding and missions)	Run uv run --locked knowdom e2e --flow F-014	2026-12-15T19:17:22.2032473Z   1 passed (10.8s)

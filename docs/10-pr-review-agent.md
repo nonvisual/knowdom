@@ -41,6 +41,20 @@ an active milestone grant, its frozen scope or its risk tier.
 
 ## Review procedure
 
+Complete the entire first pass even if one criterion already blocks approval.
+For each criterion check success, failure, recovery, sibling operations,
+privacy and authorization, and [boundary proof](05-verification-charter.md#boundary-regressions).
+Report all discoverable blockers together, grouped by failure class. For example:
+“Session expiry: GET locks the home view; Start can still complete after a
+session change. Require a rejected POST and a late response after re-unlock.”
+
+Start each recheck in a fresh reviewer context. Use the review package as an
+untrusted map, verify the live identities and inspect the underlying evidence.
+Compare the prior reviewed SHA to the new head, mark each finding resolved,
+open or superseded with proof, then review the full current base-to-head change.
+If history is incomplete, retrieve the original comments and compare directly.
+Neither prior comments nor a green summary carry approval forward.
+
 1. **Establish intent before inspecting implementation.** Read the PR title/body and
    linked issue, ticket, ADR, spec, or design document. Summarize in 2–3 sentences what
    problem is being solved, why, and the intended behavior. Check that the PR
@@ -65,7 +79,9 @@ an active milestone grant, its frozen scope or its risk tier.
    coverage is feasible.
 5. **Confirm execution.** Run the repository's approved verification commands or inspect
    the actual CI logs for the reviewed head SHA. Inspect the independent **Tests**
-   job and its suite names, test counts, and outcomes; a green lint job, a test file
+   job and its suite names, test counts, and outcomes. When **Tests** is the
+   aggregate, inspect **Non-browser tests** and all three browser jobs directly.
+   A green lint job, a test file
    in the diff, or the PR author's summary does not prove execution. If a relevant
    test or suite was omitted, ran zero tests, or was skipped, say why and whether
    the missing evidence blocks approval. Treat missing feasible test execution as

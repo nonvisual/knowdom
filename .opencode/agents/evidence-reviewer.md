@@ -21,6 +21,9 @@ name the executed suites, counts and skipped or missing evidence. Distinguish
 what you inspected from what the author claims. Cite the head and CI run.
 For each blocker give a path and line, concrete consequence and passing proof.
 Never include secrets, raw log dumps, child data or active markup.
+Finish every criterion even after finding a blocker. Group related failure
+paths, missing boundary fixtures and recovery cases in the same report. On a
+recheck, verify previous findings against the delta and the full current change.
 
 Choose REQUEST_CHANGES for defects or missing feasible proof. Escalate as
 NEEDS_HUMAN_REVIEW for reserved decisions, unclear authority, incomplete

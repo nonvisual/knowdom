@@ -1,0 +1,91 @@
+{
+  "attempt": {
+    "id": 49624923198,
+    "run_attempt": 1,
+    "workflow_id": 452320919,
+    "name": "Verification",
+    "path": ".github/workflows/verification.yml",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "0307d368cefb62342dbb0da848ea26aee6649eec8bc9507fcc8848b02edbfb91",
+    "head_branch": "feat/87-child-practice",
+    "created_at": "2026-12-15T19:15:21Z",
+    "run_started_at": "2026-12-15T19:15:21Z",
+    "repository": {"id": 1494742617},
+    "head_repository": {"id": 1494742617},
+    "pull_requests": [{
+      "id": 5850208567,
+      "number": 121,
+      "head": {
+        "ref": "feat/87-child-practice",
+        "sha": "0307d368cefb62342dbb0da848ea26aee6649eec8bc9507fcc8848b02edbfb91",
+        "repo": {"id": 1494742617}
+      },
+      "base": {
+        "ref": "main",
+        "sha": "01aa46005393d3e885caa04c44c88fd0701b3cfa7aa25adbd83f77784817ae53",
+        "repo": {"id": 1494742617}
+      }
+    }]
+  },
+  "jobs": [
+    {
+      "id": 152829975060, "name": "Browser tests (progress and smoke)", "completed_at": "2026-12-15T19:17:37Z",
+      "steps": [
+        {"name": "Run uv run --locked knowdom e2e --flow F-029", "conclusion": "skipped", "number": 8},
+        {"name": "Run uv run --locked knowdom e2e --flow smoke", "conclusion": "success", "number": 11},
+        {"name": "Run uv run --locked knowdom e2e --flow F-003", "conclusion": "success", "number": 16},
+        {"name": "Run uv run --locked knowdom check-fixtures browser", "conclusion": "success", "number": 29}
+      ]
+    },
+    {"id": 152829975418, "name": "Secret and dependency audit", "completed_at": "2026-12-15T19:15:40Z"},
+    {"id": 152829975564, "name": "Fast check", "completed_at": "2026-12-15T19:17:59Z"},
+    {"id": 152829975627, "name": "Artifact lifecycle model", "completed_at": "2026-12-15T19:15:46Z"},
+    {
+      "id": 152829975660, "name": "Browser tests (review and login)", "completed_at": "2026-12-15T19:18:04Z",
+      "steps": [
+        {"name": "Run uv run --locked knowdom e2e --flow F-029", "conclusion": "success", "number": 8},
+        {"name": "Run uv run --locked knowdom e2e --flow smoke", "conclusion": "skipped", "number": 11},
+        {"name": "Run uv run --locked knowdom e2e --flow F-002", "conclusion": "success", "number": 14},
+        {"name": "Run uv run --locked knowdom e2e --flow F-010", "conclusion": "success", "number": 21},
+        {"name": "Run uv run --locked knowdom e2e --flow F-013", "conclusion": "success", "number": 25}
+      ]
+    },
+    {
+      "id": 152829975739, "name": "Browser tests (onboarding and missions)", "completed_at": "2026-12-15T19:17:28Z",
+      "steps": [
+        {"name": "Run uv run --locked knowdom e2e --flow F-001", "conclusion": "success", "number": 12},
+        {"name": "Run uv run --locked knowdom e2e --flow F-005", "conclusion": "success", "number": 18},
+        {"name": "Run uv run --locked knowdom e2e --flow F-012", "conclusion": "success", "number": 23},
+        {"name": "Run uv run --locked knowdom e2e --flow F-014", "conclusion": "success", "number": 27}
+      ]
+    },
+    {
+      "id": 152829975775, "name": "Non-browser tests", "completed_at": "2026-12-15T19:16:59Z",
+      "steps": [
+        {"name": "Run uv run --locked knowdom test", "conclusion": "success", "number": 7},
+        {"name": "Run uv run --locked knowdom verify-exercise --suite all", "conclusion": "success", "number": 8},
+        {"name": "Run uv run --locked knowdom smoke", "conclusion": "success", "number": 9},
+        {"name": "Run uv run --locked knowdom test-postgres", "conclusion": "success", "number": 10}
+      ]
+    },
+    {"id": 152831981741, "name": "Tests", "completed_at": "2026-12-15T19:18:11Z", "steps": [
+      {"name": "Require all test jobs to pass", "conclusion": "success", "number": 2}
+    ]}
+  ],
+  "artifact_expires_at": "2027-03-15T19:15:21Z",
+  "artifacts": [
+    {"id": 16921205739, "name_prefix": "F-029-playwright", "size_in_bytes": 19980, "created_at": "2026-12-15T19:16:48Z"},
+    {"id": 16921181106, "name_prefix": "F-010-playwright", "size_in_bytes": 1477906, "created_at": "2026-12-15T19:17:38Z"},
+    {"id": 16921165535, "name_prefix": "browser-harness", "size_in_bytes": 1665276, "created_at": "2026-12-15T19:17:33Z"},
+    {"id": 16920611557, "name_prefix": "F-003-playwright", "size_in_bytes": 4593931, "created_at": "2026-12-15T19:17:24Z"},
+    {"id": 16920421869, "name_prefix": "F-012-playwright", "size_in_bytes": 833993, "created_at": "2026-12-15T19:17:06Z"},
+    {"id": 16920417869, "name_prefix": "F-005-playwright", "size_in_bytes": 875965, "created_at": "2026-12-15T19:16:47Z"},
+    {"id": 16920348133, "name_prefix": "F-013-playwright", "size_in_bytes": 2770037, "created_at": "2026-12-15T19:18:02Z"},
+    {"id": 16920341901, "name_prefix": "F-014-playwright", "size_in_bytes": 984221, "created_at": "2026-12-15T19:17:24Z"},
+    {"id": 16920028153, "name_prefix": "tlc", "size_in_bytes": 4143, "created_at": "2026-12-15T19:15:44Z"},
+    {"id": 16919992274, "name_prefix": "F-002-playwright", "size_in_bytes": 663315, "created_at": "2026-12-15T19:17:18Z"},
+    {"id": 16918874131, "name_prefix": "F-001-playwright", "size_in_bytes": 439334, "created_at": "2026-12-15T19:16:33Z"}
+  ]
+}

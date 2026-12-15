@@ -1,0 +1,18 @@
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow smoke	﻿2026-12-15T19:16:14.7323376Z ##[group]Run uv run --locked knowdom e2e --flow smoke
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow smoke	2026-12-15T19:16:14.7369069Z ##[endgroup]
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow smoke	2026-12-15T19:16:16.6605008Z > test:browser
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow smoke	2026-12-15T19:16:16.6605536Z > playwright test
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow smoke	2026-12-15T19:16:18.5084650Z Running 1 test using 1 worker
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow smoke	2026-12-15T19:16:19.5350483Z   ✓  1 src/features/bootstrap/Bootstrap.e2e.ts:14:1 › synthetic bootstrap renders without browser errors @smoke (415ms)
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow smoke	2026-12-15T19:16:19.7736069Z   1 passed (2.5s)
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow F-003	﻿2026-12-15T19:16:19.9313096Z ##[group]Run uv run --locked knowdom e2e --flow F-003
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow F-003	2026-12-15T19:16:19.9357056Z ##[endgroup]
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow F-003	2026-12-15T19:16:37.4874655Z > test:browser
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow F-003	2026-12-15T19:16:37.4875190Z > playwright test
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow F-003	2026-12-15T19:16:38.9869487Z Running 1 test using 1 worker
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow F-003	2026-12-15T19:17:20.8742415Z   ✓  1 src/features/kidAuth/KidHome.e2e.ts:350:1 › parent reconciles mixed results and sees progress update from another tablet @F-003 (41.4s)
+Browser tests (progress and smoke)	Run uv run --locked knowdom e2e --flow F-003	2026-12-15T19:17:21.1295726Z   1 passed (43.1s)
+Browser tests (progress and smoke)	Run uv run --locked knowdom check-fixtures browser	﻿2026-12-15T19:17:24.8075713Z ##[group]Run uv run --locked knowdom check-fixtures browser
+Browser tests (progress and smoke)	Run uv run --locked knowdom check-fixtures browser	2026-12-15T19:17:24.8135485Z ##[endgroup]
+Browser tests (progress and smoke)	Run uv run --locked knowdom check-fixtures browser	2026-12-15T19:17:31.9133684Z PASS: smoke-console-error exited 1 with 'console.error: synthetic browser proof'; artifacts in /workspace/frontend/test-results/smoke-console-error
+Browser tests (progress and smoke)	Run uv run --locked knowdom check-fixtures browser	2026-12-15T19:17:31.9135962Z PASS: smoke-page-error exited 1 with 'page error: synthetic browser proof'; artifacts in /workspace/frontend/test-results/smoke-page-error

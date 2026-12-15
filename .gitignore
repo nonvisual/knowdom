@@ -37,6 +37,9 @@ playwright-report/
 # TLA+
 states/
 
+# Generated decision index
+/docs/decision-index.md
+
 # IDE / OS
 .idea/
 .vscode/

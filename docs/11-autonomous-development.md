@@ -33,6 +33,25 @@ mandatory where the merge tier requires it. The primary launches each subagent d
 including a separate session for independent UI verification when required. For ordinary
 tasks outside this issue-to-production workflow, the primary may work directly.
 
+## Issue handoff
+
+Keep the coordinator focused on dependencies and decisions. Use one implementation
+context per issue by default; return fixes to that context. Give each independent
+reviewer a fresh context. Checkpoint the following compact handoff on the issue
+or in the [run ledger](#progress-ledger), using links instead of transcripts:
+
+```text
+Issue / PR / base / head: #123 / <PR> / <base OID> / <head OID>
+Scope and authority: <criteria link> / DEC-I123-review-feedback
+Proof: <run and attempt> / <package location> / <named tests and artifacts>
+Findings: <prior review URL> / <failure class and sibling cases> / <open gaps>
+Next: <owner, action, blocker or decision needed>
+```
+
+On resume reconcile the snapshot against GitHub before acting. Communicate
+meaningful transitions (blocker or decision, implementation ready, review
+findings, merge readiness); coalesce repeated watch events for the same state.
+
 ## Issue-to-production procedure
 
 1. **Read context.** Read the complete issue and relevant feature map, product/design
@@ -70,7 +89,9 @@ tasks outside this issue-to-production workflow, the primary may work directly.
    before requesting review. The reviewer checks intent against the issue and design,
    tests counterfactually where practical, and inspects actual CI evidence for the
    reviewed SHA. The primary handles feedback and routes code and test blockers to
-   the implementer. Any head change invalidates review and verification evidence
+    the implementer together. Include the failure class, sibling paths to examine
+    and the [regression matrix](05-verification-charter.md#boundary-regressions).
+    Park out-of-scope variants explicitly. Any head change invalidates review and verification evidence
    that no longer applies.
 8. **Merge by tier.** The tier is derived mechanically from changed paths, size, and
    required proof—not labels, PR text, or agent-selected classifications. Merge only
@@ -83,7 +104,10 @@ notification; it does not start a reviewer. After a push, record the new
 head and check its current state once. If checks are pending, keep the PR
 watched and report `waiting for CI` with the short SHA. Do not poll.
 
-On a notification or resume, read the live head, jobs and artifacts. Ignore
+On a notification or resume, read the live head, jobs and artifacts. Supply
+the [CI review package](18-review-controller.md) from a trusted checkout
+as a local handoff, not a public upload. If the tool is unavailable, supply the
+same live evidence links and previous findings directly. Ignore
 stale results. If the current head is ready, launch the independent reviewer
 in that turn without waiting for another prompt. Report `review started`
 only after launch succeeds. A delayed or duplicate notification for that head
@@ -91,6 +115,26 @@ must not start a second review. Reuse an existing review only if its head and
 verification evidence are still current. If launch fails or a reviewer stops
 without a report, surface the failure and resume the missing review rather
 than reporting it as running. Link the posted verdict in the handoff.
+
+### Feedback-loop measurement
+
+For the first ten PRs opened after #123 lands, record one row per PR in the
+[tracking ledger](https://github.com/nonvisual/knowdom/issues/123#issuecomment-7747003737)
+at closure. Count independent reports by reviewed head and
+attempt, excluding duplicate notifications. Separate the first session from
+all follow-ups. Count reviewer tool and command entries from session history,
+not tokens; mark unavailable data unknown. Record actual token usage separately
+only when available. Compare the final totals with the retrospective:
+
+| Measure | Baseline | Target |
+| --- | ---: | ---: |
+| Reports per reviewed PR | 3 | ≤1.5 |
+| Follow-up entries / all review entries | 69% | <35% |
+| Decision reconciliation commits | 7 | 0 |
+| Same failure class raised again after a fix | Multiple | 0 |
+| Required reviews completed on the merged head before merge | Incomplete | 100% |
+
+Review these as process outcomes, never as limits on findings or review rounds.
 
 ## Write the pull request description
 
