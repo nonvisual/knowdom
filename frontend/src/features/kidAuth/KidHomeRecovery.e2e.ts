@@ -246,10 +246,14 @@ for (const status of [401, 200]) {
   });
 }
 
-for (const [status, message] of [
-  ["completed", "Practice complete!"], ["expired", "This practice is closed."],
+for (const [status, message, failRead] of [
+  ["completed", "Practice complete!", null],
+  ["expired", "This practice is closed.", null],
+  ["completed", "Practice complete!", "practice"],
+  ["expired", "This practice is closed.", "treasury"],
 ] as const) {
-  test(`Start replay for a ${status} mission reloads home and never opens the runner @F-010`, async ({ page }) => {
+  const readResult = failRead ? `one ${failRead} failure` : "successful refresh";
+  test(`Start replay (${status}, ${readResult}) reloads home without opening the runner @F-010`, async ({ page }) => {
     await routeSession(page);
     const mission = savedMission(status);
     let replayed = false;
@@ -265,10 +269,12 @@ for (const [status, message] of [
     });
     await page.route("**/api/v1/kid/practice", (route) => {
       practiceReads++;
+      if (failRead === "practice" && practiceReads === 2) return route.fulfill({ status: 503, json: { code: "unavailable" } });
       return route.fulfill({ json: replayed ? { status, mission } : ready });
     });
     await page.route("**/api/v1/kid/treasury", (route) => {
       treasuryReads++;
+      if (failRead === "treasury" && treasuryReads === 2) return route.fulfill({ status: 503, json: { code: "unavailable" } });
       return route.fulfill({ json: { balance: replayed ? 107 : 100 } });
     });
     await page.route("**/api/v1/kid/missions", (route) => {
@@ -281,13 +287,23 @@ for (const [status, message] of [
     await expect(page.getByText("Coins: 100", { exact: true })).toBeVisible();
     await start.click();
     await expect(page.getByRole("heading", { name: "My kingdom" })).toBeVisible();
+    const error = page.getByRole("alert");
+    if (failRead) {
+      await expect(error).toHaveText(homeError);
+      await expect(start).toHaveCount(0);
+      await expect(page.getByText("Coins: 100", { exact: true })).toHaveCount(0);
+      await page.getByRole("button", { name: "Check for practice" }).click();
+    }
+
     await expect(page.getByText(message, { exact: true })).toBeVisible();
     await expect(page.getByText("Coins: 107", { exact: true })).toBeVisible();
+    await expect(error).toHaveCount(0);
     await expect(page.getByText("Coins: 100", { exact: true })).toHaveCount(0);
     await expect(start).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Continue practice" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Back to the kingdom" })).toHaveCount(0);
-    expect({ practiceReads, treasuryReads }).toEqual({ practiceReads: 2, treasuryReads: 2 });
+    const expectedReads = failRead ? 3 : 2;
+    expect({ practiceReads, treasuryReads }).toEqual({ practiceReads: expectedReads, treasuryReads: expectedReads });
     expect(runnerReads).toEqual([]);
     expect(writes).toEqual(["POST /api/v1/kid/missions"]);
   });

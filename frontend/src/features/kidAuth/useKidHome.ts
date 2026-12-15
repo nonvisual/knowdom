@@ -48,7 +48,7 @@ export function useKidHome(onUnauthorized: () => void) {
         onSuccess: (mission) => {
           key.current = undefined;
           if (mission.status === "started") setMissionId(mission.mission_id);
-          else void home.refetch();
+          else void client.resetQueries({ queryKey: homeKey });
         },
         onError: (error) => {
           if (error instanceof RequestError && error.status === 401) onUnauthorized();
