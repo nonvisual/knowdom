@@ -1,0 +1,33 @@
+name: Milestone eligibility
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft, labeled]
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  eligibility:
+    name: Evaluate milestone eligibility
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'milestone-eligibility') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'milestone-eligibility')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test the trusted evaluator
+        run: python3 -B -m unittest discover -s .github/milestone_gate -v
+      - name: Evaluate current GitHub evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -B .github/milestone_gate/evaluate.py

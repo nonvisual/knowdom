@@ -153,12 +153,12 @@ never from the PR description:
 | --- | --- | --- |
 | 1 | Only: frontend `features/**` outside `features/mission` and `features/exercise`, tests, docs, i18n resources; diff < 300 lines; adds/updates tests; all gates green; review-agent check passes | Auto-merge via GitHub merge queue |
 | 2 | Also touches: `features/mission`, `features/exercise`, exercise template data, `shared/`, `src/api`, backend `api/` routers, `schemas/`; or 300–800-line refactor; gates green | 30-minute cooldown + human skim of CI artifacts (screenshots/traces) |
-| 3 | Touches: `auth`, account recovery and erasure code, DB migrations, CI/CD config, `tools/` (gates themselves), economy, grading, and verifier code (including `services/verification/`), `specs/`, `taxonomy/` version data, `docs/09-decision-log.md`, dependency manifests; or any diff > 800 lines | Human approval required regardless of size, subject to the bounded grant below |
+| 3 | Touches: `auth`, account recovery and erasure code, DB migrations, CI/CD config, `tools/` (gates themselves), economy, grading, and verifier code (including `services/verification/`), `specs/`, `taxonomy/` version data, `docs/09-decision-log.md`, dependency manifests; or any diff > 800 lines | Human approval required regardless of size |
 
 Additional rules:
 
 - A [milestone grant](11-autonomous-development.md#milestone-runs-dec-039) can
-  replace separate Tier 2 artifact approval or Tier 3 merge approval only for
+  replace separate Tier 2 artifact approval only for
   its frozen scope after protected activation. Preserve evidence, independent
   review, mandatory escalations and the Tier 2 cooldown. Never auto-merge
   governance, grant, decision-log or enforcement changes.
@@ -198,8 +198,7 @@ Reviewing a PR means reviewing evidence, not prose:
 - [ ] LLM boundary: PBT run output incl. injection corpus
 - [ ] Schema: migration + round-trip output
 - [ ] Core logic: Hypothesis seeds + coverage delta for touched modules
-- [ ] Grading/economy/verifier touched: Tier 3 classification + human approval or
-  verified milestone grant within recorded limits
+- [ ] Grading/economy/verifier touched: Tier 3 classification + human approval
 - [ ] New correction encoding: rule added to Step 2 table if this is the second offense
 
 For the full issue-to-PR workflow, role boundaries, and auto-merge prerequisites, see
