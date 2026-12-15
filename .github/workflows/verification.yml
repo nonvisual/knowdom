@@ -232,7 +232,7 @@ jobs:
           curl --fail --silent --show-error --location --remote-name \
             https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
           sha256sum --check <<'SUMS'
-          a44d1d017b5f3c3c3e55434793e4ab35e740d08f3da2327b4733a184f90ed8b6  tla2tools.jar
+          23fd7a13617b05a86f2ed3de0d86776968fa1f4096bbff2f5db98190728d091d  tla2tools.jar
           SUMS
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           echo "KNOWDOM_TLA2TOOLS_JAR=$RUNNER_TEMP/tla2tools.jar" >> "$GITHUB_ENV"
