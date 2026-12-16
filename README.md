@@ -348,6 +348,9 @@ server enforces a 15-minute inactivity timeout and a one-hour overall limit.
 Practice is a separate slice. See [DEC-018](docs/09-decision-log.md#dec-018--remember-the-tablet-lock-the-child-session)
 for the PIN cooldown and production limits.
 
+For the opt-in supervised Android practice trial, see the
+[private home Wi-Fi guide](docs/home-device-trial.md). Normal startup stays on loopback.
+
 Routes below are relative to `/api/v1`. Parent mutations require the existing
 bearer access token. Tablet mutations require `X-Knowdom-Tablet: 1` from the
 same-origin frontend. Tablet and child-session credentials travel only in

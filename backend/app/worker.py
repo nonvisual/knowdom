@@ -85,12 +85,12 @@ async def _prepare(missions: FirstMission, stopped: asyncio.Event) -> None:
             pass
 
 
-async def run_worker(url: str) -> None:
+async def run_worker(url: str, *, install_signal_handlers: bool = True) -> None:
     with synthetic_worker_logs(os.environ.get("KNOWDOM_AI_TEACHER") == "1"):
-        await _run_worker(url)
+        await _run_worker(url, install_signal_handlers=install_signal_handlers)
 
 
-async def _run_worker(url: str) -> None:
+async def _run_worker(url: str, *, install_signal_handlers: bool) -> None:
     probe = make_engine(url, readiness_probe=True)
     try:
         readiness = database_readiness(probe, migration_heads())
@@ -128,7 +128,10 @@ async def _run_worker(url: str) -> None:
                 tasks.create_task(_prepare(missions, stopped))
             try:
                 logger.info("Starting the Procrastinate worker")
-                await app.run_worker_async(queues=queues, concurrency=1, shutdown_graceful_timeout=5)
+                await app.run_worker_async(
+                    queues=queues, concurrency=1, shutdown_graceful_timeout=5,
+                    install_signal_handlers=install_signal_handlers,
+                )
             finally:
                 stopped.set()
     finally:

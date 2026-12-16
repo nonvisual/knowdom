@@ -45,7 +45,8 @@ export function TabletSetup({ locale, token, onUnauthorized }: Props) {
         {visible && <p><code style={{ overflowWrap: "anywhere" }}>{code}</code></p>}
       </>}
       {message && <p role="status">{messages[message]}</p>}
-      <a href={`/kid?lang=${locale}`} target="_blank" rel="noopener">{t(locale, "tablet.open")}</a>
+      {import.meta.env.MODE !== "home-trial-parent" &&
+        <a href={`/kid?lang=${locale}`} target="_blank" rel="noopener">{t(locale, "tablet.open")}</a>}
     </details>
   );
 }

@@ -53,6 +53,12 @@ def main() -> int:
     commands.add_parser("frontend", help="run Vite in the foreground")
     context = commands.add_parser("context", help="brief an issue against local HEAD (read-only)")
     context.add_argument("--issue", required=True, type=int)
+    trial = commands.add_parser("home-trial", help="temporarily share the synthetic kid app over home Wi-Fi")
+    trial_actions = trial.add_subparsers(dest="action", required=True)
+    trial_start = trial_actions.add_parser("start", help="start a disposable foreground trial")
+    trial_start.add_argument("--host", required=True, help="Mac's private Wi-Fi IPv4 address")
+    trial_cleanup = trial_actions.add_parser("cleanup", help="retry cleanup after the foreground process exits")
+    trial_cleanup.add_argument("run_id")
     fast = commands.add_parser("check", help="run the timed fast verification gate")
     suites = commands.add_parser("test", help="run the Python and frontend test suites")
     exercises = commands.add_parser("verify-exercise", help="verify exercise templates and keys")
@@ -185,6 +191,13 @@ def main() -> int:
                         os.environ.get("KNOWDOM_FRONTEND_PORT", "5173"),
                     ],
                 )
+            case "home-trial":
+                from app.home_trial import cleanup_trial, start_trial
+
+                if args.action == "start":
+                    start_trial(args.host)
+                else:
+                    cleanup_trial(args.run_id)
             case "disputes":
                 from app.repositories.database import make_engine
                 from app.repositories.verdict_disputes import exercise_feedback
