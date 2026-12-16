@@ -77,7 +77,8 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
             ),
             'progress', ARRAY(
                 SELECT jsonb_build_object('mission_id', p.mission_id, 'locale', p.locale,
-                    'day', p.day, 'created_at', p.created_at, 'observations', p.observations)
+                    'day', p.day, 'created_at', p.created_at,
+                    'observations', p.observations, 'advice', p.advice)
                 FROM public.progress p JOIN public.missions m ON m.id = p.mission_id
                 JOIN public.kids k ON k.id = m.kid_id
                 WHERE k.family_id = :family AND p.created_at > :now - interval '720 hours'

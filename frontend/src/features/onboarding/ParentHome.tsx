@@ -6,6 +6,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import { signs } from "../../shared/mathNotation";
 import { SessionResult, SessionSummary } from "./SessionResult";
 import { PracticeCalendar } from "./PracticeCalendar";
+import { ProgressArchive } from "./ProgressArchive";
 import { ProgressSummary } from "./ProgressSummary";
 import { TabletSetup } from "./TabletSetup";
 import { useConfirmed, usePreviousPage, useSessions, type Parent } from "./useParentHistory";
@@ -148,9 +149,12 @@ export function ParentHome({ name, change, ...parent }: Parent & {
             {previous && <PreviousWorksheets parent={parent} />}
           </section>
         </div>}
-        {(section === "dashboard" || section === "history") &&
-          <Results key={section} parent={parent} history={section === "history"}
-            openHistory={() => navigate("history")} />}
+        {section === "dashboard" &&
+          <Results key={section} parent={parent} history={false} openHistory={() => navigate("history")} />}
+        {section === "history" && <>
+          <ProgressArchive key={`${parent.kidId}-${locale}`} parent={parent} />
+          <Results key={section} parent={parent} history openHistory={() => navigate("history")} />
+        </>}
       </div>
     </main>
   </QueryClientProvider>;

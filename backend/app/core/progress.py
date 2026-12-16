@@ -1,10 +1,11 @@
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
 from app.core.arithmetic import Layout, Operation, PracticeTopic
+from app.core.practice_advice import PracticeAdvice
 from app.core.progress_band import TaskBand, task_band
 
 Language = Literal["de", "en"]
@@ -52,7 +53,25 @@ class Progress:
     updating: bool
     observations: list[Observation]
     through_practice_date: date | None
+    through_mission_id: UUID | None
+    advice: PracticeAdvice | None
+    tomorrow: date
     through_sequence: int | None = None
+
+
+@dataclass(frozen=True)
+class SavedProgress:
+    mission_id: UUID
+    day: date
+    created_at: datetime
+    observations: list[Observation]
+    advice: PracticeAdvice | None
+
+
+@dataclass(frozen=True)
+class ProgressArchive:
+    entries: list[SavedProgress]
+    has_older: bool
 
 
 def _sessions(items: list[Exercise]) -> int:

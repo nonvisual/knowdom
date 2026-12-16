@@ -21,7 +21,7 @@ export default defineConfig({
       ? "off" : "retain-on-failure",
     screenshot: flow === "F-010" ? "off" : "only-on-failure",
   },
-  webServer: {
+  webServer: flow === "F-003-rollback" ? undefined : {
     command: "uv run --locked knowdom frontend",
     cwd: fileURLToPath(new URL("..", import.meta.url)),
     env: {

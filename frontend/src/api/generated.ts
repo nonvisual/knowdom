@@ -263,6 +263,23 @@ export interface paths extends More {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/progress-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Progress Archive */
+        get: operations["progress_archive_api_v1_documents_progress_archive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/practice-calendar": {
         parameters: {
             query?: never;
@@ -461,23 +478,6 @@ export interface paths extends More {
         put?: never;
         /** Submit */
         post: operations["submit_api_v1_kid_missions__mission_id__exercises__exercise_id__attempts_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/kid/missions/{mission_id}/attempts/{attempt_id}/dispute": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Report */
-        post: operations["report_api_v1_kid_missions__mission_id__attempts__attempt_id__dispute_post"];
         delete?: never;
         options?: never;
         head?: never;

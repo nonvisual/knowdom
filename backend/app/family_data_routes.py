@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Disposition, Reason
+from app.core.practice_advice import PracticeAdvice
 from app.core.progress import Language, Observation
 from app.services.family_data import FamilyData, ReauthenticationFailed
 from app.services.generation.arithmetic import ArithmeticDraft
@@ -132,6 +133,7 @@ class ExportedProgress(BaseModel):
     day: date
     created_at: datetime
     observations: list[Observation]
+    advice: PracticeAdvice | None
 
 
 class FamilyExport(BaseModel):

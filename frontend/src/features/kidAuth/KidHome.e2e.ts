@@ -5,6 +5,9 @@ import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
+import {
+  checkAdviceCopy, checkArchivePaging, checkComparisonCopy, checkLegacySummary, checkSavedAdvice,
+} from "./practiceAdviceProof";
 import { checkPollingRecovery } from "./progressPollingProof";
 import { finishPerfectPractice, repeatAfterLostStart } from "./repeatPracticeProof";
 
@@ -279,6 +282,27 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
   await expect(progress.getByRole("status")).toHaveCount(0);
   await checkPollingRecovery(page);
 
+  const cached = page.waitForResponse((response) =>
+    response.url().includes("/documents/progress?") && response.ok());
+  const {
+    through_mission_id: oldMission, through_practice_date: sameDate, through_sequence: oldSequence, updating,
+  } = await (await cached).json();
+  expect(oldMission).toEqual(expect.any(String));
+  expect(sameDate).toEqual(expect.any(String));
+  expect(oldSequence).toBe(1);
+  expect(updating).toBe(false);
+  let newMission: string | undefined;
+  await page.route("**/documents/practice-history?*", async (route) => {
+    const response = await route.fetch();
+    const sessions = await response.json();
+    const latestCompleted = sessions.find((session: { status: string }) => session.status === "completed");
+    if (latestCompleted && latestCompleted.mission_id !== oldMission) {
+      newMission = latestCompleted.mission_id;
+      latestCompleted.practice_date = sameDate;
+      latestCompleted.sequence = oldSequence + 1;
+    }
+    await route.fulfill({ response, json: sessions });
+  });
   let releaseResponse = () => {};
   const delayed = new Promise<void>((resolve) => { releaseResponse = resolve; });
   let pendingHeld = false;
@@ -294,9 +318,11 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
   try {
     await completeSecondPractice(kid);
     await expect(latest.getByRole("definition")).toHaveText(["12", "0", "0"]);
+    await expect.poll(() => newMission).toEqual(expect.any(String));
+    expect(newMission).not.toBe(oldMission);
+    await expect.poll(() => pendingHeld).toBe(true);
     await expect(progress.getByRole("status")).toHaveText("Updating progress…");
     await expect(initial).toBeVisible();
-    await expect.poll(() => pendingHeld).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("dashboard-cross-context-pending.png") });
   } finally {
     releaseResponse();
@@ -314,59 +340,8 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
 async function completeSecondPractice(kid: Page) {
   await kid.reload();
   await kid.getByRole("button", { name: "Practise again" }).click();
-  const calculation = kid.getByRole("img", { name: /^\d.* \+ \d/ });
-  for (let exercise = 0; exercise < 12; exercise++) {
-    const total = additionTotal(await calculation.getAttribute("aria-label"));
-    await kid.getByLabel("Your answer", { exact: true }).fill(String(total));
-    await kid.getByRole("button", { name: "Check answer", exact: true }).click();
-    await expect(kid.getByText("Correct!", { exact: true })).toBeVisible();
-    await kid.getByRole("button", { name: "Continue", exact: true }).click();
-  }
+  await finishPerfectPractice(kid);
   await expect(kid.getByText(/^Coins earned: /)).toBeVisible();
-}
-
-async function checkComparisonCopy(page: Page, testInfo: TestInfo) {
-  const legacyComparison = JSON.parse(await readFile(
-    new URL("../../shared/fixtures/f003-legacy-comparison.json", import.meta.url), "utf8",
-  ));
-  const declined = {
-    ...legacyComparison, kind: "declined", previous: 30, previous_total: 30, count: 0,
-    band: { ...legacyComparison.band, feature: "noCarry" },
-  };
-  await page.route("**/documents/progress?*", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...await response.json(), observations: [
-      legacyComparison,
-      declined,
-      { ...declined, topic_id: "A2", band: { ...declined.band, layout: "inline" } },
-    ] } });
-  });
-  for (const [lang, columnTopic, higher, mentalTopic, lower, carry, noCarry, digits] of [
-    ["en", "Column addition", "Higher first-try success rate", "Mental arithmetic", "Lower first-try success rate",
-      "With carrying", "Without carrying", "Operand digits: 2, 2"],
-    ["de", "Schriftliche Addition", "Höherer Anteil richtiger erster Versuche",
-      "Kopfrechnen", "Niedrigerer Anteil richtiger erster Versuche", "Mit Übertrag", "Ohne Übertrag",
-      "Stellen der Zahlen: 2, 2"],
-  ] as const) {
-    await page.goto(`/?lang=${lang}`);
-    const progress = page.getByRole("region", { name: /Practice progress|Übungsfortschritt/ });
-    for (const [topic, band, label, counts] of [[columnTopic, carry, higher, "18/36 → 10/10"],
-      [columnTopic, noCarry, lower, "30/30 → 0/10"], [mentalTopic, noCarry, lower, "30/30 → 0/10"]]) {
-      const summary = progress.locator("summary").filter({ hasText: topic }).filter({ hasText: `${band}: ${label}` });
-      await expect(summary).toContainText(digits);
-      await summary.click();
-      const evidence = summary.locator("..").locator("p");
-      await expect(evidence).toContainText(topic);
-      await expect(evidence).toContainText(band);
-      await expect(evidence).toContainText(counts);
-    }
-    for (const width of [1280, 390]) {
-      await page.setViewportSize({ width, height: 1100 });
-      expect(await progress.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-      await progress.screenshot({ path: testInfo.outputPath(`dashboard-topic-comparisons-${lang}-${width}.png`) });
-    }
-  }
-  await page.unroute("**/documents/progress?*");
 }
 
 test("parent reconciles mixed results and sees progress update from another tablet @F-003", async ({
@@ -421,6 +396,10 @@ test("parent reconciles mixed results and sees progress update from another tabl
   await checkAutomaticUpdate(page, kid, testInfo);
   await tablet.close();
   expect(tabletErrors).toEqual([]);
+  await checkSavedAdvice(page, testInfo);
+  await checkArchivePaging(page, testInfo);
+  await checkAdviceCopy(page, testInfo);
+  await checkLegacySummary(page);
   await checkComparisonCopy(page, testInfo);
   const other = await context.newPage();
   await other.goto("/?lang=en");
@@ -432,6 +411,8 @@ test("parent reconciles mixed results and sees progress update from another tabl
   await other.getByRole("button", { name: "Create profile" }).click();
   await expect(other.getByText(/Practice hasn’t started/)).toBeVisible();
   await expect(other.getByRole("definition")).toHaveCount(0);
+  await other.getByRole("button", { name: "Practice history", exact: true }).click();
+  await expect(other.getByText("No saved summaries on this page in this language.")).toBeVisible();
 
   const sessions = [15, 14, 13, 12, 11].map((day) => ({
     mission_id: randomUUID(), practice_date: `2026-12-${day}`, sequence: 1,

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { RequestError } from "../../api/onboarding";
 import {
-  readCalendar, readSessions, readConfirmed, readProgress, type Progress, type Session,
+  readCalendar, readSessions, readConfirmed, readProgress, readProgressArchive, type Progress, type Session,
 } from "../../api/parentHistory";
 import { readWorksheet } from "../../api/worksheetReview";
 import type { Locale } from "../../shared/i18n/messages";
@@ -57,6 +57,11 @@ export function useProgress(parent: Parent, latest: Session | undefined) {
   const query = useParentRead(parent, `progress-${parent.locale}`,
     (token) => readProgress(token, parent.kidId, parent.locale), 3000, updating);
   return { ...query, updating: query.data !== undefined && updating(query.data) };
+}
+
+export function useProgressArchive(parent: Parent, page: number) {
+  return useParentRead(parent, `progress-archive-${parent.locale}-${page}`,
+    (token) => readProgressArchive(token, parent.kidId, parent.locale, page));
 }
 
 export function useConfirmed(parent: Parent) {

@@ -292,6 +292,34 @@ export interface Schemas2 {
             status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
             mission: components["schemas"]["MissionSummary"] | null;
         };
+        /** PracticeAdvice */
+        PracticeAdvice: {
+            /**
+             * Target Date
+             * Format: date
+             */
+            target_date: string;
+            /** Observed Days */
+            observed_days: number;
+            /** Measured Days */
+            measured_days: number;
+            /** Baseline Minutes */
+            baseline_minutes: number | null;
+            /** Reason */
+            reason: ("sparse" | "zero" | "noTopic") | null;
+            /** Direction */
+            direction?: ("more" | "same" | "less") | null;
+            /** Minutes */
+            minutes?: number | null;
+            /**
+             * Topics
+             * @default []
+             */
+            topics: components["schemas"]["TopicMinutes"][];
+            /** Focus */
+            focus?: ("A2" | "A3" | "A4" | "A5" | "A6") | null;
+            usual_time?: components["schemas"]["UsualTime"] | null;
+        };
         /** PracticeDay */
         PracticeDay: {
             /**
@@ -366,8 +394,23 @@ export interface Schemas2 {
             observations: components["schemas"]["Observation"][];
             /** Through Practice Date */
             through_practice_date: string | null;
+            /** Through Mission Id */
+            through_mission_id: string | null;
+            advice: components["schemas"]["PracticeAdvice"] | null;
+            /**
+             * Tomorrow
+             * Format: date
+             */
+            tomorrow: string;
             /** Through Sequence */
             through_sequence?: number | null;
+        };
+        /** ProgressArchive */
+        ProgressArchive: {
+            /** Entries */
+            entries: components["schemas"]["SavedProgress"][];
+            /** Has Older */
+            has_older: boolean;
         };
         /** QueuedPhoto */
         QueuedPhoto: {
@@ -406,6 +449,27 @@ export interface Schemas2 {
              */
             reason: "answer" | "wording" | "rule";
         };
+        /** SavedProgress */
+        SavedProgress: {
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+            advice: components["schemas"]["PracticeAdvice"] | null;
+        };
         /** SessionTokens */
         SessionTokens: {
             /**
@@ -418,66 +482,5 @@ export interface Schemas2 {
             access_token: string;
             /** Refresh Token */
             refresh_token: string;
-        };
-        /** SubmitAnswer */
-        SubmitAnswer: {
-            /** Answer */
-            answer: string;
-            /** Phase */
-            phase: number;
-            /** Active Ms */
-            active_ms?: number | null;
-        };
-        /** TaskBand */
-        TaskBand: {
-            /**
-             * Layout
-             * @enum {string}
-             */
-            layout: "inline" | "column";
-            /** Operand Digits */
-            operand_digits: number[];
-            /**
-             * Feature
-             * @enum {string}
-             */
-            feature: "carry" | "noCarry" | "borrow" | "noBorrow" | "regroup" | "noRegroup" | "remainder" | "noRemainder";
-            /** Quotient Digits */
-            quotient_digits?: number | null;
-        };
-        /** TreasuryBalance */
-        TreasuryBalance: {
-            /** Balance */
-            balance: number;
-        };
-        /** UnsafePhotoResponse */
-        UnsafePhotoResponse: {
-            /**
-             * Code
-             * @default unsafe_or_invalid_photo
-             * @constant
-             */
-            code: "unsafe_or_invalid_photo";
-        };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
-        };
-        /** VerdictReportResponse */
-        VerdictReportResponse: {
-            /**
-             * Dispute Id
-             * Format: uuid
-             */
-            dispute_id: string;
         };
 }

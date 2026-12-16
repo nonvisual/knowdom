@@ -5,6 +5,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from tempfile import TemporaryFile
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
@@ -40,9 +41,9 @@ def serves(url: str, status: int, expected: bytes) -> bool:
 
 
 @contextmanager
-def service(name: str, env: dict[str, str], *, module: str = "app.cli") -> Iterator[None]:
+def service(name: str, env: dict[str, str], *, module: str = "app.cli", cwd: Path | None = None) -> Iterator[None]:
     with TemporaryFile("w+t") as log:
-        process = subprocess.Popen([sys.executable, "-m", module, name], env=env, stdout=log, stderr=log)
+        process = subprocess.Popen([sys.executable, "-m", module, name], env=env, cwd=cwd, stdout=log, stderr=log)
         try:
             yield
             if process.poll() is not None:

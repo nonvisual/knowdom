@@ -47,6 +47,7 @@
 
 .parent-body { max-width: 67rem; padding: 0 1rem 3rem; margin: auto; }
 .parent-column { max-width: 43rem; margin: auto; }
+.parent-archive { margin-bottom: 1rem; }
 .parent-insights { grid-column: 1 / -1; }
 .parent-insights details p { margin: 0 0 .6rem 1rem; }
 .parent-insights details details { margin-left: 1rem; }

@@ -5,6 +5,97 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** SubmitAnswer */
+        SubmitAnswer: {
+            /** Answer */
+            answer: string;
+            /** Phase */
+            phase: number;
+            /** Active Ms */
+            active_ms?: number | null;
+        };
+        /** TaskBand */
+        TaskBand: {
+            /**
+             * Layout
+             * @enum {string}
+             */
+            layout: "inline" | "column";
+            /** Operand Digits */
+            operand_digits: number[];
+            /**
+             * Feature
+             * @enum {string}
+             */
+            feature: "carry" | "noCarry" | "borrow" | "noBorrow" | "regroup" | "noRegroup" | "remainder" | "noRemainder";
+            /** Quotient Digits */
+            quotient_digits?: number | null;
+        };
+        /** TopicMinutes */
+        TopicMinutes: {
+            /**
+             * Topic Id
+             * @enum {string}
+             */
+            topic_id: "A2" | "A3" | "A4" | "A5" | "A6";
+            /** Minutes */
+            minutes: number;
+            /** Exercises */
+            exercises: number;
+            /** Help Count */
+            help_count: number;
+            /** Help Sessions */
+            help_sessions: number;
+        };
+        /** TreasuryBalance */
+        TreasuryBalance: {
+            /** Balance */
+            balance: number;
+        };
+        /** UnsafePhotoResponse */
+        UnsafePhotoResponse: {
+            /**
+             * Code
+             * @default unsafe_or_invalid_photo
+             * @constant
+             */
+            code: "unsafe_or_invalid_photo";
+        };
+        /** UsualTime */
+        UsualTime: {
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "morning" | "afternoon" | "evening";
+            /** Starts */
+            starts: number;
+            /** Total Starts */
+            total_starts: number;
+            /** Dates */
+            dates: number;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
+        /** VerdictReportResponse */
+        VerdictReportResponse: {
+            /**
+             * Dispute Id
+             * Format: uuid
+             */
+            dispute_id: string;
+        };
         /** VisionExtraction */
         VisionExtraction: {
             /**
