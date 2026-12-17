@@ -8,17 +8,49 @@ from uuid import UUID, uuid4
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from pytest import MonkeyPatch
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, MetaData, Table, select
 
 from app.api import create_app
 from app.photo_extraction_integration import DRAFTS, ScriptedAdapter
 from app.photo_upload_integration import BYTES, FIXTURE, _assert_photo, _onboard
-from app.repositories import photo_extraction
+from app.repositories import photo_extraction, photo_upload
+from app.repositories.database import QUEUE_SCHEMA
 from app.services.llm.provider import ModelProvider
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
 from app.services.test_photo_sanitization import synthetic_photo
 from app.test_api import bearer, login
+
+
+def _upload_state(engine: Engine, family: UUID) -> dict[str, tuple[tuple[object, ...], ...]]:
+    with engine.connect() as connection:
+        metadata = MetaData()
+        documents = Table("documents", metadata, autoload_with=connection, schema="public")
+        photos = Table("photos", metadata, autoload_with=connection, schema="public")
+        payloads = Table("temporary_photo_bytes", metadata, autoload_with=connection, schema="public")
+        drafts = Table("temporary_photo_drafts", metadata, autoload_with=connection, schema="public")
+        keys = Table("photo_upload_requests", metadata, autoload_with=connection, schema="public")
+        jobs = Table("procrastinate_jobs", metadata, autoload_with=connection, schema=QUEUE_SCHEMA)
+        document_scope = documents.c.family_id == family
+        photo_scope = photos.c.family_id == family
+        document_ids = select(documents.c.id).where(document_scope)
+        photo_ids = select(photos.c.id).where(photo_scope)
+        queries = {
+            "documents": select(documents).where(document_scope).order_by(documents.c.id),
+            "photos": select(photos).where(photo_scope).order_by(photos.c.id),
+            "temporary bytes": select(payloads).where(payloads.c.photo_id.in_(photo_ids)).order_by(
+                payloads.c.photo_id,
+            ),
+            "temporary drafts": select(drafts).where(drafts.c.document_id.in_(document_ids)).order_by(drafts.c.id),
+            "upload requests": select(keys).where(keys.c.family_id == family).order_by(
+                keys.c.parent_id, keys.c.request_key,
+            ),
+            "extraction queue": select(jobs).where(
+                jobs.c.queue_name == photo_upload.EXTRACTION_QUEUE,
+                jobs.c.args["family_id"].astext == str(family),
+            ).order_by(jobs.c.id),
+        }
+        return {name: tuple(tuple(row) for row in connection.execute(query)) for name, query in queries.items()}
 
 
 def verify_expired_photo_retry(engine: Engine) -> None:
@@ -98,11 +130,17 @@ def verify_expired_photo_retry(engine: Engine) -> None:
                         if document == old.document_id] == ["photo_expired"]
             status = client.get(old_path, headers=owner).json()
             assert status["draft"] is None and status["receipt"] is None
-            for key, before in ((original_key, original_response), (duplicate_key, duplicate_response)):
+            before = _upload_state(engine, family)
+            for key, historical in ((original_key, original_response), (duplicate_key, duplicate_response)):
                 replay = submit(key)
-                assert (replay.status_code, replay.json()) == (before.status_code, before.json())
+                assert (replay.status_code, replay.json()) == (historical.status_code, historical.json())
+                for name, rows in _upload_state(engine, family).items():
+                    assert rows == before[name], f"Replay of historical {historical.status_code} changed {name}"
                 conflict = submit(key, synthetic_photo((0, 0, 0)))
                 assert conflict.status_code == 409 and conflict.json() == {"code": "idempotency_conflict"}
+                for name, rows in _upload_state(engine, family).items():
+                    assert rows == before[name], f"Conflicting historical {historical.status_code} key changed {name}"
+            print("PASS: F-001/F-026 historical 202 and 409 replays and key conflicts preserve scoped upload state")
 
             extraction.process(family, new_photo, ModelProvider(ScriptedAdapter(lambda: draft)))
             new_path = f"/api/v1/documents/{replacement['document_id']}"
@@ -113,4 +151,13 @@ def verify_expired_photo_retry(engine: Engine) -> None:
             assert confirmed.json()["document_id"] == replacement["document_id"]
             duplicate = submit(str(uuid4()))
             assert duplicate.status_code == 409 and duplicate.json()["photo_id"] == str(new_photo)
+            instant = deadline + timedelta(hours=1)
+            extraction.sweep()
+            with engine.begin() as connection:
+                work = photo_extraction.lock_photo(connection, family, new_photo)
+                assert work is not None and work.status == "confirmed" and work.purged
+                assert connection.scalar(select(BYTES.c.photo_id).where(BYTES.c.photo_id == new_photo)) is None
+            owner = {**owner, **bearer(login(client, email, password).access_token)}
+            after_purge = submit(str(uuid4()))
+            assert (after_purge.status_code, after_purge.json()) == (409, duplicate.json())
     print("PASS: F-001/F-026 expiry sweep releases the hash; stale jobs and old keys retain original scope")

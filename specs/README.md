@@ -41,8 +41,11 @@ budget across repair and transient failure.
 
 `Confirmed` plus the gap and plan counters represents `GapsComputed` and
 `MissionPlanUpdated`. `PhotoDeleted` is represented independently of those
-outputs so cleanup can run before or after processing. An early purge is possible;
-advancing across a deadline includes the sweep. The model remembers issued
+outputs so cleanup can run before or after processing. An early purge is possible.
+TLC combines clock advance and the expiry sweep in one step. At runtime the
+deadline can stop reads before the sweep commits, while the hash is still
+reserved. The Postgres expiry-retry regression, not this model, verifies the
+intermediate `409 duplicate_photo` for a fresh key. The model remembers issued
 tickets even after family erasure solely to express late delivery. Repeated
 derivation calls use the same markers, and the reward counter represents one
 possible effect of the first mission. Ledger rules, notification delivery, image
