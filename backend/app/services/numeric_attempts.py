@@ -10,13 +10,8 @@ from sqlalchemy import Connection
 from app.core.disputes import Reason
 from app.core.economy.ledger import MissionGrant, TreasuryScope
 from app.core.numeric_grading import (
-    DIVISION_RULE,
-    NUMERIC_INTEGER_RULE,
     InvalidAnswer,
-    division_answer,
-    grade_division,
-    grade_integer,
-    normalize_answer,
+    frozen_numeric_rule,
     resolved,
     review_rating,
 )
@@ -86,9 +81,9 @@ class NumericAttempts:
             rule = numeric_attempts.rule(connection, kid.family_id, kid.id, mission, exercise)
             if rule is None:
                 raise AttemptRejected("not_found")
+            answer_rule = frozen_numeric_rule(rule.version)
             try:
-                canonical = (division_answer(answer) if rule.version == DIVISION_RULE
-                             else str(normalize_answer(answer)))
+                canonical = answer if answer_rule is None else answer_rule.normalize_submission(answer)
             except InvalidAnswer as error:
                 raise AttemptRejected("invalid_answer") from error
             existing = numeric_attempts.request_replay(connection, kid.id, key)
@@ -102,6 +97,8 @@ class NumericAttempts:
                     raise AttemptRejected("idempotency_conflict")
                 numeric_attempts.record_request(connection, kid.id, key, existing.id)
                 return self._submission(connection, kid, mission, existing, rule.version, rule.key, False)
+            if answer_rule is None:
+                raise AttemptRejected("exercise_not_current")
             if rule.status != "started":
                 raise AttemptRejected("mission_closed")
             prompt = numeric_attempts.prompt(connection, mission)
@@ -109,14 +106,9 @@ class NumericAttempts:
                 raise AttemptRejected("exercise_not_current")
 
             acceptance = NumericConstraints.model_validate_json(rule.acceptance)
-            if acceptance.units:
+            if not answer_rule.supports(acceptance.acceptance_mode, acceptance.units):
                 raise RuntimeError("Unsupported frozen numeric rule.")
-            if rule.version == DIVISION_RULE and acceptance.acceptance_mode == "exact_form":
-                verdict = grade_division(canonical, rule.key)
-            elif rule.version == NUMERIC_INTEGER_RULE and acceptance.acceptance_mode == "value_equivalent":
-                verdict = grade_integer(normalize_answer(answer), rule.key)
-            else:
-                raise RuntimeError("Unsupported frozen numeric rule.")
+            verdict = answer_rule.grade_canonical(canonical, rule.key)
             attempt = numeric_attempts.save(connection, exercise, phase, canonical, verdict, now, active_ms)
             numeric_attempts.record_request(connection, kid.id, key, attempt.id)
             if resolved(verdict, phase):

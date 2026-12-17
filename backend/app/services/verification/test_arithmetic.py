@@ -1,5 +1,6 @@
 from random import Random
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -8,6 +9,24 @@ from app.core.numeric_grading import grade_division
 from app.services.generation.arithmetic import ArithmeticDraft, variant
 from app.services.verification.arithmetic import verify
 from app.taxonomy.catalog import load_taxonomy
+
+
+@pytest.mark.parametrize(("operation", "operands", "key", "rule", "mode"), [
+    ("addition", (23, 18, 19), 60, "numeric-integer.v1", "value_equivalent"),
+    ("subtraction", (81, 19), 62, "numeric-integer.v1", "value_equivalent"),
+    ("multiplication", (9, 8), 72, "numeric-integer.v1", "value_equivalent"),
+    ("division", (56, 7), "8R0", "quotient-remainder.v1", "exact_form"),
+    ("division", (58, 7), "8R2", "quotient-remainder.v1", "exact_form"),
+])
+def test_f020_legacy_publication_keeps_exact_keys_and_rule_versions(
+    operation: Operation, operands: tuple[int, ...], key: str | int, rule: str, mode: str,
+) -> None:
+    draft = ArithmeticDraft(
+        layout="inline", operation=operation, operands=operands, topic_id=topic_for(operation, "inline"),
+    )
+    exercise = verify(draft, load_taxonomy("DE-BB", "taxonomy/v0.1"))
+    assert exercise.answer == key and type(exercise.answer) is type(key)
+    assert exercise.rule_version == rule and exercise.acceptance.acceptance_mode == mode
 
 
 @given(st.sampled_from(("addition", "subtraction", "multiplication", "division")),

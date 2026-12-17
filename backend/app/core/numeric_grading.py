@@ -1,9 +1,11 @@
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from fractions import Fraction
-from typing import Literal
+from typing import Final, Literal
 
-NUMERIC_INTEGER_RULE = "numeric-integer.v1"
-DIVISION_RULE = "quotient-remainder.v1"
+NUMERIC_INTEGER_RULE: Final = "numeric-integer.v1"
+DIVISION_RULE: Final = "quotient-remainder.v1"
 MAX_ANSWER_LENGTH = 32
 Verdict = Literal["correct", "incorrect"]
 ReviewRating = Literal["again", "hard", "good"]
@@ -39,6 +41,41 @@ def normalize_answer(answer: str) -> Fraction:
 
 def grade_integer(answer: Fraction, key: str) -> Verdict:
     return "correct" if answer == int(key) else "incorrect"
+
+
+@dataclass(frozen=True, slots=True)
+class FrozenNumericRule:
+    version: Literal["numeric-integer.v1", "quotient-remainder.v1"]
+    acceptance_mode: Literal["value_equivalent", "exact_form"]
+    normalize_submission: Callable[[str], str]
+    grade_canonical: Callable[[str, str], Verdict]
+
+    def supports(self, acceptance_mode: str, units: tuple[str, ...]) -> bool:
+        return acceptance_mode == self.acceptance_mode and not units
+
+
+def _canonical_integer(answer: str) -> str:
+    return str(normalize_answer(answer))
+
+
+def _grade_canonical_integer(answer: str, key: str) -> Verdict:
+    return grade_integer(Fraction(answer), key)
+
+
+INTEGER_ANSWER: Final = FrozenNumericRule(
+    NUMERIC_INTEGER_RULE, "value_equivalent", _canonical_integer, _grade_canonical_integer,
+)
+DIVISION_ANSWER: Final = FrozenNumericRule(
+    DIVISION_RULE, "exact_form", division_answer, grade_division,
+)
+
+
+def frozen_numeric_rule(version: str) -> FrozenNumericRule | None:
+    if version == INTEGER_ANSWER.version:
+        return INTEGER_ANSWER
+    if version == DIVISION_ANSWER.version:
+        return DIVISION_ANSWER
+    return None
 
 
 def resolved(verdict: Verdict, phase: int) -> bool:

@@ -5,11 +5,16 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from app.core.arithmetic import Layout, Operation, topic_for
 from app.repositories.worksheet_review import Worksheet
 from app.services.extraction import extraction_scope
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import ExtractedItem, VisionExtraction
 from app.services.llm.worksheet_rows import Transcription
-from app.services.worksheet_review import ReviewRejected, _confirmed_items
+from app.services.worksheet_review import (
+    ReviewRejected,
+    _confirmed_items,
+    reviewed_item,
+)
 
 
 @given(
@@ -67,3 +72,30 @@ def test_f002_partial_page_preserves_unmarked_mistake() -> None:
     assert row.operands == (12, 5) and row.verdict == "incorrect"
     with pytest.raises(ReviewRejected):
         _confirmed_items(worksheet, (row.ordinal,))
+
+
+@pytest.mark.parametrize(("layout", "operation", "operands", "observed", "answer", "verdict"), [
+    ("column", "addition", (90000, 11000), "101000", "101000", "correct"),
+    ("inline", "addition", (90000, 11000), "101000", None, None),
+    ("inline", "subtraction", (12, 19), "0", None, None),
+    ("inline", "subtraction", (19, 12), "0007", "7", "correct"),
+    ("inline", "multiplication", (500, 300), "150000", None, None),
+    ("inline", "multiplication", (8, 7), "55", "55", "incorrect"),
+    ("inline", "division", (56, 7), "08", "8R0", "correct"),
+    ("inline", "division", (58, 7), "08R01", "8R1", "incorrect"),
+])
+def test_f002_legacy_review_admissibility_and_observed_answer(
+    layout: Layout, operation: Operation, operands: tuple[int, ...], observed: str,
+    answer: str | None, verdict: str | None,
+) -> None:
+    row = ExtractedItem(
+        ordinal=1, page=1, layout=layout, operation=operation, operands=operands,
+        observed_answer=observed, observed_mark="correct", topic_id=topic_for(operation, layout),
+        legibility="clear",
+    )
+    reviewed = reviewed_item(row)
+    if answer is None:
+        assert reviewed is None
+    else:
+        assert reviewed is not None
+        assert (reviewed.answer, reviewed.verdict, reviewed.observed_mark) == (answer, verdict, "correct")
