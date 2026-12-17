@@ -95,7 +95,7 @@ These features are designed for but do not ship in v1.
 
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
-| F-031 | PracticeReflection | Later | Deferred from the first pilot. If reinstated, LLM proposals based on attempts/mastery/DAG must pass closed-set topic, relevance and workload validation; deterministic FSRS+DAG remains the fallback. |
+| F-031 | PracticeReflection | Later | The pilot uses the [worksheet recipes](17-worksheet-practice.md). If reflection and prerequisite planning are introduced later, proposals must pass closed-set topic, relevance and workload validation before changing the deterministic FSRS+DAG plan. |
 | F-045 | OfflineCache | Later | PWA caching of missions for the kitchen-table tablet with bad wifi. |
 
 ## Golden E2E flows (runtime verification drives these)

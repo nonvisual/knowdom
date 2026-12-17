@@ -133,14 +133,15 @@ test("a transient home read failure recovers on refresh @F-010", async ({ page }
   expect(practiceReads).toBe(2);
 });
 
-test("a lost Start response retries with the same key and opens the saved mission @F-010", async ({ page }) => {
+test("a lost Start response locks the other choice until the original start is retried @F-010", async ({ page }) => {
   await routeSession(page);
   const mission = savedMission("started");
   const exerciseId = mission.blocks[0].exercise_ids[0];
   let savedKey: string | undefined;
   const keys: (string | undefined)[] = [];
   await page.route("**/api/v1/kid/practice", (route) => route.fulfill({
-    json: savedKey ? { status: mission.status, mission, available_mission_types: [] } : ready,
+    json: savedKey ? { status: mission.status, mission, available_mission_types: [] }
+      : { ...ready, available_mission_types: ["fresh", "reinforcement"] },
   }));
   await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
   await page.route("**/api/v1/kid/missions", (route) => {
@@ -167,9 +168,14 @@ test("a lost Start response retries with the same key and opens the saved missio
 
   await page.goto("/kid?lang=en");
   const start = page.getByRole("button", { name: "Fresh work" });
+  const other = page.getByRole("button", { name: "Reinforcement" });
+  await expect(other).toBeEnabled();
   await start.click();
   await expect(page.getByRole("alert")).toHaveText(homeError);
   await expect(start).toBeEnabled();
+  await expect(other).toBeVisible();
+  await expect(other).toBeDisabled();
+  await expect(other).toHaveAccessibleDescription("Retry the last choice first.");
   await expect(page.getByRole("heading", { name: "Arithmetic practice" })).toHaveCount(0);
   expect(savedKey).toMatch(/^[a-f0-9-]{36}$/);
   expect(keys).toEqual([savedKey]);

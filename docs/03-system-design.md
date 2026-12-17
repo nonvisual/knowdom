@@ -540,7 +540,6 @@ from default and extra mission completions.
 **Future planning only:** prerequisite drills, reflection recaps, ranking gaps
 by recency-weighted failure count and overdueness, stability thresholds for
 closing gaps, and difficulty ramps are not current fallback sources.
-Proposed streaks count scheduled school days and freeze for vacation and illness.
 The proposed gap policy would close a gap after crossing a versioned stability
 threshold with two Good ratings at least N days apart. A proposed schoolwork
 stability boost for correct items would be capped at one step per artifact.
