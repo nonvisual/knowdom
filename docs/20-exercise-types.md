@@ -1,8 +1,12 @@
 # Extensible exercise types
 
 [DEC-I149](decisions/DEC-I149-exercise-contract.md) approves typed, versioned
-exercise contracts and separate grade profiles. The later exercise families
-and their grading conventions below are proposals.
+exercise contracts and separate grade profiles. For the first comparison
+release, see the approved [curriculum scope](decisions/DEC-I152-comparison-scope.md),
+[review policy](decisions/DEC-I152-mixed-page-review.md),
+[attempt policy](decisions/DEC-I152-comparison-attempts.md), and
+[client rollout](decisions/DEC-I152-client-rollout.md). The other exercise
+families and their grading conventions below are proposals.
 
 Example 1 contains number words and a place-value table, comparisons, and
 neighboring hundreds and thousands. The worksheet parser tried to fit them
@@ -14,7 +18,7 @@ to end before extraction can turn it into practice.
 | Dimension | Example | Owner |
 | --- | --- | --- |
 | Exercise type: what is being asked and what makes an answer correct? | Compare two natural numbers | Versioned exercise contract and exact grader |
-| Curriculum skill: what is being practised? | A1 number sense, compare natural numbers within 10,000 | Versioned taxonomy and eligible mission options |
+| Curriculum skill: what is being practised? | A9 ordering and comparing natural numbers within 10,000 | Versioned taxonomy and eligible mission options |
 | Presentation: what does the learner see? | Two quantities separated by a blank | Structured prompt, layout and translated labels |
 | Interaction: how does the learner provide the answer? | Choose `<`, `=`, or `>` | Shared multiple-choice control |
 
@@ -70,12 +74,13 @@ means grouping by family **within** these boundaries.
 | Answer | Typed normalization, acceptance rule, error codes, translated hint and reveal references, and replay cases |
 
 For example, `compare_natural.v1` takes `{left: 8764, right: 8647}`. The
-worksheet adapter may additionally observe `lt`, `eq`, `gt` or an unreadable
+worksheet adapter may additionally observe `<`, `=`, `>` or an unreadable
 mark. The practice prompt shows the two numbers and offers all three choices.
-The verifier derives `gt` privately. Reversing the operands changes the task;
-switching the UI language does not. A submitted `lt` is a valid wrong answer;
-an unknown choice is invalid input, not a consumed attempt. No worksheet
-answer, private key or future feedback belongs in the practice prompt.
+The verifier derives `>` privately. Reversing the operands changes the task;
+switching the UI language does not. A submitted `<` is a wrong answer.
+An unrecognized choice in a decoded answer submission also counts as wrong;
+an undecodable request does not submit an answer. No worksheet answer,
+private key or future feedback belongs in the practice prompt.
 
 **Capabilities are explicit.** Distinguish extraction, template practice,
 model drafting and historical replay. A missing model adapter means use the
@@ -202,9 +207,9 @@ saved key, and submission retries return the stored verdict. This changes
 neither the API nor the stored shapes. Receipt objects and lists, prepared
 drafts, and the existing answer-rule versions remain readable.
 
-The catalog for multiple families, versioned grade profiles, and tagged
-public and stored exercise variants are still future work. The initial
-binding needs no curriculum, storage or UI migration.
+The comparison slice adds a versioned Grade 4 profile and the first tagged
+public and stored variant without rewriting the legacy arithmetic records.
+The broader catalog and teacher refactor are separate work.
 
 Use the comparison slice to introduce the first new tagged exercise format.
 Only generalize the planner and runner interfaces where that slice needs
@@ -235,5 +240,5 @@ Use synthetic fixtures and a reviewed local holdout of genuinely different
 layouts. Track correct extraction, hallucinated supported rows, abstentions,
 and false-complete pages per type. Unknown variants must fail closed, and
 disabling a type stops new publication without invalidating frozen exercises.
-This proposal does not activate new exercise types or change curriculum,
-grading, or release policy.
+The decisions linked above define the first comparison release. This design
+does not activate additional exercise types or grade profiles.

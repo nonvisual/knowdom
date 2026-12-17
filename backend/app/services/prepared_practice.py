@@ -14,7 +14,12 @@ from app.services.adaptive_practice import PlanOrigin, PracticeBatch, progressio
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.teacher import TeacherUnavailable
 from app.services.practice_objectives import check_sequence, objectives
-from app.services.practice_plan import Pattern, PlannedExercise
+from app.services.practice_plan import (
+    Pattern,
+    PlannedExercise,
+    PracticeExercise,
+    arithmetic_plan,
+)
 from app.services.teacher_evidence import Evidence, Focus, hypotheses
 from app.services.verification.arithmetic import verify
 from app.taxonomy.catalog import load_taxonomy
@@ -43,11 +48,12 @@ def _binding(batch: PreparedBatch, context: str) -> str:
 
 
 def encode(batch: PracticeBatch, manifest: str, context: str) -> str:
-    if any(item.verified.template_version != manifest for item in batch.items):
+    items = batch.items
+    if not arithmetic_plan(items) or any(item.verified.template_version != manifest for item in items):
         raise ValueError("Prepared practice provenance does not match verification.")
     payload = PreparedBatch(
         manifest=manifest, origin=batch.origin, focus=batch.focus,
-        items=tuple(PreparedItem(receipt=item.receipt, draft=item.verified.draft, pool=item.pool) for item in batch.items),
+        items=tuple(PreparedItem(receipt=item.receipt, draft=item.verified.draft, pool=item.pool) for item in items),
         slots=tuple(PreparedItem(receipt=slot.receipt, draft=slot.draft, pool=slot.pool) for slot in batch.slots),
     )
     return payload.model_copy(update={"binding": _binding(payload, context)}).model_dump_json()
@@ -77,10 +83,10 @@ def _check_plan(
 
 
 def reverify(
-    payload: str, source: MissionSource, baseline: tuple[PlannedExercise, ...], evidence: Evidence, context: str,
+    payload: str, source: MissionSource, baseline: tuple[PracticeExercise, ...], evidence: Evidence, context: str,
     manifest: str,
 ) -> PracticeBatch:
-    if len(payload) > 32768:
+    if not arithmetic_plan(baseline) or len(payload) > 32768:
         raise ValueError("Prepared practice exceeds the bounded contract.")
     batch = PreparedBatch.model_validate_json(payload)
     if (batch.manifest != manifest or batch.binding is None

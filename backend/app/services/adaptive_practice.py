@@ -20,7 +20,12 @@ from app.services.practice_objectives import (
     objectives,
     place_value,
 )
-from app.services.practice_plan import Pattern, PlannedExercise
+from app.services.practice_plan import (
+    Pattern,
+    PlannedExercise,
+    PracticeExercise,
+    arithmetic_plan,
+)
 from app.services.teacher_evidence import (
     Evidence,
     Focus,
@@ -38,7 +43,7 @@ PlanOrigin = Literal["adaptive", "baseline"]
 
 @dataclass(frozen=True)
 class PracticeBatch:
-    items: tuple[PlannedExercise, ...]
+    items: tuple[PracticeExercise, ...]
     origin: PlanOrigin
     fallback: str | None = None
     slots: tuple[Pattern, ...] = ()
@@ -436,8 +441,11 @@ def _probe_slots(evidence: Evidence, focus: Focus) -> tuple[int, int] | None:
 def adaptive_block(
     run: Run, source: MissionSource, day: date, history: tuple[DailyReview, ...],
     previous: tuple[tuple[UUID, str], ...], attempts: tuple[Trial, ...],
-    baseline: tuple[PlannedExercise, ...], *, fixed_plan: bool = False,
+    baseline: tuple[PracticeExercise, ...], *, fixed_plan: bool = False,
 ) -> PracticeBatch:
+    if not arithmetic_plan(baseline):
+        run.event("prepare", "fallback", reason="unsupported_kind", template_items=len(baseline))
+        return PracticeBatch(baseline, "baseline", "unsupported_kind")
     try:
         evidence = build_evidence(source, day, history, previous, attempts, baseline)
         slots = [Pattern(item.receipt, item.reference or item.verified.draft, item.pool) for item in baseline]

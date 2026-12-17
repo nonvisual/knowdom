@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Response
@@ -10,7 +10,9 @@ from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Reason
 from app.core.economy.policy import PracticeMaterial
 from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
+from app.services.exercise_contracts import read_draft
 from app.services.generation.arithmetic import ArithmeticDraft
+from app.services.generation.comparison import ComparisonDraft
 from app.services.numeric_attempts import AttemptRejected, NumericAttempts, Progress
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import ReportRejected
@@ -24,11 +26,20 @@ class SubmitAnswer(BaseModel):
     active_ms: Annotated[int, Field(ge=0, le=86_400_000, strict=True)] | None = None
 
 
+class RelationChoices(BaseModel):
+    kind: Literal["single_choice"] = "single_choice"
+    choices: tuple[Literal["<"], Literal["="], Literal[">"]] = ("<", "=", ">")
+
+
+class ComparisonPrompt(ComparisonDraft):
+    interaction: RelationChoices
+
+
 class NumericPrompt(BaseModel):
     exercise_id: UUID
     phase: int
     remaining: int
-    parameters: ArithmeticDraft
+    parameters: ArithmeticDraft | ComparisonPrompt
 
 
 class CommittedReward(BaseModel):
@@ -46,12 +57,15 @@ class MissionProgress(BaseModel):
     def from_progress(cls, progress: Progress) -> "MissionProgress":
         prompt = progress.prompt
         reward = progress.reward
+        parameters = None if prompt is None else read_draft(prompt.parameters)
+        if isinstance(parameters, ComparisonDraft):
+            parameters = ComparisonPrompt(**parameters.model_dump(), interaction=RelationChoices())
         return cls(
             status=progress.status,
-            prompt=None if prompt is None else NumericPrompt(
+            prompt=None if prompt is None or parameters is None else NumericPrompt(
                 exercise_id=prompt.exercise_id, phase=prompt.phase,
                 remaining=prompt.remaining,
-                parameters=ArithmeticDraft.model_validate_json(prompt.parameters),
+                parameters=parameters,
             ),
             reward=None if reward is None else CommittedReward(
                 amount=reward.amount, balance_after=reward.balance_after, material=reward.material,

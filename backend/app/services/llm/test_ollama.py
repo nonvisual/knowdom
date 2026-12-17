@@ -18,7 +18,7 @@ from app.services.llm.provider import (
     SanitizedPage,
     UnsupportedFixture,
 )
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import ExcludedRow, ExtractedComparison, VisionExtraction
 from app.services.llm.summary import prioritize
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256
 from app.services.llm.worksheet_rows import Transcription
@@ -26,7 +26,7 @@ from app.services.llm.worksheet_rows import Transcription
 _FIXTURE = Path(__file__).resolve().parents[4] / "docs/fixtures/m1-a4-single-error"
 _MODEL = "local-vision:example"
 _GOLDEN = (_FIXTURE / "extraction.v1.json").read_text()
-_ROWS = """{"rows":[{"layout":"column","printed_operator":"+","operands":[47,28],
+_ROWS = """{"rows":[{"kind":"arithmetic","layout":"column","printed_operator":"+","operands":[47,28],
           "answer":"65","mark":"incorrect"}],"issues":[]}"""
 
 
@@ -74,7 +74,7 @@ def _extract(page: SanitizedPage) -> VisionExtraction:
     })
     return provider.vision_extractor(
         page, received_sha256=RECEIVED_SHA256,
-        scope=ExtractionScope("DE-BB", "taxonomy/v0.1", {"A4": "Schriftliche Addition"}),
+        scope=ExtractionScope("DE-BB", "taxonomy/v0.1", {"A4": "Schriftliche Addition"}, (0, 10000)),
     )
 
 
@@ -155,7 +155,7 @@ def test_f027_ollama_empty_transcription_is_terminal_not_a_draft(transport: Magi
 
 def test_f027_ollama_keeps_only_rows_with_a_confirmed_operator_on_reread(transport: MagicMock) -> None:
     first = json.loads(_ROWS)
-    first["rows"].append({"layout": "inline", "printed_operator": "-", "operands": [92, 48],
+    first["rows"].append({"kind": "arithmetic", "layout": "inline", "printed_operator": "-", "operands": [92, 48],
                           "answer": "44", "mark": "unmarked"})
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.read.side_effect = [*_bodies(json.dumps(first)), _bodies(_ROWS)[-1]]
@@ -191,3 +191,34 @@ def test_f027_reread_rejects_unconfirmed_solitary_evidence(
     response.read.side_effect = [*_bodies(_ROWS), _bodies(second)[-1]]
     with pytest.raises(UnsupportedFixture, match="No attempted arithmetic"):
         _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+
+
+@pytest.mark.parametrize("difference", [
+    {}, {"observed_sign": ">"}, {"sign_status": "blank", "observed_sign": None},
+    {"mark": "incorrect"}, {"left": "8647"}, {"right": "-8647"}, {"right": "86,47"},
+])
+def test_f002_ocr_keeps_mixed_evidence_only_when_both_reads_agree(
+    transport: MagicMock, difference: dict[str, object],
+) -> None:
+    arithmetic = json.loads(_ROWS)["rows"][0]
+    comparison = {
+        "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
+        "sign_status": "visible", "mark": "correct",
+    }
+    excluded = {"kind": "excluded", "reason": "unsupported_layout"}
+    first = json.dumps({"rows": [comparison, excluded, arithmetic], "issues": []})
+    second = json.dumps({"rows": [{**comparison, **difference}, excluded, arithmetic], "issues": []})
+    response = transport.return_value.getresponse.return_value.__enter__.return_value
+    response.read.side_effect = [*_bodies(first), _bodies(second)[-1]]
+    draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+    assert draft.schema_version == "vision-extraction.v3"
+    if difference:
+        assert not draft.coverage_allows_confirmation and not any(
+            isinstance(item, ExtractedComparison) for item in draft.items
+        )
+    else:
+        assert draft.coverage_allows_confirmation
+        observed = draft.items[0]
+        assert isinstance(observed, ExtractedComparison)
+        assert (observed.observed_sign, observed.observed_mark, observed.topic_id) == ("<", "correct", "A9")
+        assert isinstance(draft.items[1], ExcludedRow)

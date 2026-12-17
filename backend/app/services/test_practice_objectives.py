@@ -12,7 +12,7 @@ from app.services.adaptive_practice import adaptive_block
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.teacher import TeacherUnavailable
 from app.services.practice_objectives import Objective, objectives
-from app.services.practice_plan import Pattern, plan_block
+from app.services.practice_plan import Pattern, arithmetic_plan, plan_block
 from app.services.teacher_evidence import skill
 from app.teacher_benchmark import DAY, KID
 from app.teacher_test_adapter import FixtureDraftRequest, FixtureTeacher
@@ -87,7 +87,9 @@ def test_f020_same_sheet_paired_histories_change_returned_probes_and_abstain_on_
         run = FixtureTeacher()
         batch = adaptive_block(run, MIXED, DAY, (), (), trials, baseline)
         assert batch.origin == "adaptive" and batch.focus == expected_focus
-        drafts = [item.verified.draft for item in batch.items]
+        items = batch.items
+        assert arithmetic_plan(items)
+        drafts = [item.verified.draft for item in items]
         assert len(set(draft.identity for draft in drafts)) == 12
         sequence = [skill(draft) for draft in drafts]
         seen_orders.append(sequence)
@@ -136,8 +138,9 @@ def test_f020_repaired_set_rechecks_slot_criteria_and_keys(
             return rows
 
     recovered = adaptive_block(Damaged(True), source, DAY, (), (), (), baseline)
-    assert recovered.items != baseline
-    for item in recovered.items:
+    items = recovered.items
+    assert items != baseline and arithmetic_plan(items)
+    for item in items:
         assert str(item.verified.answer) == oracle(*item.verified.draft.operands)
     failed = Damaged(False)
     assert adaptive_block(failed, source, DAY, (), (), (), baseline).items == baseline

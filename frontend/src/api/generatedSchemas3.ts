@@ -5,6 +5,164 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** PracticeSession */
+        PracticeSession: {
+            /** Active Ms */
+            active_ms: number | null;
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Sequence */
+            sequence: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "started" | "completed" | "expired";
+            /** Coins */
+            coins: number | null;
+            /** Exercises */
+            exercises: components["schemas"]["PracticeExercise"][];
+        };
+        /** PreviousWorksheet */
+        PreviousWorksheet: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+        };
+        /** Progress */
+        Progress: {
+            /** Updating */
+            updating: boolean;
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+            /** Through Practice Date */
+            through_practice_date: string | null;
+            /** Through Mission Id */
+            through_mission_id: string | null;
+            advice: components["schemas"]["PracticeAdvice"] | null;
+            /**
+             * Tomorrow
+             * Format: date
+             */
+            tomorrow: string;
+            /** Through Sequence */
+            through_sequence?: number | null;
+        };
+        /** ProgressArchive */
+        ProgressArchive: {
+            /** Entries */
+            entries: components["schemas"]["SavedProgress"][];
+            /** Has Older */
+            has_older: boolean;
+        };
+        /** QueuedPhoto */
+        QueuedPhoto: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
+            /**
+             * Status
+             * @default extraction_queued
+             * @constant
+             */
+            status: "extraction_queued";
+        };
+        /** Reauthenticate */
+        Reauthenticate: {
+            /** Password */
+            password: string;
+        };
+        /** RefreshRequest */
+        RefreshRequest: {
+            /** Refresh Token */
+            refresh_token: string;
+        };
+        /** RelationChoices */
+        RelationChoices: {
+            /**
+             * Kind
+             * @default single_choice
+             * @constant
+             */
+            kind: "single_choice";
+            /**
+             * Choices
+             * @default [
+             *       "<",
+             *       "=",
+             *       ">"
+             *     ]
+             */
+            choices: [
+                "<",
+                "=",
+                ">"
+            ];
+        };
+        /** ReportVerdict */
+        ReportVerdict: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "answer" | "wording" | "rule";
+        };
+        /** SavedProgress */
+        SavedProgress: {
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+            advice: components["schemas"]["PracticeAdvice"] | null;
+        };
+        /** SessionTokens */
+        SessionTokens: {
+            /**
+             * Token Type
+             * @default bearer
+             * @constant
+             */
+            token_type: "bearer";
+            /** Access Token */
+            access_token: string;
+            /** Refresh Token */
+            refresh_token: string;
+        };
         /** StartMission */
         StartMission: {
             /**
@@ -110,7 +268,7 @@ export interface Schemas3 {
              * Schema Version
              * @enum {string}
              */
-            schema_version: "vision-extraction.v1" | "vision-extraction.v2";
+            schema_version: "vision-extraction.v1" | "vision-extraction.v2" | "vision-extraction.v3";
             /** Curriculum Id */
             curriculum_id: string;
             /** Taxonomy Version */
@@ -121,7 +279,7 @@ export interface Schemas3 {
              */
             coverage: "complete" | "incomplete";
             /** Items */
-            items: components["schemas"]["ExtractedItem"][];
+            items: (components["schemas"]["ExtractedItem"] | components["schemas"]["ExtractedComparison"] | components["schemas"]["ExcludedRow"])[];
             /** Issues */
             issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
         };
@@ -153,7 +311,7 @@ export interface Schemas3 {
              */
             next_practice_date: string;
             /** Confirmed Items */
-            confirmed_items: components["schemas"]["ConfirmedItem"][];
+            confirmed_items: (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"])[];
         };
         /** WorksheetResponse */
         WorksheetResponse: {
@@ -178,6 +336,8 @@ export interface Schemas3 {
             /** Draft Revision */
             draft_revision: number | null;
             draft: components["schemas"]["VisionExtraction"] | null;
+            /** Coverage Allows Confirmation */
+            coverage_allows_confirmation: boolean;
             /** Usable */
             usable: number[];
             /** Conflicts */

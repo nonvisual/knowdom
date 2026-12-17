@@ -31,7 +31,7 @@ from app.services.adaptive_practice import (
 from app.services.llm.teacher import LocalTeacher, TeacherRun, TeacherUnavailable
 from app.services.llm.trace import document_links
 from app.services.parent_auth import Principal, Role
-from app.services.practice_plan import PlannedExercise, plan_block
+from app.services.practice_plan import PracticeExercise, arithmetic_plan, plan_block
 from app.services.prepared_practice import encode, reverify
 from app.services.synthetic_teacher_scope import trial_family
 from app.services.teacher_evidence import build_evidence
@@ -65,7 +65,7 @@ class PracticeInputs:
     previous: tuple[tuple[UUID, str], ...]
     attempts: tuple[Trial, ...]
 
-    def baseline(self, kid: UUID) -> tuple[PlannedExercise, ...]:
+    def baseline(self, kid: UUID) -> tuple[PracticeExercise, ...]:
         return plan_block(self.source, kid, self.day, self.sequence, self.history, self.previous,
                           mission_type=self.mission_type)
 
@@ -223,7 +223,7 @@ class FirstMission:
             if cached is not None and bundle is not None and current == inputs:
                 trace, payload, fingerprint = cached
                 context = current.fingerprint(bundle)
-                if fingerprint == context:
+                if fingerprint == context and arithmetic_plan(baseline):
                     evidence = build_evidence(current.source, current.day, current.history, current.previous,
                                               current.attempts, baseline)
                     try:
@@ -287,7 +287,7 @@ class FirstMission:
             return
 
     @staticmethod
-    def _link(run: TeacherRun, inputs: PracticeInputs, exercises: tuple[PlannedExercise, ...], now: datetime) -> None:
+    def _link(run: TeacherRun, inputs: PracticeInputs, exercises: tuple[PracticeExercise, ...], now: datetime) -> None:
         used = {item.receipt for item in exercises}
         for page in inputs.source.pages:
             if page.receipt_id in used and page.document_id is not None:
@@ -295,7 +295,7 @@ class FirstMission:
                     run.event("linked", "ok", link=link)
 
     def _published(
-        self, run: TeacherRun, inputs: PracticeInputs, exercises: tuple[PlannedExercise, ...],
+        self, run: TeacherRun, inputs: PracticeInputs, exercises: tuple[PracticeExercise, ...],
         origin: str, now: datetime, *, reason: str | None = None,
     ) -> None:
         self._link(run, inputs, exercises, now)
@@ -337,7 +337,7 @@ class FirstMission:
 
     def _save(
         self, connection: Connection, kid: Principal, key: UUID, now: datetime, inputs: PracticeInputs,
-        exercises: tuple[PlannedExercise, ...],
+        exercises: tuple[PracticeExercise, ...],
     ) -> MissionSnapshot:
         snapshots = tuple(ExerciseSnapshot(
             uuid4(), planned.receipt, uuid4(), exercise.draft.model_dump_json(), str(exercise.answer),

@@ -7,10 +7,9 @@ from hypothesis import strategies as st
 
 from app.core.arithmetic import Layout, Operation, topic_for
 from app.repositories.worksheet_review import Worksheet
-from app.services.extraction import extraction_scope
 from app.services.llm.schemas import ExtractedItem, VisionExtraction
-from app.services.llm.worksheet_rows import Transcription
 from app.services.worksheet_review import (
+    ConfirmedItem,
     ReviewRejected,
     _confirmed_items,
     reviewed_item,
@@ -52,24 +51,27 @@ def test_f002_pbt_006_confirm_only_clear_complete_mapped_items(
             _confirmed_items(worksheet)
     else:
         confirmed, = _confirmed_items(worksheet)
+        assert isinstance(confirmed, ConfirmedItem)
         assert confirmed.topic_id == "A4"
         assert confirmed.verdict == ("correct" if correct_answer else "incorrect")
         assert confirmed.observed_mark == observed_mark
 
 
-def test_f002_partial_page_preserves_unmarked_mistake() -> None:
-    draft = Transcription.model_validate_json("""{"rows":[
-        {"layout":"inline","printed_operator":":","operands":[5,0],"answer":null,"mark":"uncertain"},
-        {"layout":"inline","printed_operator":"-","operands":[12,5],"answer":"8","mark":"unmarked"},
-        {"layout":"inline","printed_operator":"+","operands":[9,3],"answer":null,"mark":"unmarked"}
-    ],"issues":[]}""").draft(extraction_scope("DE-BB", "taxonomy/v0.1"))
-    assert draft.coverage == "incomplete" and "unsupported_layout" in draft.issues
+def test_f002_legacy_v2_partial_page_preserves_unmarked_mistake() -> None:
+    draft = VisionExtraction.model_validate_json("""{
+        "schema_version":"vision-extraction.v2","curriculum_id":"DE-BB","taxonomy_version":"taxonomy/v0.1",
+        "coverage":"incomplete","issues":["unsupported_layout","illegible_item"],"items":[
+          {"ordinal":1,"page":1,"layout":"inline","operation":"subtraction","operands":[12,5],
+           "observed_answer":"8","observed_mark":"unmarked","topic_id":"A2","legibility":"clear"},
+          {"ordinal":2,"page":1,"layout":"inline","operation":"addition","operands":[9,3],
+           "observed_answer":null,"observed_mark":"unmarked","topic_id":"A2","legibility":"uncertain"}
+        ]}""")
     worksheet = Worksheet(
         UUID(int=1), UUID(int=2), "DE-BB", "taxonomy/v0.1", "awaiting_review",
         "awaiting_parent_review", datetime(2026, 12, 14, tzinfo=UTC), 1, draft.model_dump_json(), None,
     )
     row, = _confirmed_items(worksheet)
-    assert row.operands == (12, 5) and row.verdict == "incorrect"
+    assert isinstance(row, ConfirmedItem) and row.operands == (12, 5) and row.verdict == "incorrect"
     with pytest.raises(ReviewRejected):
         _confirmed_items(worksheet, (row.ordinal,))
 

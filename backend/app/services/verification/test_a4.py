@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from app.services.generation.a4 import A4Draft
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import ExtractedItem, VisionExtraction
 from app.services.verification import a4
 from app.taxonomy.catalog import NumericConstraints, load_taxonomy
 
@@ -57,6 +57,7 @@ def test_f021_reviewed_worksheet_and_first_exercise_goldens() -> None:
         FIXTURE_DIR.joinpath("extraction.v1.json").read_bytes()
     )
     (item,) = extraction.items
+    assert isinstance(item, ExtractedItem)
     assert item.topic_id is not None
     release = {
         "curriculum_id": extraction.curriculum_id,

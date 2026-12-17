@@ -35,8 +35,8 @@ function restore(id: string) {
 
 export function useActiveTime(id: string) {
   const current = useRef<{ id: string; timer: ReturnType<typeof activeTime> } | null>(null);
-  const attach = useCallback((form: HTMLFormElement | null) => {
-    if (!form) return;
+  const attach = useCallback((control: HTMLElement | null) => {
+    if (!control) return;
     const now = performance.now();
     const prior = current.current;
     const elapsed = prior?.id === id ? prior.timer.pause(now) : restore(id);

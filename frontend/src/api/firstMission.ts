@@ -7,6 +7,7 @@ type Start = paths["/api/v1/kid/missions"]["post"];
 type StartBody = Start["requestBody"]["content"]["application/json"];
 export type MissionType = StartBody["mission_type"];
 const missionType = z.enum(["fresh", "reinforcement"] satisfies MissionType[]);
+const topic = z.enum(["A2", "A3", "A4", "A5", "A6", "A9"]);
 const mission = z.object({
   mission_id: z.uuid(),
   source_receipt_id: z.uuid(),
@@ -14,8 +15,8 @@ const mission = z.object({
   sequence: z.int().positive(),
   status: z.enum(["started", "completed", "expired"]),
   blocks: z.array(z.object({
-    topic_id: z.enum(["A2", "A3", "A4", "A5", "A6"]), exercise_ids: z.array(z.uuid()).min(1).max(12),
-  })).min(1).max(5).refine((blocks) => {
+    topic_id: topic, exercise_ids: z.array(z.uuid()).min(1).max(12),
+  })).min(1).max(topic.options.length).refine((blocks) => {
     const ids = blocks.flatMap((block) => block.exercise_ids);
     return ids.length === 12 && new Set(ids).size === 12
       && new Set(blocks.map((block) => block.topic_id)).size === blocks.length;

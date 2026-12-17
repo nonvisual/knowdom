@@ -13,7 +13,12 @@ from app.services.adaptive_practice import _choose_slots, adaptive_block
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.teacher import LocalTeacher, TeacherUnavailable
 from app.services.practice_objectives import objectives
-from app.services.practice_plan import Pattern, plan_block
+from app.services.practice_plan import (
+    Pattern,
+    PracticeExercise,
+    arithmetic_plan,
+    plan_block,
+)
 from app.services.teacher_evidence import Focus, build_evidence, skill
 
 _DAY = date(2026, 12, 17)
@@ -90,6 +95,8 @@ def _planned_target(slots: tuple[Pattern, ...], target: Target, focus: Focus | N
 def strategy_eval() -> None:
     teacher = LocalTeacher(os.environ, monotonic)
     baseline = plan_block(_SOURCE, _KID, _DAY, 1, mission_type="fresh")
+    if not arithmetic_plan(baseline):
+        raise ValueError("Strategy benchmark requires arithmetic fixtures.")
     arms = ("fixed-templates", "fixed-model", "adaptive-model")
     for i, case in enumerate(_CASES):
         planning = teacher.open()
@@ -112,6 +119,7 @@ def strategy_eval() -> None:
             fallback = None
             focus = None
             abstained = False
+            items: tuple[PracticeExercise, ...]
             if arm == "fixed-templates":
                 items, plan = baseline, "baseline"
             else:
@@ -120,6 +128,8 @@ def strategy_eval() -> None:
                 items, plan = batch.items, batch.origin
                 fallback, focus = batch.fallback, batch.focus
                 abstained = batch.evaluated_abstention
+            if not arithmetic_plan(items):
+                raise ValueError("Strategy benchmark received non-arithmetic items.")
             model_items = sum(item.verified.template_version.startswith("llm.v1.") for item in items)
             print(json.dumps({
                 "suite": "local-strategy-eval.v1", "case": case.name, "arm": arm, "plan": plan,

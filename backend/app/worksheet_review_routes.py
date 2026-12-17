@@ -12,15 +12,15 @@ from app.core.progress import Language, Progress, ProgressArchive
 from app.repositories.first_mission import MissionStatus
 from app.repositories.parent_result import PracticeDay, PracticeRow
 from app.repositories.worksheet_review import StoredReceipt
-from app.services.generation.arithmetic import ArithmeticDraft
+from app.services.exercise_contracts import ExerciseDraft, read_draft
 from app.services.llm.schemas import VisionExtraction
 from app.services.parent_auth import Principal
 from app.services.worksheet_review import (
-    ConfirmedItem,
+    ConfirmedRow,
     ReviewRejected,
     WorksheetReview,
+    preview_items,
     receipt_items,
-    reviewed_item,
 )
 
 Outcome = Literal["first", "retry", "revealed", "pending"]
@@ -28,7 +28,7 @@ Outcome = Literal["first", "retry", "revealed", "pending"]
 
 class PracticeExercise(BaseModel):
     active_ms: int | None
-    parameters: ArithmeticDraft
+    parameters: ExerciseDraft
     answers: tuple[str, ...]
     outcome: Outcome
     solution: str | None
@@ -41,7 +41,7 @@ class PracticeExercise(BaseModel):
         elif row.retry is not None:
             outcome = "revealed"
         return cls(
-            parameters=ArithmeticDraft.model_validate_json(row.parameters),
+            parameters=read_draft(row.parameters),
             answers=tuple(a for a in (row.first, row.retry) if a is not None),
             outcome=outcome, solution=row.solution, active_ms=row.active_ms,
         )
@@ -76,7 +76,7 @@ class WorksheetReceipt(BaseModel):
     kid_id: UUID
     confirmed_at: datetime
     next_practice_date: date
-    confirmed_items: tuple[ConfirmedItem, ...]
+    confirmed_items: tuple[ConfirmedRow, ...]
 
 
 class WorksheetResponse(BaseModel):
@@ -88,6 +88,7 @@ class WorksheetResponse(BaseModel):
     estimated_seconds: int
     draft_revision: int | None
     draft: VisionExtraction | None
+    coverage_allows_confirmation: bool
     usable: tuple[int, ...]
     conflicts: tuple[int, ...]
     receipt: WorksheetReceipt | None
@@ -205,8 +206,9 @@ def worksheet_review_router(
         except ReviewRejected as error:
             raise AuthError(error.code) from error
         response.headers["Cache-Control"] = "no-store"
-        usable = [row for item in draft.items if (row := reviewed_item(item)) is not None] if draft else []
+        usable = list(preview_items(draft)) if draft else []
         return WorksheetResponse(
+            coverage_allows_confirmation=draft is not None and draft.coverage_allows_confirmation,
             usable=tuple(row.ordinal for row in usable),
             conflicts=tuple(row.ordinal for row in usable
                             if row.observed_mark not in ("unmarked", row.verdict)),

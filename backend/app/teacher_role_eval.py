@@ -38,7 +38,7 @@ from app.services.llm.provider import (
     SanitizedPage,
     UnsupportedFixture,
 )
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import ExtractedItem, VisionExtraction
 from app.services.llm.teacher import LocalTeacher, TeacherUnavailable
 from app.services.photo_sanitization import sanitize_photo
 from app.services.practice_objectives import Objective
@@ -61,8 +61,12 @@ class _Teacher(Protocol):
 
 
 def _rows(extraction: VisionExtraction) -> tuple[Row, ...]:
-    return tuple((row.layout, row.operation, row.operands, row.observed_answer, row.observed_mark)
-                 for row in extraction.items)
+    rows = []
+    for row in extraction.items:
+        if not isinstance(row, ExtractedItem):
+            raise ValueError("The arithmetic-only evaluation received an unexpected row.")
+        rows.append((row.layout, row.operation, row.operands, row.observed_answer, row.observed_mark))
+    return tuple(rows)
 
 
 def _synthetic_image(lines: tuple[str, ...]) -> bytes:

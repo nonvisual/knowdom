@@ -49,7 +49,8 @@ export function useWorksheetReview(
   const confirmed = write.data ?? document?.receipt;
   const revision = document?.draft_revision;
   const items = document?.draft?.items ?? [];
-  const canConfirm = revision != null && document?.usable.some((id) => !excluded.includes(id));
+  const canConfirm = revision != null && document?.coverage_allows_confirmation
+    && document.usable.some((id) => !excluded.includes(id));
 
   function toggle(id: number) {
     setExcluded((ids) => ids.includes(id) ? ids.filter((row) => row !== id) : [...ids, id]);

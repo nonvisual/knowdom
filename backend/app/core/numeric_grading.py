@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Final, Literal
 
+from app.core.comparison import COMPARISON_RULE, RELATIONS, canonical_relation
+
 NUMERIC_INTEGER_RULE: Final = "numeric-integer.v1"
 DIVISION_RULE: Final = "quotient-remainder.v1"
 MAX_ANSWER_LENGTH = 32
@@ -45,7 +47,7 @@ def grade_integer(answer: Fraction, key: str) -> Verdict:
 
 @dataclass(frozen=True, slots=True)
 class FrozenNumericRule:
-    version: Literal["numeric-integer.v1", "quotient-remainder.v1"]
+    version: Literal["numeric-integer.v1", "quotient-remainder.v1", "compare_natural.v1"]
     acceptance_mode: Literal["value_equivalent", "exact_form"]
     normalize_submission: Callable[[str], str]
     grade_canonical: Callable[[str, str], Verdict]
@@ -70,11 +72,22 @@ DIVISION_ANSWER: Final = FrozenNumericRule(
 )
 
 
+def grade_relation(answer: str, key: str) -> Verdict:
+    return "correct" if answer in RELATIONS and answer == key else "incorrect"
+
+
+COMPARISON_ANSWER: Final = FrozenNumericRule(
+    COMPARISON_RULE, "exact_form", canonical_relation, grade_relation,
+)
+
+
 def frozen_numeric_rule(version: str) -> FrozenNumericRule | None:
     if version == INTEGER_ANSWER.version:
         return INTEGER_ANSWER
     if version == DIVISION_ANSWER.version:
         return DIVISION_ANSWER
+    if version == COMPARISON_ANSWER.version:
+        return COMPARISON_ANSWER
     return None
 
 

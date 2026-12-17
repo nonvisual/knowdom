@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 
@@ -53,4 +55,65 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   await page.getByRole("button", { name: "Previous confirmed worksheets" }).click();
   await page.getByRole("button", { name: /Worksheet 1 ·/ }).click();
   await expect(page.getByRole("listitem")).toContainText(" + ");
+  await checkMixedReview(page, testInfo);
 });
+
+async function checkMixedReview(page: Page, testInfo: TestInfo) {
+  const documentId = randomUUID();
+  const parentPath = `/api/v1/documents/${documentId}`;
+  let accounted = false;
+  const rows = [
+    { ordinal: 1, kind: "compare_natural", left: 8764, right: 8647,
+      observed_sign: "<", sign_status: "visible", topic_id: "A9", observed_mark: "correct" },
+    { ordinal: 2, kind: "excluded", reason: "unsupported_layout" },
+    { ordinal: 3, operation: "addition", operands: [42, 36], observed_answer: "78",
+      observed_mark: "unmarked", topic_id: "A2", legibility: "clear" },
+    { ordinal: 4, kind: "compare_natural", left: 5000, right: 5000,
+      observed_sign: null, sign_status: "blank", topic_id: "A9", observed_mark: "unmarked" },
+  ];
+  await page.route("**/api/v1/kids/*/documents", (route) => route.fulfill({
+    status: 202, json: { document_id: documentId, photo_id: randomUUID(), status: "extraction_queued" },
+  }));
+  await page.route(`**${parentPath}`, (route) => route.fulfill({ json: {
+    document_id: documentId, status: "awaiting_review", photo_status: "awaiting_parent_review",
+    elapsed_seconds: 4, estimated_seconds: 5, draft_revision: 1, receipt: null,
+    draft: { coverage: accounted ? "complete" : "incomplete", items: rows },
+    coverage_allows_confirmation: accounted, usable: [1, 3], conflicts: [1],
+  } }));
+  await page.route(`**${parentPath}/confirm`, (route) => {
+    expect(route.request().postDataJSON()).toEqual({ draft_revision: 1, excluded: [3] });
+    return route.fulfill({ json: {
+      kid_id: randomUUID(), receipt_id: randomUUID(), next_practice_date: "2026-12-17",
+      confirmed_items: [{
+        draft: { kind: "compare_natural", version: 1, profile: "DE-BB-grade4.v1", topic_id: "A9",
+          left: 8764, right: 8647 },
+        answer: "<", observed_mark: "correct",
+      }],
+    } });
+  });
+  await page.route(`**${parentPath}/result`, (route) => route.fulfill({ json: { status: "pending" } }));
+  await page.getByRole("button", { name: "Upload another worksheet" }).click();
+  await page.getByLabel("Take or choose a worksheet photo").setInputFiles({
+    name: "mixed-fixture.png", mimeType: "image/png", buffer: await readFile(worksheet),
+  });
+  await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
+  await page.getByRole("button", { name: "Approve and upload" }).click();
+  const confirm = page.getByRole("button", { name: "Confirm worksheet" });
+  await expect(page.getByText("8.764 < 8.647")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Take a new photo of the whole worksheet");
+  await expect(confirm).toHaveCount(0);
+
+  accounted = true;
+  await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  const comparison = page.getByRole("listitem").filter({ hasText: "8.764 < 8.647" });
+  await expect(comparison).toContainText("Marked correct on the worksheet.");
+  await expect(comparison).toContainText("The mark disagrees with the math.");
+  await expect(page.getByText("Unsupported task")).toBeVisible();
+  await expect(page.getByText("No comparison sign written")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Exclude from practice" })).toHaveCount(2);
+  await page.screenshot({ path: testInfo.outputPath("mixed-worksheet-review.png"), fullPage: true });
+  await page.getByRole("listitem").filter({ hasText: "42 + 36 = 78" }).getByRole("checkbox").check();
+  await confirm.click();
+  await expect(page.getByRole("status")).toHaveText("Worksheet confirmed.");
+}

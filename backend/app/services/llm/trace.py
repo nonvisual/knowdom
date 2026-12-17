@@ -19,7 +19,7 @@ Reason = Literal[
     "unsupported_hypothesis", "ineligible_plan", "missing_new_page", "review_disagreement",
     "invalid_division_parameters", "duplicate", "objective_mismatch", "difficulty_mismatch",
     "mission_exists", "context_changed", "busy", "erased", "malformed", "extraction_failed",
-    "set_disagreement", "missing_probe",
+    "set_disagreement", "missing_probe", "unsupported_kind",
 ]
 
 

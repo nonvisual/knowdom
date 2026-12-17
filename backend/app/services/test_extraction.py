@@ -20,7 +20,7 @@ from app.services.llm.provider import (
     TransientProviderError,
     UnsupportedFixture,
 )
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import ExtractedItem, VisionExtraction
 from app.taxonomy.catalog import load_taxonomy
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -179,7 +179,8 @@ def test_pbt_006_validated_output_matches_reviewed_schema_and_topics(
     else:
         result = _extract(adapter)
         SCHEMA.validate(result.model_dump(mode="json"))
-        assert result.items[0].topic_id == topic
+        item = result.items[0]
+        assert isinstance(item, ExtractedItem) and item.topic_id == topic
         assert result.coverage == ("incomplete" if topic is None else "complete")
         assert adapter.repairs == [False]
 

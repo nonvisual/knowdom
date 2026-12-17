@@ -31,6 +31,7 @@ from app.repeat_practice_migration_integration import (
     verify_repeat_practice_downgrade_guard,
 )
 from app.repositories import progress
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.provider import ModelProvider
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
@@ -74,6 +75,7 @@ def _answer(
     active_ms: int | None = 2000,
 ) -> Response:
     draft = prompt.parameters
+    assert isinstance(draft, ArithmeticDraft)
     answer = answer_for(draft.operation, draft.operands)
     if wrong:
         answer = "0R0" if draft.operation == "division" else str(int(answer) + 1)

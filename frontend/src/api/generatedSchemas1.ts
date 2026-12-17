@@ -58,6 +58,61 @@ export interface Schemas1 {
             /** Mission Completion Amount */
             mission_completion_amount: number;
         };
+        /** ComparisonDraft */
+        ComparisonDraft: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "compare_natural";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            /**
+             * Profile
+             * @constant
+             */
+            profile: "DE-BB-grade4.v1";
+            /**
+             * Topic Id
+             * @constant
+             */
+            topic_id: "A9";
+            /** Left */
+            left: number;
+            /** Right */
+            right: number;
+        };
+        /** ComparisonPrompt */
+        ComparisonPrompt: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "compare_natural";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            /**
+             * Profile
+             * @constant
+             */
+            profile: "DE-BB-grade4.v1";
+            /**
+             * Topic Id
+             * @constant
+             */
+            topic_id: "A9";
+            /** Left */
+            left: number;
+            /** Right */
+            right: number;
+            interaction: components["schemas"]["RelationChoices"];
+        };
         /** CompletedOnboarding */
         CompletedOnboarding: {
             /**
@@ -90,6 +145,33 @@ export interface Schemas1 {
              * @default []
              */
             excluded: number[];
+        };
+        /** ConfirmedComparison */
+        ConfirmedComparison: {
+            /** Ordinal */
+            ordinal: number;
+            /**
+             * Page
+             * @default 1
+             * @constant
+             */
+            page: 1;
+            draft: components["schemas"]["ComparisonDraft"];
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "<" | "=" | ">";
+            /**
+             * Observed Mark
+             * @enum {string}
+             */
+            observed_mark: "correct" | "incorrect" | "unmarked";
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "correct" | "incorrect";
         };
         /** ConfirmedItem */
         ConfirmedItem: {
@@ -168,6 +250,23 @@ export interface Schemas1 {
              * Format: uuid
              */
             photo_id: string;
+        };
+        /** ExcludedRow */
+        ExcludedRow: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "excluded";
+            /** Ordinal */
+            ordinal: number;
+            /** Page */
+            page: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "unsupported_layout" | "unmapped_item";
         };
         /** ExportedAttempt */
         ExportedAttempt: {
@@ -382,106 +481,5 @@ export interface Schemas1 {
             topic_id: string;
             /** Exercises */
             exercises: components["schemas"]["ExportedExercise"][];
-        };
-        /** ExportedNotice */
-        ExportedNotice: {
-            /** Code */
-            code: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-        };
-        /** ExportedParent */
-        ExportedParent: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Email */
-            email: string;
-        };
-        /** ExportedProgress */
-        ExportedProgress: {
-            /**
-             * Mission Id
-             * Format: uuid
-             */
-            mission_id: string;
-            /**
-             * Locale
-             * @enum {string}
-             */
-            locale: "de" | "en";
-            /**
-             * Day
-             * Format: date
-             */
-            day: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Observations */
-            observations: components["schemas"]["Observation"][];
-            advice: components["schemas"]["PracticeAdvice"] | null;
-        };
-        /** ExportedReceipt */
-        ExportedReceipt: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Confirmed At
-             * Format: date-time
-             */
-            confirmed_at: string;
-            /**
-             * Next Practice Date
-             * Format: date
-             */
-            next_practice_date: string;
-            /** Confirmed Item */
-            confirmed_item: components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedItem"][];
-            /** Excluded */
-            excluded: number[];
-        };
-        /** ExtractedItem */
-        ExtractedItem: {
-            /** Ordinal */
-            ordinal: number;
-            /** Page */
-            page: number;
-            /**
-             * Layout
-             * @enum {string}
-             */
-            layout: "inline" | "column";
-            /**
-             * Operation
-             * @enum {string}
-             */
-            operation: "addition" | "subtraction" | "multiplication" | "division";
-            /** Operands */
-            operands: number[];
-            /** Observed Answer */
-            observed_answer: string | null;
-            /**
-             * Observed Mark
-             * @enum {string}
-             */
-            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
-            /** Topic Id */
-            topic_id: string | null;
-            /**
-             * Legibility
-             * @enum {string}
-             */
-            legibility: "clear" | "uncertain";
         };
 }

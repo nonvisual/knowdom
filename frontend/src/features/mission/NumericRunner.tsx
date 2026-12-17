@@ -1,14 +1,15 @@
 import { useMachine } from "@xstate/react";
-import { type FormEvent } from "react";
+import { type FormEvent, type RefCallback } from "react";
 import type { SnapshotFrom } from "xstate";
 
 import type { NumericPrompt } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatMathNumber, signs } from "../../shared/mathNotation";
+import { formatComparison, formatMathNumber, signs } from "../../shared/mathNotation";
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { useActiveTime } from "./activeTime";
 import { MissionCompletion } from "./MissionCompletion";
 import { numericRunner } from "./numericRunnerMachine";
+import { SingleChoice } from "./SingleChoice";
 import { VerdictReport } from "./VerdictReport";
 import "./NumericRunner.css";
 
@@ -37,7 +38,8 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
         <p role={state.value === "InvalidAnswer" ? "alert" : "status"} tabIndex={-1} ref={focusScreen}>
           {feedbackMessages[state.value]}
           {state.value === "Reveal" && revealed && <> <strong>
-            {revealed.split("R").map((part) => formatMathNumber(Number(part))).join(" R ")}
+            {state.context.pending?.prompt.parameters.kind === "compare_natural" ? revealed
+              : revealed.split("R").map((part) => formatMathNumber(Number(part))).join(" R ")}
           </strong></>}
         </p>
         <button className="kd-button" onClick={onContinue}>{t(locale, "runner.continue")}</button>
@@ -106,7 +108,18 @@ function AnswerFields({ division, locale }: { division: boolean; locale: Locale 
   );
 }
 
-function Calculation({ prompt, canAnswer }: { prompt: NumericPrompt; canAnswer: boolean }) {
+function Calculation({ prompt, canAnswer, locale }: { prompt: NumericPrompt; canAnswer: boolean; locale: Locale }) {
+  if (prompt.parameters.kind === "compare_natural") {
+    const left = formatMathNumber(prompt.parameters.left);
+    const right = formatMathNumber(prompt.parameters.right);
+    return <div className="numeric-exercise">
+      <div className="numeric-calculation" role="img"
+        aria-label={t(locale, "runner.comparePrompt").replace("{left}", left).replace("{right}", right)}
+        tabIndex={-1} ref={canAnswer ? focusScreen : undefined}>
+        {formatComparison(prompt.parameters.left, prompt.parameters.right)}
+      </div>
+    </div>;
+  }
   const { operation, layout } = prompt.parameters;
   const sign = signs[operation];
   const operands = prompt.parameters.operands.map(formatMathNumber);
@@ -120,6 +133,39 @@ function Calculation({ prompt, canAnswer }: { prompt: NumericPrompt; canAnswer: 
       </div>)}
     </div>
   </div>;
+}
+
+function AnswerControls({ prompt, locale, attach, onAnswer }: {
+  prompt: NumericPrompt; locale: Locale; attach: RefCallback<HTMLElement>; onAnswer: (answer: string) => void;
+}) {
+  const { parameters } = prompt;
+  if (parameters.kind === "compare_natural") return <SingleChoice
+    choices={parameters.interaction.choices} label={t(locale, "runner.chooseSign")}
+    labels={{ "<": t(locale, "runner.less"), "=": t(locale, "runner.equal"), ">": t(locale, "runner.greater") }}
+    onChoose={onAnswer} attach={attach} />;
+  const division = parameters.operation === "division";
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const answer = data.get("answer");
+    if (typeof answer === "string" && answer.trim()) {
+      onAnswer(division ? `${answer}R${data.get("remainder")}` : answer);
+    }
+  }
+
+  return <form ref={attach} className="kd-form-stack" onSubmit={submit}>
+    <AnswerFields division={division} locale={locale} />
+    <button className="kd-button">{t(locale, "runner.submit")}</button>
+  </form>;
+}
+
+function retryHint(parameters: NumericPrompt["parameters"], locale: Locale) {
+  if (parameters.kind === "compare_natural") return t(locale, "runner.compareHint");
+  return {
+    addition: t(locale, "runner.hint"), subtraction: t(locale, "runner.subtract"),
+    multiplication: t(locale, "runner.multiply"), division: t(locale, "runner.divide"),
+  }[parameters.operation];
 }
 
 function showsCompletion(state: RunnerState) {
@@ -139,21 +185,8 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
   const timer = useActiveTime(promptKey);
   const canAnswer = state.matches("ExercisePrompt") || state.matches("RetryWithHint");
   const advance = () => send({ type: "CONTINUE" });
-  const operation = prompt?.parameters.operation ?? "addition";
-  const hints = {
-    addition: t(locale, "runner.hint"), subtraction: t(locale, "runner.subtract"),
-    multiplication: t(locale, "runner.multiply"), division: t(locale, "runner.divide"),
-  };
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const answer = data.get("answer");
-    if (typeof answer === "string" && answer.trim()) {
-      const value = operation === "division" ? `${answer}R${data.get("remainder")}` : answer;
-      send({ type: "SUBMIT", answer: value, key: crypto.randomUUID(), activeMs: timer.measure() });
-    }
+  function choose(answer: string) {
+    send({ type: "SUBMIT", answer, key: crypto.randomUUID(), activeMs: timer.measure() });
   }
 
   const count = <PracticeCount state={state} locale={locale} />;
@@ -167,13 +200,10 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
     <section className="kd-form-stack numeric-runner">
       <h1>{t(locale, "runner.title")}</h1>
       {count}
-      {prompt && <Calculation key={`calculation:${promptKey}`} prompt={prompt} canAnswer={canAnswer} />}
-      {state.matches("RetryWithHint") && <p>{hints[operation]}</p>}
-      {canAnswer && <form ref={timer.attach} className="kd-form-stack" onSubmit={submit}
-        key={promptKey}>
-        <AnswerFields division={operation === "division"} locale={locale} />
-        <button className="kd-button">{t(locale, "runner.submit")}</button>
-      </form>}
+      {prompt && <Calculation key={`calculation:${promptKey}`} prompt={prompt} canAnswer={canAnswer} locale={locale} />}
+      {prompt && state.matches("RetryWithHint") && <p>{retryHint(prompt.parameters, locale)}</p>}
+      {prompt && canAnswer && <AnswerControls key={promptKey} prompt={prompt} locale={locale}
+        attach={timer.attach} onAnswer={choose} />}
       <RunnerFeedback state={state} locale={locale} onContinue={advance} onUnauthorized={onUnauthorized} />
       {(state.matches("LoadFailed") || state.matches("SubmitFailed")) && <>
         <p role="alert">{t(locale, "runner.error")}</p>

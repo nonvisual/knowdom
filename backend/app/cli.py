@@ -75,7 +75,8 @@ def main() -> int:
             help="bounded summary with complete local logs, or live full output (default in CI)",
         )
     commands.add_parser("audit", help="scan Git history and locked dependencies")
-    commands.add_parser("compare-worksheet", help="compare local vision with the pinned Part 6 transcript")
+    worksheet = commands.add_parser("compare-worksheet", help="compare local vision with synthetic references")
+    worksheet.add_argument("--suite", choices=["arithmetic", "comparisons"], default="arithmetic")
     teacher = commands.add_parser("test-ai-teacher", help="evaluate the real local models on synthetic cases")
     teacher.add_argument("--suite", choices=["smoke", "division", "roles", "strategies", "word-draft"], default="smoke")
     commands.add_parser("ai-teacher-servers", help="start three separate local Ollama processes for practice")
@@ -203,9 +204,14 @@ def main() -> int:
                 run_browser = e2e if full_output(args.output) else e2e_summary
                 run_browser(args.flow, ai_teacher=args.ai_teacher)
             case "compare-worksheet":
-                from app.worksheet_benchmark import compare_worksheet
+                if args.suite == "comparisons":
+                    from app.comparison_benchmark import comparison_benchmark
 
-                compare_worksheet()
+                    comparison_benchmark()
+                else:
+                    from app.worksheet_benchmark import compare_worksheet
+
+                    compare_worksheet()
             case "test-ai-teacher":
                 if args.suite == "roles":
                     from app.teacher_role_eval import role_eval

@@ -9,7 +9,7 @@ from app.repositories.first_mission import MissionSource, SourcePage, Trial
 from app.services.adaptive_practice import adaptive_block
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.teacher import LocalTeacher
-from app.services.practice_plan import plan_block
+from app.services.practice_plan import arithmetic_plan, plan_block
 
 DAY = date(2026, 12, 17)
 KID = UUID(int=1)
@@ -36,7 +36,7 @@ def smoke_teacher(*, division: bool = False) -> None:
     ) if division else ()
     batch = adaptive_block(adapter.open(), source, DAY, (), (), attempts, baseline)
     result = batch.items
-    if result == baseline:
+    if result == baseline or not arithmetic_plan(result):
         raise RuntimeError("AI teacher fell back. See the stage and reason in the trace.")
     for item in result:
         left, right = item.verified.draft.operands

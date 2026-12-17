@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 from app.core.practice import DailyReview
 from app.repositories.first_mission import MissionSource, SourcePage
 from app.services.generation.arithmetic import ArithmeticDraft
-from app.services.practice_plan import PlannedExercise, plan_block
+from app.services.practice_plan import PracticeExercise, arithmetic_plan, plan_block
 from app.services.spaced_review import due_reviews
 from app.services.worksheet_review import ConfirmedItem
 
@@ -32,6 +32,7 @@ def test_f012_pbt_008_only_confirmed_topic_supplies_stable_verified_block(
     assert planned == plan_block(MissionSource(
         "DE-BB", "taxonomy/v0.1", (SourcePage(receipt, incorrect.model_dump_json()),),
     ), kid, day, 1, mission_type="fresh")
+    assert arithmetic_plan(planned)
     block = tuple(exercise.verified for exercise in planned)
     assert len({exercise.draft.normalized_operands for exercise in block}) == 12
     for exercise in block:
@@ -65,6 +66,7 @@ def test_f012_mixed_pages_and_due_history() -> None:
     assert due_reviews([review], review.day) == []
     planned = plan_block(source, UUID(int=3), day, 1, (review,), mission_type="fresh")
     assert {exercise.receipt for exercise in planned} == {doubtful.receipt_id, solved.receipt_id}
+    assert arithmetic_plan(planned)
     block = [exercise.verified for exercise in planned]
     assert Counter(row.topic_id for row in block) == {"A3": 11, "A5": 1}
     assert len({row.draft.identity for row in block}) == 12
@@ -144,7 +146,7 @@ def test_f012_mission_recipes_allocate_exact_targets() -> None:
     fresh = plan_block(source, kid, day, 1, reviews, mission_type="fresh")
     reinforcement = plan_block(source, kid, day, 1, reviews, mission_type="reinforcement")
 
-    def count(plan: tuple[PlannedExercise, ...], topic: str) -> Counter[UUID]:
+    def count(plan: tuple[PracticeExercise, ...], topic: str) -> Counter[UUID]:
         return Counter(row.receipt for row in plan if row.verified.topic_id == topic)
 
     assert count(fresh, "A4") == {
