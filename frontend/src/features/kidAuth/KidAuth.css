@@ -92,3 +92,74 @@
 .kid-secondary:hover:enabled {
   background: var(--kd-color-primary-subtle);
 }
+
+.kid-mission-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--kd-space-3);
+}
+
+.kid-mission-card,
+.kid-mission-resume {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: var(--kd-space-3);
+  padding: var(--kd-space-3);
+  border: 1px solid var(--kd-color-border);
+  border-radius: var(--kd-radius-panel);
+}
+
+.kid-mission-resume {
+  background: var(--kd-color-primary-subtle);
+}
+
+.kid-mission-card {
+  grid-template-rows: auto auto 1fr;
+  background: var(--mission-tint);
+  border-color: var(--mission-border);
+}
+
+.kid-mission-fresh {
+  --mission-tint: #fff4d8;
+  --mission-border: #d3a454;
+  --mission-mark: #754400;
+}
+
+.kid-mission-reinforcement {
+  --mission-tint: #e5f2fb;
+  --mission-border: #84aabe;
+  --mission-mark: #23536d;
+}
+
+.kid-mission-mark {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--mission-border);
+  border-radius: 50%;
+  color: var(--mission-mark);
+  background: var(--kd-color-surface-raised);
+  font-size: 1.65rem;
+  line-height: 1;
+}
+
+.kid-mission-fresh .kid-mission-mark::before {
+  content: "✦";
+}
+
+.kid-mission-reinforcement .kid-mission-mark::before {
+  content: "↻";
+}
+
+.kid-mission-card .kd-button {
+  width: 100%;
+}
+
+.kid-mission-card .kd-button:disabled {
+  opacity: 1;
+  color: #53605a;
+  border-color: var(--kd-color-border);
+  background: var(--kd-color-surface-raised);
+}

@@ -499,22 +499,25 @@ never that the verifier should loosen.
 
 ### Mission assembly (F-012, F-022, F-023, F-031)
 
-Pure function: (confirmed-work status, mastery states, open gaps, taxonomy DAG,
-optional validated ReflectionProposal, date, config) -> mission or no mission.
-With no confirmed schoolwork, return no mission; the kid-facing flow shows
-`WaitingForFirstWork`. After confirmation, warm-up = top FSRS-due rusty topics;
-main = current gaps + missing prerequisites, optionally re-ordered or augmented by
-a validated practice-reflection proposal after the first pilot — recaps the LLM identified
-(e.g., multiplication behind failing division-with-remainder) are admitted only after
-closed-set, DAG-relevance, and workload validation. Workload cap <= 12 exercises
-  per mission; difficulty ramps within each block. A topic occupies one
-  mission block but can supply multiple **distinct** verified exercise
-  instances. With one mapped topic on the first confirmed sheet, its first
-  mission has 12 varied template-generated exercises on that topic
-  (DEC-008, superseding DEC-007); do not fill it with inferred
-  prerequisites or generic placement. Each exercise has its own identity,
-  key and attempt record; repeated same-topic attempts do not advance
-  FSRS multiple times on one day.
+The kingdom shows both mission cards and explains how to unlock unavailable
+choices. No mission starts before a parent confirms schoolwork. With an
+unfinished mission, Resume takes priority and both starts are disabled.
+
+Each [recipe](17-worksheet-practice.md) produces exactly 12 distinct verified
+exercises in at most one block per topic:
+
+- Fresh covers each of the oldest eight unpractised confirmed pages, leaving
+  overflow for later Fresh missions. Target five mistakes and three correct
+  examples from those pages, two mistakes from used pages and two due reviews.
+- Reinforcement draws only from previously practised pages, targeting six
+  mistakes, two correct examples and four due reviews.
+
+Draw warm-ups only from due topics, oldest due first. Fill shortages from
+eligible worksheets, favouring mistakes. The same source limits apply to
+review substitutes. A single correct item on the only confirmed page can
+supply all 12 variants (DEC-008). Each exercise has its own identity, key
+and attempt record.
+
 The plan is deterministic for the child, Berlin date, sequence and its inputs.
 After completion, the child can start another bounded mission from confirmed
 history, without a new upload. Concurrent starts share the active mission.
@@ -525,33 +528,27 @@ mission per child. A retried submission returns the persisted verdict for
 apply the shared Berlin completion-day cap atomically; the cap does not stop practice.
 
 The plan is assembled on start and **immutable once started**. A page confirmed
-mid-mission is eligible for the next mission, even that day. Both daily and
+mid-mission joins the Fresh queue, even that day. Both daily and
 extra missions resume across Berlin midnight under their original identities.
 DEC-044 bases rewards on the actual source pages; DEC-045 gives ambiguous
-legacy candidate links new-page priority until first proven use. Backlog policy: FSRS-due warm-ups sort
-by overdueness. Practice gaps sort by
-recency-weighted failure count times overdueness, within the mission cap. Excess
-items carry forward. A gap closes after crossing the configured FSRS stability
-threshold with two Good ratings at least N days apart. Version the thresholds.
+legacy candidate links new-page priority until first proven use.
 Persist attempts on submission. Only sequence 1 updates FSRS, at most once per
 skill on its original mission date. Extra attempts remain in history without
-changing stability or due dates; count distinct practice
-days separately from default and extra mission completions. Streaks count
-scheduled school days and freeze
-for vacation and illness. Difficulty ramps read difficulty bands from taxonomy data
-(docs/07). **Cold start:** the first mission draws its topics from the first
-parent-confirmed photographed schoolwork; its attempts seed baseline mastery.
-No generic placement mission exists. Even if the sole photographed item is
-correct, the first confirmation produces a 12-exercise verified review
-block on that confirmed topic, not a generic mixed placement.
-Confirmed-correct items from schoolwork boost FSRS stability (capped at one step per
-artifact), so the gold tier feeds both directions; later gapless days get a
-light mixed-review block.
+changing stability or due dates; count distinct practice days separately
+from default and extra mission completions.
+
+**Future planning only:** prerequisite drills, reflection recaps, ranking gaps
+by recency-weighted failure count and overdueness, stability thresholds for
+closing gaps, and difficulty ramps are not current fallback sources.
+The proposed gap policy would close a gap after crossing a versioned stability
+threshold with two Good ratings at least N days apart. A proposed schoolwork
+stability boost for correct items would be capped at one step per artifact.
 
 ### Practice reflection (F-031)
 
-Deferred from the first pilot by DEC-003; the deterministic FSRS+DAG fallback
-is the pilot's only planner. The following contract applies if reinstated:
+Deferred from the first pilot by DEC-003. The pilot uses the worksheet
+recipes above. The following contract applies only if reflection and
+prerequisite planning are introduced:
 
 An async job (after each artifact confirmation, after a completed mission, and weekly) asks the
 `practice_reflector` LLM port to reflect on the kid's attempt history, mastery

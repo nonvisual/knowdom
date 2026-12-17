@@ -39,7 +39,7 @@ These features ship with working behavior in v1.
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
 | F-010 | KidLogin | MVP | Avatar + 4-digit PIN on a shared tablet; rate-limited with lockout; PIN-lockout recovery via parent re-auth (F-008); German UI. |
-| F-011 | KingdomHome | MVP | Show the saved balance and the available practice actions on the unlocked kingdom home. Show a waiting state before first confirmation, Resume for an unfinished mission, or the available Fresh and Reinforcement choices. No customizable kingdom or visual kingdom scene in MVP. |
+| F-011 | KingdomHome | MVP | On the loaded kingdom home, show the saved balance and both mission cards. Explain how to unlock unavailable choices. Put Resume first during an unfinished mission and disable both choices until completion. No customizable kingdom or visual kingdom scene in MVP. |
 | F-012 | DailyMission | MVP | Bounded missions (~10 min, 12 distinct verified exercises). Choose Fresh for unpracticed worksheets or Reinforcement for previously used worksheets. Concurrent starts share one active mission; start and submit retries preserve their original identities. Unfinished missions resume across Europe/Berlin midnight. The first mission waits for parent-confirmed photographed schoolwork; one mapped item (right or wrong) supplies 12 varied verified exercises on that topic. The shared completion-day earn cap never blocks practice. |
 | F-013 | ExerciseRunner | MVP | Renders multiple choice, numeric, fraction keypad or value+unit. [Staged numeric layout](15-staged-answers.md) requires intermediate entries before the final answer. Records attempts and latency per exercise submission. |
 | F-014 | VerdictFeedback | MVP | Correct/incorrect verdict with one guided retry, then a step-by-step reveal; **Report Verdict button** files a dispute (reason picker, rate-limited) with full context attached. |
@@ -95,7 +95,7 @@ These features are designed for but do not ship in v1.
 
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
-| F-031 | PracticeReflection | Later | Deferred from the first pilot. If reinstated, LLM proposals based on attempts/mastery/DAG must pass closed-set topic, relevance and workload validation; deterministic FSRS+DAG remains the fallback. |
+| F-031 | PracticeReflection | Later | The pilot uses the [worksheet recipes](17-worksheet-practice.md). If reflection and prerequisite planning are introduced later, proposals must pass closed-set topic, relevance and workload validation before changing the deterministic FSRS+DAG plan. |
 | F-045 | OfflineCache | Later | PWA caching of missions for the kitchen-table tablet with bad wifi. |
 
 ## Golden E2E flows (runtime verification drives these)

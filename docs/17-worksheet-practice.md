@@ -23,8 +23,10 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
 
 ## Child
 
-Before the first confirmation, wait. Resume unfinished practice first, even
-across midnight. After completing it, return to the kingdom to choose again.
+The kingdom shows both mission cards. A disabled card explains how to unlock
+it. Before the first confirmation, both are disabled. Resume unfinished
+practice first, even across midnight. After completing it, return to the
+kingdom to choose again.
 Fresh is available while confirmed pages are unpracticed. Reinforcement becomes
 available once a worksheet has been used. Each set contains 12 different,
 verified problems with new numbers and similar difficulty. Division keeps
