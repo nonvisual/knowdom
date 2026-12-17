@@ -84,7 +84,7 @@ for (const copy of [
     await expect(choices.getByRole("button", { name: copy.equal })).toHaveText("=");
     await expect(choices.getByRole("button", { name: copy.greater })).toHaveText(">");
     await expect(page.getByRole("textbox")).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath("comparison-prompt.png"), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath("runner-comparison-prompt.png"), fullPage: true });
 
     await page.keyboard.press("Tab");
     await expect(choices.getByRole("button", { name: copy.less })).toBeFocused();
@@ -96,11 +96,11 @@ for (const copy of [
     await page.getByRole("button", { name: copy.resume }).click();
     await expect(page.getByText(copy.hint)).toBeVisible();
     await expect(page.getByRole("img", { name: copy.compare })).toBeFocused();
-    await page.screenshot({ path: testInfo.outputPath("comparison-retry.png"), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath("runner-comparison-retry.png"), fullPage: true });
     await choices.getByRole("button", { name: copy.equal }).click();
     await expect(page.getByRole("status").filter({ hasText: copy.reveal })).toBeFocused();
     await expect(choices).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath("comparison-reveal.png"), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath("runner-comparison-reveal.png"), fullPage: true });
     await page.getByText(copy.report, { exact: true }).click();
     await page.getByLabel(copy.reason).check();
     await page.getByRole("button", { name: copy.send }).click();

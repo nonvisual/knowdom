@@ -112,7 +112,7 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await expect(page.getByText("Unsupported task")).toBeVisible();
   await expect(page.getByText("No comparison sign written")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Exclude from practice" })).toHaveCount(2);
-  await page.screenshot({ path: testInfo.outputPath("mixed-worksheet-review.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("worksheet-mixed-review.png"), fullPage: true });
   await page.getByRole("listitem").filter({ hasText: "42 + 36 = 78" }).getByRole("checkbox").check();
   await confirm.click();
   await expect(page.getByRole("status")).toHaveText("Worksheet confirmed.");
