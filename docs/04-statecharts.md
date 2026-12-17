@@ -19,7 +19,15 @@ stateDiagram-v2
     KidPinEntry --> KingdomHome : PIN ok, schoolwork confirmed
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
     WaitingForFirstWork --> KingdomHome : parent confirms photographed schoolwork
-    KingdomHome --> MissionBriefing : idempotent start, Practise again, or resume
+    note right of WaitingForFirstWork
+        Both mission cards are visible and disabled.
+    end note
+    note right of KingdomHome
+        Both mission cards are visible.
+        An unfinished mission puts Resume first and disables both.
+    end note
+    KingdomHome --> MissionBriefing : resume
+    KingdomHome --> StartingPractice : select an available mission type
     MissionBriefing --> WarmUp : begin with due topics
     MissionBriefing --> Practice : no warm-up due
     WarmUp --> ExercisePrompt
@@ -38,16 +46,14 @@ stateDiagram-v2
     Practice --> ExercisePrompt : next practice exercise
     VerdictCorrect --> MissionComplete : final exercise resolved
     Reveal --> MissionComplete : final exercise resolved
-    MissionComplete --> KingdomHome : no grant due (extra mission remains available)
     MissionComplete --> RewardMoment : coins granted (ledger entry)
-    MissionComplete --> StartingPractice : Practise again
-    RewardMoment --> StartingPractice : Practise again
+    MissionComplete --> KingdomHome : Practise again or return home
+    RewardMoment --> KingdomHome : Practise again or return home
     StartingPractice --> MissionBriefing : start or replay returns active mission
     StartingPractice --> KingdomHome : closed replay; refresh current practice and balance
     StartingPractice --> StartFailed : request failed
-    StartFailed --> StartingPractice : retry with the same request key
-    StartFailed --> KingdomHome : return home
-    RewardMoment --> KingdomHome
+    StartFailed --> StartingPractice : retry with the same mission type and request key
+    StartingPractice --> KingdomHome : choice unavailable, refresh choices
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
     ExercisePrompt --> KidPinEntry : app closed mid-mission (resume even after midnight)
     RetryWithHint --> KidPinEntry : lock or close
@@ -62,20 +68,25 @@ Invariants:
   before upload. If no safe legible photo can be made, the kid sees
   `WaitingForFirstWork`; there is no generic placement mission, no gap
   computed from unconfirmed work, and no active first mission. The first
-  mission targets topics from parent-confirmed photographed work. Confirmed work with
-  no errors can seed a light mixed review; later gapless days work likewise.
+  mission targets topics from parent-confirmed photographed work. A correct
+  item can seed Fresh when the page has not been practised.
 - The plan is deterministic for (kid, date, sequence) and its inputs. The kid may
   start another mission from confirmed history after completing the previous
   mission, even after reaching the cap or while a new upload is pending. Each has a distinct
   (kid, date, sequence) identity and re-entry resumes it without regeneration.
   At most one mission is active per kid at a time; per-mission workload caps and
   daily economy caps apply across the sequence.
+- Every successfully loaded home shows both mission cards. Fresh requires pending
+  confirmed pages and covers the oldest eight at most. Reinforcement requires proven
+  previously used pages and only uses those pages. Disabled cards explain how to
+  unlock practice. With an active mission, Resume comes first and both choices wait
+  until completion. An unavailable choice clears the start
+  key and refreshes home. If the refresh fails, retry the read before offering
+  a new start.
 - Concurrent start requests share the active mission. A start replay returns its
-  original mission even after completion. A closed replay from home or
-  completion refreshes home without loading the closed runner or starting
-  another mission. If the read fails, hide stale data and retry only the read.
-  Postgres enforces
-  unique sequence allocation and at most one active mission. A retried submit returns
+  original mission even after completion. A closed replay refreshes the choice
+  screen. If the read fails, hide stale data and retry only the read. Postgres
+  enforces unique sequence allocation and at most one active mission. A retried submit returns
   the persisted verdict for (mission, exercise, phase) without a second attempt or
   ledger grant. Both default and extra missions resume across Europe/Berlin
   midnight under their original identity. Only the default (sequence 1) advances
@@ -83,7 +94,7 @@ Invariants:
   cap is shared by all missions, including carried-over missions. Rewards and
   worksheet links use frozen page provenance: a page is new the first mission
   that uses it (10 coins all-new, 7 mixed, 5 review before bonuses). Newly
-  confirmed pages are eligible for the next mission without altering active work.
+  confirmed pages join the Fresh queue without altering active work.
   Ambiguous legacy page links do not count as use or establish a worksheet
   result; the next proven use gets new-page credit (DEC-045).
 - In the [staged layout](15-staged-answers.md), track the active row and draft
@@ -98,19 +109,21 @@ Invariants:
   "right" is also an escape).
 - Coins animate only after the ledger entry is committed (the animation never precedes
   the write).
-- Warm-up block contains only FSRS-due topics; practice normally contains
-  open-gap and prerequisite topics plus validated reflection recaps (F-031).
-  The first mission derives its topic(s) from confirmed photographed work,
-  even if the single photographed answer is correct. When confirmed
-  work has no gaps, later missions can use a light mixed review from the
-  verified exercise pool. All paths enforce the 10–12 exercise default
-  mission range and <=12 cap. Each topic occupies at most one block per
-  mission, but that block can hold multiple distinct verified exercises.
+- Both [mission recipes](17-worksheet-practice.md) produce exactly 12 distinct
+  verified exercises. Fresh targets five mistakes and three correct examples
+  from the oldest eight pending pages, two previously practised mistakes and
+  two due reviews. Cover each selected pending page and carry overflow forward.
+  Reinforcement targets six mistakes, two correct examples and four due
+  reviews, all from previously practised pages. Fill shortages only from
+  worksheets eligible for that mission, favouring mistakes. The same source
+  restrictions apply to due-review substitutes. Each topic occupies at most
+  one block, which can contain multiple exercises.
   A first artifact with one mapped topic yields 12 varied exercises on that
   confirmed topic (DEC-008), not one question or unrelated filler. Same-topic
   attempts retain separate verdicts/grants but cannot advance FSRS more than
   once per day.
-  Extra missions may revisit previously practiced topics.
+  Extra missions may revisit previously practiced topics. Prerequisite drills
+  and reflection recaps (F-031) are future work, not fallback sources.
 
 ## 2. Artifact pipeline (F-001, F-002, F-020, F-026) — TLA+-specified
 

@@ -5,6 +5,14 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** StartMission */
+        StartMission: {
+            /**
+             * Mission Type
+             * @enum {string}
+             */
+            mission_type: "fresh" | "reinforcement";
+        };
         /** SubmitAnswer */
         SubmitAnswer: {
             /** Answer */

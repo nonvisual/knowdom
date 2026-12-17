@@ -171,13 +171,13 @@ def verify_legacy_repeat_practice(engine: Engine) -> None:
     attempts = NumericAttempts(url, lambda: NOW)
     try:
         with engine.connect() as connection:
-            source = first_mission.source(connection, family, KID, NOW)
+            source = first_mission.sources(connection, family, KID, NOW).get("fresh")
             assert source is not None
             assert [(page.receipt_id, page.used) for page in source.pages] == [
                 *((receipt, False) for receipt in (*FIRST_TWELVE, OVERFLOW)), (PROVEN, True),
             ]
         key = uuid4()
-        resumed, created = starts.start(principal, key)
+        resumed, created = starts.start(principal, key, "reinforcement")
         assert not created and resumed.id == legacy.active and resumed.exercise_ids == legacy.exercise_ids
         prompt = attempts.progress(principal, legacy.active).prompt
         assert prompt is not None and prompt.phase == 2 and prompt.remaining == 12
@@ -188,24 +188,23 @@ def verify_legacy_repeat_practice(engine: Engine) -> None:
             assert parent_result.read(connection, family, legacy.skipped_document) == (None, True)
             assert economy.apply(connection, scope, prior_grant, "legacy-completed", lambda: NOW) == original
 
-        one, created = starts.start(principal, uuid4())
+        one, created = starts.start(principal, uuid4(), "fresh")
         assert created and one.sequence == 2
-        first = _verify_links(engine, one.id, dict.fromkeys(FIRST_TWELVE, True))
-        assert _finish(attempts, principal, one.id, one.exercise_ids) == numeric_attempts.Reward(15, 41, "new")
+        first = _verify_links(engine, one.id, {**dict.fromkeys(FIRST_TWELVE[:8], True), PROVEN: False})
+        assert _finish(attempts, principal, one.id, one.exercise_ids) == numeric_attempts.Reward(11, 37, "mixed")
         with engine.connect() as connection:
-            source = first_mission.source(connection, family, KID, NOW)
+            source = first_mission.sources(connection, family, KID, NOW).get("fresh")
             assert source is not None
-            assert [page.receipt_id for page in source.pages if not page.used] == [OVERFLOW]
-        two, created = starts.start(principal, uuid4())
+            assert [page.receipt_id for page in source.pages if not page.used] == [*FIRST_TWELVE[8:], OVERFLOW]
+        two, created = starts.start(principal, uuid4(), "fresh")
         assert created and two.sequence == 3
         second = _verify_links(engine, two.id, {
-            PROVEN: False, UUID(int=112): False, UUID(int=111): False, UUID(int=101): False, OVERFLOW: True,
+            PROVEN: False, **dict.fromkeys(FIRST_TWELVE[8:], True), OVERFLOW: True,
         })
         assert not first & second
-        assert _finish(attempts, principal, two.id, two.exercise_ids) == numeric_attempts.Reward(11, 52, "mixed")
+        assert _finish(attempts, principal, two.id, two.exercise_ids) == numeric_attempts.Reward(11, 48, "mixed")
         with engine.begin() as connection:
-            source = first_mission.source(connection, family, KID, NOW)
-            assert source is not None and all(page.used for page in source.pages)
+            assert set(first_mission.sources(connection, family, KID, NOW)) == {"reinforcement"}
             result, _ = parent_result.read(connection, family, legacy.skipped_document)
             assert result is not None and result.mission_id == two.id
             family_data.erase(connection, family)

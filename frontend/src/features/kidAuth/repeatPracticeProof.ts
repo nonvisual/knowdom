@@ -1,9 +1,14 @@
-import type { Page } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
 
-export async function repeatAfterLostStart(kid: Page) {
-  const again = kid.getByRole("button", { name: "Practise again" });
+export async function repeatAfterLostStart(kid: Page, testInfo: TestInfo) {
+  await kid.getByRole("button", { name: "Practise again" }).click();
+  await expect(kid.getByRole("button", { name: "Fresh work" })).toBeDisabled();
+  const reinforcement = kid.getByRole("button", { name: "Reinforcement" });
+  await expect(reinforcement).toBeEnabled();
+  await reinforcement.focus();
+  await kid.screenshot({ path: testInfo.outputPath("mission-choice-reinforcement.png") });
   const awaitStart = () => kid.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/kid/missions"));
   let committed: unknown;
@@ -13,14 +18,16 @@ export async function repeatAfterLostStart(kid: Page) {
     await route.fulfill({ response, json: null });
   }, { times: 1 });
   const started = awaitStart();
-  await again.click();
+  await reinforcement.click();
   const first = await started;
+  expect(first.request().postDataJSON()).toEqual({ mission_type: "reinforcement" });
   expect(first.status()).toBe(201);
   expect(committed).toMatchObject({ sequence: 2, status: "started" });
   await expect(kid.getByRole("alert")).toBeVisible();
   const retrying = awaitStart();
-  await again.click();
+  await reinforcement.click();
   const retry = await retrying;
+  expect(retry.request().postDataJSON()).toEqual(first.request().postDataJSON());
   expect(retry.status()).toBe(200);
   expect(await retry.json()).toEqual(committed);
   expect(retry.request().headers()["idempotency-key"]).toBe(first.request().headers()["idempotency-key"]);

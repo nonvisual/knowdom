@@ -52,8 +52,11 @@ async function prepareMission(
   await kid.getByRole("button", { name: "Unlock" }).click();
   await expect(kid.getByText("Coins: 100")).toBeVisible();
   await expect(kid.getByText(/practice will be ready when a parent confirms/)).toBeVisible();
-  const start = kid.getByRole("button", { name: "Start practice" });
-  await expect(start).toHaveCount(0);
+  const start = kid.getByRole("button", { name: "Fresh work" });
+  const review = kid.getByRole("button", { name: "Reinforcement" });
+  await expect(start).toBeDisabled();
+  await expect(review).toBeDisabled();
+  await expect(review).toHaveAccessibleDescription("Finish a Fresh work mission to unlock review.");
   await kid.screenshot({ path: testInfo.outputPath("mission-waiting.png") });
 
   await page.getByRole("button", { name: "Worksheets" }).click();
@@ -74,7 +77,8 @@ async function prepareMission(
   await expect(page.locator("time")).toBeVisible();
   await page.locator(".worksheet-photo").screenshot({ path: testInfo.outputPath("receipt.png") });
   await kid.getByRole("button", { name: "Check for practice" }).click();
-  await expect(start).toBeVisible();
+  await expect(start).toBeEnabled();
+  await expect(review).toBeDisabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-ready.png") });
   return { kid, pin, start };
 }
@@ -84,17 +88,23 @@ test("the child resumes and practises again with no new worksheet @F-012", async
 }, testInfo) => {
   const { kid, start } = await prepareMission(page, context, testInfo);
   await kid.bringToFront();
+  await expect(start).toBeEnabled();
+  await start.focus();
+  await kid.screenshot({ path: testInfo.outputPath("mission-choice-fresh.png") });
   const started = kid.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/kid/missions"));
   await start.click();
   const saved = await started;
   expect(saved.status()).toBe(201);
+  expect(saved.request().postDataJSON()).toEqual({ mission_type: "fresh" });
   const snapshot: unknown = await saved.json();
   await expect(kid.getByRole("heading", { name: "Arithmetic practice" })).toBeVisible();
   const resumed = kid.waitForResponse((response) => response.url().endsWith("/kid/practice"));
   await kid.reload();
   expect(await (await resumed).json()).toMatchObject({ status: "started", mission: snapshot });
   await expect(kid.getByText("Practice saved. Exercises: 12")).toBeVisible();
+  await expect(start).toBeDisabled();
+  await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeDisabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-resumed.png") });
   await kid.route("**/missions/*/progress", async (route) => {
     const response = await route.fetch();
@@ -112,7 +122,7 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   const again = kid.getByRole("button", { name: "Practise again" });
   await expect(again).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-first-complete.png") });
-  await repeatAfterLostStart(kid);
+  await repeatAfterLostStart(kid, testInfo);
   const secondProblems = await finishPerfectPractice(kid);
   expect(secondProblems).toHaveLength(12);
   expect(secondProblems.every((problem) => !firstProblems.includes(problem))).toBe(true);
@@ -122,8 +132,10 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-complete.png") });
   await kid.getByRole("button", { name: "Back to the kingdom" }).click();
   await expect(kid.getByText("Coins: 123")).toBeVisible();
+  await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeEnabled();
+  await kid.screenshot({ path: testInfo.outputPath("mission-choice-return.png") });
   await kid.reload();
-  await expect(again).toBeEnabled();
+  await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeEnabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-home.png") });
 });
 
@@ -339,7 +351,7 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
 
 async function completeSecondPractice(kid: Page) {
   await kid.reload();
-  await kid.getByRole("button", { name: "Practise again" }).click();
+  await kid.getByRole("button", { name: "Reinforcement" }).click();
   await finishPerfectPractice(kid);
   await expect(kid.getByText(/^Coins earned: /)).toBeVisible();
 }

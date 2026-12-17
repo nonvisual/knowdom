@@ -5,7 +5,14 @@ from random import Random
 from uuid import UUID
 
 from app.core.arithmetic import Operation
-from app.core.practice import DailyReview, practice_mix
+from app.core.practice import (
+    PENDING_PAGE_LIMIT,
+    RECIPES,
+    DailyReview,
+    MissionType,
+    Pool,
+    practice_mix,
+)
 from app.repositories.first_mission import MissionSource
 from app.services.generation.arithmetic import ArithmeticDraft, variant
 from app.services.spaced_review import due_reviews
@@ -26,18 +33,47 @@ class PlannedExercise:
     verified: VerifiedArithmetic
 
 
-def _include_new_pages(patterns: list[Pattern], required: dict[UUID, Pattern]) -> list[Pattern]:
-    counts = Counter(pattern.receipt for pattern in patterns)
+def _prioritize_new_pages(
+    pools: dict[Pool, list[Pattern]], quotas: dict[Pool, int],
+) -> dict[UUID, tuple[Pool, Pattern]]:
+    by_page: dict[UUID, dict[Pool, Pattern]] = {}
+    new_pools: tuple[Pool, ...] = ("new_mistakes", "new_correct")
+    for pool in new_pools:
+        for pattern in pools[pool]:
+            by_page.setdefault(pattern.receipt, {}).setdefault(pool, pattern)
+
+    required: dict[UUID, tuple[Pool, Pattern]] = {}
+    prioritized: dict[Pool, list[Pattern]] = {pool: [] for pool in new_pools}
+    for receipt, examples in sorted(by_page.items(), key=lambda page: len(page[1])):
+        pool = next(
+            (pool for pool in examples if len(prioritized[pool]) < quotas.get(pool, 0)),
+            next(iter(examples)),
+        )
+        required[receipt] = (pool, examples[pool])
+        prioritized[pool].append(examples[pool])
+    for pool, preferred in prioritized.items():
+        pools[pool] = preferred + [pattern for pattern in pools[pool] if pattern not in preferred]
+    return required
+
+
+def _include_new_pages(
+    choices: list[tuple[Pool, Pattern]], required: dict[UUID, tuple[Pool, Pattern]],
+) -> list[Pattern]:
+    counts = Counter(pattern.receipt for _, pattern in choices)
     for receipt, example in required.items():
         if counts[receipt]:
             continue
-        replaceable = [index for index, pattern in enumerate(patterns)
+        replaceable = [index for index, (_, pattern) in enumerate(choices)
                        if pattern.receipt not in required or counts[pattern.receipt] > 1]
-        index = replaceable[-1]
-        counts[patterns[index].receipt] -= 1
-        patterns[index] = example
+        index = max(replaceable, key=lambda index: (
+            choices[index][0] == example[0],
+            choices[index][0] in ("new_mistakes", "new_correct"),
+            index,
+        ))
+        counts[choices[index][1].receipt] -= 1
+        choices[index] = example
         counts[receipt] += 1
-    return patterns
+    return [pattern for _, pattern in choices]
 
 
 def _skill(draft: ArithmeticDraft) -> tuple[str, Operation, bool]:
@@ -64,31 +100,38 @@ def _due_patterns(
 def plan_block(
     source: MissionSource, kid: UUID, day: date, sequence: int,
     history: tuple[DailyReview, ...] = (), previous: tuple[tuple[UUID, str], ...] = (),
+    *, mission_type: MissionType,
 ) -> tuple[PlannedExercise, ...]:
     catalog = load_taxonomy(source.curriculum_id, source.taxonomy_version)
-    rng = Random(f"{kid}:{day.isoformat()}:{sequence}:{source.pages[0].receipt_id}")
-    wrong: list[Pattern] = []
-    correct: list[Pattern] = []
-    new_pages: dict[UUID, Pattern] = {}
-    eligible = {page.receipt_id for page in source.pages}
-    for page in source.pages:
+    pending = tuple(page for page in source.pages if not page.used)[:PENDING_PAGE_LIMIT]
+    pending_ids = {page.receipt_id for page in pending} if mission_type == "fresh" else set()
+    pages = tuple(page for page in source.pages if page.used or page.receipt_id in pending_ids)
+    eligible = {page.receipt_id for page in pages}
+    rng = Random(f"{kid}:{day.isoformat()}:{sequence}:{pages[0].receipt_id}")
+    pools: dict[Pool, list[Pattern]] = {
+        "new_mistakes": [], "new_correct": [], "used_mistakes": [], "used_correct": [], "due": [],
+    }
+    confirmed = []
+    for page in pages:
         for item in receipt_items(page.item):
             pattern = Pattern(page.receipt_id, ArithmeticDraft(
                 operation=item.operation, layout=item.layout, operands=item.operands, topic_id=item.topic_id,
             ))
-            (wrong if item.verdict == "incorrect" else correct).append(pattern)
-            if not page.used and (item.verdict == "incorrect" or page.receipt_id not in new_pages):
-                new_pages[page.receipt_id] = pattern
-    rng.shuffle(wrong)
-    rng.shuffle(correct)
-    seen = {pattern.draft.identity for pattern in wrong + correct}
-    required = dict(list(new_pages.items())[:12])
-    waiting = new_pages.keys() - required.keys()
-    wrong = [pattern for pattern in wrong if pattern.receipt not in waiting]
-    correct = [pattern for pattern in correct if pattern.receipt not in waiting]
-    due = _due_patterns(history, day, eligible - waiting, wrong + correct)
-    seen.update(pattern.draft.identity for pattern in due)
-    choices = practice_mix(wrong, correct, due, historical=not required)
+            confirmed.append(pattern)
+            mistake = item.verdict == "incorrect"
+            if page.used:
+                pool: Pool = "used_mistakes" if mistake else "used_correct"
+            else:
+                pool = "new_mistakes" if mistake else "new_correct"
+            pools[pool].append(pattern)
+    pools["due"] = _due_patterns(history, day, eligible, confirmed)
+    for pool, examples in pools.items():
+        if pool != "due":
+            rng.shuffle(examples)
+    seen = {pattern.draft.identity for pattern in confirmed + pools["due"]}
+    recipe = RECIPES[mission_type]
+    required = _prioritize_new_pages(pools, dict(recipe.quotas))
+    choices = practice_mix(recipe, pools)
     past = [(mission, ArithmeticDraft.model_validate_json(raw).identity) for mission, raw in previous]
     recency = {key: index for index, (_, key) in reversed(tuple(enumerate(past)))}
     latest = {key for mission, key in past if mission == past[0][0]}

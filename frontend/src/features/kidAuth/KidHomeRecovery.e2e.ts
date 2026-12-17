@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { expect, test, type Page } from "@playwright/test";
 
-const waiting = { status: "waiting_for_confirmation", mission: null };
-const ready = { status: "ready", mission: null };
+const waiting = { status: "waiting_for_confirmation", mission: null, available_mission_types: [] };
+const ready = { status: "ready", mission: null, available_mission_types: ["fresh"] };
 const unauthorized = { code: "unauthorized" };
 const homeError = "Practice could not be loaded. Try again.";
 
@@ -107,7 +107,8 @@ for (const status of [200, 401]) {
     await releaseResponseBody(page);
     await expect(freshCoins).toBeVisible();
     await expect(page.getByText("Coins: 123", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Start practice" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Fresh work" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Reinforcement" })).toBeDisabled();
     await expect(page.getByRole("heading", { name: "Child sign-in" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Lock tablet" })).toBeEnabled();
   });
@@ -124,28 +125,30 @@ test("a transient home read failure recovers on refresh @F-010", async ({ page }
   await page.goto("/kid?lang=en");
   const error = page.getByRole("alert");
   await expect(error).toHaveText(homeError);
-  await expect(page.getByRole("button", { name: "Start practice" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Fresh work" })).toHaveCount(0);
   await page.getByRole("button", { name: "Check for practice" }).click();
-  await expect(page.getByRole("button", { name: "Start practice" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Fresh work" })).toBeEnabled();
   await expect(page.getByText("Coins: 456", { exact: true })).toBeVisible();
   await expect(error).toHaveCount(0);
   expect(practiceReads).toBe(2);
 });
 
-test("a lost Start response retries with the same key and opens the saved mission @F-010", async ({ page }) => {
+test("a lost Start response locks the other choice until the original start is retried @F-010", async ({ page }) => {
   await routeSession(page);
   const mission = savedMission("started");
   const exerciseId = mission.blocks[0].exercise_ids[0];
   let savedKey: string | undefined;
   const keys: (string | undefined)[] = [];
   await page.route("**/api/v1/kid/practice", (route) => route.fulfill({
-    json: savedKey ? { status: mission.status, mission } : ready,
+    json: savedKey ? { status: mission.status, mission, available_mission_types: [] }
+      : { ...ready, available_mission_types: ["fresh", "reinforcement"] },
   }));
   await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
   await page.route("**/api/v1/kid/missions", (route) => {
     expect(route.request().method()).toBe("POST");
     const key = route.request().headers()["idempotency-key"];
     keys.push(key);
+    expect(route.request().postDataJSON()).toEqual({ mission_type: "fresh" });
     if (keys.length === 1) {
       savedKey = key;
       return route.abort("connectionreset");
@@ -164,10 +167,15 @@ test("a lost Start response retries with the same key and opens the saved missio
       : route.fulfill({ status: 404, json: { code: "unknown_mission" } }));
 
   await page.goto("/kid?lang=en");
-  const start = page.getByRole("button", { name: "Start practice" });
+  const start = page.getByRole("button", { name: "Fresh work" });
+  const other = page.getByRole("button", { name: "Reinforcement" });
+  await expect(other).toBeEnabled();
   await start.click();
   await expect(page.getByRole("alert")).toHaveText(homeError);
   await expect(start).toBeEnabled();
+  await expect(other).toBeVisible();
+  await expect(other).toBeDisabled();
+  await expect(other).toHaveAccessibleDescription("Retry the last choice first.");
   await expect(page.getByRole("heading", { name: "Arithmetic practice" })).toHaveCount(0);
   expect(savedKey).toMatch(/^[a-f0-9-]{36}$/);
   expect(keys).toEqual([savedKey]);
@@ -192,7 +200,7 @@ test("a Start POST rejected with 401 locks the sending session @F-010", async ({
   });
   await page.goto("/kid?lang=en");
   const coins = page.getByText("Coins: 123", { exact: true });
-  const start = page.getByRole("button", { name: "Start practice" });
+  const start = page.getByRole("button", { name: "Fresh work" });
   await expect(coins).toBeVisible();
   await start.click();
   await expect(page.getByRole("heading", { name: "Child sign-in" })).toBeVisible();
@@ -224,7 +232,7 @@ for (const status of [401, 200]) {
     await holdResponseBody(page, "/api/v1/kid/missions");
 
     await page.goto("/kid?lang=en");
-    const start = page.getByRole("button", { name: "Start practice" });
+    const start = page.getByRole("button", { name: "Fresh work" });
     await expect(page.getByText("Coins: 123", { exact: true })).toBeVisible();
     await start.click();
     await expect(page.locator("html")).toHaveAttribute("data-held-response-status", String(status));
@@ -270,7 +278,7 @@ for (const [status, message, failRead] of [
     await page.route("**/api/v1/kid/practice", (route) => {
       practiceReads++;
       if (failRead === "practice" && practiceReads === 2) return route.fulfill({ status: 503, json: { code: "unavailable" } });
-      return route.fulfill({ json: replayed ? { status, mission } : ready });
+      return route.fulfill({ json: replayed ? { status, mission, available_mission_types: status === "completed" ? ["reinforcement"] : [] } : ready });
     });
     await page.route("**/api/v1/kid/treasury", (route) => {
       treasuryReads++;
@@ -283,7 +291,7 @@ for (const [status, message, failRead] of [
     });
 
     await page.goto("/kid?lang=en");
-    const start = page.getByRole("button", { name: "Start practice" });
+    const start = page.getByRole("button", { name: "Fresh work" });
     await expect(page.getByText("Coins: 100", { exact: true })).toBeVisible();
     await start.click();
     await expect(page.getByRole("heading", { name: "My kingdom" })).toBeVisible();
@@ -299,13 +307,81 @@ for (const [status, message, failRead] of [
     await expect(page.getByText("Coins: 107", { exact: true })).toBeVisible();
     await expect(error).toHaveCount(0);
     await expect(page.getByText("Coins: 100", { exact: true })).toHaveCount(0);
-    await expect(start).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Practise again" })).toHaveCount(status === "completed" ? 1 : 0);
+    await expect(start).toBeDisabled();
+    await expect(start).toHaveAccessibleDescription("Ask a parent to confirm a new worksheet.");
+    const review = page.getByRole("button", { name: "Reinforcement" });
+    if (status === "completed") await expect(review).toBeEnabled();
+    else await expect(review).toBeDisabled();
     await expect(page.getByRole("button", { name: "Continue practice" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Back to the kingdom" })).toHaveCount(0);
     const expectedReads = failRead ? 3 : 2;
     expect({ practiceReads, treasuryReads }).toEqual({ practiceReads: expectedReads, treasuryReads: expectedReads });
     expect(runnerReads).toEqual([]);
     expect(writes).toEqual(["POST /api/v1/kid/missions"]);
+  });
+}
+
+function routeSavedProgress(page: Page, mission: ReturnType<typeof savedMission>, reads: string[]) {
+  return page.route("**/api/v1/kid/missions/*/progress", (route) => {
+    reads.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: {
+      status: "started", reward: null,
+      prompt: {
+        exercise_id: mission.blocks[0]!.exercise_ids[0], remaining: 12, phase: 1,
+        parameters: { layout: "inline", operation: "addition", operands: [27, 38] },
+      },
+    } });
+  });
+}
+
+for (const failRead of [false, true]) {
+  test(`stale mission choice refreshes availability ${failRead ? "after read retry" : "directly"} @F-012`, async ({ page }) => {
+    await routeSession(page);
+    const mission = savedMission("started");
+    const keys: string[] = [];
+    const progress: string[] = [];
+    let practiceReads = 0;
+    await routeSavedProgress(page, mission, progress);
+    await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
+    await page.route("**/api/v1/kid/practice", (route) => {
+      practiceReads++;
+      if (practiceReads === 1) return route.fulfill({ json: { ...ready, available_mission_types: ["reinforcement"] } });
+      if (practiceReads === 2 && failRead) return route.fulfill({ status: 503, json: { code: "unavailable" } });
+      return route.fulfill({ json: ready });
+    });
+    await page.route("**/api/v1/kid/missions", (route) => {
+      keys.push(route.request().headers()["idempotency-key"]);
+      if (keys.length === 1) {
+        expect(route.request().postDataJSON()).toEqual({ mission_type: "reinforcement" });
+        return route.fulfill({ status: 409, json: { code: "mission_type_unavailable" } });
+      }
+      expect(route.request().postDataJSON()).toEqual({ mission_type: "fresh" });
+      return route.fulfill({ status: 201, json: mission });
+    });
+
+    await page.goto("/kid?lang=en");
+    const stale = page.getByRole("button", { name: "Reinforcement" });
+    const fresh = page.getByRole("button", { name: "Fresh work" });
+    await stale.click();
+    if (failRead) {
+      await expect(page.getByRole("alert")).toHaveText(homeError);
+      await expect(stale).toHaveCount(0);
+      await expect(fresh).toHaveCount(0);
+      await page.getByRole("button", { name: "Check for practice" }).click();
+    }
+    await expect(fresh).toBeEnabled();
+    await expect(stale).toBeDisabled();
+    await expect(page.getByRole("heading", { name: "Arithmetic practice" })).toHaveCount(0);
+    expect(practiceReads).toBe(failRead ? 3 : 2);
+    expect(progress).toEqual([]);
+    expect(keys).toEqual([expect.stringMatching(/^[a-f0-9-]{36}$/)]);
+    expect(await page.evaluate(() => sessionStorage.getItem("knowdom.pendingPracticeStart"))).toBeNull();
+
+    await fresh.click();
+    await expect(page.getByRole("textbox", { name: "Your answer" })).toBeEditable();
+    expect(progress).toEqual([`/api/v1/kid/missions/${mission.mission_id}/progress`]);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toMatch(/^[a-f0-9-]{36}$/);
+    expect(keys[1]).not.toBe(keys[0]);
   });
 }

@@ -155,7 +155,7 @@ def verify_legacy_review_upgrade(engine: Engine) -> None:
         assert attempts.progress(principal, active).reward == numeric_attempts.Reward(
             10, reward.balance_after + 10, None,
         )
-        daily, created = starts.start(principal, uuid4())
+        daily, created = starts.start(principal, uuid4(), "reinforcement")
         assert created and daily.practice_date == TUESDAY_DATE and daily.sequence == 1
         good = _finish(attempts, principal, daily.id)
         with engine.begin() as connection:
