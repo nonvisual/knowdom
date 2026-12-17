@@ -3,6 +3,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -15,6 +16,7 @@ from pytest import MonkeyPatch
 from sqlalchemy import Engine, MetaData, Table, inspect
 
 from app.api import create_app
+from app.determinism import Clock
 from app.first_mission_routes import MissionSummary
 from app.kid_auth_integration import (
     COOKIE_ORIGIN,
@@ -28,12 +30,15 @@ from app.migrations import migration_config
 from app.repeat_practice_integration import MISSIONS, _finish, _key, _prompt, _start
 from app.repositories import family_data, onboarding, teacher_pool
 from app.repositories.database import lock_migrations
+from app.services import photo_extraction
 from app.services.extraction import synthetic_worker_provider
 from app.services.first_mission import FirstMission
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm import ollama, ollama_inventory
 from app.services.llm.provider import ModelProvider
 from app.services.llm.teacher import TeacherRun
+from app.services.llm.trace import Event as TraceEvent
+from app.services.llm.trace import emit
 from app.services.parent_auth import provision_local_parent
 from app.services.prepared_practice import PreparedBatch
 from app.teacher_start_integration import confirm_sheet
@@ -162,7 +167,28 @@ def _verify_route(
     with TestClient(app) as parent, TestClient(app, base_url=COOKIE_ORIGIN) as tablet:
         owner, kid = _onboard(parent, email, password, pin)
         assert _pair(tablet, _code(parent, owner)) == 204 and _unlock(tablet, pin) == 200
-        receipt, document = confirm_sheet(engine, clock, parent, owner, family, kid, provider, (11, 12, 13))
+        delayed: list[partial[None]] = []
+        worker_offset = timedelta()
+
+        def capture(trace: str, stage: str, outcome: str, *, clock: Clock | None = None,
+                    **fields: int | str | None) -> None:
+            delayed.append(partial(emit, trace, stage, outcome, clock=clock, **fields))
+
+        with MonkeyPatch.context() as config:
+            config.setattr(photo_extraction, "emit", capture)
+            receipt, document = confirm_sheet(engine, lambda: clock() + worker_offset, parent, owner, family, kid,
+                                              provider, (11, 12, 13))
+            fresh = _start(tablet, _key(), 201, "fresh")
+        publication = TraceEvent.model_validate_json(events.lines[-1].removeprefix("ai_teacher "))
+        assert publication.stage == "publish" and publication.outcome == "frozen"
+        assert publication.synthetic_at_ns is not None
+        assert len(delayed) == 1 and not any('"stage":"parser"' in line for line in events.lines)
+        worker_offset = timedelta(seconds=1)
+        delayed.pop()()
+        parser = TraceEvent.model_validate_json(events.lines[-1].removeprefix("ai_teacher "))
+        assert parser.stage == "parser" and parser.outcome == "ok" and parser.synthetic_at_ns is not None
+        assert parser.synthetic_at_ns <= publication.synthetic_at_ns
+        print("PASS: F-020 committed extraction joins Fresh after delayed parser log emission")
         stranger = provision_local_parent(url, "outside-synthetic-scope@example.test", password)
         stranger_owner, stranger_kid = _onboard(parent, "outside-synthetic-scope@example.test", password, pin)
         with TestClient(app, base_url=COOKIE_ORIGIN) as outside:
@@ -176,7 +202,6 @@ def _verify_route(
         with engine.begin() as connection:
             family_data.erase(connection, stranger)
 
-        fresh = _start(tablet, _key(), 201, "fresh")
         _frozen(engine, fresh, model=True)
         fresh_result, first_identities = _finish(tablet, fresh)
         assert fresh_result.progress.reward is not None and fresh_result.progress.reward.amount == 15

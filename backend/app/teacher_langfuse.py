@@ -44,8 +44,8 @@ def _payload(publication: Event, events: dict[str, Event], *, include_root: bool
     if include_root:
         spans.append({
             "traceId": trace, "spanId": root, "name": name,
-            "startTimeUnixNano": str(min(map(_start, events.values()))),
-            "endTimeUnixNano": str(max(event.synthetic_at_ns or 0 for event in events.values())),
+            "startTimeUnixNano": str(_start(publication)),
+            "endTimeUnixNano": str(publication.synthetic_at_ns),
             "attributes": _attributes({
                 **common, "langfuse.observation.type": "chain",
                 "langfuse.trace.metadata.plan_origin": publication.plan_origin or "unknown",

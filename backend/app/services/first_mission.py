@@ -156,9 +156,7 @@ class FirstMission:
                 teacher_pool.discard(connection, kid.id)
         if synthetic and self._teacher is not None:
             run = self._teacher.open()
-            self._link(run, inputs, exercises, now)
-            run.event("publish", "frozen", reason="busy", plan_origin="baseline",
-                      model_items=0, template_items=len(exercises), mission_type=mission_type)
+            self._published(run, inputs, exercises, "baseline", now, reason="busy")
         return mission, True
 
     def _start_adaptive(
@@ -298,13 +296,14 @@ class FirstMission:
 
     def _published(
         self, run: TeacherRun, inputs: PracticeInputs, exercises: tuple[PlannedExercise, ...],
-        origin: str, now: datetime,
+        origin: str, now: datetime, *, reason: str | None = None,
     ) -> None:
         self._link(run, inputs, exercises, now)
         model_count = sum(item.verified.template_version.startswith("llm.v1.") for item in exercises)
         run.event("publish", "frozen", model_items=model_count, template_items=len(exercises) - model_count,
                   plan_origin=origin if model_count else "baseline", mission_type=inputs.mission_type,
-                  manifest=exercises[0].verified.template_version if model_count else None)
+                  manifest=exercises[0].verified.template_version if model_count else None, reason=reason,
+                  duration_ms=max(0, int((self._clock() - now).total_seconds() * 1000)))
         run.flush()
 
     def _replay(self, connection: Connection, kid: Principal, key: UUID) -> MissionSnapshot | None:

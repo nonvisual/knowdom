@@ -244,6 +244,12 @@ asynchronous work with short-lived random trace references, never persistent
 child identifiers. Keep immutable exercise provenance in scoped application
 storage, not in telemetry.
 
+In Langfuse, the root interval represents the final authorized publication.
+Linked parser and preparation spans can lie outside that interval and arrive
+after the root has been sent. Follow mode sends late spans with stable retry
+IDs. This does not guarantee exactly-once ingestion after a lost
+acknowledgment or exporter restart.
+
 ```text
 practice.prepare                                  illustrative synthetic trace
   context.build                     ok

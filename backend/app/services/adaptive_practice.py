@@ -1,5 +1,6 @@
 import json
 from collections import Counter
+from collections.abc import Set
 from dataclasses import dataclass, field, replace
 from datetime import date
 from hashlib import sha256
@@ -27,8 +28,8 @@ from app.services.teacher_evidence import (
     hypotheses,
     skill,
 )
-from app.services.verification.arithmetic import verify
-from app.taxonomy.catalog import load_taxonomy
+from app.services.verification.arithmetic import VerifiedArithmetic, verify
+from app.taxonomy.catalog import Taxonomy, load_taxonomy
 
 Response = TypeVar("Response", bound=BaseModel)
 Presentation = Literal["addition", "subtraction", "multiplication", "division", "unclear"]
@@ -219,19 +220,23 @@ def practice_contract() -> str:
     return sha256(json.dumps(("verified-plan.v2", contracts, PRACTICE_OPTIONS), sort_keys=True).encode()).hexdigest()
 
 
+def generator_slots(expected: tuple[Objective, ...], catalog: Taxonomy) -> list[dict[str, object]]:
+    return [{
+        "skill": objective.kind, "digits": objective.digits,
+        "arity": 3 if draft.operation == "division" else len(draft.operands),
+        "limit": rules.zahlraum if (rules := catalog.topic(draft.topic_id).m1_numeric) else 100000,
+        **({"factor": objective.factor} if objective.factor is not None else {}),
+        **({"place_value": objective.place} if objective.place is not None else {}),
+        **({"ones": objective.ones} if objective.ones is not None else {}),
+    } for objective in expected for draft in (objective.slot.draft,)]
+
+
 def _draft(
     run: Run, source: MissionSource, evidence: Evidence, expected: tuple[Objective, ...], pending: list[int],
     exercises: dict[int, PlannedExercise], reason: str | None,
 ) -> str | None:
     catalog = load_taxonomy(source.curriculum_id, source.taxonomy_version)
-    requested = [{
-        "skill": objective.kind, "digits": objective.digits,
-        "arity": 3 if slot.draft.operation == "division" else len(slot.draft.operands),
-        "limit": rules.zahlraum if (rules := catalog.topic(slot.draft.topic_id).m1_numeric) else 100000,
-        **({"factor": objective.factor} if objective.factor is not None else {}),
-        **({"place_value": objective.place} if objective.place is not None else {}),
-        **({"ones": objective.ones} if objective.ones is not None else {}),
-    } for index in pending for objective in (expected[index],) for slot in (objective.slot,)]
+    requested = generator_slots(tuple(expected[index] for index in pending), catalog)
     retained = {item.verified.draft.identity for item in exercises.values()}
     excluded = evidence.excluded | retained
     recent = list(dict.fromkeys((*sorted(retained), *(draft.identity for draft in evidence.recent),
@@ -247,18 +252,15 @@ def _draft(
     for index, operands in zip(pending, batch.operands, strict=True):
         try:
             objective = expected[index]
-            draft = _candidate(objective.slot.draft, operands)
-            objective.check(draft)
-            if draft.identity in excluded:
-                raise TeacherUnavailable("duplicate")
-            exercises[index] = PlannedExercise(objective.slot.receipt, verify(draft, catalog), objective.slot.pool)
+            verified = verify_candidate(objective, operands, catalog, excluded)
+            exercises[index] = PlannedExercise(objective.slot.receipt, verified, objective.slot.pool)
         except TeacherUnavailable as error:
             reason = str(error)
         except ValueError:
             reason = "invalid_candidate"
         else:
             accepted.append(index)
-            excluded |= {draft.identity}
+            excluded |= {verified.draft.identity}
     run.event("exact_check", "rejected" if reason else "accepted", count=len(accepted), reason=reason,
               requested_items=len(pending))
     if not accepted:
@@ -285,6 +287,17 @@ def _draft(
             del exercises[index]
             reason = "review_disagreement"
     return reason
+
+
+def verify_candidate(
+    objective: Objective, operands: list[int], catalog: Taxonomy,
+    excluded: Set[tuple[str, tuple[int, ...]]],
+) -> VerifiedArithmetic:
+    draft = _candidate(objective.slot.draft, operands)
+    objective.check(draft)
+    if draft.identity in excluded:
+        raise TeacherUnavailable("duplicate")
+    return verify(draft, catalog)
 
 
 def _candidate(source: ArithmeticDraft, operands: list[int]) -> ArithmeticDraft:

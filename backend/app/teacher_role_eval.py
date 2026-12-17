@@ -8,9 +8,11 @@ from io import BytesIO
 from pathlib import Path
 from time import monotonic
 from typing import Protocol
+from uuid import UUID
 
 from PIL import Image, ImageDraw, ImageFont
 
+from app.core.arithmetic import Operation, topic_for
 from app.services.adaptive_practice import (
     DIVISION_REVIEW_PROMPT,
     GENERATOR_PROMPT,
@@ -23,8 +25,12 @@ from app.services.adaptive_practice import (
     Review,
     Run,
     SetReview,
+    _candidate,
+    generator_slots,
+    verify_candidate,
 )
 from app.services.extraction import extraction_scope
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.ollama import OllamaVisionAdapter
 from app.services.llm.provider import (
     ExtractionError,
@@ -35,6 +41,9 @@ from app.services.llm.provider import (
 from app.services.llm.schemas import VisionExtraction
 from app.services.llm.teacher import LocalTeacher, TeacherUnavailable
 from app.services.photo_sanitization import sanitize_photo
+from app.services.practice_objectives import Objective
+from app.services.practice_plan import Pattern
+from app.taxonomy.catalog import load_taxonomy
 
 _COLUMN = Path("docs/fixtures/m1-a4-single-error")
 Row = tuple[str, str, tuple[int, ...], str | None, str]
@@ -141,32 +150,38 @@ def _teacher(teacher: LocalTeacher) -> dict[str, object]:
 
 def _generator(teacher: _Teacher) -> dict[str, object]:
     run = teacher.open()
-    rows = (("addition", [2, 2]), ("subtraction", [3, 2]), ("multiplication", [1, 1]),
-            ("exact", [2, 1]), ("remainder", [2, 1]))
+    labeled: tuple[tuple[Operation, tuple[int, ...]], ...] = (
+        ("addition", (25, 14)), ("subtraction", (235, 14)), ("multiplication", (105, 123)),
+        ("division", (48, 6)), ("division", (49, 6)),
+    )
+    expected = tuple(Objective.from_slot(Pattern(
+        UUID(int=1), ArithmeticDraft(topic_id=topic_for(operation, "inline"), operation=operation,
+                                     layout="inline", operands=operands), "new_mistakes",
+    )) for operation, operands in labeled)
+    catalog = load_taxonomy("DE-BB", "taxonomy/v0.1")
     batch = run.ask("generator", GENERATOR_PROMPT, json.dumps({
-        "slots": [{"skill": name, "digits": digits, "limit": 1000,
-                   "arity": 3 if name in ("exact", "remainder") else 2} for name, digits in rows],
-        "exclusions": [], "previous_rejection": None, "requested_items": len(rows),
+        "slots": generator_slots(expected, catalog),
+        "exclusions": [], "previous_rejection": None, "requested_items": len(expected),
     }), Drafts)
-    accepted = 0
-    for (name, digits), operands in zip(rows, batch.operands, strict=False):
-        if name in ("exact", "remainder"):
-            if len(operands) != 3:
+    envelope_valid = len(batch.operands) == len(expected)
+    diagnostic = 0
+    verified_identities: set[tuple[Operation, tuple[int, ...]]] = set()
+    for objective, operands in zip(expected, batch.operands, strict=False):
+        try:
+            draft = _candidate(objective.slot.draft, operands)
+        except (ValueError, TeacherUnavailable):
+            continue
+        diagnostic += (tuple(len(str(value)) for value in draft.operands) == objective.digits
+                       and (draft.operation != "subtraction" or draft.operands[0] >= draft.operands[1]))
+        if envelope_valid:
+            try:
+                verified = verify_candidate(objective, operands, catalog, verified_identities)
+            except (ValueError, TeacherUnavailable):
                 continue
-            q, d, selector = operands
-            if q <= 0 or d < 2 or not 0 <= selector <= 9:
-                continue
-            rem = 1 + selector % (d - 1) if name == "remainder" else 0
-            valid = [dividend for dividend in range(10, 100) if dividend >= d and dividend % d == rem]
-            if not valid:
-                continue
-            n = valid[(q - valid[0] // d) % len(valid)]
-            operands = [n, d]
-        accepted += len(operands) == 2 and all(value >= 0 for value in operands) and [
-            len(str(value)) for value in operands
-        ] == digits and (name != "subtraction" or operands[0] >= operands[1])
-    return {"requested": len(rows), "received": len(batch.operands),
-            "envelope_valid": len(batch.operands) == len(rows), "diagnostic_rows_valid": accepted,
+            verified_identities.add(verified.draft.identity)
+    return {"requested": len(expected), "received": len(batch.operands),
+            "envelope_valid": envelope_valid, "diagnostic_rows_valid": diagnostic,
+            "runtime_valid_first_pass": len(verified_identities),
             "manifest": run.provenance}
 
 

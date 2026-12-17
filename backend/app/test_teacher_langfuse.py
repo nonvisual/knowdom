@@ -17,7 +17,8 @@ def test_f020_exports_joined_synthetic_spans_without_correlation_keys() -> None:
     mission = "cc" * 16
     parser = Event(trace=worksheet, stage="parser", outcome="ok", synthetic_at_ns=3_000_000, duration_ms=2)
     generator = Event(trace=preparation, stage="generator", outcome="ok", synthetic_at_ns=4_000_000, output_tokens=12)
-    published = Event(trace=mission, stage="publish", outcome="frozen", synthetic_at_ns=6_000_000, model_items=12)
+    published = Event(trace=mission, stage="publish", outcome="frozen", synthetic_at_ns=6_000_000, model_items=12,
+                      duration_ms=1)
     linked = [
         Event(trace=mission, stage="linked", outcome="ok", synthetic_at_ns=5_000_000, link=token)
         for token in (worksheet, preparation)
@@ -27,7 +28,10 @@ def test_f020_exports_joined_synthetic_spans_without_correlation_keys() -> None:
     for name in ("parser", "generator", "publish", "gen_ai.usage.output_tokens"):
         assert name in payload
     assert worksheet not in payload and preparation not in payload
-    assert '"startTimeUnixNano": "1000000"' in payload
+    root = json.loads(payload)["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+    assert (root["startTimeUnixNano"], root["endTimeUnixNano"]) == ("5000000", "6000000")
+    unjoined = json.dumps(_payload(published, _journey(published, {mission: [published]})))
+    assert json.loads(unjoined)["resourceSpans"][0]["scopeSpans"][0]["spans"][0] == root
     assert "langfuse.observation.input" not in payload
     next_mission = "dd" * 16
     next_publication = Event(trace=next_mission, stage="publish", outcome="frozen", synthetic_at_ns=7_000_000)
@@ -66,12 +70,12 @@ def test_f020_follow_joins_staggered_worker_spans_once_and_retries_deltas(
     worksheet, preparation, unrelated, missing, mission, unlinked = (f"{n:032x}" for n in range(1, 7))
     api, worker = tmp_path / "api.log", tmp_path / "worker.log"
     published_at = 10**13
-    publish = Event(trace=mission, stage="publish", outcome="frozen", synthetic_at_ns=published_at)
+    publish = Event(trace=mission, stage="publish", outcome="frozen", synthetic_at_ns=published_at, duration_ms=2)
     links = [Event(trace=mission, stage="linked", outcome="ok", synthetic_at_ns=published_at, link=token)
              for token in (missing, worksheet, preparation, preparation)]
     _append(api, *links, publish, publish.model_copy(update={"trace": unlinked}))
     worker.touch()
-    parser = Event(trace=worksheet, stage="parser", outcome="ok", synthetic_at_ns=published_at - 10**6)
+    parser = Event(trace=worksheet, stage="parser", outcome="ok", synthetic_at_ns=published_at - 3 * 10**6)
     generator = Event(trace=preparation, stage="generator", outcome="ok", synthetic_at_ns=published_at - 10**6)
     prepared = Event(trace=preparation, stage="prepare", outcome="accepted", synthetic_at_ns=published_at + 10**6)
     received: list[bytes] = []
@@ -101,7 +105,7 @@ def test_f020_follow_joins_staggered_worker_spans_once_and_retries_deltas(
         polls += 1
         assert len(received) == (2, 3, 4, 5, 5)[polls - 1]
         if polls == 1:
-            _append(worker, parser, generator, generator, generator.model_copy(update={"trace": unrelated}))
+            _append(worker, parser, generator, generator, parser.model_copy(update={"trace": unrelated}))
         elif polls == 3:
             _append(worker, prepared, parser.model_copy(update={"synthetic_at_ns": published_at + 10**6}))
         elif polls == 5:
@@ -130,4 +134,8 @@ def test_f020_follow_joins_staggered_worker_spans_once_and_retries_deltas(
     assert [span["name"] for span in journey] == ["Knowdom practice mission", "publish", "parser", "generator", "prepare"]
     assert len({span["spanId"] for span in journey}) == len(journey)
     assert all(span["parentSpanId"] == journey[0]["spanId"] for span in journey[1:])
+    interval = (str(published_at - 2 * 10**6), str(published_at))
+    assert (journey[0]["startTimeUnixNano"], journey[0]["endTimeUnixNano"]) == interval
+    assert int(journey[2]["startTimeUnixNano"]) < int(interval[0])
+    assert int(journey[-1]["endTimeUnixNano"]) > int(interval[1])
     assert [span["name"] for span in spans if span["traceId"] == unlinked] == ["Knowdom practice mission", "publish"]

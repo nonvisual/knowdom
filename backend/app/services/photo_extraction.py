@@ -93,9 +93,10 @@ class PhotoExtraction:
                     photo_extraction.set_status(connection, photo, expected_status)
                 if links and (trial_family() != family or not onboarding.is_synthetic_family(connection, family)):
                     links = ()
+                completed = self._clock() if links else now
             if links:
-                emit(links[0], "parser", outcome, clock=self._clock, reason=reason, attempt=attempt,
-                     duration_ms=max(0, int((self._clock() - started).total_seconds() * 1000)),
+                emit(links[0], "parser", outcome, clock=lambda: completed, reason=reason, attempt=attempt,
+                     duration_ms=max(0, int((completed - started).total_seconds() * 1000)),
                      count=len(draft.items) if draft is not None else None, **metrics)
             if draft is not None or expected_status == "extraction_failed":
                 return

@@ -23,7 +23,7 @@ from app.teacher_test_adapter import FixtureTeacher
 
 Response = TypeVar("Response", bound=BaseModel)
 _OPERATIONS: tuple[Operation, ...] = ("addition", "subtraction", "multiplication", "division", "division")
-_OPERANDS = ([25, 14], [235, 14], [6, 3], [8, 6, 0], [8, 6, 0])
+_OPERANDS = ([25, 14], [235, 14], [125, 800], [8, 6, 0], [8, 6, 0])
 _LABELS = (*_OPERATIONS[:4], "unclear", "unclear")
 _MODES = ("exact", "remainder", "exact", "remainder")
 
@@ -35,12 +35,14 @@ class _RoleFixture(FixtureTeacher):
     ) -> None:
         super().__init__()
         self.rows, self.labels, self.modes = rows, labels, modes
+        self.generator_slots: list[dict[str, object]] = []
 
     def open(self) -> "_RoleFixture":
         return self
 
     def ask(self, role: str, instructions: str, payload: str, schema: type[Response]) -> Response:
         if schema is Drafts:
+            self.generator_slots = json.loads(payload)["slots"]
             response: dict[str, object] = {"operands": list(self.rows)}
         elif schema is Review and self.labels is not None:
             response = {"operations": list(self.labels)}
@@ -60,7 +62,7 @@ class _RoleFixture(FixtureTeacher):
 
 
 def _objectives() -> tuple[Objective, ...]:
-    sources = ((25, 14), (235, 14), (6, 3), (48, 6), (49, 6))
+    sources = ((25, 14), (235, 14), (105, 123), (48, 6), (49, 6))
     return objectives(tuple(
         Pattern(SOURCE.pages[0].receipt_id, ArithmeticDraft(
             topic_id=topic_for(op, "inline"), operation=op, layout="inline", operands=pair,
@@ -83,17 +85,38 @@ def _runtime(fixture: _RoleFixture) -> tuple[str | None, set[int]]:
     ((*_OPERANDS, [12, 21]), False, 5, "invalid_candidate", set()),
     ((*_OPERANDS, _OPERANDS[0]), False, 5, "invalid_candidate", set()),
     ((_OPERANDS[1], _OPERANDS[0], *_OPERANDS[2:]), True, 3, "difficulty_mismatch", {2, 3, 4}),
+    (([29, 14], *_OPERANDS[1:]), True, 5, "objective_mismatch", {1, 2, 3, 4}),
+    ((_OPERANDS[0], [231, 14], *_OPERANDS[2:]), True, 5, "objective_mismatch", {0, 2, 3, 4}),
+    ((*_OPERANDS[:2], [126, 800], *_OPERANDS[3:]), True, 5, "invalid_candidate", {0, 1, 3, 4}),
     ((*_OPERANDS[:3], [7, 5, 0], [8, 6, 0]), True, 5, None, {0, 1, 2, 3, 4}),
     ((*_OPERANDS[:3], [8, 6, 0], [7, 5, 0]), True, 5, None, {0, 1, 2, 3, 4}),
 ], ids=["valid-shared-seed", "missing", "surplus", "duplicate-surplus", "misbound-widths",
-        "distinct-seeds", "reordered-compatible-seeds"])
+        "same-width-carry", "same-width-borrow", "exact-result-over-limit", "distinct-seeds",
+        "reordered-compatible-seeds"])
 def test_f020_generator_scorecard_separates_envelope_from_row_diagnostics(
     rows: tuple[list[int], ...], valid: bool, diagnostic: int, reason: str | None, accepted: set[int],
 ) -> None:
-    score = _generator(_RoleFixture(rows=rows))
+    scorecard, runtime = _RoleFixture(rows=rows), _RoleFixture(rows=rows)
+    score = _generator(scorecard)
     assert score["envelope_valid"] is valid
     assert (score["requested"], score["received"], score["diagnostic_rows_valid"]) == (5, len(rows), diagnostic)
-    assert _runtime(_RoleFixture(rows=rows)) == (reason, accepted)
+    assert score["runtime_valid_first_pass"] == len(accepted)
+    assert _runtime(runtime) == (reason, accepted)
+    assert scorecard.generator_slots == runtime.generator_slots
+    assert [slot.get("place_value") for slot in scorecard.generator_slots] == [
+        "no_carry", "no_borrow", None, None, None,
+    ]
+
+
+@pytest.mark.parametrize("index", [3, 4], ids=["exact", "remainder"])
+@pytest.mark.parametrize("operands", [[8, 6], [0, 6, 0], [8, 1, 0], [8, 6, 10]],
+                         ids=["pair", "seed", "divisor", "selector"])
+def test_f020_generator_scorecard_uses_runtime_division_encoding(index: int, operands: list[int]) -> None:
+    rows = list(_OPERANDS)
+    rows[index] = operands
+    fixture = _RoleFixture(rows=tuple(rows))
+    assert _generator(fixture)["runtime_valid_first_pass"] == 4
+    assert _runtime(fixture) == ("invalid_division_parameters", set(range(5)) - {index})
 
 
 @pytest.mark.parametrize(("labels", "runtime_labels", "envelope", "bound", "diagnostics", "accepted"), [
