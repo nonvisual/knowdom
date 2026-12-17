@@ -82,10 +82,8 @@ class NumericAttempts:
             if rule is None:
                 raise AttemptRejected("not_found")
             answer_rule = frozen_numeric_rule(rule.version)
-            if answer_rule is None:
-                raise RuntimeError("Unsupported frozen numeric rule.")
             try:
-                canonical = answer_rule.normalize_submission(answer)
+                canonical = answer if answer_rule is None else answer_rule.normalize_submission(answer)
             except InvalidAnswer as error:
                 raise AttemptRejected("invalid_answer") from error
             existing = numeric_attempts.request_replay(connection, kid.id, key)
@@ -99,6 +97,8 @@ class NumericAttempts:
                     raise AttemptRejected("idempotency_conflict")
                 numeric_attempts.record_request(connection, kid.id, key, existing.id)
                 return self._submission(connection, kid, mission, existing, rule.version, rule.key, False)
+            if answer_rule is None:
+                raise AttemptRejected("exercise_not_current")
             if rule.status != "started":
                 raise AttemptRejected("mission_closed")
             prompt = numeric_attempts.prompt(connection, mission)

@@ -34,7 +34,10 @@ from app.services.photo_extraction import PhotoExtraction
 from app.services.progress import refresh
 from app.services.test_photo_sanitization import synthetic_photo
 from app.test_api import bearer, login
-from app.verdict_dispute_integration import verify_verdict_reports
+from app.verdict_dispute_integration import (
+    verify_unknown_rule_replay,
+    verify_verdict_reports,
+)
 from app.worksheet_review_routes import WorksheetReceipt
 
 
@@ -342,6 +345,8 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                     assert submitted.status_code == 201
                     assert submitted.json()["verdict"] == ("incorrect" if index == 11 else "correct")
                     if index == 11:
+                        if phase == 1:
+                            verify_unknown_rule_replay(engine, tablet, endpoint, attempt_key, submitted)
                         replayed = tablet.post(endpoint, headers={**GUARD, "Idempotency-Key": attempt_key},
                                                json={"phase": phase, "answer": "00"})
                         assert replayed.status_code == 200 and replayed.json() == submitted.json()
