@@ -38,6 +38,8 @@ if comments:
     print(json.dumps(pages))
 else:
     issue = json.loads((Path(__file__).parent / "issues.json").read_text())[number]
+    if mode == "list-body":
+        issue["body"] = (Path(__file__).parent / "list-body.md").read_text()
     if mode == "invalid-identity":
         issue["html_url"] = "https://example.test/other/152"
     if mode == "edited":
@@ -137,6 +139,40 @@ def test_context_preserves_body_structure_without_promoting_fences(gh_fixture: P
     rebuilt = "\n".join("\n".join(line[4:] for line in body.split("\n")) for body in pieces[2::2])
     original = json.loads((FIXTURE / "issues.json").read_text())["9158"]["body"]
     assert rebuilt == original
+
+
+def test_context_classifies_list_paragraphs_and_code_relative_to_the_item(gh_fixture: Path) -> None:
+    result = invoke(gh_fixture, 9158, mode="list-body")
+    assert result.returncode == 0, result.stderr
+    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
+    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
+    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
+              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
+    assert "\n".join(body for _, body in blocks) == (FIXTURE / "list-body.md").read_text()
+    criteria = "\n".join(body for label, body in blocks if label == "Acceptance criteria / checklist")
+    noncriteria = (
+        "Unordered code", "Ordered code", "Tab-indented code",
+        "Ordered list fence example", "Still in the ordered list fence",
+        "Fence starts on the bullet line", "Fence starts on the ordered marker line", "Fence two lists deep",
+        "Excess marker padding opens indented code", "Unclosed fence inside the list",
+        "Indented code within the parent item", "This paragraph is outside the list",
+        "Indented code inside the explicit criteria section",
+        "Not part of the preceding acceptance section",
+    )
+    requirements = (
+        "Keep this parent requirement", "Unindented lazy continuation", "second paragraph still belongs to the parent",
+        "A genuine nested checklist item", "nested item has its own paragraph", "Parent requirement resumes",
+        "Genuine nested task under a wide ordered marker", "lazy line belongs to the nested task",
+        "Genuine ordered checklist item", "second paragraph belongs to the ordered item",
+        "A new list item is outside the unclosed fence",
+        "Ordinary criterion from the explicit section", "This nested checklist is not indented code",
+        "This explanation is inside the section",
+    )
+    misclassified = {
+        "promoted": [line for line in noncriteria if line in criteria],
+        "omitted": [line for line in requirements if line not in criteria],
+    }
+    assert misclassified == {"promoted": [], "omitted": []}
 
 
 def test_context_tooling_has_visible_gaps(gh_fixture: Path) -> None:

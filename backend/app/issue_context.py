@@ -13,8 +13,8 @@ FIELD_HEADERS = {
     "proof": {"proof", "verification", "required verification", "test plan"},
 }
 HEADER_KIND = {name: key for key, group in FIELD_HEADERS.items() for name in group}
-CHECKLIST = re.compile(r"^\s*(?:[-*+]|[0-9]{1,9}[.)])\s+\[[ xX]\]")
-LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])\s+")
+CHECKLIST = re.compile(r"^\[[ xX]\](?: |$)")
+LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?= |$)")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 THEMATIC_BREAK = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 FEATURE = re.compile(r"\bF-[0-9]{3}\b")
@@ -101,36 +101,94 @@ def heading_name(text: str) -> str:
     return name.lower()
 
 
+@dataclass(frozen=True)
+class ListItem:
+    content_column: int
+    checklist: bool
+
+
+@dataclass
+class MarkdownBlocks:
+    items: list[ListItem]
+    fence: tuple[int, str] | None = None
+    indented_code: bool = False
+    paragraph: bool = False
+
+    def content_column(self) -> int:
+        return self.items[-1].content_column if self.items else 0
+
+    def line(self, original: str) -> tuple[str, bool]:
+        line = original.expandtabs(4)
+        indent = len(line) - len(line.lstrip(" "))
+        blank = not line.strip()
+        if self.fence:
+            column, fence = self.fence
+            if blank or indent >= column:
+                marker = FENCE.match(line[column:])
+                if marker and marker[1].startswith(fence) and not marker[2].strip():
+                    self.fence = None
+                return "", True
+            self.fence = None
+        if blank:
+            self.paragraph = False
+            return "", self.indented_code
+
+        while self.items and indent < self.content_column():
+            if self.paragraph and not starts_block(line.lstrip(" ")):
+                return line.lstrip(" "), False
+            self.items.pop()
+            self.paragraph = self.indented_code = False
+
+        column = self.content_column()
+        view = line[column:]
+        opened_item = False
+        while (item := LIST_ITEM.match(view)) and not THEMATIC_BREAK.match(view):
+            rest = view[item.end():]
+            padding = len(rest) - len(rest.lstrip(" "))
+            column += item.end() + (padding if 1 <= padding <= 4 and rest.strip() else 1)
+            view = line[column:]
+            self.items.append(ListItem(column, bool(CHECKLIST.match(view))))
+            self.paragraph = self.indented_code = False
+            opened_item = True
+
+        if (marker := FENCE.match(view)) and (marker[1][0] != "`" or "`" not in marker[2]):
+            self.fence = (column, marker[1])
+            self.paragraph = self.indented_code = False
+            return "", True
+        if view.startswith("    "):
+            self.indented_code = not self.paragraph
+            return view, self.indented_code
+        self.indented_code = False
+        self.paragraph = bool(view.strip()) and (opened_item or not starts_block(view))
+        return view, False
+
+
+def starts_block(text: str) -> bool:
+    return bool(LIST_ITEM.match(text) or FENCE.match(text) or HEADING.match(text)
+                or THEMATIC_BREAK.match(text) or text.lstrip().startswith(">")
+                or heading_name(text) in HEADER_KIND)
+
+
 def sections(text: str) -> list[tuple[str, list[str]]]:
     result: list[tuple[str, list[str]]] = []
     stack: list[tuple[int, str]] = []
-    fence = ""
-    checklist = False
+    blocks = MarkdownBlocks([])
     lines = text.split("\n")
     for i, line in enumerate(lines):
-        name = heading_name(line)
-        marker = FENCE.match(line)
-        fenced = bool(fence or marker)
-        heading = None if fenced else HEADING.fullmatch(line)
-        setext = (not fenced and i + 1 < len(lines) and bool(line.strip()) and not LIST_ITEM.match(line)
-                  and re.fullmatch(r" {0,3}(=+|-+)\s*", lines[i + 1]))
-        label = not fenced and name in HEADER_KIND and not line.startswith(("    ", "\t"))
-        if marker and not fence:
-            fence = marker[1]
-        elif marker and fence and marker[1].startswith(fence) and not marker[2].strip():
-            fence = ""
-        elif heading or setext or label:
-            depth = len(heading[1]) if heading else 1 if setext and "=" in lines[i + 1] else 2
-            stack = [(level, key) for level, key in stack if level < depth]
-            name = heading_name(heading[2]) if heading else name
-            if name in HEADER_KIND:
-                stack.append((depth, HEADER_KIND[name]))
-        if not fenced and CHECKLIST.match(line):
-            checklist = True
-        elif (fenced or heading or setext or label or not line.strip() or LIST_ITEM.match(line)
-              or THEMATIC_BREAK.match(line) or line.lstrip().startswith(">")):
-            checklist = False
-        kind = "other" if fenced else stack[-1][1] if stack else "criteria" if checklist else "other"
+        view, code = blocks.line(line)
+        if not code and not blocks.items:
+            name = heading_name(view)
+            heading = HEADING.fullmatch(view)
+            setext = (i + 1 < len(lines) and bool(view.strip()) and not view.startswith("    ")
+                      and re.fullmatch(r" {0,3}(=+|-+)\s*", lines[i + 1]))
+            if heading or setext or (name in HEADER_KIND and not view.startswith("    ")):
+                depth = len(heading[1]) if heading else 1 if setext and "=" in lines[i + 1] else 2
+                stack = [(level, key) for level, key in stack if level < depth]
+                name = heading_name(heading[2]) if heading else name
+                if name in HEADER_KIND:
+                    stack.append((depth, HEADER_KIND[name]))
+        kind = ("other" if code else stack[-1][1] if stack
+                else "criteria" if any(item.checklist for item in blocks.items) else "other")
         if not result or result[-1][0] != kind:
             result.append((kind, []))
         result[-1][1].append(line)
