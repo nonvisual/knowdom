@@ -4,7 +4,7 @@ import type { paths } from "./generated";
 import { request } from "./onboarding";
 
 type Start = paths["/api/v1/kid/missions"]["post"];
-type StartBody = NonNullable<NonNullable<Start["requestBody"]>["content"]["application/json"]>;
+type StartBody = Start["requestBody"]["content"]["application/json"];
 export type MissionType = StartBody["mission_type"];
 const missionType = z.enum(["fresh", "reinforcement"] satisfies MissionType[]);
 const mission = z.object({
@@ -24,7 +24,7 @@ const mission = z.object({
 const practice = z.object({
   status: z.enum(["waiting_for_confirmation", "ready", "started", "completed", "expired"]),
   mission: mission.nullable(),
-  available_mission_types: z.array(missionType).optional(),
+  available_mission_types: z.array(missionType),
 });
 const treasury = z.object({ balance: z.int().nonnegative() });
 

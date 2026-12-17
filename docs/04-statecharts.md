@@ -74,8 +74,7 @@ Invariants:
   pages at most. Reinforcement only uses previously used pages. An active mission
   takes precedence over both choices. An unavailable choice clears the start
   key and refreshes home. If the refresh fails, retry the read before offering
-  a new start. A legacy practice response without choices allows resume and
-  shows update and reload instructions for starting new work.
+  a new start.
 - Concurrent start requests share the active mission. A start replay returns its
   original mission even after completion. A closed replay refreshes the choice
   screen. If the read fails, hide stale data and retry only the read. Postgres

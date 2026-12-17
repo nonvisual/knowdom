@@ -22,3 +22,7 @@ Carry excess pages forward untouched; Fresh remains available while pages
 are pending. Reinforcement requires proven prior use. Historical weaknesses
 are mistakes on previously practiced worksheets. Favor mistakes when filling
 missing slots, keeping every substitute within the mission's eligible pages.
+
+For this pre-release change, Vladimir chose a single current contract over
+mixed-version support. Update the tablet and server together so every start
+has an explicit mission choice.

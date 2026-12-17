@@ -93,14 +93,14 @@ def first_mission_router(
     def start(
         kid: Annotated[Principal, Depends(kid_principal)],
         service: Annotated[FirstMission, Depends(enabled)], response: Response,
+        selection: StartMission,
         request_key: Annotated[UUID, Header(alias="Idempotency-Key")],
         tablet: Annotated[str, Header(alias="X-Knowdom-Tablet")],
-        selection: StartMission | None = None,
     ) -> MissionSummary:
         if tablet != "1":
             raise AuthError("forbidden")
         try:
-            mission, created = service.start(kid, request_key, selection.mission_type if selection else None)
+            mission, created = service.start(kid, request_key, selection.mission_type)
         except FirstMissionUnavailable as error:
             raise AuthError("not_found") from error
         except MissionTypeUnavailable as error:
