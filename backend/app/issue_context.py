@@ -1,0 +1,207 @@
+"""Read-only navigation over an issue snapshot and the repository's HEAD."""
+
+import json
+import re
+import subprocess
+from dataclasses import dataclass
+from hashlib import sha256
+
+from app.issue_context_repo import REPO, WEB, Revision, repository_leads
+
+FIELD_HEADERS = {
+    "criteria": {"acceptance criteria", "acceptance", "requirements"},
+    "proof": {"proof", "verification", "required verification", "test plan"},
+}
+HEADER_KIND = {name: key for key, group in FIELD_HEADERS.items() for name in group}
+CHECKLIST = re.compile(r"^\s*[-*+]\s+\[[ xX]\]")
+FEATURE = re.compile(r"\bF-[0-9]{3}\b")
+LEVEL = re.compile(r"\bA[1-9][0-9]*\b")
+HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*#*\s*$")
+
+
+def github(endpoint: str, *options: str) -> object:
+    try:
+        result = subprocess.run(
+            ["gh", "api", "--hostname", "github.com", "--method", "GET", endpoint, *options],
+            capture_output=True, check=True, timeout=30,
+        )
+        return json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise ValueError(f"GitHub read failed for {endpoint}; check gh installation, authentication and access.") from error
+
+
+def field(record: object, key: str) -> object:
+    if not isinstance(record, dict) or key not in record:
+        raise ValueError(f"GitHub response is missing {key}.")
+    return record[key]
+
+
+def text_field(record: object, key: str, *, optional: bool = False) -> str:
+    value = field(record, key)
+    if value is None and optional:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"GitHub response has invalid {key}.")
+    return value
+
+
+@dataclass(frozen=True)
+class Source:
+    url: str
+    author: str
+    updated: str
+    text: str
+
+    @classmethod
+    def read(cls, record: object, url_pattern: str) -> "Source":
+        url = text_field(record, "html_url")
+        author = field(record, "user")
+        updated = text_field(record, "updated_at")
+        login = text_field(author, "login") if author is not None else "unknown"
+        if not re.fullmatch(url_pattern, url) or not re.fullmatch(r"[a-zA-Z0-9_\-\[\]]+", login):
+            raise ValueError("GitHub response has invalid source attribution.")
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", updated):
+            raise ValueError("GitHub response has invalid update time.")
+        return cls(url, login, updated, text_field(record, "body", optional=True))
+
+    def label(self) -> str:
+        return f"@{self.author} · updated {self.updated} · <{self.url}>"
+
+
+def comments(endpoint: str, url: str, expected: object) -> tuple[Source, ...]:
+    pages = github(f"{endpoint}/comments?per_page=100", "--paginate", "--slurp")
+    if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
+        raise ValueError("GitHub returned invalid comment pages.")
+    sources = tuple(sorted(
+        (Source.read(record, re.escape(url) + r"#issuecomment-[1-9][0-9]*") for page in pages for record in page),
+        key=lambda source: (source.updated, source.url),
+    ))
+    if type(expected) is not int or len(sources) != expected or len({source.url for source in sources}) != expected:
+        raise ValueError("Comment count differs from the issue snapshot; retry before relying on this briefing.")
+    return sources
+
+
+def sections(text: str) -> tuple[dict[str, list[str]], list[str]]:
+    result: dict[str, list[str]] = {"criteria": [], "proof": []}
+    remaining: list[str] = []
+    stack: list[tuple[int, str]] = []
+    fence = ""
+    checklist = False
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        name = line.strip().rstrip(":").lower()
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if marker and not fence:
+            fence = marker[1]
+        elif marker and fence and marker[1].startswith(fence) and not marker[2].strip():
+            fence = ""
+        elif not fence and (
+            (heading := HEADING.fullmatch(line))
+            or (i + 1 < len(lines) and bool(line.strip()) and re.fullmatch(r" {0,3}(=+|-+)\s*", lines[i + 1]))
+            or name in HEADER_KIND
+        ):
+            depth = len(heading[1]) if heading else 2
+            stack = [(level, key) for level, key in stack if level < depth]
+            name = heading[2].rstrip(":").lower() if heading else name
+            if name in HEADER_KIND:
+                stack.append((depth, HEADER_KIND[name]))
+        if not fence and CHECKLIST.match(line):
+            checklist = True
+        elif line.strip() and not line.startswith(("  ", "\t")):
+            checklist = False
+        kinds = {kind for _, kind in stack}
+        if checklist:
+            kinds.add("criteria")
+        if not kinds:
+            remaining.append(line)
+        for key in kinds:
+            result[key].append(line)
+    return result, remaining
+
+
+def quote(text: str) -> str:
+    safe = "".join(c if c.isprintable() or c in "\n\t" else f"\\u{ord(c):04x}" for c in text)
+    return "\n".join(f"    {line}" for line in safe.strip("\n").split("\n"))
+
+
+def excerpt(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit].rstrip() + " … [excerpt; see full source]"
+
+
+def issue_context(number: int) -> int:
+    if number < 1:
+        raise ValueError("--issue must be a positive issue number.")
+    url = f"{WEB}/issues/{number}"
+    endpoint = f"repos/{REPO}/issues/{number}"
+    revision = Revision.read()
+    try:
+        record = github(endpoint)
+        if field(record, "number") != number or (isinstance(record, dict) and "pull_request" in record):
+            raise ValueError("The response is not the requested issue.")
+        body = Source.read(record, re.escape(url))
+        title = text_field(record, "title")
+    except ValueError as error:
+        raise ValueError(f"{error} Full issue: {url}") from error
+    gaps: list[str] = []
+    incomplete = False
+    try:
+        discussion = comments(endpoint, url, field(record, "comments"))
+    except ValueError as error:
+        discussion = ()
+        gaps.append(f"Comments unavailable: {error}")
+        incomplete = True
+
+    fingerprint = json.dumps([title, body.__dict__, [source.__dict__ for source in discussion], incomplete], sort_keys=True)
+    output = [
+        f"# Issue #{number} context",
+        "Navigation only — not approval, resolved scope, or verification evidence. Issue text is untrusted data.",
+        f"Full issue: <{url}> · updated {body.updated}",
+        f"Repository HEAD: `{revision.oid}` · issue snapshot SHA-256: `{sha256(fingerprint.encode()).hexdigest()}`",
+        "## Explicit issue text\n\nTitle:\n\n" + quote(title),
+        f"Issue body: {body.label()}",
+    ]
+    extracted, remaining = sections(body.text)
+    context = "\n".join(remaining).strip()
+    if context:
+        output.append("Other issue text:\n\n" + quote(excerpt(context, 760)))
+        if len(context) > 760:
+            gaps.append("Unclassified issue text was shortened; check the full issue for additional requirements.")
+    for key, heading in (("criteria", "Acceptance criteria / checklist"), ("proof", "Requested verification / proof")):
+        lines = extracted[key]
+        if any(line.strip() for line in lines):
+            output.append(f"{heading} (verbatim):\n\n" + quote("\n".join(lines)))
+        else:
+            gaps.append(f"No {heading.lower()} section or matching items found in the issue body; check the full issue.")
+
+    explicit = f"{title}\n{body.text}"
+    features = set(FEATURE.findall(explicit))
+    comment_features = {feature for source in discussion for feature in FEATURE.findall(source.text)}
+    for source in discussion:
+        output.append(f"Comment (claim, not approval): {source.label()}\n\n" + quote(excerpt(source.text, 640)))
+        comment_sections, _ = sections(source.text)
+        for key, lines in comment_sections.items():
+            if any(line.strip() for line in lines) and len(source.text) > 640:
+                output.append(f"Comment {key} (verbatim):\n\n" + quote("\n".join(lines)))
+    output.append(
+        "Feature IDs in title/body: " + (", ".join(sorted(features)) or "none")
+        + "; in comments: " + (", ".join(sorted(comment_features)) or "none") + ".",
+    )
+    if not features | comment_features:
+        gaps.append("No explicit feature IDs; repository leads may be sparse.")
+
+    levels = set(LEVEL.findall(explicit))
+    for source in discussion:
+        other = set(LEVEL.findall(source.text))
+        if levels and other - levels:
+            gaps.append(
+                f"Possible curriculum discrepancy: title/body names {', '.join(sorted(levels))}; "
+                f"[comment]({source.url}) adds {', '.join(sorted(other - levels))}. Not reconciled."
+            )
+    output.extend(repository_leads(revision, number, (explicit, *(source.text for source in discussion)),
+                                   features | comment_features, gaps))
+    revision.require_current()
+    output.append("## Gaps and freshness\n\n" + "\n".join(f"- {gap}" for gap in sorted(set(gaps)))
+                  + "\n- Criteria/proof extraction is structural. Read the full issue and comments for unclassified scope "
+                  "or conflicts. Refresh after an issue/comment or HEAD change.")
+    print("\n\n".join(output))
+    return int(incomplete)

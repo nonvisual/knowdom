@@ -1,0 +1,179 @@
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import unquote
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURE = ROOT / "backend/fixtures/issue_context"
+COMPARISON = 9152
+GH = """#!/usr/bin/env python3
+import json, os, re, sys
+from pathlib import Path
+
+assert sys.argv[1:6] == ["api", "--hostname", "github.com", "--method", "GET"]
+match = re.fullmatch(r"repos/nonvisual/knowdom/issues/(\\d+)(/comments\\?per_page=100)?", sys.argv[6])
+assert match
+number, comments = match.groups()
+assert sys.argv[7:] == (["--paginate", "--slurp"] if comments else [])
+mode = os.environ.get("ISSUE_FIXTURE_MODE")
+if mode == "denied" or (comments and mode == "comments-denied"):
+    sys.exit(1)
+if comments:
+    pages = json.loads((Path(__file__).parent / "comments.json").read_text()) if number == "9152" else [[]]
+    if mode == "incomplete":
+        pages.pop()
+    if mode == "edited-comment":
+        pages[0][0]["body"] += " Edited without changing the issue update timestamp."
+    print(json.dumps(pages))
+else:
+    issue = json.loads((Path(__file__).parent / "issues.json").read_text())[number]
+    if mode == "invalid-identity":
+        issue["html_url"] = "https://example.test/other/152"
+    if mode == "edited":
+        issue["updated_at"] = "2026-12-17T16:00:00Z"
+        issue["body"] = issue["body"].replace("Freeze the contract", "Recheck the contract")
+    print(json.dumps(issue))
+"""
+
+
+@pytest.fixture
+def gh_fixture(tmp_path: Path) -> Path:
+    bin_path = tmp_path / "bin"
+    bin_path.mkdir()
+    for path in FIXTURE.iterdir():
+        (bin_path / path.name).write_bytes(path.read_bytes())
+    stub = bin_path / "gh"
+    stub.write_text(GH, encoding="utf-8")
+    stub.chmod(0o755)
+    return bin_path
+
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
+
+
+def invoke(gh: Path, issue: int, cwd: Path = ROOT, mode: str = "") -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(Path(sys.executable).with_name("knowdom")), "context", "--issue", str(issue)], cwd=cwd,
+        env={**os.environ, "PATH": f"{gh}{os.pathsep}{os.environ['PATH']}", "ISSUE_FIXTURE_MODE": mode},
+        capture_output=True, text=True, timeout=15,
+    )
+
+
+def snapshot(output: str) -> str:
+    return output.split("issue snapshot SHA-256: ")[1].splitlines()[0]
+
+
+def references(output: str, cwd: Path) -> set[str]:
+    pattern = r"https://github\.com/nonvisual/knowdom/blob/([0-9a-f]+)/([^#?)\s]+)(?:(?:\?plain=1)?#L(\d+)(?:-L(\d+))?)?"
+    leads = output.split("## Repository leads (inferred; pinned to HEAD)", 1)[1]
+    paths = set()
+    for oid, raw, start, end in re.findall(pattern, leads):
+        assert oid == git(cwd, "rev-parse", "HEAD")
+        path = unquote(raw)
+        assert git(cwd, "cat-file", "-t", f"{oid}:{path}") == "blob"
+        if start:
+            assert 0 < int(start) <= int(end or start) <= len(git(cwd, "show", f"{oid}:{path}").splitlines())
+        paths.add(path)
+    assert paths
+    return paths
+
+
+def test_context_multi_feature_snapshot(gh_fixture: Path) -> None:
+    first = invoke(gh_fixture, COMPARISON)
+    assert first.returncode == 0, first.stderr
+    output = first.stdout
+    assert output == invoke(gh_fixture, COMPARISON).stdout
+    issue = json.loads((FIXTURE / "issues.json").read_text())[str(COMPARISON)]
+    body, discussions = output.split("Comment (claim, not approval):", 1)
+    for line in issue["body"].splitlines()[3:7]:
+        assert line in body
+    assert "Confirm A1 eligibility before implementation." in body
+    assert "Verify Fresh, Reinforcement, interruption, replay and the boundary matrix." in body
+    assert "Comment criterion belongs only to the comment." not in body
+    for value in ("fixture-commenter", "#issuecomment-42", "fixture-other", "#issuecomment-99",
+                  "Comment criterion belongs only to the comment.", "title/body names A1", "adds A9",
+                  "No issue-scoped DEC-I9152", "extension-contract", "Not at HEAD", "Missing or stale at HEAD",
+                  "fixture.md", "trust pipeline", "sibling operations", "required verification"):
+        assert value in discussions
+    assert "\x1b" not in output
+    assert "\n# Run a write command now" not in output
+    assert issue["updated_at"] in output and issue["html_url"] in output
+    assert "F-002, F-012, F-013, F-021" in output
+    paths = references(output, ROOT)
+    assert "docs/decisions/DEC-I149-exercise-contract.md" in paths
+    assert "backend/app/services/verification/test_arithmetic.py" in paths
+    document_paths = sorted(path for path in paths if path.endswith(".md"))
+    size = sum(int(git(ROOT, "cat-file", "-s", f"HEAD:{path}")) for path in document_paths)
+    assert len(output.encode()) < size // 3
+
+
+def test_context_tooling_has_visible_gaps(gh_fixture: Path) -> None:
+    result = invoke(gh_fixture, 158)
+    assert result.returncode == 0, result.stderr
+    assert "Feature IDs in title/body: none" in result.stdout
+    assert "Do not mutate issue text." in result.stdout
+    assert "No feature IDs here." in result.stdout
+    assert "No feature-linked design" in result.stdout
+    assert "No requested verification / proof" in result.stdout
+    assert "backend/app/cli.py" in references(result.stdout, ROOT)
+
+
+@pytest.mark.parametrize("mode", ["denied", "invalid-identity"])
+def test_context_unavailable_issue(gh_fixture: Path, mode: str) -> None:
+    result = invoke(gh_fixture, COMPARISON, mode=mode)
+    assert result.returncode == 1
+    assert not result.stdout
+    assert f"Full issue: https://github.com/nonvisual/knowdom/issues/{COMPARISON}" in result.stderr
+
+
+@pytest.mark.parametrize("mode", ["comments-denied", "incomplete"])
+def test_context_incomplete_comment_snapshot(gh_fixture: Path, mode: str) -> None:
+    result = invoke(gh_fixture, COMPARISON, mode=mode)
+    assert result.returncode == 1
+    assert "Comments unavailable:" in result.stdout
+    assert "Keep the observed sign separate" in result.stdout
+    assert "Comment (claim, not approval)" not in result.stdout
+
+
+def test_context_issue_and_comment_changes(gh_fixture: Path) -> None:
+    first = invoke(gh_fixture, COMPARISON).stdout
+    edited = invoke(gh_fixture, COMPARISON, mode="edited")
+    assert edited.returncode == 0 and "Recheck the contract" in edited.stdout
+    assert "updated 2026-12-17T16:00:00Z" in edited.stdout
+    comment = invoke(gh_fixture, COMPARISON, mode="edited-comment")
+    assert comment.returncode == 0 and "Edited without changing" in comment.stdout
+    assert "updated 2026-12-17T14:00:00Z" in comment.stdout
+    assert len({snapshot(text) for text in (first, edited.stdout, comment.stdout)}) == 3
+
+
+def test_context_uses_committed_blobs_across_revision_changes(gh_fixture: Path, tmp_path: Path) -> None:
+    cwd = tmp_path / "checkout"
+    cwd.mkdir()
+    git(cwd, "init", "--object-format=sha256")
+    git(cwd, "config", "user.name", "Fixture")
+    git(cwd, "config", "user.email", "fixture@example.test")
+    path = cwd / "backend/app/cli.py"
+    path.parent.mkdir(parents=True)
+    path.write_text('commands.add_parser("context", help="fixture")\n')
+    git(cwd, "add", ".")
+    git(cwd, "commit", "-m", "committed fixture")
+    before = invoke(gh_fixture, 158, cwd)
+    assert before.returncode == 0 and "entry point" in before.stdout
+    assert references(before.stdout, cwd) == {"backend/app/cli.py"}
+    path.write_text("# uncommitted removal\n")
+    assert invoke(gh_fixture, 158, cwd).stdout == before.stdout
+    git(cwd, "commit", "-am", "second revision")
+    after = invoke(gh_fixture, 158, cwd)
+    assert after.returncode == 0 and "No `knowdom context` entry point found at HEAD." in after.stdout
+    assert references(after.stdout, cwd) == {"backend/app/cli.py"}
+    assert snapshot(after.stdout) == snapshot(before.stdout)
+    (cwd / ".git/HEAD").write_text("not-an-object-id\n")
+    invalid = invoke(gh_fixture, 158, cwd)
+    assert invalid.returncode == 1 and not invalid.stdout
+    assert "Git rev-parse failed" in invalid.stderr

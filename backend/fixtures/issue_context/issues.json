@@ -1,0 +1,20 @@
+{
+  "9152": {
+    "number": 9152,
+    "html_url": "https://github.com/nonvisual/knowdom/issues/9152",
+    "updated_at": "2026-12-17T14:00:00Z",
+    "user": {"login": "fixture-author"},
+    "title": "F-002/F-012/F-013/F-021: compare numbers on a mixed worksheet",
+    "body": "Confirm A1 eligibility before implementation. See [DEC-I149](https://github.com/nonvisual/knowdom/blob/main/docs/decisions/DEC-I149-exercise-contract.md) and [the extension contract](https://github.com/nonvisual/knowdom/blob/main/docs/20-exercise-types.md#extension-contract). See [missing heading](https://github.com/nonvisual/knowdom/blob/main/docs/20-exercise-types.md#obsolete) and [old revision](https://github.com/nonvisual/knowdom/blob/0000000000000000000000000000000000000000/docs/20-exercise-types.md).\n\n## Acceptance criteria\n- [ ] Keep the observed sign separate from the teacher mark.\n  Preserve nested detail about exclusions.\n- [x] Generate independently verified comparisons.\n- [ ] Freeze the contract for retry, reveal and disputes.\n\n## Proof\nVerify Fresh, Reinforcement, interruption, replay and the boundary matrix. Run knowdom check.",
+    "comments": 2
+  },
+  "158": {
+    "number": 158,
+    "html_url": "https://github.com/nonvisual/knowdom/issues/158",
+    "updated_at": "2026-12-17T15:00:00Z",
+    "user": {"login": "tooling-author"},
+    "title": "CLI issue navigation",
+    "body": "Acceptance criteria\n-------------------\n- [ ] Run knowdom context and link `backend/app/cli.py`.\n  Do not mutate issue text.\n\nDetails\n=======\nNo feature IDs here.",
+    "comments": 0
+  }
+}

@@ -51,6 +51,8 @@ def main() -> int:
     commands.add_parser("local-photo-inbox", help="show synthetic photo notices on local Postgres")
     commands.add_parser("disputes", help="list submitted exercise feedback")
     commands.add_parser("frontend", help="run Vite in the foreground")
+    context = commands.add_parser("context", help="brief an issue against local HEAD (read-only)")
+    context.add_argument("--issue", required=True, type=int)
     fast = commands.add_parser("check", help="run the timed fast verification gate")
     suites = commands.add_parser("test", help="run the Python and frontend test suites")
     exercises = commands.add_parser("verify-exercise", help="verify exercise templates and keys")
@@ -196,6 +198,10 @@ def main() -> int:
                     engine.dispose()
             case "check":
                 check(args.seed, full=full_output(args.output))
+            case "context":
+                from app.issue_context import issue_context
+
+                return issue_context(args.issue)
             case "test":
                 test(args.seed)
             case "verify-exercise":
