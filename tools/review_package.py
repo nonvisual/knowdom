@@ -225,11 +225,17 @@ def prior_review(gh: GitHub, pull: Pull, comment: int | None) -> dict[str, objec
     }
 
 
-def load(gh: GitHub, pr: int, head: str | None, comment: int | None) -> tuple[dict[str, object], list[dict[str, object]]]:
+def load(
+    gh: GitHub, pr: int, head: str | None, comment: int | None, *, expected_run: tuple[int, int] | None = None,
+) -> tuple[dict[str, object], list[dict[str, object]]]:
     discovery = Discovery(gh.get)
     pull = discovery.pull(obj(gh.get(f"/pulls/{pr}")))
     require(pull.number == pr and (head is None or head == pull.head), "PR number or expected head does not match")
     evidence, jobs, artifacts = discovery.inspect(pull)
+    if expected_run is not None:
+        require((evidence.run, evidence.attempt) == expected_run,
+                f"Expected Verification run {expected_run[0]} attempt {expected_run[1]}; "
+                f"current run is {evidence.run} attempt {evidence.attempt}. Regenerate the summary.")
     issue, count, changed_lines = intent(gh, pull)
     compared = comparison(gh, pull.base, pull.head)
     files = changed_files(compared)
@@ -263,8 +269,9 @@ def load(gh: GitHub, pr: int, head: str | None, comment: int | None) -> tuple[di
     return package, jobs
 
 
-def export(gh: GitHub, pr: int, head: str | None, comment: int | None) -> dict[str, object]:
-    return load(gh, pr, head, comment)[0]
+def export(gh: GitHub, pr: int, head: str | None, comment: int | None, *,
+           expected_run: tuple[int, int] | None = None) -> dict[str, object]:
+    return load(gh, pr, head, comment, expected_run=expected_run)[0]
 
 
 def duration(row: dict[str, object]) -> str:
@@ -319,6 +326,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pr", required=True, type=int)
     parser.add_argument("--head", help="expected full PR head SHA")
+    parser.add_argument("--run", type=int, help="expected current Verification run ID (requires --attempt)")
+    parser.add_argument("--attempt", type=int, help="expected current Verification attempt (requires --run)")
     parser.add_argument("--previous-comment", type=int, help="numeric ID of the previous review's PR comment")
     parser.add_argument("--output", choices=["summary", "full"], default="full",
                         help="concise advisory inspection, or versioned JSON (default for existing callers)")
@@ -327,12 +336,15 @@ def main() -> int:
         pr = number(args.pr)
         head = sha(args.head) if args.head is not None else None
         comment = number(args.previous_comment) if args.previous_comment is not None else None
+        require((args.run is None) == (args.attempt is None), "--run and --attempt must be supplied together")
+        expected_run = None if args.run is None else (number(args.run), number(args.attempt))
         if args.output == "full":
-            print(json.dumps(export(GitHub(), pr, head, comment), indent=2))
+            print(json.dumps(export(GitHub(), pr, head, comment, expected_run=expected_run), indent=2))
         else:
-            package, jobs = load(GitHub(), pr, head, comment)
+            package, jobs = load(GitHub(), pr, head, comment, expected_run=expected_run)
             drilldown = [sys.executable, "-m", "tools.review_package", "--pr", str(pr),
-                         "--head", sha(package["head"]), "--output", "full"]
+                         "--head", sha(package["head"]), "--run", str(number(package["run"])),
+                         "--attempt", str(number(package["attempt"])), "--output", "full"]
             if comment is not None:
                 drilldown.extend(("--previous-comment", str(comment)))
             print(summarize(package, jobs, shlex.join(drilldown)))

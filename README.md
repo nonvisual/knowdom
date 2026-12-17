@@ -416,9 +416,10 @@ F-001 and F-010 disable traces; F-010 uses selected
 screenshots and masked inputs to keep credentials out of visual evidence.
 Console errors and uncaught page exceptions fail the run. Recordings and failure
 traces, screenshots, and DOM snapshots are in `frontend/test-results/<flow>/`;
-the HTML report is in `frontend/playwright-report/<flow>/`. A summary marks
-missing paths and unchanged paths left by a previous run; neither proves the
-current run produced evidence. Run
+the HTML report is in `frontend/playwright-report/<flow>/`. The summary checks
+nonempty test attachments and the HTML report separately. A directory containing
+only Playwright bookkeeping, empty files, or unchanged attachments is not evidence
+from the current run. Run
 `uv run --locked knowdom check-fixtures browser` to prove the deliberate
 console error and unhandled rejection fail and leave the expected artifacts.
 The CI Tests job publishes the browser evidence for the tested commit.

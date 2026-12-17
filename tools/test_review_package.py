@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -10,7 +11,7 @@ from itertools import product
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.review_evidence import TEST_GROUPS
+from tools.review_evidence import TEST_GROUPS, obj
 from tools.review_package import (
     CRITERIA,
     FIELDS,
@@ -197,7 +198,9 @@ class ReviewPackageTest(unittest.TestCase):
         ]
         previous = ("--previous-comment", "7744501240")
         summary = self.cli_subprocess("--output", "summary", *previous)
-        full = self.cli("--output", "full", *previous)
+        printed = shlex.split(summary.stdout.rsplit("Full JSON: ", 1)[1])
+        self.assertEqual(printed[:3], [sys.executable, "-m", "tools.review_package"])
+        full = self.cli(*printed[7:])
         legacy = self.cli(*previous)
         self.assertEqual((summary.returncode, full.returncode, legacy.returncode), (0, 0, 0))
         self.assertEqual(full.stdout, legacy.stdout)
@@ -210,8 +213,45 @@ class ReviewPackageTest(unittest.TestCase):
         self.assertIn("7 other steps omitted.", summary.stdout)
         self.assertIn(f"{URL}/actions/runs/50/attempts/2#job-101", summary.stdout)
         self.assertIn(f"{URL}/actions/runs/50/artifacts/201", summary.stdout)
-        self.assertIn(f"--head {HEAD} --output full --previous-comment 7744501240", summary.stdout)
+        self.assertEqual(printed[3:], ["--pr", "17", "--head", HEAD, "--run", "50", "--attempt", "2",
+                                       "--output", "full", *previous])
         self.assertLess(len(summary.stdout.encode()) * 4, len(full.stdout.encode()))
+
+    def test_summary_drilldown_rejects_a_replacement_attempt_or_run_at_the_same_head(self) -> None:
+        summary = self.cli("--output", "summary")
+        self.assertEqual(summary.returncode, 0, summary.stderr)
+        drilldown = shlex.split(summary.stdout.rsplit("Full JSON: ", 1)[1])[7:]
+        original = self.routes.copy()
+        jobs = original[JOBS]
+        assert isinstance(jobs, dict)
+        for run, attempt in ((50, 3), (51, 2)):
+            with self.subTest(run=run, attempt=attempt):
+                fixture = Fixture()
+                updated = fixture.run | {"id": run, "run_attempt": attempt}
+                route = f"/actions/runs/{run}/attempts/{attempt}"
+                self.routes = original | {
+                    RUNS: {"total_count": 1, "workflow_runs": [updated]},
+                    route: updated,
+                    f"{route}/jobs?per_page=100": jobs | {"jobs": [
+                        row | {"run_id": run, "run_attempt": attempt} for row in jobs["jobs"]
+                    ]},
+                    f"/actions/runs/{run}/artifacts?per_page=100": {"total_count": len(fixture.artifacts), "artifacts": [
+                        row | {"workflow_run": obj(row["workflow_run"]) | {"id": run}} for row in fixture.artifacts
+                    ]},
+                }
+                unpinned = self.cli()
+                self.assertEqual(unpinned.returncode, 0, unpinned.stderr)
+                self.assertEqual(json.loads(unpinned.stdout)["head"], HEAD)
+                rejected = self.cli(*drilldown)
+                self.assertEqual((rejected.returncode, rejected.stdout), (1, ""))
+                self.assertIn(f"run 50 attempt 2; current run is {run} attempt {attempt}", rejected.stderr)
+
+    def test_cli_rejects_incomplete_or_invalid_run_pins(self) -> None:
+        for args in (("--run", "50"), ("--attempt", "2"), ("--run", "50", "--attempt", "0")):
+            with self.subTest(args=args):
+                result = self.cli(*args)
+                self.assertEqual((result.returncode, result.stdout), (1, ""))
+                self.assertIn("Cannot export review evidence:", result.stderr)
 
     def test_controller_and_adapter_may_repeat_the_same_reviewed_head(self) -> None:
         report = f"### Intent\nChanges.\n### Findings\n{FINDING}\n### Verification\nPASS\n### Human review\nRequired."

@@ -5,6 +5,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from secrets import token_hex
+from stat import S_ISREG
 from tempfile import TemporaryDirectory
 from time import monotonic
 
@@ -131,18 +132,46 @@ def check_frontend(transcript: Transcript | None) -> None:
         run_stage(transcript, name, command)
 
 
-def artifact_stamp(path: Path) -> tuple[int, int, int] | None:
+ArtifactStamp = tuple[int, int, int, int, int]
+
+
+def artifact_stamp(path: Path) -> ArtifactStamp | None:
     try:
-        current = path.stat()
+        current = path.lstat()
     except OSError:
         return None
-    return current.st_ino, current.st_mtime_ns, current.st_ctime_ns
+    if not S_ISREG(current.st_mode) or not current.st_size:
+        return None
+    return current.st_dev, current.st_ino, current.st_size, current.st_mtime_ns, current.st_ctime_ns
+
+
+def browser_attachments(results: Path) -> dict[Path, ArtifactStamp]:
+    attachments = {}
+    for directory, _, filenames in results.walk():
+        for filename in filenames:
+            path = directory / filename
+            if path.suffix in {".png", ".webm", ".zip", ".html"} or filename == "error-context.md":
+                if (stamp := artifact_stamp(path)) is not None:
+                    attachments[path] = stamp
+    return attachments
+
+
+def report_artifact(path: Path, *, present: bool, fresh: bool) -> None:
+    if fresh:
+        status = "Artifact"
+    elif present:
+        status = "Artifact unchanged (not evidence from this run)"
+    else:
+        status = "Artifact unavailable"
+    print(f"{status}: {path}", flush=True)
 
 
 def e2e_summary(flow: str, *, ai_teacher: bool) -> None:
     name = f"Browser flow {flow}"
-    paths = (Path(f"frontend/test-results/{flow}"), Path(f"frontend/playwright-report/{flow}/index.html"))
-    before = [artifact_stamp(path) for path in paths]
+    results = Path(f"frontend/test-results/{flow}")
+    report = Path(f"frontend/playwright-report/{flow}/index.html")
+    previous_attachments = browser_attachments(results)
+    previous_report = artifact_stamp(report)
     transcript = Transcript("e2e", (name,))
     command = [sys.executable, "-m", "app.cli", "e2e", "--flow", flow, "--output", "full"]
     if ai_teacher:
@@ -151,15 +180,12 @@ def e2e_summary(flow: str, *, ai_teacher: bool) -> None:
         transcript.run(name, command)
     finally:
         transcript.report()
-        for path, old in zip(paths, before, strict=True):
-            current = artifact_stamp(path)
-            if current is None:
-                status = "Artifact unavailable"
-            elif current == old:
-                status = "Artifact unchanged (not evidence from this run)"
-            else:
-                status = "Artifact"
-            print(f"{status}: {path}", flush=True)
+        attachments = browser_attachments(results)
+        report_artifact(results, present=bool(attachments),
+                        fresh=any(previous_attachments.get(path) != stamp for path, stamp in attachments.items()))
+        current_report = artifact_stamp(report)
+        report_artifact(report, present=current_report is not None,
+                        fresh=current_report is not None and current_report != previous_report)
 
 
 def e2e(flow: str, *, ai_teacher: bool = False) -> None:

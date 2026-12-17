@@ -74,11 +74,16 @@ class VerificationOutputTest(unittest.TestCase):
                 "  echo '1 passed (1s)'\n"
                 "  exit 0\n"
                 "fi\n"
+                "mkdir -p frontend/playwright-report/F-029\n"
+                ": > frontend/playwright-report/F-029/index.html\n"
+                ": > frontend/test-results/F-029/empty.png\n"
                 "echo 'Error: synthetic browser process failed'; exit 7\n",
                 encoding="utf-8",
             )
             npm.chmod(0o700)
-            (root / "frontend/test-results/F-029").mkdir(parents=True)
+            stale = root / "frontend/test-results/F-029/old/video.webm"
+            stale.parent.mkdir(parents=True)
+            stale.write_bytes(b"synthetic stale recording")
             env = os.environ | {"CI": "", "TMPDIR": directory,
                                 "PATH": f"{root}{os.pathsep}{os.environ['PATH']}"}
 
@@ -91,6 +96,7 @@ class VerificationOutputTest(unittest.TestCase):
             good = invoke("smoke")
             self.assertEqual(good.returncode, 0, good.stderr)
             self.assertIn("PASS Browser flow smoke", good.stdout)
+            self.assertIn("Artifact unavailable: frontend/test-results/smoke", good.stdout)
             self.assertIn("Artifact: frontend/playwright-report/smoke/index.html", good.stdout)
             failed = invoke("F-029", "--output", "summary", ci="true")
             self.assertEqual(failed.returncode, 7, failed.stderr)
@@ -100,9 +106,14 @@ class VerificationOutputTest(unittest.TestCase):
             for full in (invoke("F-029", "--output", "full"), invoke("F-029", ci="true")):
                 self.assertEqual(full.returncode, 7, full.stderr)
                 self.assertEqual(full.stdout, "Error: synthetic browser process failed\n")
+            old_report = root / "frontend/playwright-report/F-005/index.html"
+            old_report.parent.mkdir(parents=True)
+            old_report.write_text("<html>stale</html>", encoding="utf-8")
             rejected = invoke("F-005", "--ai-teacher")
             self.assertEqual(rejected.returncode, 1)
             self.assertIn("--ai-teacher supports F-012 and F-001-m1 only.", rejected.stdout)
+            self.assertIn("Artifact unchanged (not evidence from this run): frontend/playwright-report/F-005/index.html",
+                          rejected.stdout)
 
 
 GIT = ["git", "-c", "user.name=Knowdom fixture", "-c", "user.email=fixture@example.invalid"]
@@ -317,7 +328,7 @@ def test_161_parallel_summary_retains_each_suite_log_on_failure(tmp_path: Path) 
 
 
 def expect_failure(directory: Path, command: str, expected: str, also: str = "",
-                   *, output_mode: str | None = None) -> subprocess.CompletedProcess[str]:
+                   *, output_mode: str | None = None, exit_code: int | None = None) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "PYTHONPATH": str(directory / "backend")}
     options = ["--output", output_mode] if output_mode else []
     result = subprocess.run(
@@ -330,8 +341,10 @@ def expect_failure(directory: Path, command: str, expected: str, also: str = "",
     )
     output = result.stdout + result.stderr
     evidence = full_logs(result.stdout) if output_mode == "summary" else output
-    if result.returncode <= 0 or expected not in evidence or also not in output:
-        raise RuntimeError(f"Expected {command} to fail with {expected!r}; got:\n{output}")
+    wrong_exit = result.returncode <= 0 if exit_code is None else result.returncode != exit_code
+    if wrong_exit or expected not in evidence or also not in output:
+        raise RuntimeError(f"Expected {command} to fail with {expected!r} (exit {exit_code or 'nonzero'}); "
+                           f"got exit {result.returncode}:\n{output}")
     print(f"PASS: {command} exited {result.returncode} with {expected!r}", flush=True)
     return result
 
@@ -356,13 +369,13 @@ def fast_fixtures(root: Path, fixture: Path) -> None:
         original = target.read_text(encoding="utf-8") if target.is_file() else None
         replacement = probe if target.suffix == ".json" else (original or "") + probe
         target.write_text(replacement, encoding="utf-8")
-        summary = expect_failure(fixture, "check", expected, "Full log: cat ", output_mode="summary")
+        exit_code = {"Undefined name": 1, "TS2322": 2}.get(expected)
+        summary = expect_failure(fixture, "check", expected, "Full log: cat ", output_mode="summary", exit_code=exit_code)
+        if exit_code is not None:
+            full = expect_failure(fixture, "check", expected, output_mode="full", exit_code=exit_code)
         if expected == "Undefined name":
             if expected not in summary.stdout:
                 raise RuntimeError("The Ruff summary omitted all undefined-name diagnostics.")
-            full = expect_failure(fixture, "check", expected, output_mode="full")
-            if summary.returncode != full.returncode:
-                raise RuntimeError("The summary changed the Ruff failure exit code.")
             summary_bytes = len((summary.stdout + summary.stderr).encode())
             full_bytes = len((full.stdout + full.stderr).encode())
             if summary_bytes * 3 >= full_bytes:
@@ -431,15 +444,38 @@ def prove_fixtures(group: str) -> None:
             audit_fixtures(root, fixture)
 
 
+def browser_probe(root: Path, flow: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([sys.executable, "-m", "app.cli", "e2e", "--flow", flow, "--output", "summary"],
+                          cwd=root, capture_output=True, text=True, timeout=120)
+
+
+def browser_startup_fixture(root: Path) -> None:
+    with TemporaryDirectory(prefix="knowdom-browser-startup-") as directory:
+        fixture = Path(directory)
+        frontend = fixture / "frontend"
+        results = frontend / "test-results/smoke"
+        results.mkdir(parents=True)
+        (results / "stale.webm").write_bytes(b"synthetic stale recording")
+        (frontend / "node_modules").symlink_to(root / "frontend/node_modules")
+        shutil.copy(root / "frontend/package.json", frontend)
+        config = (root / "frontend/playwright.config.ts").read_text(encoding="utf-8")
+        (frontend / "playwright.config.ts").write_text(
+            config.replace("uv run --locked knowdom frontend", "node -e 'process.exit(17)'", 1), encoding="utf-8")
+        run = browser_probe(fixture, "smoke")
+        if (run.returncode != 1 or "config.webServer" not in full_logs(run.stdout)
+                or {path.name for path in results.iterdir()} != {".last-run.json"}
+                or "Artifact unavailable: frontend/test-results/smoke" not in run.stdout.splitlines()):
+            raise RuntimeError(f"Expected startup failure with bookkeeping only:\n{run.stdout}{run.stderr}")
+        print("PASS: browser startup failure left bookkeeping but no current test attachments")
+
+
 def browser_fixtures(root: Path) -> None:
+    browser_startup_fixture(root)
     for flow, error in (
         ("smoke-console-error", "console.error: synthetic browser proof"),
         ("smoke-page-error", "page error: synthetic browser proof"),
     ):
-        result = subprocess.run(
-            [sys.executable, "-m", "app.cli", "e2e", "--flow", flow, "--output", "summary"],
-            cwd=root, capture_output=True, text=True, timeout=120,
-        )
+        result = browser_probe(root, flow)
         lines = {line.strip() for line in result.stdout.splitlines()}
         if result.returncode != 1 or not {"Error: Browser errors detected:", error} <= lines:
             raise RuntimeError(f"{flow} did not fail as expected:\n{result.stdout}{result.stderr}")
@@ -447,6 +483,8 @@ def browser_fixtures(root: Path) -> None:
             raise RuntimeError(f"{flow} did not retain the full browser diagnostic")
         artifacts = root / "frontend/test-results" / flow
         report = root / "frontend/playwright-report" / flow / "index.html"
+        if not {f"Artifact: {artifacts.relative_to(root)}", f"Artifact: {report.relative_to(root)}"} <= lines:
+            raise RuntimeError(f"{flow} summary did not report current failure attachments and HTML:\n{result.stdout}")
         for name in ("test-failed-1.png", "video.webm"):
             if not any(path.stat().st_size for path in artifacts.rglob(name)):
                 raise RuntimeError(f"{flow} did not produce {name}")

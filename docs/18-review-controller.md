@@ -34,7 +34,9 @@ python3.12 -m tools.review_package --pr "$PR" --head "$HEAD" --output summary
 The summary names the attempt, job outcomes and available durations, skipped
 steps and direct artifact links. It omits successful step details and source
 text. Follow the relevant job or artifact link, or use the printed command to
-retrieve the full package. A rejected export is still nonzero and produces no
+retrieve the full package with the displayed `--run` and `--attempt`. If the
+current run or attempt changes (even at the same head), the command fails without
+JSON; regenerate the summary. A rejected export is still nonzero and produces no
 package; use the printed `gh pr checks` command to locate current failures in
 GitHub, not as substitute evidence for the requested head or attempt.
 
