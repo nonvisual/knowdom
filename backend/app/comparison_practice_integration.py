@@ -21,6 +21,7 @@ from app.repositories.database import make_engine
 from app.repositories.verdict_disputes import exercise_feedback
 from app.services.extraction import extraction_scope
 from app.services.llm.provider import ModelProvider
+from app.services.llm.schemas import Issue
 from app.services.llm.worksheet_rows import Transcription
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
@@ -154,7 +155,8 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
     extraction = PhotoExtraction(engine, lambda: now)
     scope = extraction_scope("DE-BB", "taxonomy/v0.1")
     grouped_sign = {**SIGN, "left": "8.764", "right": "8.647"}
-    rows = [grouped_sign, GRID, ZERO_DIVISOR, SUM] if mixed else [grouped_sign]
+    rows = [grouped_sign, GRID, ZERO_DIVISOR, {**SUM, "mark": "uncertain"}] if mixed else [grouped_sign]
+    unmarked = [{**SUM, "operands": [8, n], "answer": str(8 + n)} for n in range(7, 43)]
     with MonkeyPatch.context() as settings:
         settings.setenv("KNOWDOM_DATABASE_URL", url)
         settings.setenv("KNOWDOM_PARENT_AUTH_KEY", token_hex(32))
@@ -173,15 +175,15 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
             assert parent.put("/api/v1/parent/kid-pin", headers=owner, json={"pin": pin}).status_code == 204
             assert _pair(tablet, _code(parent, owner)) == 204 and _unlock(tablet, pin) == 200
 
-            def extracted_page(uncertain: bool, *, arithmetic_only: bool = False) -> str:
+            def extracted_page(issue: Issue | None = None, *, arithmetic_only: bool = False) -> str:
                 photo = parent.post(f"/api/v1/kids/{kid}/documents", content=synthetic_photo(
-                    (19, 20, 3 if arithmetic_only else 1 if uncertain else 2),
+                    (19, 20, 3 if arithmetic_only else 1 if issue == "missing_item" else 2),
                 ), headers={
                     **owner, **_key(), "Content-Type": "image/png", "X-Photo-Attestation": "1",
                 })
                 assert photo.status_code == 202
                 transcript = Transcription.model_validate_json(json.dumps({
-                    "rows": [SUM] if arithmetic_only else rows, "issues": ["missing_item"] if uncertain else [],
+                    "rows": unmarked if arithmetic_only else rows, "issues": [issue] if issue else [],
                 }))
                 extraction.process(family, UUID(photo.json()["photo_id"]), ModelProvider(ScriptedAdapter(
                     lambda: transcript.draft(scope).model_dump_json().encode(),
@@ -189,29 +191,34 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
                 return f"/api/v1/documents/{photo.json()['document_id']}"
 
             if mixed:
-                uncertain = extracted_page(True)
+                uncertain = extracted_page("missing_item")
                 uncertain_draft = parent.get(uncertain, headers=owner).json()["draft"]
                 assert uncertain_draft["coverage"] == "incomplete"
                 rejected = parent.post(f"{uncertain}/confirm", headers={**owner, **_key()}, json={"draft_revision": 1})
                 assert rejected.status_code == 409 and rejected.json()["code"] == "draft_not_confirmable"
-                arithmetic = extracted_page(False, arithmetic_only=True)
+                arithmetic = extracted_page("unsupported_layout", arithmetic_only=True)
                 arithmetic_draft = parent.get(arithmetic, headers=owner).json()["draft"]
                 assert arithmetic_draft["schema_version"] == "vision-extraction.v3"
-                assert arithmetic_draft["coverage"] == "complete"
-            page = extracted_page(False)
+                assert arithmetic_draft["coverage"] == "incomplete"
+                assert arithmetic_draft["issues"] == ["unsupported_layout"]
+            page = extracted_page("unsupported_layout" if mixed else None)
             draft = parent.get(page, headers=owner).json()
             assert draft["coverage_allows_confirmation"] and draft["conflicts"] == [1]
             assert draft["usable"] == ([1, 4] if mixed else [1])
             assert draft["draft"]["items"][0]["observed_sign"] == "<"
             assert draft["draft"]["items"][0]["observed_mark"] == "correct"
             if mixed:
+                assert draft["draft"]["coverage"] == "incomplete"
+                assert draft["draft"]["issues"] == ["unsupported_layout"]
                 assert draft["draft"]["items"][2] == {
                     "kind": "excluded", "ordinal": 3, "page": 1, "reason": "unmapped_item",
                 }
             receipt = parent.post(f"{page}/confirm", headers={**owner, **_key()}, json={"draft_revision": 1})
             assert receipt.status_code == 200
             assert parent.get(page, headers=owner).json()["receipt"] == receipt.json()
-            assert len(receipt.json()["confirmed_items"]) == (2 if mixed else 1)
+            assert [item["ordinal"] for item in receipt.json()["confirmed_items"]] == ([1, 4] if mixed else [1])
+            if mixed:
+                assert receipt.json()["confirmed_items"][1]["observed_mark"] == "uncertain"
 
             previous: set[tuple[str, tuple[int, ...]]] = set()
             for recipe in (("fresh",) if browser else ("fresh", "reinforcement")):
@@ -249,6 +256,15 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
                 reopened = recovered.get(arithmetic, headers=recovered_owner)
                 assert reopened.status_code == 200 and reopened.json()["draft"] == arithmetic_draft
                 assert reopened.json()["coverage_allows_confirmation"]
+                assert reopened.json()["usable"] == list(range(1, 37))
+                if not browser:
+                    unmarked_receipt = recovered.post(
+                        f"{arithmetic}/confirm", headers={**recovered_owner, **_key()}, json={"draft_revision": 1},
+                    )
+                    assert unmarked_receipt.status_code == 200
+                    assert [item["observed_mark"] for item in unmarked_receipt.json()["confirmed_items"]] == [
+                        "unmarked",
+                    ] * 36
                 reopened = recovered.get(page, headers=recovered_owner)
                 assert reopened.status_code == 200 and reopened.json()["receipt"] == receipt.json()
                 saved = recovered.get("/api/v1/documents/practice-history", headers=recovered_owner, params={

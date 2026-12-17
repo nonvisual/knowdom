@@ -57,6 +57,29 @@ def test_f002_pbt_006_confirm_only_clear_complete_mapped_items(
         assert confirmed.observed_mark == observed_mark
 
 
+@pytest.mark.parametrize("version", ["vision-extraction.v1", "vision-extraction.v2", "vision-extraction.v3"])
+@pytest.mark.parametrize("issue", ["missing_item", "illegible_item", "uncertain_mark", "unmapped_item", "unsupported_layout"])
+def test_f002_persisted_draft_issue_policy(version: str, issue: str) -> None:
+    draft = VisionExtraction.model_validate_json("""
+        {"schema_version":"%s","curriculum_id":"DE-BB","taxonomy_version":"taxonomy/v0.1",
+        "coverage":"incomplete","issues":["%s"],"items":[
+          {"ordinal":1,"page":1,"layout":"column","operation":"addition","operands":[47,28],
+           "observed_answer":"65","observed_mark":"incorrect","topic_id":"A4","legibility":"clear"}
+        ]}""" % (version, issue))
+    worksheet = Worksheet(
+        UUID(int=1), UUID(int=2), "DE-BB", "taxonomy/v0.1", "awaiting_review",
+        "awaiting_parent_review", datetime(2026, 12, 14, tzinfo=UTC), 1, draft.model_dump_json(), None,
+    )
+    expected = version == "vision-extraction.v2" or (version == "vision-extraction.v3" and issue != "missing_item")
+    assert draft.coverage_allows_confirmation == expected
+    if expected:
+        row, = _confirmed_items(worksheet)
+        assert isinstance(row, ConfirmedItem) and row.verdict == "incorrect"
+    else:
+        with pytest.raises(ReviewRejected, match="draft_not_confirmable"):
+            _confirmed_items(worksheet)
+
+
 def test_f002_legacy_v2_partial_page_preserves_unmarked_mistake() -> None:
     draft = VisionExtraction.model_validate_json("""{
         "schema_version":"vision-extraction.v2","curriculum_id":"DE-BB","taxonomy_version":"taxonomy/v0.1",
@@ -74,6 +97,21 @@ def test_f002_legacy_v2_partial_page_preserves_unmarked_mistake() -> None:
     assert isinstance(row, ConfirmedItem) and row.operands == (12, 5) and row.verdict == "incorrect"
     with pytest.raises(ReviewRejected):
         _confirmed_items(worksheet, (row.ordinal,))
+
+
+@pytest.mark.parametrize("version", ["vision-extraction.v1", "vision-extraction.v2"])
+def test_f002_legacy_uncertain_mark_remains_unconfirmable(version: str) -> None:
+    worksheet = Worksheet(
+        UUID(int=1), UUID(int=2), "DE-BB", "taxonomy/v0.1", "awaiting_review",
+        "awaiting_parent_review", datetime(2026, 12, 14, tzinfo=UTC), 1, """
+        {"schema_version":"%s","curriculum_id":"DE-BB","taxonomy_version":"taxonomy/v0.1",
+        "coverage":"incomplete","issues":["uncertain_mark"],"items":[
+          {"ordinal":1,"page":1,"layout":"column","operation":"addition","operands":[47,28],
+           "observed_answer":"65","observed_mark":"uncertain","topic_id":"A4","legibility":"clear"}
+        ]}""" % version, None,
+    )
+    with pytest.raises(ReviewRejected, match="draft_not_confirmable"):
+        _confirmed_items(worksheet)
 
 
 @pytest.mark.parametrize(("layout", "operation", "operands", "observed", "answer", "verdict"), [

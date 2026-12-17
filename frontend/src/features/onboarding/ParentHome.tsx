@@ -25,7 +25,7 @@ function PreviousPage({ parent, id }: { parent: Parent; id: string }) {
   </>;
   const marks = {
     correct: t(locale, "review.mark.correct"), incorrect: t(locale, "review.mark.incorrect"),
-    unmarked: t(locale, "review.mark.unmarked"),
+    unmarked: t(locale, "review.mark.unmarked"), uncertain: t(locale, "review.mark.uncertain"),
   };
   return <ol>{query.data.receipt.confirmed_items.map((item, index) => (
     <li key={index}>{item.draft ? formatComparison(item.draft.left, item.draft.right, item.answer)

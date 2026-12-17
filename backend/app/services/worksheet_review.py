@@ -27,6 +27,7 @@ from app.services.generation.comparison import ComparisonDraft
 from app.services.llm.schemas import (
     ExtractedComparison,
     ExtractedItem,
+    Mark,
     VisionExtraction,
 )
 from app.services.parent_auth import Principal
@@ -55,7 +56,7 @@ class ConfirmedItem(BaseModel):
     operation: Operation = "addition"
     operands: tuple[int, ...]
     answer: str
-    observed_mark: Literal["correct", "incorrect", "unmarked"]
+    observed_mark: Mark
     verdict: Literal["correct", "incorrect"]
 
     @property
@@ -72,7 +73,7 @@ class ConfirmedComparison(BaseModel):
     page: Literal[1] = 1
     draft: ComparisonDraft
     answer: Relation
-    observed_mark: Literal["correct", "incorrect", "unmarked"]
+    observed_mark: Mark
     verdict: Literal["correct", "incorrect"]
 
 
@@ -196,10 +197,10 @@ class WorksheetReview:
                 worksheet_review.dispose(connection, family, document, worksheet.photo_id, "discarded", now)
 
 
-def reviewed_item(item: ExtractedItem) -> ConfirmedItem | None:
+def reviewed_item(item: ExtractedItem, *, allow_uncertain_mark: bool = False) -> ConfirmedItem | None:
     topic = topic_for(item.operation, item.layout)
     if (item.topic_id != topic or item.observed_answer is None
-            or item.observed_mark == "uncertain" or item.legibility != "clear"):
+            or (item.observed_mark == "uncertain" and not allow_uncertain_mark) or item.legibility != "clear"):
         return None
     draft = ArithmeticDraft(topic_id=topic, layout=item.layout, operation=item.operation, operands=item.operands)
     review = LEGACY_ARITHMETIC.review(draft, item.observed_answer)
@@ -213,7 +214,7 @@ def reviewed_item(item: ExtractedItem) -> ConfirmedItem | None:
 
 
 def _reviewed_comparison(item: ExtractedComparison, catalog: Taxonomy) -> ConfirmedComparison | None:
-    if item.topic_id is None or item.observed_sign is None or item.observed_mark == "uncertain":
+    if item.topic_id is None or item.observed_sign is None:
         return None
     draft = ComparisonDraft.pair(item.left, item.right)
     try:
@@ -231,7 +232,7 @@ def preview_items(draft: VisionExtraction) -> Iterator[ConfirmedRow]:
     for item in draft.items:
         reviewed: ConfirmedRow | None
         if isinstance(item, ExtractedItem):
-            reviewed = reviewed_item(item)
+            reviewed = reviewed_item(item, allow_uncertain_mark=draft.schema_version == "vision-extraction.v3")
         elif isinstance(item, ExtractedComparison):
             if catalog is None:
                 catalog = load_taxonomy(draft.curriculum_id, draft.taxonomy_version)

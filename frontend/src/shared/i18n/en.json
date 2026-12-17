@@ -161,6 +161,8 @@
   "review.check": "Check each calculation, written answer and mark against the page. Exclude misread rows before confirming.",
   "review.incomplete": "Include at least one readable calculation or take another photo.",
   "review.partial": "Some work may be missing or unreadable. Check the remaining rows.",
+  "review.rowsSkipped": "Rows we couldn’t read reliably or don’t support are skipped and won’t be used for practice. Check the remaining rows before confirming.",
+  "review.markAdvisory": "Some worksheet marks are unclear. Practice uses the observed answers, not the marks.",
   "review.coverageUncertain": "Some work may be missing. Take a new photo of the whole worksheet to confirm it.",
   "review.unsupported": "Unsupported task",
   "review.signBlank": "No comparison sign written",

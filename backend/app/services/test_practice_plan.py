@@ -53,26 +53,26 @@ def test_f002_accounted_for_grid_can_be_skipped_but_uncertain_coverage_cannot() 
     assert _confirmed_items(worksheet(draft), (2, 3)) == (comparison,)
     with pytest.raises(ReviewRejected):
         _confirmed_items(worksheet(draft), (1, 3))
-    uncertain = draft.model_copy(update={"issues": ("missing_item",), "coverage": "incomplete"})
+    uncertain = draft.model_copy(update={"issues": ("missing_item", "unsupported_layout"), "coverage": "incomplete"})
     with pytest.raises(ReviewRejected):
         _confirmed_items(worksheet(uncertain))
 
 
+@pytest.mark.parametrize("issues", [[], ["unsupported_layout"]])
 @pytest.mark.parametrize("changes", [
     {"observed_sign": None, "sign_status": "blank"},
     {"observed_sign": None, "sign_status": "ambiguous"},
     {"observed_sign": None, "sign_status": "unreadable"},
-    {"mark": "uncertain"},
     {"left": "10001"},
     {"right": "10001"},
     {"left": "10.001"},
     {"right": "10.001"},
 ])
-def test_f002_recognized_unusable_rows_do_not_supply_practice(changes: dict[str, object]) -> None:
+def test_f002_recognized_unusable_rows_do_not_supply_practice(changes: dict[str, object], issues: list[str]) -> None:
     draft = Transcription.model_validate_json(json.dumps({
-        "rows": [{**SIGN, **changes}, SUM], "issues": [],
+        "rows": [{**SIGN, **changes}, SUM], "issues": issues,
     })).draft(SCOPE)
-    assert draft.coverage == "complete"
+    assert draft.coverage_allows_confirmation
     observed = draft.items[0]
     assert isinstance(observed, ExtractedComparison)
     if "left" in changes or "right" in changes:
@@ -81,6 +81,30 @@ def test_f002_recognized_unusable_rows_do_not_supply_practice(changes: dict[str,
     assert isinstance(item, ConfirmedItem) and item.ordinal == 2
     with pytest.raises(ReviewRejected):
         _confirmed_items(worksheet(draft), (2,))
+
+
+@pytest.mark.parametrize("rows", [
+    [GRID], [{**SUM, "answer": None}], [{**SIGN, "mark": "uncertain", "observed_sign": None, "sign_status": "blank"}],
+    [{**SUM, "printed_operator": "−", "operands": [7, 8]}],
+])
+def test_f002_partial_draft_without_a_usable_row_cannot_create_receipt(rows: list[dict[str, object]]) -> None:
+    draft = Transcription.model_validate_json(json.dumps({
+        "rows": rows, "issues": ["unsupported_layout"],
+    })).draft(SCOPE)
+    assert draft.coverage_allows_confirmation
+    with pytest.raises(ReviewRejected, match="draft_not_confirmable"):
+        _confirmed_items(worksheet(draft))
+
+
+def test_f002_uncertain_mark_is_preserved_in_v3_receipt_without_affecting_verdict() -> None:
+    draft = Transcription.model_validate_json(json.dumps({
+        "rows": [{**SIGN, "mark": "uncertain"}, {**SUM, "mark": "uncertain"}],
+        "issues": ["uncertain_mark"],
+    })).draft(SCOPE)
+    comparison, arithmetic = _confirmed_items(worksheet(draft))
+    assert isinstance(comparison, ConfirmedComparison) and isinstance(arithmetic, ConfirmedItem)
+    assert (comparison.answer, comparison.observed_mark, comparison.verdict) == ("<", "uncertain", "incorrect")
+    assert (arithmetic.answer, arithmetic.observed_mark, arithmetic.verdict) == ("15", "uncertain", "correct")
 
 
 @pytest.mark.parametrize("side", ["left", "right"])

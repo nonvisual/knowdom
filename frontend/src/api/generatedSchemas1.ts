@@ -166,7 +166,7 @@ export interface Schemas1 {
              * Observed Mark
              * @enum {string}
              */
-            observed_mark: "correct" | "incorrect" | "unmarked";
+            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
             /**
              * Verdict
              * @enum {string}
@@ -211,7 +211,7 @@ export interface Schemas1 {
              * Observed Mark
              * @enum {string}
              */
-            observed_mark: "correct" | "incorrect" | "unmarked";
+            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
             /**
              * Verdict
              * @enum {string}

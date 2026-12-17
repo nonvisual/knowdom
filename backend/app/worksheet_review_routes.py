@@ -211,7 +211,7 @@ def worksheet_review_router(
             coverage_allows_confirmation=draft is not None and draft.coverage_allows_confirmation,
             usable=tuple(row.ordinal for row in usable),
             conflicts=tuple(row.ordinal for row in usable
-                            if row.observed_mark not in ("unmarked", row.verdict)),
+                             if row.observed_mark in ("correct", "incorrect") and row.observed_mark != row.verdict),
             document_id=document_id, kid_id=worksheet.kid_id,
             status=worksheet.status, photo_status=worksheet.photo_status,
             elapsed_seconds=worksheet.elapsed_seconds,

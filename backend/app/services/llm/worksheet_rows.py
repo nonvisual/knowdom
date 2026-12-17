@@ -1,4 +1,5 @@
 import re
+from collections import Counter, defaultdict
 from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
@@ -36,7 +37,7 @@ class Row(ExtractionModel):
     printed_operator: Operator
     operands: Annotated[tuple[Operand, ...], Field(min_length=2, max_length=3)]
     answer: Answer | None
-    mark: Literal["correct", "incorrect", "unmarked", "uncertain"]
+    mark: Mark
 
 
 PrintedOperand = Annotated[str, StringConstraints(pattern=r"^[0-9+−., -]{1,12}$")]
@@ -60,6 +61,30 @@ ObservedRow = Annotated[Row | ComparisonRow | UnsupportedRow, Field(discriminato
 class Transcription(ExtractionModel):
     rows: Annotated[tuple[ObservedRow, ...], Field(max_length=64)]
     issues: Annotated[tuple[Issue, ...], Field(max_length=5)]
+
+    def reconcile(self, reread: "Transcription") -> "Transcription":
+        keys, marks = _evidence(self.rows)
+        other_keys, other_marks = _evidence(reread.rows)
+        occurrences: Counter[str] = Counter()
+        retained = []
+        for key, row in zip(keys, self.rows, strict=True):
+            index = occurrences[key]
+            occurrences[key] += 1
+            other = other_marks.get(key, [])
+            if index >= len(other):
+                continue
+            if not isinstance(row, UnsupportedRow):
+                seen = marks[key]
+                same_mark = row.mark == other[index] and (
+                    len(seen) == len(other) or len(set((*seen, *other))) == 1
+                )
+                if not same_mark:
+                    row = row.model_copy(update={"mark": "uncertain"})
+            retained.append(row)
+        issues = dict.fromkeys((*self.issues, *reread.issues))
+        if keys != other_keys:
+            issues["unsupported_layout"] = None
+        return Transcription(rows=tuple(retained), issues=tuple(issues))
 
     def draft(self, scope: ExtractionScope) -> VisionExtraction:
         issues = list(self.issues)
@@ -103,3 +128,13 @@ class Transcription(ExtractionModel):
             taxonomy_version=scope.taxonomy_version, items=tuple(items),
             coverage="incomplete" if issues else "complete", issues=tuple(dict.fromkeys(issues)),
         )
+
+
+def _evidence(rows: tuple[ObservedRow, ...]) -> tuple[list[str], dict[str, list[Mark | None]]]:
+    keys: list[str] = []
+    marks: dict[str, list[Mark | None]] = defaultdict(list)
+    for row in rows:
+        key = row.model_dump_json(exclude={"mark"})
+        keys.append(key)
+        marks[key].append(None if isinstance(row, UnsupportedRow) else row.mark)
+    return keys, marks

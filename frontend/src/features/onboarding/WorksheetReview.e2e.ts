@@ -61,13 +61,13 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
 async function checkMixedReview(page: Page, testInfo: TestInfo) {
   const documentId = randomUUID();
   const parentPath = `/api/v1/documents/${documentId}`;
-  let accounted = false;
+  let issue = "missing_item";
   const rows = [
     { ordinal: 1, kind: "compare_natural", left: 8764, right: 8647,
       observed_sign: "<", sign_status: "visible", topic_id: "A9", observed_mark: "correct" },
     { ordinal: 2, kind: "excluded", reason: "unsupported_layout" },
     { ordinal: 3, operation: "addition", operands: [42, 36], observed_answer: "78",
-      observed_mark: "unmarked", topic_id: "A2", legibility: "clear" },
+      observed_mark: "uncertain", topic_id: "A2", legibility: "clear" },
     { ordinal: 4, kind: "compare_natural", left: 5000, right: 5000,
       observed_sign: null, sign_status: "blank", topic_id: "A9", observed_mark: "unmarked" },
   ];
@@ -77,8 +77,11 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await page.route(`**${parentPath}`, (route) => route.fulfill({ json: {
     document_id: documentId, status: "awaiting_review", photo_status: "awaiting_parent_review",
     elapsed_seconds: 4, estimated_seconds: 5, draft_revision: 1, receipt: null,
-    draft: { coverage: accounted ? "complete" : "incomplete", items: rows },
-    coverage_allows_confirmation: accounted, usable: [1, 3], conflicts: [1],
+    draft: {
+      schema_version: "vision-extraction.v3", coverage: "incomplete",
+      issues: [issue], items: rows,
+    },
+    coverage_allows_confirmation: issue !== "missing_item", usable: [1, 3], conflicts: [1],
   } }));
   await page.route(`**${parentPath}/confirm`, (route) => {
     expect(route.request().postDataJSON()).toEqual({ draft_revision: 1, excluded: [3] });
@@ -103,14 +106,23 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await expect(page.getByRole("alert")).toContainText("Take a new photo of the whole worksheet");
   await expect(confirm).toHaveCount(0);
 
-  accounted = true;
+  issue = "uncertain_mark";
   await page.reload();
   await page.getByRole("button", { name: "Worksheets" }).click();
+  await expect(page.getByRole("alert")).toContainText("Some worksheet marks are unclear.");
+  await expect(confirm).toBeVisible();
+
+  issue = "unsupported_layout";
+  await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await expect(page.getByRole("alert")).toContainText("are skipped and won’t be used for practice");
+  await expect(confirm).toBeVisible();
   const comparison = page.getByRole("listitem").filter({ hasText: "8.764 < 8.647" });
   await expect(comparison).toContainText("Marked correct on the worksheet.");
   await expect(comparison).toContainText("The mark disagrees with the math.");
   await expect(page.getByText("Unsupported task")).toBeVisible();
   await expect(page.getByText("No comparison sign written")).toBeVisible();
+  await expect(page.getByText("The worksheet mark is unclear.")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Exclude from practice" })).toHaveCount(2);
   await page.screenshot({ path: testInfo.outputPath("worksheet-mixed-review.png"), fullPage: true });
   await page.getByRole("listitem").filter({ hasText: "42 + 36 = 78" }).getByRole("checkbox").check();
@@ -136,7 +148,7 @@ test("a parent reopens a saved mixed worksheet and completed mixed session after
   const comparison = page.getByRole("listitem").filter({ hasText: "8.764 < 8.647" });
   await expect(comparison).toContainText("Marked correct on the worksheet.");
   const arithmetic = page.getByRole("listitem").filter({ hasText: "8 + 7 = 15" });
-  await expect(arithmetic).toContainText("No mark was found.");
+  await expect(arithmetic).toContainText("The worksheet mark is unclear.");
   await page.screenshot({ path: testInfo.outputPath("worksheet-saved-mixed.png"), fullPage: true });
 
   await page.getByRole("button", { name: "Practice history", exact: true }).click();

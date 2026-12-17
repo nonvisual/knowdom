@@ -32,6 +32,15 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
     uncertain: t(locale, "review.mark.uncertain"),
     unmarked: t(locale, "review.mark.unmarked"),
   };
+  function coverageWarning() {
+    const draft = document?.draft;
+    if (!document || draft?.coverage !== "incomplete") return null;
+    if (!document.coverage_allows_confirmation) return t(locale, "review.coverageUncertain");
+    if (draft.schema_version !== "vision-extraction.v3") return t(locale, "review.partial");
+    if (draft.issues.every((issue) => issue === "uncertain_mark")) return t(locale, "review.markAdvisory");
+    return t(locale, "review.rowsSkipped");
+  }
+  const warning = coverageWarning();
 
   if (confirmed) {
     return (
@@ -57,8 +66,7 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
         <>
           <strong className="worksheet-ready" role="status">{t(locale, "photo.ready")}</strong>
           <h2>{heading}</h2>
-          {document.draft.coverage === "incomplete" && <p role="alert">{document.coverage_allows_confirmation
-            ? t(locale, "review.partial") : t(locale, "review.coverageUncertain")}</p>}
+          {warning && <p role="alert">{warning}</p>}
           <ol className="worksheet-rows">
             {items.map((item, index) => <li key={index}>
               <strong>{calculation(item)}</strong>

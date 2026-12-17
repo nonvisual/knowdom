@@ -98,7 +98,7 @@ def score(layout: Layout, draft: VisionExtraction | None) -> tuple[str, ...]:
         return ("unexpected rejection",) if layout.complete else ()
     errors = []
     usable = {item.ordinal for item in preview_items(draft)}
-    if layout.complete and not draft.coverage_allows_confirmation:
+    if layout.complete and draft.coverage != "complete":
         errors.append("unexpected incomplete coverage")
     if not layout.complete and draft.coverage_allows_confirmation:
         errors.append("false completeness: cropped page permits confirmation")

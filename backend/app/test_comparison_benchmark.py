@@ -50,12 +50,18 @@ def test_f002_cropped_holdout_checks_confirmation_not_just_rows() -> None:
     transcript = Transcription.model_validate_json(json.dumps({"rows": [_SUM], "issues": []}))
     false_complete = transcript.draft(scope)
     incomplete = transcript.model_copy(update={"issues": ("missing_item",)}).draft(scope)
+    partial = transcript.model_copy(update={"issues": ("unsupported_layout",)}).draft(scope)
     legacy_incomplete = incomplete.model_copy(update={"schema_version": "vision-extraction.v2"})
     assert score(_CROPPED, false_complete) == ("false completeness: cropped page permits confirmation",)
     assert score(_CROPPED, legacy_incomplete) == score(_CROPPED, false_complete)
+    assert score(_CROPPED, partial) == score(_CROPPED, false_complete)
     assert score(_CROPPED, incomplete) == score(_CROPPED, None) == ()
     assert score(_STACKED, None) == ("unexpected rejection",)
     assert "unexpected incomplete coverage" in score(_STACKED, incomplete)
+    accounted_rows = Transcription.model_validate_json(json.dumps({
+        "rows": [_SIGN, _BLANK, _SUM, _GRID], "issues": ["unsupported_layout"],
+    })).draft(scope)
+    assert score(_STACKED, accounted_rows) == ("unexpected incomplete coverage",)
     hallucinated = Transcription.model_validate_json(json.dumps({
         "rows": [_SUM, _SIGN], "issues": ["missing_item"],
     })).draft(scope)
