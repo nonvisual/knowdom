@@ -27,24 +27,45 @@ def verify_exercises() -> None:
     )
 
 
+def timed_test_suite(
+    command: list[str], env: dict[str, str],
+) -> tuple[subprocess.CompletedProcess[bytes], float]:
+    start = monotonic()
+    result = subprocess.run(command, check=False, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return result, monotonic() - start
+
+
 def test(seed: int) -> None:
     if not 0 <= seed <= 2**31 - 1:
         raise ValueError("Property seed must be between 0 and 2147483647.")
     print(f"Property replay: knowdom check --seed {seed}", flush=True)
-    stages = (
-        [sys.executable, "-m", "tools.python_tests"],
-        [
+    suites = {
+        "unittest": [sys.executable, "-m", "tools.python_tests"],
+        "pytest": [
             sys.executable, "-m", "pytest", "backend", "-v", "-rP",
             "--hypothesis-profile=fast", f"--hypothesis-seed={seed}",
         ],
-        [
+        "Vitest": [
             "npm", "--prefix", "frontend", "test", "--",
             "--reporter=default", "--silent=false", "--no-color",
         ],
-    )
+    }
     env = {**os.environ, "KNOWDOM_PROPERTY_SEED": str(seed)}
-    results = [subprocess.run(stage, check=False, env=env) for stage in stages]
-    if any(result.returncode for result in results):
+    failed = False
+    with ThreadPoolExecutor(max_workers=len(suites)) as executor:
+        runs = {name: executor.submit(timed_test_suite, command, env) for name, command in suites.items()}
+        for name, run in runs.items():
+            try:
+                result, elapsed = run.result()
+            except OSError as error:
+                print(f"knowdom {name}: could not run test suite: {error}", flush=True)
+                failed = True
+                continue
+            sys.stdout.buffer.write(result.stdout)
+            sys.stdout.flush()
+            print(f"knowdom {name} duration: {elapsed:.2f} seconds (exit {result.returncode})", flush=True)
+            failed |= result.returncode != 0
+    if failed:
         raise RuntimeError("One or more test suites failed; see their output above.")
 
 
@@ -59,6 +80,7 @@ def check(seed: int) -> None:
             subprocess.run([sys.executable, "-m", "tools.backend_boundaries"], check=True)
             subprocess.run(["mypy", "backend", "tools"], check=True)
             frontend.result()
+        print(f"knowdom static checks duration: {monotonic() - start:.2f} seconds", flush=True)
         test(seed)
     finally:
         elapsed = monotonic() - start
