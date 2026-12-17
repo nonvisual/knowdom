@@ -16,3 +16,9 @@ eligible material to keep twelve exercises. Keep DEC-044's higher base rewards
 for fresh material (10 new, 7 mixed versus 5 review), bonuses and cap. The
 configuration should allow different reward rules later without changing
 earned rewards.
+
+Use the oldest eight pending pages first, covering each at least once.
+Carry excess pages forward untouched; Fresh remains available while pages
+are pending. Reinforcement requires proven prior use. Historical weaknesses
+are mistakes on previously practiced worksheets. Favor mistakes when filling
+missing slots, keeping every substitute within the mission's eligible pages.
