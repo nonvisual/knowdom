@@ -1,5 +1,7 @@
 import json
+from collections.abc import Sequence
 from pathlib import Path
+from subprocess import CompletedProcess
 from threading import Event
 from time import monotonic
 from unittest.mock import MagicMock
@@ -16,10 +18,12 @@ from app.services.adaptive_practice import (
     SetReview,
     adaptive_block,
 )
-from app.services.llm import ollama, teacher
+from app.services.llm import ollama, ollama_inventory, teacher
+from app.services.llm.configuration import configured_model_provider
 from app.services.llm.ollama_inventory import distinct_listeners
 from app.services.llm.provider import (
     ExtractionScope,
+    ModelProvider,
     ProviderUnavailable,
     SanitizedPage,
 )
@@ -35,9 +39,9 @@ _ROLES = {11435: "teacher", 11436: "generator", 11437: "reviewer"}
 _SCHEMAS = {schema.__name__: schema for schema in (Plan, HypothesisChoice, Drafts, Review, DivisionReview, SetReview)}
 
 
-def _inventory(pids: tuple[int, ...], reviewer: str = "ollama") -> str:
+def _inventory(pids: tuple[int | None, ...], reviewer: str = "ollama") -> str:
     return "".join(f"p{pid}\nc{reviewer if port == 11437 else 'ollama'}\nn127.0.0.1:{port}\n"
-                   for port, pid in zip(_PORTS, pids, strict=True))
+                   for port, pid in zip(_PORTS, pids, strict=True) if pid is not None)
 
 
 @pytest.mark.parametrize("negative", ["duplicate", "proxy", "unknown", "wildcard"])
@@ -65,6 +69,15 @@ class Wire:
         self.unblocked = Event()
         self.instances = (110, 111, 112, 113)
         self.digest = "a" * 64
+        self.offline: set[int] = set()
+        self.inventories: list[str] = []
+
+    def inventory(self, args: Sequence[str], **_kwargs: object) -> CompletedProcess[str]:
+        assert args[0] == "lsof"
+        sample = self.inventories.pop(0) if self.inventories else _inventory(tuple(
+            None if port in self.offline else pid for port, pid in zip(_PORTS, self.instances, strict=True)
+        ))
+        return CompletedProcess(args, 0, stdout=sample)
 
     def _record(self, method: str, path: str, body: bytes | None, headers: dict[str, str]) -> None:
         assert headers == {"Content-Type": "application/json"}
@@ -72,6 +85,7 @@ class Wire:
 
     def connection(self, host: str, port: int, *, timeout: float) -> MagicMock:
         assert host == "127.0.0.1" and timeout > 0
+        assert port not in self.offline
         self.port = port
         connection = MagicMock()
         connection.request.side_effect = self._record
@@ -141,7 +155,7 @@ class Wire:
 def wire(monkeypatch: pytest.MonkeyPatch) -> Wire:
     transport = Wire()
     monkeypatch.setattr(ollama, "HTTPConnection", transport.connection)
-    monkeypatch.setattr(teacher, "local_instances", lambda ports, budget: transport.instances)
+    monkeypatch.setattr(ollama_inventory, "run", transport.inventory)
     return transport
 
 
@@ -161,22 +175,70 @@ def test_f020_wire_routes_repair_without_sending_producer_context_to_reviewer(wi
     ) and "12R0" not in body["messages"][1]["content"] for body in reviewer)
 
 
-def test_f027_aliased_vision_listener_never_receives_the_trial_image(
-    wire: Wire, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def alias(ports: tuple[int, ...], timeout: float) -> tuple[int, ...]:
-        return distinct_listeners(_inventory((110, 111, 112, 110)), ports)
-
-    monkeypatch.setattr(ollama, "local_instances", alias)
-    adapter = ollama.OllamaVisionAdapter({
+def _trial_vision() -> ModelProvider:
+    return configured_model_provider("ollama", {
         "KNOWDOM_AI_TEACHER": "1", "KNOWDOM_SYNTHETIC_ONBOARDING": "1",
         "KNOWDOM_TEACHER_SYNTHETIC_FAMILY": "positive-fixture-scope",
     })
-    image = Path("docs/fixtures/m1-a4-single-error/worksheet.png").read_bytes()
-    with pytest.raises(ProviderUnavailable, match="independent"):
-        adapter.extract(SanitizedPage("image/png", image), received_sha256="b" * 64,
-                        scope=ExtractionScope("DE-BB", "taxonomy/v0.1", {}), repair=False)
+
+
+_PAGE = SanitizedPage("image/png", Path("docs/fixtures/m1-a4-single-error/worksheet.png").read_bytes())
+_SCOPE = ExtractionScope("DE-BB", "taxonomy/v0.1", {"A4": "Schriftliche Addition"})
+
+
+@pytest.mark.parametrize("port", list(_ROLES))
+def test_f027_practice_listener_absent_does_not_block_trial_vision(wire: Wire, port: int) -> None:
+    wire.offline.add(port)
+    draft = _trial_vision().vision_extractor(_PAGE, received_sha256="b" * 64, scope=_SCOPE)
+    assert len(draft.items) == 1
+    assert {port for port, _, _, _ in wire.requests} == {11434}
+    assert sum(path == "/api/chat" for _, _, path, _ in wire.requests) == 2
+    with pytest.raises(TeacherUnavailable, match="unavailable"):
+        LocalTeacher({}, monotonic).open().observed_bundle()
+
+
+def test_f027_trial_vision_survives_practice_listener_departure_and_return(wire: Wire) -> None:
+    wire.inventories = [
+        _inventory((110, 111, 112, 113)),
+        _inventory((110, 111, None, 113)),
+        _inventory((110, 111, 119, 113)),
+    ]
+    draft = _trial_vision().vision_extractor(_PAGE, received_sha256="b" * 64, scope=_SCOPE)
+    assert len(draft.items) == 1 and not wire.inventories
+    assert [port for port, _, path, _ in wire.requests if path == "/api/chat"] == [11434, 11434]
+
+
+@pytest.mark.parametrize("sample", [
+    _inventory((110, 111, None, 110)),
+    _inventory((None, 111, None, 113)),
+    _inventory((110, 111, None, 113)).replace("collama", "cproxy", 1),
+    _inventory((110, 111, None, 113)) + "p119\ncollama\nn*:11434\n",
+    _inventory((110, 111, None, 113), "proxy"),
+    _inventory((110, 111, None, None)) + "p119\ncollama\nn*:11437\n",
+])
+def test_f027_untrusted_vision_inventory_never_receives_trial_image(wire: Wire, sample: str) -> None:
+    wire.inventories = [sample]
+    with pytest.raises(ProviderUnavailable):
+        _trial_vision().vision_extractor(_PAGE, received_sha256="b" * 64, scope=_SCOPE)
     assert not wire.requests
+
+
+@pytest.mark.parametrize(("phase", "chat_count"), [("reread", 1), ("postflight", 2), ("weights", 2)])
+def test_f027_vision_drift_rejects_the_draft_during_practice_outage(
+    wire: Wire, phase: str, chat_count: int,
+) -> None:
+    healthy = _inventory((110, 111, None, 113))
+    changed = _inventory((119, 111, None, 113))
+    if phase == "weights":
+        wire.fault = "weights"
+    wire.inventories = {
+        "reread": [healthy, changed],
+        "postflight": [healthy, healthy, changed],
+        "weights": [healthy, healthy, healthy],
+    }[phase]
+    with pytest.raises(ollama.OllamaIdentityChanged):
+        _trial_vision().vision_extractor(_PAGE, received_sha256="b" * 64, scope=_SCOPE)
+    assert sum(path == "/api/chat" for _, _, path, _ in wire.requests) == chat_count
 
 
 @pytest.mark.parametrize("fault", ["missing", "oversized", "invalid", "weights", "listener"])

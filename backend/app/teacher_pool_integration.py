@@ -28,9 +28,10 @@ from app.migrations import migration_config
 from app.repeat_practice_integration import MISSIONS, _finish, _key, _prompt, _start
 from app.repositories import family_data, onboarding, teacher_pool
 from app.repositories.database import lock_migrations
+from app.services.extraction import synthetic_worker_provider
 from app.services.first_mission import FirstMission
 from app.services.generation.arithmetic import ArithmeticDraft
-from app.services.llm import ollama, teacher
+from app.services.llm import ollama, ollama_inventory
 from app.services.llm.provider import ModelProvider
 from app.services.llm.teacher import TeacherRun
 from app.services.parent_auth import provision_local_parent
@@ -86,8 +87,7 @@ def verify_teacher_pool_postgres(engine: Engine) -> None:
             config.setenv("KNOWDOM_TEACHER_LANGFUSE", "1")
             config.setenv("KNOWDOM_TEACHER_PREPARE", "1")
             config.setattr(ollama, "HTTPConnection", adapter.connection)
-            config.setattr(ollama, "local_instances", lambda ports, budget: adapter.instances)
-            config.setattr(teacher, "local_instances", lambda ports, budget: adapter.instances)
+            config.setattr(ollama_inventory, "run", adapter.inventory)
             app = create_app(auth_clock=clock)
             provider = ModelProvider(ollama.OllamaVisionAdapter({
                 "KNOWDOM_AI_TEACHER": "1", "KNOWDOM_SYNTHETIC_ONBOARDING": "1",
@@ -103,6 +103,52 @@ def verify_teacher_pool_postgres(engine: Engine) -> None:
         log.removeHandler(events)
         log.setLevel(previous_level)
     print("PASS: F-020 both choices through API, prepared hit/fallback, frozen restart, local exporter and pool lifecycle")
+    _verify_listener_outage(engine)
+
+
+def _verify_listener_outage(engine: Engine) -> None:
+    url = engine.url.render_as_string(hide_password=False)
+    email, password, pin = "teacher-outage@example.test", "synthetic-password", "2473"
+    family = provision_local_parent(url, email, password)
+
+    def clock() -> datetime:
+        return datetime.now(UTC)
+
+    wire = Wire()
+    wire.offline.add(11436)
+    with MonkeyPatch.context() as config:
+        config.setenv("KNOWDOM_DATABASE_URL", url)
+        config.setenv("KNOWDOM_PARENT_AUTH_KEY", "d" * 64)
+        config.setenv("KNOWDOM_SYNTHETIC_ONBOARDING", "1")
+        config.setenv("KNOWDOM_AI_TEACHER", "1")
+        config.setenv("KNOWDOM_TEACHER_SYNTHETIC_FAMILY", str(family))
+        config.setenv("KNOWDOM_VISION_PROVIDER", "ollama")
+        config.delenv("KNOWDOM_TEACHER_PREPARE", raising=False)
+        config.setattr(ollama, "HTTPConnection", wire.connection)
+        config.setattr(ollama_inventory, "run", wire.inventory)
+        provider = synthetic_worker_provider()
+        assert provider is not None
+        app = create_app(auth_clock=clock)
+        with TestClient(app) as parent, TestClient(app, base_url=COOKIE_ORIGIN) as tablet:
+            owner, kid = _onboard(parent, email, password, pin)
+            assert _pair(tablet, _code(parent, owner)) == 204 and _unlock(tablet, pin) == 200
+            receipt, _ = confirm_sheet(engine, clock, parent, owner, family, kid, provider, (81, 82, 83))
+            assert [port for port, _, path, _ in wire.requests if path == "/api/chat"] == [11434, 11434]
+            key = _key()
+            fallback = _start(tablet, key, 201, "fresh")
+            assert fallback.source_receipt_id == UUID(receipt) and _chats(wire) == 0
+            frozen = _frozen(engine, fallback, model=False)
+            wire.offline.clear()
+            assert _start(tablet, key, 200, "fresh") == fallback
+            assert _frozen(engine, fallback, model=False) == frozen and _chats(wire) == 0
+            _finish(tablet, fallback)
+            recovered = _start(tablet, _key(), 201, "reinforcement")
+            _frozen(engine, recovered, model=True)
+            assert {port for port, _, path, _ in wire.requests if path == "/api/chat"} == {11434, 11435, 11436, 11437}
+            assert _frozen(engine, fallback, model=False) == frozen
+    with engine.begin() as connection:
+        family_data.erase(connection, family)
+    print("PASS: F-027/F-020 fresh upload during a missing generator listener, verified fallback and recovered practice")
 
 
 def _verify_route(

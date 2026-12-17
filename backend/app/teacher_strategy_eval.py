@@ -55,7 +55,7 @@ _CASES = (
 
 
 def _score(
-    items: tuple[tuple[UUID, ArithmeticDraft], ...], target: Target, focus: Focus | None,
+    items: tuple[tuple[UUID, ArithmeticDraft], ...], target: Target, *, abstained: bool,
 ) -> dict[str, bool | int]:
     drafts = tuple(draft for _, draft in items)
     contrast = any(
@@ -68,7 +68,6 @@ def _score(
         and skill(right) == "exact" and right.operands[1] == _FACTOR
         for left, right in combinations(drafts, 2)
     )
-    abstained = focus is None
     return {
         "target_met": {"remainder": contrast, "factor": prerequisite, "neutral": abstained}[target],
         "contrast": contrast, "prerequisite": prerequisite, "abstained": abstained,
@@ -78,9 +77,9 @@ def _score(
     }
 
 
-def _planned_target(slots: tuple[Pattern, ...], target: Target, focus: Focus | None) -> bool:
+def _planned_target(slots: tuple[Pattern, ...], target: Target, focus: Focus | None, *, abstained: bool) -> bool:
     if target == "neutral":
-        return focus is None
+        return abstained
     expected = "remainder" if target == "remainder" else "multiplication"
     if focus is None or focus[0] != expected:
         return False
@@ -96,12 +95,12 @@ def strategy_eval() -> None:
         planning = teacher.open()
         evidence = build_evidence(_SOURCE, _DAY, (), (), case.attempts, baseline)
         try:
-            proposal, focus = _choose_slots(planning, _SOURCE, evidence, baseline)
+            proposal, focus, abstained = _choose_slots(planning, _SOURCE, evidence, baseline)
             print(json.dumps({
                 "suite": "local-strategy-eval.v1", "case": case.name, "arm": "teacher-only",
                 "focus": focus, "manifest": planning.provenance,
-                "planned_target_met": _planned_target(tuple(proposal), case.target, focus),
-                "abstained": focus is None,
+                "planned_target_met": _planned_target(tuple(proposal), case.target, focus, abstained=abstained),
+                "abstained": abstained,
                 "new_page_covered": any(item.receipt == _SOURCE.pages[0].receipt_id for item in proposal),
             }, sort_keys=True), flush=True)
         except TeacherUnavailable as error:
@@ -112,6 +111,7 @@ def strategy_eval() -> None:
             run = teacher.open()
             fallback = None
             focus = None
+            abstained = False
             if arm == "fixed-templates":
                 items, plan = baseline, "baseline"
             else:
@@ -119,11 +119,12 @@ def strategy_eval() -> None:
                                        fixed_plan=arm == "fixed-model")
                 items, plan = batch.items, batch.origin
                 fallback, focus = batch.fallback, batch.focus
+                abstained = batch.evaluated_abstention
             model_items = sum(item.verified.template_version.startswith("llm.v1.") for item in items)
             print(json.dumps({
                 "suite": "local-strategy-eval.v1", "case": case.name, "arm": arm, "plan": plan,
                 "model_items": model_items, "manifest": run.provenance if model_items else None, "fallback": fallback,
                 "focus": focus,
                 "duration_ms": int((monotonic() - started) * 1000),
-                **_score(tuple((item.receipt, item.verified.draft) for item in items), case.target, focus),
+                **_score(tuple((item.receipt, item.verified.draft) for item in items), case.target, abstained=abstained),
             }, sort_keys=True), flush=True)

@@ -1,20 +1,26 @@
-import subprocess
+from subprocess import DEVNULL, PIPE, SubprocessError, run
 
 from app.services.llm.provider import ProviderUnavailable
 
 
-def local_instances(ports: tuple[int, ...], timeout: float) -> tuple[int, ...]:
+def local_instances(
+    ports: tuple[int, ...], timeout: float, *, allow_missing: tuple[int, ...] = (),
+) -> tuple[int, ...]:
     try:
-        inventory = subprocess.run(
+        inventory = run(
             ["lsof", "-nP", "+c", "0", "-iTCP", "-sTCP:LISTEN", "-Fpcn"],
-            check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout, text=True,
+            check=True, stdout=PIPE, stderr=DEVNULL, timeout=timeout, text=True,
         ).stdout
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, SubprocessError):
         raise ProviderUnavailable("Cannot verify direct local Ollama listeners.") from None
-    return distinct_listeners(inventory, ports)
+    return distinct_listeners(inventory, ports, allow_missing=allow_missing)
 
 
-def distinct_listeners(inventory: str, ports: tuple[int, ...]) -> tuple[int, ...]:
+def distinct_listeners(
+    inventory: str, ports: tuple[int, ...], *, allow_missing: tuple[int, ...] = (),
+) -> tuple[int, ...]:
+    if len(set(ports)) != len(ports):
+        raise ProviderUnavailable("Ollama roles do not have independent local listeners.")
     listeners: dict[str, set[tuple[int, str]]] = {}
     pid = 0
     command = ""
@@ -29,6 +35,8 @@ def distinct_listeners(inventory: str, ports: tuple[int, ...]) -> tuple[int, ...
     result: list[int] = []
     for port in ports:
         owners = listeners.get(f"127.0.0.1:{port}", set())
+        if not owners and port in allow_missing and not any(endpoint.endswith(f":{port}") for endpoint in listeners):
+            continue
         if len(owners) != 1 or f"*:{port}" in listeners:
             raise ProviderUnavailable("Cannot verify direct local Ollama listeners.")
         pid, command = next(iter(owners))

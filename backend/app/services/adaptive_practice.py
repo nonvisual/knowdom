@@ -1,6 +1,6 @@
 import json
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from hashlib import sha256
 from typing import Annotated, Literal, Protocol, TypeVar
@@ -42,6 +42,7 @@ class PracticeBatch:
     fallback: str | None = None
     slots: tuple[Pattern, ...] = ()
     focus: Focus | None = None
+    evaluated_abstention: bool = field(default=False, compare=False)
 
 
 class Run(Protocol):
@@ -336,10 +337,10 @@ def _generate(
                  for item in ordered)
 
 
-def _choose_focus(run: Run, evidence: Evidence) -> Focus | None:
+def _choose_focus(run: Run, evidence: Evidence) -> tuple[Focus | None, bool]:
     candidates = hypotheses(evidence)
     if not candidates:
-        return None
+        return None, True
     try:
         proposal = run.ask("teacher", HYPOTHESIS_PROMPT, json.dumps({
             "observations": evidence.observations,
@@ -347,15 +348,15 @@ def _choose_focus(run: Run, evidence: Evidence) -> Focus | None:
                         for i, candidate in enumerate(candidates)],
         }), HypothesisChoice)
         if proposal.option == -1:
-            return None
+            return None, True
         if not 0 <= proposal.option < len(candidates):
             raise TeacherUnavailable("unsupported_hypothesis")
-        return candidates[proposal.option].focus
+        return candidates[proposal.option].focus, False
     except TeacherUnavailable as error:
         if str(error) not in ("unsupported_hypothesis", "invalid_response"):
             raise
         run.event("hypotheses", "rejected", reason=str(error))
-        return None
+        return None, False
 
 
 def _matching_factor(draft: ArithmeticDraft, factors: tuple[int, ...]) -> int | None:
@@ -366,7 +367,7 @@ def _matching_factor(draft: ArithmeticDraft, factors: tuple[int, ...]) -> int | 
 
 def _choose_slots(
     run: Run, source: MissionSource, evidence: Evidence, baseline: tuple[PlannedExercise, ...],
-) -> tuple[list[Pattern], Focus | None]:
+) -> tuple[list[Pattern], Focus | None, bool]:
     pages = list(dict.fromkeys(pattern.receipt for pattern in evidence.patterns))
     options = [{
         "index": i, "page": pages.index(pattern.receipt), "topic": pattern.draft.topic_id,
@@ -374,8 +375,9 @@ def _choose_slots(
         "place_value": place_value(pattern.draft),
     } for i, pattern in enumerate(evidence.patterns)]
     counts = Counter((name, feature) for name, feature, _ in evidence.observations)
-    focus = _choose_focus(run, evidence)
-    run.event("hypotheses", "accepted" if focus else "abstained")
+    focus, abstained = _choose_focus(run, evidence)
+    if focus is not None or abstained:
+        run.event("hypotheses", "accepted" if focus is not None else "abstained")
     catalog = load_taxonomy(source.curriculum_id, source.taxonomy_version)
     prereqs = {topic.id: topic.prereqs for topic in catalog.topics}
     required = set(evidence.required)
@@ -402,7 +404,7 @@ def _choose_slots(
         if focus is not None:
             raise TeacherUnavailable("missing_probe") from None
         raise
-    return progression(slots, prereqs, focus), focus
+    return progression(slots, prereqs, focus), focus, abstained
 
 
 def _probe_slots(evidence: Evidence, focus: Focus) -> tuple[int, int] | None:
@@ -428,10 +430,11 @@ def adaptive_block(
         slots = [Pattern(item.receipt, item.reference or item.verified.draft, item.pool) for item in baseline]
         origin: PlanOrigin = "baseline"
         focus = None
+        abstained = False
         fallback = None
         if not fixed_plan:
             try:
-                slots, focus = _choose_slots(run, source, evidence, baseline)
+                slots, focus, abstained = _choose_slots(run, source, evidence, baseline)
             except TeacherUnavailable as error:
                 if str(error) in ("missing_probe", "identity_changed", "deadline"):
                     raise
@@ -448,4 +451,4 @@ def adaptive_block(
         run.event("prepare", "fallback", reason="invalid_candidate", template_items=len(baseline))
         return PracticeBatch(baseline, "baseline", "invalid_candidate")
     run.event("prepare", "accepted", model_items=len(result), plan_origin=origin, manifest=run.provenance)
-    return PracticeBatch(result, origin, fallback, tuple(slots), focus)
+    return PracticeBatch(result, origin, fallback, tuple(slots), focus, abstained)

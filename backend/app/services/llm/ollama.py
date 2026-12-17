@@ -169,10 +169,13 @@ class OllamaVisionAdapter(LocalOllama):
     def __init__(self, env: Mapping[str, str]) -> None:
         super().__init__(env)
         self._teacher_ports = (
-            (self.port, *(client.port for client in practice_clients(env).values()))
+            tuple(client.port for client in practice_clients(env).values())
             if env.get("KNOWDOM_AI_TEACHER") == env.get("KNOWDOM_SYNTHETIC_ONBOARDING") == "1"
             and env.get("KNOWDOM_TEACHER_SYNTHETIC_FAMILY") else ()
         )
+
+    def _vision_instance(self) -> int:
+        return local_instances((self.port, *self._teacher_ports), 5, allow_missing=self._teacher_ports)[0]
 
     def extract(
         self,
@@ -187,7 +190,7 @@ class OllamaVisionAdapter(LocalOllama):
                 image.verify()
         except (OSError, ValueError, Image.DecompressionBombError) as error:
             raise UnsupportedFixture("Expected a sanitized worksheet image.") from error
-        instances = local_instances(self._teacher_ports, 5) if self._teacher_ports else ()
+        instance = self._vision_instance() if self._teacher_ports else None
         identity = self.identity()
         instructions = _INSTRUCTIONS
         if repair:
@@ -195,7 +198,7 @@ class OllamaVisionAdapter(LocalOllama):
         try:
             rows = self._transcribe(page, identity, instructions, "Read the visible arithmetic calculations and marks.")
             if rows.rows:
-                if self._teacher_ports and local_instances(self._teacher_ports, 5) != instances:
+                if instance is not None and self._vision_instance() != instance:
                     raise OllamaIdentityChanged("The vision listener changed before the reread.")
                 reread = self._transcribe(
                     page, identity, f"{_VISIBLE_OPERATORS} {_INSTRUCTIONS}",
@@ -214,8 +217,7 @@ class OllamaVisionAdapter(LocalOllama):
                 rows = rows.model_copy(update={"rows": tuple(supported), "issues": tuple(issues)})
             if not rows.rows:
                 raise UnsupportedFixture("No attempted arithmetic found on the uploaded page.")
-            if self._teacher_ports and (local_instances(self._teacher_ports, 5) != instances
-                                        or self.identity() != identity):
+            if instance is not None and (self._vision_instance() != instance or self.identity() != identity):
                 raise OllamaIdentityChanged("The vision instance changed during transcription.")
             return rows.draft(scope).model_dump_json().encode()
         except ValueError:
