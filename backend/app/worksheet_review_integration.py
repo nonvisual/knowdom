@@ -331,10 +331,20 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                 params = prompt["parameters"]
                 answer = answer_for(params["operation"], tuple(params["operands"]))
                 endpoint = f"{root}/exercises/{prompt['exercise_id']}/attempts"
+                if params["operation"] == "division":
+                    rejected = tablet.post(endpoint, headers={**GUARD, "Idempotency-Key": str(uuid4())},
+                                           json={"phase": 1, "answer": "8R"})
+                    assert rejected.json() == {"code": "invalid_answer"}
                 for phase in range(1, 3 if index == 11 else 2):
-                    submitted = tablet.post(endpoint, headers={**GUARD, "Idempotency-Key": str(uuid4())},
+                    attempt_key = str(uuid4())
+                    submitted = tablet.post(endpoint, headers={**GUARD, "Idempotency-Key": attempt_key},
                                             json={"phase": phase, "answer": "0R0" if index == 11 else answer})
+                    assert submitted.status_code == 201
                     assert submitted.json()["verdict"] == ("incorrect" if index == 11 else "correct")
+                    if index == 11:
+                        replayed = tablet.post(endpoint, headers={**GUARD, "Idempotency-Key": attempt_key},
+                                               json={"phase": phase, "answer": "00"})
+                        assert replayed.status_code == 200 and replayed.json() == submitted.json()
             for page in (mixed_path, unrelated_path):
                 assert client.get(f"{page}/result", headers=fresh_owner).json()["mission_id"] == today["mission_id"]
             exported = client.post(EXPORT, headers=fresh_owner, json={"password": password}).json()

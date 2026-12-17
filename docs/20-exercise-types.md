@@ -191,13 +191,20 @@ misclassified as supported even when the page is marked incomplete.
 
 ## Rollout
 
-The first refactor should be a separate change based on the local AI-teacher
-baseline. Start at the boundary shared by worksheet confirmation, verified
-mission publication and attempt replay. Route legacy arithmetic through the
-proposed typed contract while retaining its current API and stored formats.
-Keep Fresh and Reinforcement recipes, fallback behavior, grading and
-dispute replay identical. Prove this with existing receipts and frozen
-exercises as well as a fresh worksheet-to-mission run.
+The #149 legacy slice binds the existing typed arithmetic draft to the
+internal `arithmetic` v1 contract. Template, model-drafted and prepared
+practice use its SymPy publication gate. Worksheet preview and confirmation
+use its separate review path: they compare the normalized observation with
+an independently derived answer without adopting practice publication bounds.
+Attempts and disputes use the same frozen rule bindings: submissions
+normalize raw input, disputes grade the stored canonical answer against the
+saved key, and submission retries return the stored verdict. This changes
+neither the API nor the stored shapes. Receipt objects and lists, prepared
+drafts, and the existing answer-rule versions remain readable.
+
+The catalog for multiple families, versioned grade profiles, and tagged
+public and stored exercise variants are still future work. The initial
+binding needs no curriculum, storage or UI migration.
 
 Use the comparison slice to introduce the first new tagged exercise format.
 Only generalize the planner and runner interfaces where that slice needs

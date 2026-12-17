@@ -30,6 +30,15 @@ def verify_verdict_reports(
     with engine.begin() as connection:
         connection.execute(exercises.update().where(exercises.c.id == UUID(first_exercise)).values(answer_key="0"))
 
+    retry_key = str(uuid4())
+    for equivalent in ("0,00", "000"):
+        retry = tablet.post(
+            f"/api/v1/kid/missions/{mission}/exercises/{first_exercise}/attempts",
+            headers={**GUARD, "Idempotency-Key": retry_key}, json={"phase": 1, "answer": equivalent},
+        )
+        assert retry.status_code == 200 and retry.json()["attempt_id"] == first
+        assert retry.json()["verdict"] == "incorrect"
+
     filed = report(first, "answer")
     assert filed.status_code == 201 and filed.headers["cache-control"] == "no-store"
     assert report(second, "wording").status_code == 201
@@ -41,5 +50,6 @@ def verify_verdict_reports(
     with engine.connect() as connection:
         feedback = exercise_feedback(connection)
     assert len(feedback) == 4
-    assert any(filed.json()["dispute_id"] in report_json for report_json in feedback)
+    assert any(filed.json()["dispute_id"] in report_json and "maintainer_review" in report_json
+               for report_json in feedback)
     print("PASS: F-014 scoped exercise feedback, fourth report and deduplicated retry")

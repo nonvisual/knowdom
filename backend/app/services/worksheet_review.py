@@ -7,8 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import Connection
 
-from app.core.arithmetic import Layout, Operation, answer_for, topic_for
-from app.core.numeric_grading import division_answer
+from app.core.arithmetic import Layout, Operation, topic_for
 from app.core.progress import Language, Progress, ProgressArchive
 from app.determinism import Clock
 from app.repositories import (
@@ -20,8 +19,10 @@ from app.repositories import (
 from app.repositories.database import make_engine
 from app.repositories.economy import BERLIN
 from app.repositories.worksheet_review import StoredReceipt, Worksheet
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.schemas import ExtractedItem, VisionExtraction
 from app.services.parent_auth import Principal
+from app.services.verification.arithmetic import LEGACY_ARITHMETIC
 
 ReviewFailure = Literal[
     "not_found", "idempotency_conflict", "draft_not_confirmable", "stale_draft",
@@ -171,15 +172,14 @@ def reviewed_item(item: ExtractedItem) -> ConfirmedItem | None:
     if (item.topic_id != topic or item.observed_answer is None
             or item.observed_mark == "uncertain" or item.legibility != "clear"):
         return None
-    answer = (division_answer(item.observed_answer) if item.operation == "division"
-              else str(int(item.observed_answer)))
-    expected = answer_for(item.operation, item.operands)
-    if item.operation != "division" and not 0 <= int(expected) <= 100000 and topic != "A4":
+    draft = ArithmeticDraft(topic_id=topic, layout=item.layout, operation=item.operation, operands=item.operands)
+    review = LEGACY_ARITHMETIC.review(draft, item.observed_answer)
+    if review is None:
         return None
     return ConfirmedItem(
         ordinal=item.ordinal, topic_id=topic, layout=item.layout, operation=item.operation,
-        operands=item.operands, answer=answer, observed_mark=item.observed_mark,
-        verdict="correct" if answer == expected else "incorrect",
+        operands=item.operands, answer=review.observed_answer, observed_mark=item.observed_mark,
+        verdict=review.verdict,
     )
 
 

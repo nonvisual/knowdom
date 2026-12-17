@@ -1,8 +1,13 @@
+from json import dumps
+
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from app.core.disputes import Reason, classify
 from app.core.numeric_grading import NUMERIC_INTEGER_RULE, Verdict
+from app.repositories.verdict_disputes import ReportableAttempt
+from app.services.verdict_disputes import replay
 
 
 @given(st.integers(1, 100000), st.integers(-100000, 100000), st.booleans(), st.booleans())
@@ -26,3 +31,31 @@ def test_pbt_018_unsupported_or_suspect_rules_go_to_maintainer() -> None:
     assert classify(
         "rule", "incorrect", "2", "2", NUMERIC_INTEGER_RULE, "value_equivalent", (),
     ) == "maintainer_review"
+
+
+@pytest.mark.parametrize(("version", "mode", "key", "answer", "units", "eligible"), [
+    ("numeric-integer.v1", "value_equivalent", "1234", "1234", [], True),
+    ("numeric-integer.v1", "value_equivalent", "1234", "1.234", [], False),
+    ("numeric-integer.v1", "value_equivalent", "1234", "123401/100", [], False),
+    ("quotient-remainder.v1", "exact_form", "8R0", "8R0", [], True),
+    ("quotient-remainder.v1", "exact_form", "8R2", "8R2", [], True),
+    ("quotient-remainder.v1", "exact_form", "8R2", "8R0", [], False),
+    ("quotient-remainder.v1", "exact_form", "8R2", "8R", [], False),
+    ("quotient-remainder.v2", "exact_form", "8R2", "8R2", [], False),
+    ("quotient-remainder.v1", "value_equivalent", "8R2", "8R2", [], False),
+    ("numeric-integer.v1", "exact_form", "1234", "1234", [], False),
+    ("numeric-integer.v1", "value_equivalent", "1234", "1234", ["cm"], False),
+])
+def test_f028_replay_from_original_exercise_snapshot(
+    version: str, mode: str, key: str, answer: str, units: list[str], eligible: bool,
+) -> None:
+    # The repository saved to_jsonb(e), including provenance fields that are not grading inputs.
+    snapshot = dumps({
+        "answer_key": key, "rule_version": version, "template_version": "mixed-arithmetic.v1",
+        "verifier_version": "exact-arithmetic.v2", "acceptance": {
+            "zahlraum": 100000, "term_operands": {"min": 2, "max": 2}, "digits": {"min": 1, "max": 5},
+            "acceptance_mode": mode, "units": units,
+        },
+    })
+    attempt = ReportableAttempt(answer, "incorrect", snapshot, None)
+    assert replay(attempt, "answer") == ("eligible_for_remediation" if eligible else "maintainer_review")

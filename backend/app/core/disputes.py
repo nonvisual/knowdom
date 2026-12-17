@@ -1,13 +1,6 @@
-from fractions import Fraction
 from typing import Literal
 
-from app.core.numeric_grading import (
-    DIVISION_RULE,
-    NUMERIC_INTEGER_RULE,
-    Verdict,
-    grade_division,
-    grade_integer,
-)
+from app.core.numeric_grading import Verdict, frozen_numeric_rule
 
 Reason = Literal["answer", "wording", "rule"]
 Disposition = Literal["maintainer_review", "eligible_for_remediation"]
@@ -19,15 +12,11 @@ def classify(
 ) -> Disposition:
     if reason != "answer" or verdict != "incorrect":
         return "maintainer_review"
-    if units:
+    rule = frozen_numeric_rule(rule_version)
+    if rule is None or not rule.supports(acceptance_mode, units):
         return "maintainer_review"
     try:
-        if rule_version == DIVISION_RULE and acceptance_mode == "exact_form":
-            accepted = grade_division(answer, key) == "correct"
-        elif rule_version == NUMERIC_INTEGER_RULE and acceptance_mode == "value_equivalent":
-            accepted = grade_integer(Fraction(answer), key) == "correct"
-        else:
-            return "maintainer_review"
+        accepted = rule.grade_canonical(answer, key) == "correct"
     except (ValueError, ZeroDivisionError):
         return "maintainer_review"
     return "eligible_for_remediation" if accepted else "maintainer_review"

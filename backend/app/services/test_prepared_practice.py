@@ -1,17 +1,20 @@
 import json
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
+from hashlib import sha256
 from uuid import UUID
 
 import pytest
 
-from app.core.practice import DailyReview
+from app.core.practice import DailyReview, MissionType, Pool
+from app.repositories.first_mission import MissionSource, SourcePage
 from app.services.adaptive_practice import adaptive_block
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.practice_plan import plan_block
 from app.services.prepared_practice import PreparedBatch, _binding, encode, reverify
 from app.services.teacher_evidence import build_evidence
 from app.services.test_practice_objectives import MIXED
+from app.services.worksheet_review import receipt_items
 from app.teacher_benchmark import DAY, KID, SOURCE
 from app.teacher_test_adapter import TITLE, FixtureTeacher
 
@@ -64,3 +67,63 @@ def test_f020_prepared_read_rechecks_actual_ordered_plan_and_current_evidence(da
     else:
         with pytest.raises(ValueError):
             reverify(json.dumps(payload), source, baseline, evidence, context, TITLE)
+
+
+_RECEIPT = UUID(int=149)
+_MANIFEST = "llm.v1.0123456789abcdef0123"
+_OBJECT = '{"operands":[27,38],"answer":"64","observed_mark":"correct","verdict":"incorrect"}'
+_LIST = """[{"ordinal":1,"page":1,"layout":"inline","operation":"division","topic_id":"A3",
+             "operands":[58,7],"answer":"8R1","observed_mark":"correct","verdict":"incorrect"}]"""
+
+
+@pytest.mark.parametrize(("recipe", "used", "pool"), [
+    ("fresh", False, "new_mistakes"),
+    ("reinforcement", True, "used_mistakes"),
+])
+@pytest.mark.parametrize("operation", ["addition", "division"])
+def test_f020_legacy_receipt_and_prepared_publication(
+    recipe: MissionType, used: bool, pool: Pool, operation: str,
+) -> None:
+    raw = _OBJECT if operation == "addition" else _LIST
+    item, = receipt_items(raw)
+    assert (item.operation, item.answer, item.verdict) == (
+        operation, "64" if operation == "addition" else "8R1", "incorrect",
+    )
+    source = MissionSource("DE-BB", "taxonomy/v0.1", (SourcePage(_RECEIPT, raw, used),))
+    day = date(2026, 12, 17)
+    baseline = plan_block(source, UUID(int=1), day, 1, mission_type=recipe)
+    assert {(slot.receipt, slot.pool, slot.verified.draft.operation) for slot in baseline} == {
+        (_RECEIPT, pool, operation),
+    }
+    evidence = build_evidence(source, day, (), (), (), baseline)
+
+    def row(pair: tuple[int, ...]) -> dict[str, object]:
+        return {"receipt": str(_RECEIPT), "pool": pool, "draft": {
+            "operation": operation, "layout": item.layout, "topic_id": item.topic_id, "operands": pair,
+        }}
+
+    def legacy_payload(pairs: list[tuple[int, int]]) -> str:
+        batch = {
+            "origin": "adaptive", "manifest": _MANIFEST, "focus": None,
+            "slots": [row(item.operands)] * 12, "items": [row(pair) for pair in pairs],
+        }
+        canonical = json.dumps(batch, sort_keys=True, separators=(",", ":"))
+        binding = sha256(f"{CONTEXT}:{canonical}".encode()).hexdigest()
+        return json.dumps({**batch, "binding": binding})
+
+    if operation == "addition":
+        operands = [(27, i) for i in (*range(13, 19), *range(23, 29))]
+    else:
+        operands = [(7 * i + 3, 7) for i in range(2, 14)]
+    payload = legacy_payload(operands)
+    prepared = reverify(payload, source, baseline, evidence, CONTEXT, _MANIFEST)
+    assert prepared.origin == "adaptive" and len(prepared.items) == 12
+    expected: list[str | int] = [a + b if operation == "addition" else f"{a // b}R3" for a, b in operands]
+    assert [slot.verified.answer for slot in prepared.items] == expected
+    assert all(slot.verified.template_version == _MANIFEST for slot in prepared.items)
+    assert all(slot.verified.verifier_version == "exact-arithmetic.v2" for slot in prepared.items)
+    assert json.loads(encode(prepared, _MANIFEST, CONTEXT)) == json.loads(payload)
+    if operation == "addition":
+        invalid = legacy_payload([(80000, 30000), *operands[1:]])
+        with pytest.raises(ValueError, match="Result outside template bounds."):
+            reverify(invalid, source, baseline, evidence, CONTEXT, _MANIFEST)
