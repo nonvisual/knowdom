@@ -21,6 +21,7 @@ _SUM = {
 _GRID = {"kind": "excluded", "reason": "unsupported_layout"}
 _STACKED = next(layout for layout in _LAYOUTS if layout.name == "stacked-sections")
 _CROPPED = next(layout for layout in _LAYOUTS if not layout.complete)
+_MARKED = next(layout for layout in _LAYOUTS if layout.name == "mixed-conflicting-tick")
 
 
 @mark.parametrize(("rows", "row_errors"), [
@@ -59,3 +60,19 @@ def test_f002_cropped_holdout_checks_confirmation_not_just_rows() -> None:
         "rows": [_SUM, _SIGN], "issues": ["missing_item"],
     })).draft(scope)
     assert score(_CROPPED, hallucinated)[0].startswith("row 2:")
+
+
+@mark.parametrize(("sign", "teacher_mark", "passes"), [
+    ("<", "correct", True),
+    (">", "correct", False),
+    ("<", "unmarked", False),
+    ("<", "incorrect", False),
+])
+def test_f002_marked_holdout_scores_written_sign_and_tick_independently(
+    sign: str, teacher_mark: str, passes: bool,
+) -> None:
+    scope = extraction_scope("DE-BB", "taxonomy/v0.1")
+    marked = {**_SIGN, "left": "8.764", "right": "8.647", "observed_sign": sign, "mark": teacher_mark}
+    draft = Transcription.model_validate_json(json.dumps({"rows": [marked, _SUM], "issues": []})).draft(scope)
+    errors = score(_MARKED, draft)
+    assert tuple(error.split(":")[0] for error in errors) == (() if passes else ("row 1",))

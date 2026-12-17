@@ -1,4 +1,5 @@
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from secrets import token_hex, token_urlsafe
 from uuid import UUID, uuid4
@@ -6,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from pytest import MonkeyPatch
-from sqlalchemy import Engine, column, select, table
+from sqlalchemy import Engine, column, select, table, update
 
 from app.api import create_app
 from app.core.arithmetic import answer_for
@@ -38,9 +39,16 @@ def _key() -> dict[str, str]:
     return {"Idempotency-Key": str(uuid4())}
 
 
+@dataclass(frozen=True)
+class RetryEvidence:
+    wrong_sign_dispute: UUID
+    second_attempt: UUID
+    correct_sign: str
+
+
 def _retry(
     tablet: TestClient, restarted: TestClient, mission: str, exercise: UUID, expected: str,
-) -> UUID:
+) -> RetryEvidence:
     root = f"{MISSIONS}/{mission}"
     progress = f"{root}/progress"
     endpoint = f"{root}/exercises/{exercise}/attempts"
@@ -80,12 +88,12 @@ def _retry(
     assert response.status_code == 201
     replayed = restarted.post(f"{root}/attempts/{saved['attempt_id']}/dispute", headers=GUARD, json={"reason": "rule"})
     assert replayed.status_code == 200 and replayed.json() == response.json()
-    return UUID(response.json()["dispute_id"])
+    return RetryEvidence(UUID(response.json()["dispute_id"]), UUID(revealed["attempt_id"]), expected)
 
 
 def _finish(
     tablet: TestClient, restarted: TestClient, mission: str, retry: bool,
-) -> tuple[set[tuple[str, tuple[int, ...]]], UUID | None]:
+) -> tuple[set[tuple[str, tuple[int, ...]]], RetryEvidence | None]:
     seen: set[tuple[str, tuple[int, ...]]] = set()
     dispute = None
     for index in range(12):
@@ -125,6 +133,7 @@ def verify_comparison_practice(engine: Engine) -> None:
         _verify(engine, mixed)
     print("PASS: #152 mixed and comparison-only Fresh/Reinforcement, frozen retry, review and one reward per mission")
     print("PASS: #152 current readers reopened v3 drafts, tagged receipts and completed history after app shutdown")
+    print("PASS: #152 persisted rejection of the correct sign is eligible for remediation under the frozen rule")
 
 
 def comparison_history_fixture(url: str) -> tuple[str, str]:
@@ -144,7 +153,8 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
     family = provision_local_parent(url, email, password)
     extraction = PhotoExtraction(engine, lambda: now)
     scope = extraction_scope("DE-BB", "taxonomy/v0.1")
-    rows = [SIGN, GRID, ZERO_DIVISOR, SUM] if mixed else [SIGN]
+    grouped_sign = {**SIGN, "left": "8.764", "right": "8.647"}
+    rows = [grouped_sign, GRID, ZERO_DIVISOR, SUM] if mixed else [grouped_sign]
     with MonkeyPatch.context() as settings:
         settings.setenv("KNOWDOM_DATABASE_URL", url)
         settings.setenv("KNOWDOM_PARENT_AUTH_KEY", token_hex(32))
@@ -227,6 +237,8 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
                     assert missed["answers"] == ["?", "?"] and missed["solution"] in ("<", "=", ">")
                     _assert_scheduled(engine, kid)
                     if not browser:
+                        if not mixed:
+                            _assert_replay_of_rejected_correct_sign(engine, restarted, mission["mission_id"], dispute)
                         now += timedelta(days=1)
         if mixed:
             with TestClient(create_app(auth_clock=lambda: draft_time)) as recovered:
@@ -249,7 +261,7 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
     return email, password
 
 
-def _assert_frozen(engine: Engine, mission: str, receipt: str, dispute: UUID | None) -> None:
+def _assert_frozen(engine: Engine, mission: str, receipt: str, dispute: RetryEvidence | None) -> None:
     exercises = table("mission_exercises", column("mission_id"), column("source_receipt_id"), schema="public")
     ledger = table("economy_entry", column("cause_type"), column("cause_id"), schema="public")
     with engine.connect() as connection:
@@ -261,11 +273,33 @@ def _assert_frozen(engine: Engine, mission: str, receipt: str, dispute: UUID | N
             ledger.c.cause_type == "mission_complete", ledger.c.cause_id == UUID(mission),
         )).all()) == 1
         if dispute is not None:
-            report, = [json.loads(row) for row in exercise_feedback(connection) if str(dispute) in row]
+            report, = [json.loads(row) for row in exercise_feedback(connection) if str(dispute.wrong_sign_dispute) in row]
             assert report["report"]["status"] == "maintainer_review"
             assert report["exercise"]["rule_version"] == "compare_natural.v1"
             assert report["exercise"]["parameters"]["kind"] == "compare_natural"
             assert report["attempt"]["verdict"] == "incorrect"
+
+
+def _assert_replay_of_rejected_correct_sign(
+    engine: Engine, tablet: TestClient, mission: str, dispute: RetryEvidence,
+) -> None:
+    attempts = table("mission_attempts", column("id"), column("answer"), column("verdict"), schema="public")
+    # Simulate a historical rejected correct sign; leave the saved rule snapshot intact.
+    with engine.begin() as connection:
+        changed = connection.execute(update(attempts).where(
+            attempts.c.id == dispute.second_attempt, attempts.c.answer == "?", attempts.c.verdict == "incorrect",
+        ).values(answer=dispute.correct_sign).returning(attempts.c.id)).scalar_one()
+        assert changed == dispute.second_attempt
+    endpoint = f"{MISSIONS}/{mission}/attempts/{dispute.second_attempt}/dispute"
+    response = tablet.post(endpoint, headers=GUARD, json={"reason": "answer"})
+    assert response.status_code == 201
+    with engine.connect() as connection:
+        report_id = response.json()["dispute_id"]
+        report, = [json.loads(row) for row in exercise_feedback(connection) if report_id in row]
+    assert report["exercise"]["rule_version"] == "compare_natural.v1"
+    assert report["exercise"]["answer_key"] == report["attempt"]["answer"] == dispute.correct_sign
+    assert report["attempt"]["verdict"] == "incorrect"
+    assert report["report"]["status"] == "eligible_for_remediation"
 
 
 def _assert_scheduled(engine: Engine, kid: str) -> None:

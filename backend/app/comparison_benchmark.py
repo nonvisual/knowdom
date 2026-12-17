@@ -28,6 +28,7 @@ class Layout:
     labels: tuple[tuple[int, int, str], ...]
     expected: tuple[Signature, ...]
     complete: bool = True
+    teacher_tick: tuple[int, int] | None = None
 
 
 _LAYOUTS = (
@@ -41,6 +42,12 @@ _LAYOUTS = (
         (45, 470, "| 4 | 1 | 0 | 7 |"),
     ), (("compare_natural", (8764, 8647), ">", "unmarked", "visible", True),
         ("compare_natural", (5000, 5000), None, "unmarked", "blank", False), _SUM, _EXCLUDED)),
+    Layout("mixed-conflicting-tick", (
+        (45, 28, "Setze <, = oder > ein."),
+        (55, 96, "8.764 < 8.647"),
+        (45, 218, "Rechne: 42 + 36 = 78"),
+    ), (("compare_natural", (8764, 8647), "<", "correct", "visible", True), _SUM),
+        teacher_tick=(310, 114)),
     Layout("side-by-side", (
         (45, 32, "Vergleiche."), (430, 32, "Nachbarhunderter"),
         (45, 120, "1000 = 1000"), (430, 120, "[  ]  4250  [  ]"),
@@ -78,6 +85,9 @@ def _render(layout: Layout) -> bytes:
     font = ImageFont.load_default(size=34)
     for x, y, text in layout.labels:
         draw.text((x, y), text, fill="black", font=font)
+    if layout.teacher_tick is not None:
+        x, y = layout.teacher_tick
+        draw.line(((x, y), (x + 10, y + 11), (x + 35, y - 15)), fill="#b00020", width=5)
     with BytesIO() as data:
         image.save(data, format="PNG")
         return data.getvalue()

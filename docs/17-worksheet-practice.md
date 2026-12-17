@@ -13,12 +13,19 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
    unreadable rows. If some of the page may have been missed, take a new photo
    of the whole worksheet before confirming. There is no manual problem
    entry. A page needs at least one usable, included row.
+
+   For Grade 4 A9 comparisons on German worksheets, operands can be plain
+   digits (`8764`) or use one thousands dot before exactly three digits
+   (`8.764`, `10.000`), with no leading zero in the first group. The range is still
+   0 to 10,000. Signed numbers, decimal commas, and malformed or ambiguous
+   grouping such as `0.876`, `8.76` or `8 764` are not usable. Check the printed
+   operands as well as the written sign.
 3. Check mark conflicts. If `13 ÷ 3 = 4 R 1` is crossed out, the arithmetic
    is still right. If `47 + 28 = 65` is unmarked, it still counts as a mistake.
    The mark is evidence, not the verdict. If the child wrote `8764 < 8647`,
    review shows the written `<` even if the teacher marked it correct. A
-   model can misread a plausible answer, so check the digits and sign before
-   confirming.
+   model can misread a plausible answer or miss a mark, so check the digits,
+   sign and visible mark against the paper before confirming.
 4. Confirm once for this page. The photo and temporary draft are deleted.
    Upload another page if needed. Pages confirmed before the child starts
    are eligible for the next mission, even that day. The receipt's

@@ -11,7 +11,7 @@ from app.repositories.worksheet_review import Worksheet
 from app.services.adaptive_practice import adaptive_block
 from app.services.extraction import extraction_scope
 from app.services.generation.comparison import ComparisonDraft
-from app.services.llm.schemas import ExcludedRow, VisionExtraction
+from app.services.llm.schemas import ExcludedRow, ExtractedComparison, VisionExtraction
 from app.services.llm.worksheet_rows import Transcription
 from app.services.practice_plan import plan_block
 from app.services.worksheet_review import (
@@ -65,12 +65,18 @@ def test_f002_accounted_for_grid_can_be_skipped_but_uncertain_coverage_cannot() 
     {"mark": "uncertain"},
     {"left": "10001"},
     {"right": "10001"},
+    {"left": "10.001"},
+    {"right": "10.001"},
 ])
 def test_f002_recognized_unusable_rows_do_not_supply_practice(changes: dict[str, object]) -> None:
     draft = Transcription.model_validate_json(json.dumps({
         "rows": [{**SIGN, **changes}, SUM], "issues": [],
     })).draft(SCOPE)
     assert draft.coverage == "complete"
+    observed = draft.items[0]
+    assert isinstance(observed, ExtractedComparison)
+    if "left" in changes or "right" in changes:
+        assert observed.topic_id is None
     item, = _confirmed_items(worksheet(draft))
     assert isinstance(item, ConfirmedItem) and item.ordinal == 2
     with pytest.raises(ReviewRejected):
@@ -78,7 +84,10 @@ def test_f002_recognized_unusable_rows_do_not_supply_practice(changes: dict[str,
 
 
 @pytest.mark.parametrize("side", ["left", "right"])
-@pytest.mark.parametrize("token", ["-8764", "−8764", "+8764", "8,764", "8.764"])
+@pytest.mark.parametrize("token", [
+    "-8764", "−8764", "+8764", "-8.764", "+8.764", "8,764", "8.764,0",
+    "8.76", "8.7640", "0.876", "08.764", "1.2.34", "8.764.000", "8 764", " 8764",
+])
 def test_f002_printed_punctuation_is_not_normalized_into_a_comparison(side: str, token: str) -> None:
     draft = Transcription.model_validate_json(json.dumps({
         "rows": [{**SIGN, side: token}, SUM], "issues": [],
@@ -88,14 +97,25 @@ def test_f002_printed_punctuation_is_not_normalized_into_a_comparison(side: str,
     assert isinstance(item, ConfirmedItem) and item.ordinal == 2
 
 
-@pytest.mark.parametrize(("left", "right", "sign"), [("0", "10000", "<"), ("10000", "0", ">"), ("0", "0", "=")])
-def test_f002_printed_boundary_values_are_confirmed(left: str, right: str, sign: str) -> None:
+@pytest.mark.parametrize(("left", "right", "operands", "sign", "verdict"), [
+    ("0", "10000", (0, 10000), "<", "correct"),
+    ("10000", "0", (10000, 0), ">", "correct"),
+    ("0", "0", (0, 0), "=", "correct"),
+    ("8.764", "8647", (8764, 8647), ">", "correct"),
+    ("8764", "8.647", (8764, 8647), ">", "correct"),
+    ("8.764", "8.647", (8764, 8647), "<", "incorrect"),
+    ("1.000", "1000", (1000, 1000), "=", "correct"),
+    ("0", "10.000", (0, 10000), "<", "correct"),
+])
+def test_f002_printed_naturals_are_confirmed(
+    left: str, right: str, operands: tuple[int, int], sign: str, verdict: str,
+) -> None:
     draft = Transcription.model_validate_json(json.dumps({
         "rows": [{**SIGN, "left": left, "right": right, "observed_sign": sign}], "issues": [],
     })).draft(SCOPE)
     item, = _confirmed_items(worksheet(draft))
-    assert isinstance(item, ConfirmedComparison) and item.draft == ComparisonDraft.pair(int(left), int(right))
-    assert item.answer == sign and item.verdict == "correct"
+    assert isinstance(item, ConfirmedComparison) and item.draft == ComparisonDraft.pair(*operands)
+    assert (item.answer, item.verdict, item.observed_mark) == (sign, verdict, "correct")
 
 
 @pytest.mark.parametrize("changes", [

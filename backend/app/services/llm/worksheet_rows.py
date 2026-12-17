@@ -40,6 +40,7 @@ class Row(ExtractionModel):
 
 
 PrintedOperand = Annotated[str, StringConstraints(pattern=r"^[0-9+−., -]{1,12}$")]
+_PRINTED_NATURAL = re.compile(r"(?:[0-9]{1,5}|[1-9][0-9]?\.[0-9]{3})")
 
 
 class ComparisonRow(ComparisonSign):
@@ -70,10 +71,10 @@ class Transcription(ExtractionModel):
                 items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason=row.reason))
                 continue
             if isinstance(row, ComparisonRow):
-                if not all(re.fullmatch(r"[0-9]{1,5}", token) for token in (row.left, row.right)):
+                if not (_PRINTED_NATURAL.fullmatch(row.left) and _PRINTED_NATURAL.fullmatch(row.right)):
                     items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason="unsupported_layout"))
                     continue
-                left, right = int(row.left), int(row.right)
+                left, right = int(row.left.replace(".", "")), int(row.right.replace(".", ""))
                 eligible = scope.permits_comparison(left, right)
                 items.append(ExtractedComparison(
                     kind="compare_natural", page=1, ordinal=ordinal, left=left, right=right,
