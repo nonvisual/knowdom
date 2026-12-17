@@ -4,6 +4,8 @@ import base64
 import hashlib
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -96,6 +98,106 @@ FAST_FIXTURES = (
         "missing-fixture-entry.ts",
     ),
 )
+
+
+SUITE_PROBE = """
+import os
+import sys
+from pathlib import Path
+from time import monotonic, sleep
+
+assert os.environ["KNOWDOM_PROPERTY_SEED"] == "237"
+assert sys.argv[1:] == expected_args
+deadline = monotonic() + 3
+while successor and not Path(successor).exists():
+    if monotonic() >= deadline:
+        sys.exit(f"{name} did not overlap with {successor}")
+    sleep(0.01)
+print(f"{name} report", flush=True)
+print(f"{name} diagnostic", file=sys.stderr, flush=True)
+Path(name).touch()
+sys.exit(1 if name == os.environ["KNOWDOM_PROBE_FAILURE"] else 0)
+"""
+
+
+def run_suite_probe(
+    directory: Path, failure: str = "", *, missing: str = "",
+) -> subprocess.CompletedProcess[str]:
+    directory.mkdir()
+    probes: tuple[tuple[str, str, str, list[str]], ...] = (
+        ("unittest", "tools/python_tests.py", "pytest", []),
+        ("pytest", "pytest/__main__.py", "" if missing == "npm" else "Vitest",
+         ["backend", "-v", "-rP", "--hypothesis-profile=fast", "--hypothesis-seed=237"]),
+        ("Vitest", "probe_npm.py", "",
+         ["--prefix", "frontend", "test", "--", "--reporter=default", "--silent=false", "--no-color"]),
+    )
+    for name, relative, successor, args in probes:
+        script = directory / relative
+        script.parent.mkdir(exist_ok=True)
+        if script.parent != directory:
+            (script.parent / "__init__.py").touch()
+        script.write_text(
+            f"{name = }\n{successor = }\nexpected_args = {args!r}\n" + SUITE_PROBE, encoding="utf-8",
+        )
+    npm = directory / "npm"
+    if missing != "npm":
+        npm.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} probe_npm.py "$@"\n', encoding="utf-8")
+        npm.chmod(0o700)
+    call = "from app.verification import test; test(237)"
+    if missing == "python":
+        call = "import sys; sys.executable = './missing-python'; " + call
+    return subprocess.run(
+        [sys.executable, "-c", call],
+        cwd=directory,
+        env={
+            **os.environ,
+            "PATH": str(directory),
+            "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+            "KNOWDOM_PROBE_FAILURE": failure,
+        },
+        capture_output=True, text=True, timeout=15,
+    )
+
+
+def assert_suite_reports(result: subprocess.CompletedProcess[str], failure: str = "") -> None:
+    suites = ("unittest", "pytest", "Vitest")
+    lines = result.stdout.splitlines()
+    assert lines[:1] == ["Property replay: knowdom check --seed 237"], result
+    assert lines[1::3] == [f"{name} report" for name in suites], result
+    assert lines[2::3] == [f"{name} diagnostic" for name in suites], result
+    for name, line in zip(suites, lines[3::3], strict=True):
+        assert re.fullmatch(rf"knowdom {name} duration: \d+\.\d{{2}} seconds \(exit {int(name == failure)}\)", line)
+    if failure:
+        assert result.stderr.splitlines()[-1] == (
+            "RuntimeError: One or more test suites failed; see their output above."
+        ), result
+    else:
+        assert not result.stderr, result
+    assert result.returncode == int(bool(failure)), result
+
+
+def test_128_overlaps_test_suites_but_reports_in_replay_order(tmp_path: Path) -> None:
+    assert_suite_reports(run_suite_probe(tmp_path / "pass"))
+
+
+def test_128_each_suite_failure_retains_all_three_reports(tmp_path: Path) -> None:
+    for name in ("unittest", "pytest", "Vitest"):
+        assert_suite_reports(run_suite_probe(tmp_path / name, failure=name), failure=name)
+
+
+def test_128_launch_errors_retain_remaining_reports(tmp_path: Path) -> None:
+    for executable, unavailable, running in (
+        ("python", ("unittest", "pytest"), ("Vitest",)),
+        ("npm", ("Vitest",), ("unittest", "pytest")),
+    ):
+        result = run_suite_probe(tmp_path / executable, missing=executable)
+        assert result.returncode == 1, result
+        lines = result.stdout.splitlines()
+        assert [line for line in lines if line.endswith(" report")] == [f"{name} report" for name in running], result
+        for name in unavailable:
+            assert f"knowdom {name}: could not run test suite:" in result.stdout, result
+        for name in running:
+            assert f"{name} diagnostic" in lines, result
 
 
 def expect_failure(directory: Path, command: str, expected: str, also: str = "") -> None:
