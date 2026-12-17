@@ -1,26 +1,33 @@
 import argparse
-import asyncio
 import getpass
 import logging
 import os
 import subprocess
 import sys
 from pathlib import Path
-
-import uvicorn
-from sqlalchemy.exc import DBAPIError
+from typing import TYPE_CHECKING
 
 from app.config import database_url
-from app.migrations import migrate
 from app.tlc import tlc
 from app.verification import (
     DEFAULT_PROPERTY_SEED,
     audit,
     check,
     e2e,
+    e2e_summary,
     test,
     verify_exercises,
 )
+from app.verification_output import full_output
+
+if TYPE_CHECKING:
+    from sqlalchemy.exc import DBAPIError
+
+
+def database_error_type() -> type["DBAPIError"]:
+    from sqlalchemy.exc import DBAPIError
+
+    return DBAPIError
 
 
 def compose_command() -> list[str]:
@@ -62,6 +69,11 @@ def main() -> int:
         ],
     )
     browser.add_argument("--ai-teacher", action="store_true", help="require model-origin practice in a local proof")
+    for command in (fast, browser):
+        command.add_argument(
+            "--output", choices=["summary", "full"],
+            help="bounded summary with complete local logs, or live full output (default in CI)",
+        )
     commands.add_parser("audit", help="scan Git history and locked dependencies")
     commands.add_parser("compare-worksheet", help="compare local vision with the pinned Part 6 transcript")
     teacher = commands.add_parser("test-ai-teacher", help="evaluate the real local models on synthetic cases")
@@ -103,10 +115,14 @@ def main() -> int:
                     ]
                 subprocess.run([*compose_command(), *operation], check=True)
             case "migrate":
+                from app.migrations import migrate
+
                 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
                 migrate(database_url(), args.action)
                 print(f"Migration {args.action} complete.")
             case "api":
+                import uvicorn
+
                 host = os.environ.get("KNOWDOM_API_HOST", "127.0.0.1")
                 if os.environ.get("KNOWDOM_SYNTHETIC_ONBOARDING") == "1" and host not in (
                     "127.0.0.1", "::1", "localhost",
@@ -128,6 +144,8 @@ def main() -> int:
                 family_id = provision_local_parent(database_url(), args.email, password)
                 print(f"Family ID: {family_id}")
             case "worker":
+                import asyncio
+
                 from app.worker import run_worker
 
                 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -176,13 +194,14 @@ def main() -> int:
                 finally:
                     engine.dispose()
             case "check":
-                check(args.seed)
+                check(args.seed, full=full_output(args.output))
             case "test":
                 test(args.seed)
             case "verify-exercise":
                 verify_exercises()
             case "e2e":
-                e2e(args.flow, ai_teacher=args.ai_teacher)
+                run_browser = e2e if full_output(args.output) else e2e_summary
+                run_browser(args.flow, ai_teacher=args.ai_teacher)
             case "compare-worksheet":
                 from app.worksheet_benchmark import compare_worksheet
 
@@ -247,11 +266,11 @@ def main() -> int:
                 prove_summary_ollama()
     except subprocess.CalledProcessError as error:
         return error.returncode
-    except DBAPIError as error:
-        print(f"knowdom {args.command}: {error.orig}", file=sys.stderr)
-        return 1
     except (OSError, RuntimeError, ValueError) as error:
         print(f"knowdom {args.command}: {error}", file=sys.stderr)
+        return 1
+    except database_error_type() as error:
+        print(f"knowdom {args.command}: {error.orig}", file=sys.stderr)
         return 1
     return 0
 

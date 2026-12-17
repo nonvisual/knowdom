@@ -24,11 +24,27 @@ Eligibility is not a review, and exit zero does not mean any PR was eligible.
 ## Export evidence for a manual review
 
 After Verification is green, run this from a trusted checkout, using the
-reviewer's normal `gh` login, not the publisher token. Keep the output outside
-the PR checkout. Pass the full head from the review handoff:
+reviewer's normal `gh` login, not the publisher token. For agent inspection,
+start with the summary. Pass the full head from the review handoff:
 
 ```sh
-python3.12 -m tools.review_package --pr "$PR" --head "$HEAD" \
+python3.12 -m tools.review_package --pr "$PR" --head "$HEAD" --output summary
+```
+
+The summary names the attempt, job outcomes and available durations, skipped
+steps and direct artifact links. It omits successful step details and source
+text. Follow the relevant job or artifact link, or use the printed command to
+retrieve the full package with the displayed `--run` and `--attempt`. If the
+current run or attempt changes (even at the same head), the command fails without
+JSON; regenerate the summary. A rejected export is still nonzero and produces no
+package; use the printed `gh pr checks` command to locate current failures in
+GitHub, not as substitute evidence for the requested head or attempt.
+
+For the complete JSON handoff, keep the output outside the PR checkout. The
+legacy invocation with no `--output` flag still exports the same versioned JSON.
+
+```sh
+python3.12 -m tools.review_package --pr "$PR" --head "$HEAD" --output full \
   > "$REVIEW_DIR/review-evidence.json"
 ```
 

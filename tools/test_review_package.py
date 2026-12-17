@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -10,7 +11,7 @@ from itertools import product
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.review_evidence import TEST_GROUPS
+from tools.review_evidence import TEST_GROUPS, obj
 from tools.review_package import (
     CRITERIA,
     FIELDS,
@@ -184,6 +185,74 @@ class ReviewPackageTest(unittest.TestCase):
             "changed_paths": ["frontend/new\nname.ts", "frontend/old.ts", "tools/removed.py"],
         })
 
+    def test_summary_is_bounded_and_full_mode_preserves_the_existing_json_export(self) -> None:
+        issue = self.routes["/issues/123"]
+        jobs, runs = self.routes[JOBS], self.routes[RUNS]
+        assert isinstance(issue, dict) and isinstance(jobs, dict) and isinstance(runs, dict)
+        issue["body"] = "## Acceptance criteria\n- preserve checks\n## Notes\n" + "UNRELATED PROSE " * 1600
+        job = jobs["jobs"][0]
+        job["started_at"] = runs["workflow_runs"][0]["run_started_at"]
+        job["steps"] += [
+            {"number": number, "name": "ordinary setup", "conclusion": "skipped"}
+            for number in range(20, 30)
+        ]
+        previous = ("--previous-comment", "7744501240")
+        summary = self.cli_subprocess("--output", "summary", *previous)
+        printed = shlex.split(summary.stdout.rsplit("Full JSON: ", 1)[1])
+        self.assertEqual(printed[:3], [sys.executable, "-m", "tools.review_package"])
+        full = self.cli(*printed[7:])
+        legacy = self.cli(*previous)
+        self.assertEqual((summary.returncode, full.returncode, legacy.returncode), (0, 0, 0))
+        self.assertEqual(full.stdout, legacy.stdout)
+        self.assertIn("UNRELATED PROSE", full.stdout)
+        self.assertNotIn("UNRELATED PROSE", summary.stdout)
+        self.assertNotIn(FINDING, summary.stdout)
+        self.assertIn('"Fast check": success (300s)', summary.stdout)
+        self.assertIn('Step 7 "Run uv run --locked knowdom e2e --flow F-029": "skipped" (duration unavailable)',
+                      summary.stdout)
+        self.assertIn("7 other steps omitted.", summary.stdout)
+        self.assertIn(f"{URL}/actions/runs/50/attempts/2#job-101", summary.stdout)
+        self.assertIn(f"{URL}/actions/runs/50/artifacts/201", summary.stdout)
+        self.assertEqual(printed[3:], ["--pr", "17", "--head", HEAD, "--run", "50", "--attempt", "2",
+                                       "--output", "full", *previous])
+        self.assertLess(len(summary.stdout.encode()) * 4, len(full.stdout.encode()))
+
+    def test_summary_drilldown_rejects_a_replacement_attempt_or_run_at_the_same_head(self) -> None:
+        summary = self.cli("--output", "summary")
+        self.assertEqual(summary.returncode, 0, summary.stderr)
+        drilldown = shlex.split(summary.stdout.rsplit("Full JSON: ", 1)[1])[7:]
+        original = self.routes.copy()
+        jobs = original[JOBS]
+        assert isinstance(jobs, dict)
+        for run, attempt in ((50, 3), (51, 2)):
+            with self.subTest(run=run, attempt=attempt):
+                fixture = Fixture()
+                updated = fixture.run | {"id": run, "run_attempt": attempt}
+                route = f"/actions/runs/{run}/attempts/{attempt}"
+                self.routes = original | {
+                    RUNS: {"total_count": 1, "workflow_runs": [updated]},
+                    route: updated,
+                    f"{route}/jobs?per_page=100": jobs | {"jobs": [
+                        row | {"run_id": run, "run_attempt": attempt} for row in jobs["jobs"]
+                    ]},
+                    f"/actions/runs/{run}/artifacts?per_page=100": {"total_count": len(fixture.artifacts), "artifacts": [
+                        row | {"workflow_run": obj(row["workflow_run"]) | {"id": run}} for row in fixture.artifacts
+                    ]},
+                }
+                unpinned = self.cli()
+                self.assertEqual(unpinned.returncode, 0, unpinned.stderr)
+                self.assertEqual(json.loads(unpinned.stdout)["head"], HEAD)
+                rejected = self.cli(*drilldown)
+                self.assertEqual((rejected.returncode, rejected.stdout), (1, ""))
+                self.assertIn(f"run 50 attempt 2; current run is {run} attempt {attempt}", rejected.stderr)
+
+    def test_cli_rejects_incomplete_or_invalid_run_pins(self) -> None:
+        for args in (("--run", "50"), ("--attempt", "2"), ("--run", "50", "--attempt", "0")):
+            with self.subTest(args=args):
+                result = self.cli(*args)
+                self.assertEqual((result.returncode, result.stdout), (1, ""))
+                self.assertIn("Cannot export review evidence:", result.stderr)
+
     def test_controller_and_adapter_may_repeat_the_same_reviewed_head(self) -> None:
         report = f"### Intent\nChanges.\n### Findings\n{FINDING}\n### Verification\nPASS\n### Human review\nRequired."
         self.controller_comment(PREVIOUS, PREVIOUS, report)
@@ -300,18 +369,22 @@ class ReviewPackageTest(unittest.TestCase):
         fixture = Fixture()
         for path, replacement in (
             (RUNS, {"total_count": 1, "workflow_runs": [fixture.run | {"conclusion": "failure"}]}),
+            (RUNS, {"total_count": 1, "workflow_runs": [fixture.run | {"head_sha": MOVED}]}),
             (JOBS, {"total_count": 8, "jobs": fixture.jobs}),
             (ARTIFACTS, {"total_count": 11, "artifacts": fixture.artifacts[1:]}),
             (COMPARE, {"base": BASE, "files": []}),
             (COMMENT, {"id": 7744501240, "issue_url": f"https://api.github.com/{API}/issues/18",
                        "body": f"Reviewed head: `{PREVIOUS}`\n\n### Findings\n{FINDING}"}),
         ):
-            with self.subTest(path=path):
-                self.routes = original | {path: replacement}
-                result = self.cli("--previous-comment", "7744501240")
-                self.assertEqual(result.returncode, 1)
-                self.assertEqual(result.stdout, "")
-                self.assertIn("Cannot export review evidence:", result.stderr)
+            for mode in ("full", "summary"):
+                with self.subTest(path=path, mode=mode):
+                    self.routes = original | {path: replacement}
+                    result = self.cli("--previous-comment", "7744501240", "--output", mode)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("Cannot export review evidence:", result.stderr)
+                    if mode == "summary":
+                        self.assertIn("gh pr checks 17 -R nonvisual/knowdom --json name,state,link", result.stderr)
 
     def test_diverged_previous_head_does_not_claim_complete_delta(self) -> None:
         delta = self.routes[DELTA]

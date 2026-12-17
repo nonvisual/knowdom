@@ -5,14 +5,41 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from secrets import token_hex
+from stat import S_ISREG
 from tempfile import TemporaryDirectory
 from time import monotonic
+
+from app.verification_output import Transcript
 
 DEFAULT_PROPERTY_SEED = 23
 M1_FLOW = "F-001-m1"
 OLLAMA_FLOWS = {"F-027-ollama", M1_FLOW}
 FAKE_WORKER_FLOWS = {"F-002", "F-003", "F-012", "F-013", "F-014"}
 ONBOARDING_FLOWS = {"F-001", "F-005", "F-010"} | OLLAMA_FLOWS | FAKE_WORKER_FLOWS
+CHECK_FIRST = (
+    ("Repository hygiene", [sys.executable, "-m", "tools.repository_hygiene"]),
+    ("Ruff", ["ruff", "check", "backend", "tools"]),
+)
+CHECK_FRONTEND = (
+    ("Frontend API types", [sys.executable, "-m", "tools.frontend_api_types", "--verify"]),
+    ("Frontend check (lint, locales, types, build)", ["npm", "--prefix", "frontend", "run", "check"]),
+)
+CHECK_BACKEND = (
+    ("Import boundaries", ["lint-imports"]),
+    ("Backend boundaries", [sys.executable, "-m", "tools.backend_boundaries"]),
+    ("Mypy", ["mypy", "backend", "tools"]),
+)
+CHECK_STAGES = tuple(name for name, _ in CHECK_FIRST + CHECK_FRONTEND + CHECK_BACKEND)
+TEST_STAGES = ("unittest", "pytest", "Vitest")
+
+
+def run_stage(
+    transcript: Transcript | None, name: str, command: list[str], *,
+    env: dict[str, str] | None = None, check: bool = True,
+) -> subprocess.CompletedProcess[bytes]:
+    if transcript is not None:
+        return transcript.run(name, command, env=env, check=check)
+    return subprocess.run(command, env=env, check=check)
 
 
 def verify_exercises() -> None:
@@ -28,14 +55,17 @@ def verify_exercises() -> None:
 
 
 def timed_test_suite(
-    command: list[str], env: dict[str, str],
+    name: str, command: list[str], env: dict[str, str], transcript: Transcript | None,
 ) -> tuple[subprocess.CompletedProcess[bytes], float]:
     start = monotonic()
-    result = subprocess.run(command, check=False, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if transcript is None:
+        result = subprocess.run(command, check=False, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    else:
+        result = transcript.run(name, command, env=env, check=False)
     return result, monotonic() - start
 
 
-def test(seed: int) -> None:
+def test(seed: int, transcript: Transcript | None = None) -> None:
     if not 0 <= seed <= 2**31 - 1:
         raise ValueError("Property seed must be between 0 and 2147483647.")
     print(f"Property replay: knowdom check --seed {seed}", flush=True)
@@ -53,7 +83,10 @@ def test(seed: int) -> None:
     env = {**os.environ, "KNOWDOM_PROPERTY_SEED": str(seed)}
     failed = False
     with ThreadPoolExecutor(max_workers=len(suites)) as executor:
-        runs = {name: executor.submit(timed_test_suite, command, env) for name, command in suites.items()}
+        runs = {
+            name: executor.submit(timed_test_suite, name, command, env, transcript)
+            for name, command in suites.items()
+        }
         for name, run in runs.items():
             try:
                 result, elapsed = run.result()
@@ -61,43 +94,101 @@ def test(seed: int) -> None:
                 print(f"knowdom {name}: could not run test suite: {error}", flush=True)
                 failed = True
                 continue
-            sys.stdout.buffer.write(result.stdout)
-            sys.stdout.flush()
-            print(f"knowdom {name} duration: {elapsed:.2f} seconds (exit {result.returncode})", flush=True)
+            if transcript is None:
+                sys.stdout.buffer.write(result.stdout)
+                sys.stdout.flush()
+                print(f"knowdom {name} duration: {elapsed:.2f} seconds (exit {result.returncode})", flush=True)
             failed |= result.returncode != 0
     if failed:
         raise RuntimeError("One or more test suites failed; see their output above.")
 
 
-def check(seed: int) -> None:
+def check(seed: int, *, full: bool = False) -> None:
     start = monotonic()
+    transcript = None
     try:
-        subprocess.run([sys.executable, "-m", "tools.repository_hygiene"], check=True)
-        subprocess.run(["ruff", "check", "backend", "tools"], check=True)
+        if not full:
+            transcript = Transcript("check", CHECK_STAGES + TEST_STAGES)
+        for name, command in CHECK_FIRST:
+            run_stage(transcript, name, command)
         with ThreadPoolExecutor(max_workers=1) as executor:
-            frontend = executor.submit(check_frontend)
-            subprocess.run(["lint-imports"], check=True)
-            subprocess.run([sys.executable, "-m", "tools.backend_boundaries"], check=True)
-            subprocess.run(["mypy", "backend", "tools"], check=True)
+            frontend = executor.submit(check_frontend, transcript)
+            for name, command in CHECK_BACKEND:
+                run_stage(transcript, name, command)
             frontend.result()
         print(f"knowdom static checks duration: {monotonic() - start:.2f} seconds", flush=True)
-        test(seed)
+        test(seed, transcript)
     finally:
+        if transcript is not None:
+            transcript.report()
         elapsed = monotonic() - start
         print(f"knowdom check duration: {elapsed:.2f} seconds (target: <30)", flush=True)
     if elapsed >= 30:
         raise RuntimeError("The fast gate took 30 seconds or longer. Fix the feedback loop.")
 
 
-def check_frontend() -> None:
-    subprocess.run([sys.executable, "-m", "tools.frontend_api_types", "--verify"], check=True)
-    subprocess.run(["npm", "--prefix", "frontend", "run", "check"], check=True)
+def check_frontend(transcript: Transcript | None) -> None:
+    for name, command in CHECK_FRONTEND:
+        run_stage(transcript, name, command)
+
+
+ArtifactStamp = tuple[int, int, int, int, int]
+
+
+def artifact_stamp(path: Path) -> ArtifactStamp | None:
+    try:
+        current = path.lstat()
+    except OSError:
+        return None
+    if not S_ISREG(current.st_mode) or not current.st_size:
+        return None
+    return current.st_dev, current.st_ino, current.st_size, current.st_mtime_ns, current.st_ctime_ns
+
+
+def browser_attachments(results: Path) -> dict[Path, ArtifactStamp]:
+    attachments = {}
+    for directory, _, filenames in results.walk():
+        for filename in filenames:
+            path = directory / filename
+            if path.suffix in {".png", ".webm", ".zip", ".html"} or filename == "error-context.md":
+                if (stamp := artifact_stamp(path)) is not None:
+                    attachments[path] = stamp
+    return attachments
+
+
+def report_artifact(path: Path, *, present: bool, fresh: bool) -> None:
+    if fresh:
+        status = "Artifact"
+    elif present:
+        status = "Artifact unchanged (not evidence from this run)"
+    else:
+        status = "Artifact unavailable"
+    print(f"{status}: {path}", flush=True)
+
+
+def e2e_summary(flow: str, *, ai_teacher: bool) -> None:
+    name = f"Browser flow {flow}"
+    results = Path(f"frontend/test-results/{flow}")
+    report = Path(f"frontend/playwright-report/{flow}/index.html")
+    previous_attachments = browser_attachments(results)
+    previous_report = artifact_stamp(report)
+    transcript = Transcript("e2e", (name,))
+    command = [sys.executable, "-m", "app.cli", "e2e", "--flow", flow, "--output", "full"]
+    if ai_teacher:
+        command.append("--ai-teacher")
+    try:
+        transcript.run(name, command)
+    finally:
+        transcript.report()
+        attachments = browser_attachments(results)
+        report_artifact(results, present=bool(attachments),
+                        fresh=any(previous_attachments.get(path) != stamp for path, stamp in attachments.items()))
+        current_report = artifact_stamp(report)
+        report_artifact(report, present=current_report is not None,
+                        fresh=current_report is not None and current_report != previous_report)
 
 
 def e2e(flow: str, *, ai_teacher: bool = False) -> None:
-    from app.onboarding_browser import onboarding_browser
-    from app.services.llm.ollama import OllamaVisionAdapter
-
     api_env = None
     background = ai_teacher and flow == M1_FLOW and os.environ.get("KNOWDOM_TEACHER_PREPARE") == "1"
     if ai_teacher:
@@ -114,6 +205,8 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
                 api_env[key] = os.environ[key]
     worker_env = None
     if flow in OLLAMA_FLOWS:
+        from app.services.llm.ollama import OllamaVisionAdapter
+
         worker_env = {
             key: os.environ[key] for key in ("KNOWDOM_OLLAMA_MODEL", "KNOWDOM_OLLAMA_PORT")
             if key in os.environ
@@ -145,6 +238,8 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
         if flow not in ONBOARDING_FLOWS:
             subprocess.run(command, env=env, check=True)
             return
+        from app.onboarding_browser import onboarding_browser
+
         with onboarding_browser(
             worker_env=worker_env, m1=flow == M1_FLOW, second_family=flow == "F-003",
             progress_cache=Path(cache) if flow == "F-003" else None,

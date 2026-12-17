@@ -387,6 +387,14 @@ checks, source hygiene, unit and property tests, and a frontend build. It prints
 duration and fails if it takes 30 seconds or more. GitHub Actions runs the same
 command and publishes the duration in the job summary.
 
+Local `check` and `e2e` default to `--output summary`: look for timed outcomes,
+skips, bounded failure diagnostics, and evidence paths. The printed `cat`
+commands open complete stdout/stderr logs for that invocation, stored in a
+private directory in the system temp area until local cleanup. Search those logs
+by test or step before reading them in full. Use `--output full` for a live,
+unfiltered transcript instead. CI defaults to full output; either explicit flag
+overrides the default. Neither mode changes the gates or their exit codes.
+
 `uv run --locked knowdom test` runs the Python and frontend suites without lint
 or build checks. Both commands run Hypothesis and fast-check with 25 examples per
 property and a printed seed (23 by default). To replay CI's seed locally, run
@@ -408,7 +416,10 @@ F-001 and F-010 disable traces; F-010 uses selected
 screenshots and masked inputs to keep credentials out of visual evidence.
 Console errors and uncaught page exceptions fail the run. Recordings and failure
 traces, screenshots, and DOM snapshots are in `frontend/test-results/<flow>/`;
-the HTML report is in `frontend/playwright-report/<flow>/`. Run
+the HTML report is in `frontend/playwright-report/<flow>/`. The summary checks
+nonempty test attachments and the HTML report separately. A directory containing
+only Playwright bookkeeping, empty files, or unchanged attachments is not evidence
+from the current run. Run
 `uv run --locked knowdom check-fixtures browser` to prove the deliberate
 console error and unhandled rejection fail and leave the expected artifacts.
 The CI Tests job publishes the browser evidence for the tested commit.

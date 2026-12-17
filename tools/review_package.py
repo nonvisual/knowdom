@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 from typing import TypedDict
@@ -12,6 +13,7 @@ from tools.review_evidence import (
     Discovery,
     InvalidEvidence,
     Pull,
+    instant,
     number,
     obj,
     records,
@@ -223,17 +225,24 @@ def prior_review(gh: GitHub, pull: Pull, comment: int | None) -> dict[str, objec
     }
 
 
-def export(gh: GitHub, pr: int, head: str | None, comment: int | None) -> dict[str, object]:
+def load(
+    gh: GitHub, pr: int, head: str | None, comment: int | None, *, expected_run: tuple[int, int] | None = None,
+) -> tuple[dict[str, object], list[dict[str, object]]]:
     discovery = Discovery(gh.get)
     pull = discovery.pull(obj(gh.get(f"/pulls/{pr}")))
     require(pull.number == pr and (head is None or head == pull.head), "PR number or expected head does not match")
     evidence, jobs, artifacts = discovery.inspect(pull)
+    if expected_run is not None:
+        require((evidence.run, evidence.attempt) == expected_run,
+                f"Expected Verification run {expected_run[0]} attempt {expected_run[1]}; "
+                f"current run is {evidence.run} attempt {evidence.attempt}. Regenerate the summary.")
     issue, count, changed_lines = intent(gh, pull)
     compared = comparison(gh, pull.base, pull.head)
     files = changed_files(compared)
     require(len(files) == count, "comparison does not contain all changed PR files")
     previous = prior_review(gh, pull, comment)
     require(discovery.snapshot(pull) == evidence, "Verification evidence changed during export")
+    jobs = sorted(jobs, key=lambda row: text(row.get("name")))
     attempt_url = f"{URL}/actions/runs/{evidence.run}/attempts/{evidence.attempt}"
     package: dict[str, object] = {
         "schema_version": 1, "repository": REPO, **evidence.request(), "base": pull.base,
@@ -248,7 +257,7 @@ def export(gh: GitHub, pr: int, head: str | None, comment: int | None) -> dict[s
                     {key: step[key] for key in ("number", "name", "conclusion")}
                     for step in records(job.get("steps"))
                 ],
-            } for job in sorted(jobs, key=lambda row: text(row.get("name")))],
+            } for job in jobs],
         },
         "artifacts": [{
             **{key: item[key] for key in ("name", "id", "size_in_bytes", "created_at", "expires_at")},
@@ -257,21 +266,93 @@ def export(gh: GitHub, pr: int, head: str | None, comment: int | None) -> dict[s
         } for item in sorted(artifacts, key=lambda row: text(row.get("name")))],
     }
     discovery.current_pull(pull)
-    return package
+    return package, jobs
+
+
+def export(gh: GitHub, pr: int, head: str | None, comment: int | None, *,
+           expected_run: tuple[int, int] | None = None) -> dict[str, object]:
+    return load(gh, pr, head, comment, expected_run=expected_run)[0]
+
+
+def duration(row: dict[str, object]) -> str:
+    try:
+        seconds = (instant(row.get("completed_at")) - instant(row.get("started_at"))).total_seconds()
+    except InvalidEvidence:
+        return "duration unavailable"
+    return f"{seconds:g}s" if seconds >= 0 else "duration unavailable"
+
+
+def label(value: object) -> str:
+    if not isinstance(value, str) or not value:
+        return "unavailable"
+    return json.dumps(value[:100]) + (" [clipped]" if len(value) > 100 else "")
+
+
+def summarize(package: dict[str, object], jobs: list[dict[str, object]], command_line: str) -> str:
+    verification = obj(package["verification"])
+    url = text(verification["url"])
+    issue = obj(package["issue"])
+    lines = [
+        f"PR #{package['pr']} · head {package['head']} · base {package['base']}",
+        f"Verification {verification['conclusion']} · run {package['run']} attempt {package['attempt']} · {url}",
+        f"Issue: {issue['url']} · acceptance criteria "
+        + ("not labeled; read issue body" if issue["acceptance_criteria"] is None else "in full package"),
+        f"Changed files: {len(records(package['changed_files']))} · advisory tier: {package['risk_tier']}",
+    ]
+    for job in jobs:
+        steps = records(job.get("steps"))
+        other = [step for step in steps if step.get("conclusion") != "success"]
+        lines.append(
+            f"- {label(job['name'])}: {job['conclusion']} ({duration(job)}); "
+            f"{len(steps) - len(other)} successful, {len(other)} other steps · {url}#job-{job['id']}"
+        )
+        for step in other[:4]:
+            lines.append(f"  Step {step['number']} {label(step['name'])}: "
+                         f"{label(step['conclusion'])} ({duration(step)})")
+        if len(other) > 4:
+            lines.append(f"  {len(other) - 4} other steps omitted.")
+    artifacts = records(package["artifacts"])
+    lines.append(f"Artifact manifest: {len(artifacts)} available (contents not inspected)")
+    for artifact in artifacts:
+        lines.append(f"- {label(artifact['name'])} · {artifact['url']}")
+    if package["previous_review"] is not None:
+        previous = obj(package["previous_review"])
+        lines.append(f"Previous review: {previous['url']} · delta {previous['delta_status']}")
+    lines.append(f"Successful step details, paths and source text omitted. Full JSON: {command_line}")
+    return "\n".join(lines)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pr", required=True, type=int)
     parser.add_argument("--head", help="expected full PR head SHA")
+    parser.add_argument("--run", type=int, help="expected current Verification run ID (requires --attempt)")
+    parser.add_argument("--attempt", type=int, help="expected current Verification attempt (requires --run)")
     parser.add_argument("--previous-comment", type=int, help="numeric ID of the previous review's PR comment")
+    parser.add_argument("--output", choices=["summary", "full"], default="full",
+                        help="concise advisory inspection, or versioned JSON (default for existing callers)")
     args = parser.parse_args()
     try:
-        result = export(GitHub(), number(args.pr), sha(args.head) if args.head is not None else None,
-                        number(args.previous_comment) if args.previous_comment is not None else None)
-        print(json.dumps(result, indent=2))
+        pr = number(args.pr)
+        head = sha(args.head) if args.head is not None else None
+        comment = number(args.previous_comment) if args.previous_comment is not None else None
+        require((args.run is None) == (args.attempt is None), "--run and --attempt must be supplied together")
+        expected_run = None if args.run is None else (number(args.run), number(args.attempt))
+        if args.output == "full":
+            print(json.dumps(export(GitHub(), pr, head, comment, expected_run=expected_run), indent=2))
+        else:
+            package, jobs = load(GitHub(), pr, head, comment, expected_run=expected_run)
+            drilldown = [sys.executable, "-m", "tools.review_package", "--pr", str(pr),
+                         "--head", sha(package["head"]), "--run", str(number(package["run"])),
+                         "--attempt", str(number(package["attempt"])), "--output", "full"]
+            if comment is not None:
+                drilldown.extend(("--previous-comment", str(comment)))
+            print(summarize(package, jobs, shlex.join(drilldown)))
     except (EvidenceGap, KeyError, OSError, ValueError) as exc:
         print(f"Cannot export review evidence: {exc}", file=sys.stderr)
+        if args.output == "summary" and args.pr > 0:
+            print(f"Inspect live checks: gh pr checks {args.pr} -R {REPO} --json name,state,link,workflow",
+                  file=sys.stderr)
         return 1
     return 0
 
