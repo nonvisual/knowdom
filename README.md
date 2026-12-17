@@ -57,6 +57,105 @@ exactly match a route backed by independently reviewed evidence in the adapter.
 The reviewed route list is empty; hosted route verification is deferred.
 Setting environment variables alone cannot enable image egress.
 
+### Try the local AI teacher
+
+Use the [synthetic worksheet and pairing flow](docs/17-worksheet-practice.md).
+The trial only runs with synthetic onboarding and local Postgres. No paid
+accounts or API keys are needed.
+
+```sh
+# One-time, if not already listed by ollama list
+ollama pull qwen3:4b-instruct-2507-q4_K_M
+
+# Terminal 1: leave the separate vision listener running
+OLLAMA_NO_CLOUD=1 OLLAMA_DEBUG=0 OLLAMA_HOST=127.0.0.1:11438 ollama serve
+
+# Terminal 2: leave the three practice role processes running
+uv run --locked knowdom ai-teacher-servers
+
+# Terminal 3: local evaluations, no database or browser required
+export KNOWDOM_OLLAMA_PORT=11438
+uv run --locked knowdom test-ai-teacher
+uv run --locked knowdom test-ai-teacher --suite roles
+uv run --locked knowdom test-ai-teacher --suite strategies
+uv run --locked knowdom test-ai-teacher --suite word-draft
+```
+
+Install `lsof` and make it available on `PATH`. The teacher checks for four
+distinct, direct `ollama` listeners on `127.0.0.1`. Keep the vision listener
+running even for practice-only evaluations and the pinned worksheet transcript.
+Install `qwen3-vl:8b-instruct` before running the live vision scorecard or photo
+flow.
+
+For a disposable browser and database proof with real practice models and a
+pinned worksheet transcript, run `uv run --locked knowdom e2e --flow F-012 --ai-teacher`.
+The proof requires 12 model-origin items in a Fresh mission and in a
+Reinforcement mission.
+For the full photo-to-result flow with real vision, use an Ollama build
+that supports Qwen3-VL (verified locally on `0.40.23`), run its separate
+vision server, then run `uv run --locked knowdom e2e --flow F-001-m1 --ai-teacher`.
+
+For the app, set `KNOWDOM_AI_TEACHER=1`, `KNOWDOM_SYNTHETIC_ONBOARDING=1`,
+and `KNOWDOM_TEACHER_SYNTHETIC_FAMILY` to the ID of the disposable synthetic
+family in both the API and worker, then restart them. The trial uses loopback
+Postgres. Keep the frontend and worksheet worker running. Use
+`KNOWDOM_VISION_PROVIDER=ollama` and `KNOWDOM_OLLAMA_PORT=11438` on the API
+and worker to use the vision server above. The pinned fake worksheet also
+works for practice-only testing. If you change the vision port, keep it
+distinct from the role ports (`11435`, `11436`, `11437`).
+
+Run `uv run --locked knowdom migrate upgrade` before starting the API and worker.
+Set the same random `KNOWDOM_TEACHER_TRACE_KEY` (at least 32 characters) and
+`KNOWDOM_AI_TEACHER=1` in both processes to join recent extraction traces.
+Set `KNOWDOM_TEACHER_PREPARE=1` in both to enable the temporary background
+pool for Fresh and Reinforcement. If the pool is empty, the role servers
+are healthy and the practice context is unchanged, Start generates exercises
+in the foreground. If a batch exists but its model bundle or practice context
+doesn't match, Start rejects it and freezes verified templates for that mission.
+When changing models, set the same new `KNOWDOM_TEACHER_RELEASE` in both
+processes and use a newly prepared batch for the comparison.
+
+For [local Langfuse](http://127.0.0.1:3300/), use a disposable synthetic project
+accessible only to the local operator. Bind all published ports, including
+object storage, to loopback. Set `KNOWDOM_TEACHER_LANGFUSE=1`
+on the synthetic API and worker and append their output to separate files.
+Supply `LANGFUSE_PROJECT_ID` and `LANGFUSE_SECRET_KEY` from the local project
+only to the exporter:
+
+```sh
+uv run --locked knowdom ai-teacher-langfuse api.log worker.log --follow
+# Inspect a specific publication trace from the terminal:
+uv run --locked knowdom ai-teacher-traces api.log worker.log --trace TRACE_ID
+```
+
+Langfuse shows a timeline for each published mission, including recent linked
+parsing and preparation. It distinguishes plan origin from item origin and
+shows model versions, latency, usage and fallback reasons. `publish` with
+`model_items:12` confirms a model-origin mission. Only explicitly marked
+synthetic events from the last two hours are eligible. Upload a new synthetic
+worksheet after enabling export. If the logs are rotated, restart the exporter
+with the current files. The two-hour filter does not delete source logs or
+Langfuse records. After verification, stop export, delete the disposable
+project and its API, worker and provider logs, and verify removal.
+For the disposable background-preparation browser proof,
+add `KNOWDOM_TEACHER_PREPARE=1` to the `F-001-m1` command above.
+The optional `division` smoke suite fails if the local division workflow has
+to use templates. `word-draft` is an offline German and English semantic
+experiment using synthetic stories; it has no child-facing publication path.
+
+Remove `KNOWDOM_AI_TEACHER=1` and restart the API and worker to roll back to
+the configured Fresh and Reinforcement recipes. Started missions keep their
+frozen exercises.
+
+The three practice roles use separate loopback processes but share the same
+small weights by default. Override `KNOWDOM_TEACHER_MODEL`,
+`KNOWDOM_GENERATOR_MODEL` or `KNOWDOM_REVIEWER_MODEL` to compare installed
+models. Apply identical model and port overrides (`KNOWDOM_TEACHER_PORT`,
+`KNOWDOM_GENERATOR_PORT`, `KNOWDOM_REVIEWER_PORT`) to the API and preparation
+worker, then restart both. Use the same settings for the smoke command and
+match the ports to the running role servers. See the [design and trial
+limits](docs/19-ai-teacher.md).
+
 ### Real local worksheet extraction (opt-in)
 
 Use an Ollama release that supports `qwen3-vl:8b-instruct`, with cloud features
@@ -81,6 +180,10 @@ model, failed extraction, or different transcription fails the test. The local
 Ollama worker accepts custom, identifier-free test pages (up to 64 attempted
 calculations). Only the deterministic fake matches fixture pixels. The fake remains in
 use for the deterministic browser flows.
+
+The local Ollama adapter uses a second read to check a candidate transcription
+for disagreement before confirmation, including on single-row pages. This extra
+vision call also applies when the AI teacher is disabled.
 
 The command prints the Ollama version, model tag, and digest. Record those
 alongside `git rev-parse HEAD`, the test result, and the cropped screenshots

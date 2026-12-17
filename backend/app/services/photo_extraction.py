@@ -17,6 +17,8 @@ from app.services.llm.provider import (
     TransientProviderError,
 )
 from app.services.llm.schemas import VisionExtraction
+from app.services.llm.trace import collect_parser_metrics, document_links, emit
+from app.services.synthetic_teacher_scope import trial_family
 
 
 class PhotoExtraction:
@@ -44,30 +46,40 @@ class PhotoExtraction:
                 source = photo_extraction.take_input(
                     connection, photo, work, self._clock(), attempt, expected_status,
                 )
+                synthetic = (
+                    trial_family() == family
+                    and self._engine.url.host in ("127.0.0.1", "::1", "localhost") and not self._engine.url.query
+                    and onboarding.is_synthetic_family(connection, family)
+                )
             if source is None:
                 return
 
             draft = None
             expected_status = "extraction_failed"
+            started = self._clock()
+            links = document_links(work.document_id, started) if synthetic else ()
+            outcome, reason = "ok", None
             try:
                 if not work.readable(self._clock()):
                     return
-                draft = provider.extract_once(
-                    SanitizedPage(source.media_type, source.content),
-                    received_sha256=source.received_sha256,
-                    scope=extraction_scope(source.curriculum_id, source.taxonomy_version),
-                    repair=repair,
-                )
+                with collect_parser_metrics() as metrics:
+                    draft = provider.extract_once(
+                        SanitizedPage(source.media_type, source.content),
+                        received_sha256=source.received_sha256,
+                        scope=extraction_scope(source.curriculum_id, source.taxonomy_version),
+                        repair=repair,
+                    )
             except MalformedExtraction:
+                outcome, reason = "rejected", "malformed"
                 repair = True
                 if attempt < MAX_ATTEMPTS:
                     expected_status = "extracting"
             except TransientProviderError:
+                outcome, reason = "unavailable", "unavailable"
                 if attempt < MAX_ATTEMPTS:
                     expected_status = "awaiting_retry"
             except ExtractionError:
-                pass
-
+                outcome, reason = "rejected", "extraction_failed"
             with self._locked(family, photo) as (connection, current):
                 now = self._clock()
                 if (current is None or current.status != "extracting"
@@ -79,6 +91,13 @@ class PhotoExtraction:
                     )
                 elif expected_status != current.status:
                     photo_extraction.set_status(connection, photo, expected_status)
+                if links and (trial_family() != family or not onboarding.is_synthetic_family(connection, family)):
+                    links = ()
+                completed = self._clock() if links else now
+            if links:
+                emit(links[0], "parser", outcome, clock=lambda: completed, reason=reason, attempt=attempt,
+                     duration_ms=max(0, int((completed - started).total_seconds() * 1000)),
+                     count=len(draft.items) if draft is not None else None, **metrics)
             if draft is not None or expected_status == "extraction_failed":
                 return
 

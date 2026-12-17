@@ -6,6 +6,7 @@ from sqlalchemy import Connection, Engine, MetaData, Table, select
 
 from app.core.economy.ledger import MissionGrant, TreasuryScope
 from app.core.numeric_grading import review_rating
+from app.integration_support import fixture_tablet
 from app.migrations import migration_config
 from app.progress_integration import _seed_a4_session, _seed_receipt
 from app.repositories import economy, family_data, numeric_attempts, onboarding
@@ -145,7 +146,7 @@ def verify_legacy_review_upgrade(engine: Engine) -> None:
             command.downgrade(config, "0015_progress")
             assert _reviews(connection, kid) == {(MONDAY_DATE, "A4"): ("again", again)}
         command.upgrade(config, "head")
-    principal = Principal(kid, family, Role.KID, uuid4())
+    principal = fixture_tablet(engine, family, kid, TUESDAY)
     starts = FirstMission(url, lambda: TUESDAY)
     attempts = NumericAttempts(url, lambda: TUESDAY)
     try:

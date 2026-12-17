@@ -49,7 +49,7 @@ These features ship with working behavior in v1.
 
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
-| F-020 | ExerciseGeneration | MVP | Verified parameterized drills and vetted word-problem templates in the first pilot. LLM drill drafting and scenario slot filling are deferred pending separate evidence. Every item passes the verifier. |
+| F-020 | ExerciseGeneration | MVP | Verified parameterized drills and vetted word-problem templates in the first pilot. The [local synthetic trial](19-ai-teacher.md) exercises numeric model drafts; pilot model drafting and scenario slot filling are deferred pending separate evidence. Every item passes the verifier. |
 | F-021 | VerificationCore | MVP | SymPy-based exact-arithmetic verifier: answer keys derived only here (generators emit operands and structure — the draft schema has no key field), per-exercise acceptance-policy checks, MCQ well-formedness with near-miss distractor classes, Zahlenraum bounds, unit checks, deterministic readability gates. The trust anchor of the product. |
 | F-022 | SpacedScheduler | MVP | Deterministic FSRS scheduling on topic mastery, with at most one block per topic and a per-mission exercise cap. Only the first mission on a Europe/Berlin date advances FSRS, at most once per skill on its original date, even if completed later. Extra missions can reuse topics without changing due dates. |
 | F-023 | PrereqDiagnosis | MVP | Deterministic prerequisite analysis over the taxonomy DAG: failed topic + weak prerequisite => schedule the basic. |
@@ -95,7 +95,7 @@ These features are designed for but do not ship in v1.
 
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
-| F-031 | PracticeReflection | Later | The pilot uses the [worksheet recipes](17-worksheet-practice.md). If reflection and prerequisite planning are introduced later, proposals must pass closed-set topic, relevance and workload validation before changing the deterministic FSRS+DAG plan. |
+| F-031 | PracticeReflection | Later | The pilot uses the [worksheet recipes](17-worksheet-practice.md). The [local synthetic trial](19-ai-teacher.md) validates topic, relevance and workload before adapting within the selected recipe. |
 | F-045 | OfflineCache | Later | PWA caching of missions for the kitchen-table tablet with bad wifi. |
 
 ## Golden E2E flows (runtime verification drives these)

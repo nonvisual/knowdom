@@ -84,6 +84,19 @@ def lock_pin(connection: Connection, kid_id: UUID) -> PinState:
     return PinState(row["pin_hash"], row["failures"], row["locked_until"])
 
 
+def lock_session_expiry(
+    connection: Connection, family: UUID, kid: UUID, session: UUID,
+) -> datetime | None:
+    expiry: datetime | None = connection.execute(text("""
+        SELECT least(t.tablet_expires, t.session_expires, t.idle_expires)
+        FROM public.kid_tablet t JOIN public.kids k ON k.id = t.kid_id
+        WHERE k.family_id = :family AND t.kid_id = :kid AND t.session_id = :session
+          AND t.session_digest IS NOT NULL AND t.session_expires IS NOT NULL AND t.idle_expires IS NOT NULL
+        FOR UPDATE OF t
+    """), {"family": family, "kid": kid, "session": session}).scalar_one_or_none()
+    return expiry
+
+
 def save_failures(
     connection: Connection, kid_id: UUID, failures: int, locked_until: datetime | None,
 ) -> None:

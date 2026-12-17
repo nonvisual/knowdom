@@ -14,6 +14,7 @@ from app.services.first_mission import (
     FirstMissionUnavailable,
     MissionTypeUnavailable,
     PracticeStatus,
+    TabletSessionEnded,
     WaitingForConfirmation,
 )
 from app.services.parent_auth import Principal
@@ -101,6 +102,8 @@ def first_mission_router(
             raise AuthError("forbidden")
         try:
             mission, created = service.start(kid, request_key, selection.mission_type)
+        except TabletSessionEnded as error:
+            raise AuthError("unauthorized") from error
         except FirstMissionUnavailable as error:
             raise AuthError("not_found") from error
         except MissionTypeUnavailable as error:

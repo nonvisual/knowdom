@@ -15,13 +15,13 @@ from hypothesis import given, seed, settings
 from hypothesis import strategies as st
 from PIL import Image
 from pytest import MonkeyPatch
-from sqlalchemy import Connection, Engine, column, func, select, table
+from sqlalchemy import Connection, Engine, MetaData, Table, column, func, select, table
 
 from app.api import create_app, current_principal
 from app.cli import compose_command
 from app.onboarding_integration import PATH as ONBOARDING
 from app.onboarding_integration import PAYLOAD
-from app.repositories import photo_upload
+from app.repositories import photo_upload, teacher_pool
 from app.repositories.database import QUEUE_SCHEMA, make_engine
 from app.services.parent_auth import Principal, Role, provision_local_parent
 from app.services.test_photo_sanitization import synthetic_photo
@@ -198,8 +198,15 @@ def _verify_pbt_007(
 
 
 def verify_photo_backup(
-    source_env: dict[str, str], target: Engine, target_env: dict[str, str],
+    source: Engine, source_env: dict[str, str], target: Engine, target_env: dict[str, str],
 ) -> None:
+    with source.begin() as connection:
+        kids = Table("kids", MetaData(), autoload_with=connection, schema="public")
+        kid = connection.execute(select(kids.c.id).limit(1)).scalar_one()
+        now = datetime.now(UTC)
+        lease = uuid4()
+        assert teacher_pool.claim(connection, kid, "fresh", "a" * 64, lease, now)
+        assert teacher_pool.finish(connection, kid, lease, now, "a" * 32, '{"synthetic_backup_marker":true}')
     dump = subprocess.run(
         [sys.executable, "-m", "app.cli", "db", "backup"], env=source_env,
         stdout=subprocess.PIPE, check=True, timeout=30,
@@ -221,6 +228,8 @@ def verify_photo_backup(
             assert connection.execute(select(BYTES.c.photo_id)).first() is None
             drafts = table("temporary_photo_drafts", column("document_id"), schema="public")
             assert connection.execute(select(drafts.c.document_id)).first() is None
+            pool = table("teacher_pool", column("kid_id"), schema="public")
+            assert connection.execute(select(pool.c.kid_id)).first() is None
     finally:
         restored.dispose()
-    print("PASS: logical backup restored photo metadata and queue without temporary bytes or drafts")
+    print("PASS: logical backup restored photo metadata and queue without temporary bytes, drafts, or prepared missions")

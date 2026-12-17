@@ -54,9 +54,9 @@ def test_f002_pbt_006_confirm_only_clear_complete_mapped_items(
 
 def test_f002_partial_page_preserves_unmarked_mistake() -> None:
     draft = Transcription.model_validate_json("""{"rows":[
-        {"layout":"inline","operation":"division","operands":[5,0],"answer":null,"mark":"uncertain"},
-        {"layout":"inline","operation":"subtraction","operands":[12,5],"answer":"8","mark":"unmarked"},
-        {"layout":"inline","operation":"addition","operands":[9,3],"answer":null,"mark":"unmarked"}
+        {"layout":"inline","printed_operator":":","operands":[5,0],"answer":null,"mark":"uncertain"},
+        {"layout":"inline","printed_operator":"-","operands":[12,5],"answer":"8","mark":"unmarked"},
+        {"layout":"inline","printed_operator":"+","operands":[9,3],"answer":null,"mark":"unmarked"}
     ],"issues":[]}""").draft(extraction_scope("DE-BB", "taxonomy/v0.1"))
     assert draft.coverage == "incomplete" and "unsupported_layout" in draft.issues
     worksheet = Worksheet(

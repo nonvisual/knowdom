@@ -38,12 +38,13 @@ addition 390 340 730 unmarked
 @pytest.fixture
 def transcript() -> list[Row]:
     page = [Row(
-        layout="inline", operation="division", operands=(17, 4), answer="4R1", mark="correct",
+        layout="inline", printed_operator=":", operands=(17, 4), answer="4R1", mark="correct",
     )]
+    operators = {"addition": "+", "subtraction": "-", "multiplication": "×", "division": ":"}
     for line in _EXPECTED.strip().splitlines():
         operation, left, right, answer, mark = line.split()
         page.append(Row.model_validate({
-            "layout": "inline", "operation": operation, "operands": (int(left), int(right)),
+            "layout": "inline", "printed_operator": operators[operation], "operands": (int(left), int(right)),
             "answer": answer, "mark": mark,
         }))
     return page
@@ -86,13 +87,16 @@ def test_f027_benchmark_scores_part_6_through_production_ocr(
     assert "Ollama 0.40.22; model local-vision:example; digest " + "1" * 64 in result.out
     assert "Part 6 exact matches: answers 16/16; marks 16/16" in result.out
     assert result.err == ""
-    [(method, path, body)] = [call.args for call in request.call_args_list if call.args[0] == "POST"]
+    [(method, path, body), (_, _, reread)] = [
+        call.args for call in request.call_args_list if call.args[0] == "POST"
+    ]
     assert (method, path) == ("POST", "/api/chat")
     payload = json.loads(body)
     assert payload["format"] == Transcription.model_json_schema()
     assert b64decode(payload["messages"][1]["images"][0]) == sanitize_photo(
         _FIXTURE.read_bytes(), "image/png",
     )
+    assert json.loads(reread)["messages"][1]["images"] == payload["messages"][1]["images"]
     with Image.open(_FIXTURE) as image:
         assert not image.getexif()
         assert not image.info

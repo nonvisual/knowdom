@@ -246,7 +246,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     photo_uploads = PhotoUploads(url, auth_clock) if onboarding and signing_key is not None else None
     family_data = FamilyData(url, auth_clock) if auth is not None else None
     worksheet_review = WorksheetReview(url, auth_clock) if photo_uploads is not None else None
-    missions = FirstMission(url, auth_clock) if kid_auth is not None else None
+    missions = FirstMission.local(url, auth_clock) if kid_auth is not None else None
     attempts = NumericAttempts(url, auth_clock) if kid_auth is not None else None
     probe = ReadinessProbe(url)
 
