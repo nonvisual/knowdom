@@ -1,17 +1,13 @@
 import argparse
-import asyncio
 import getpass
 import logging
 import os
 import subprocess
 import sys
 from pathlib import Path
-
-import uvicorn
-from sqlalchemy.exc import DBAPIError
+from typing import TYPE_CHECKING
 
 from app.config import database_url
-from app.migrations import migrate
 from app.tlc import tlc
 from app.verification import (
     DEFAULT_PROPERTY_SEED,
@@ -23,6 +19,15 @@ from app.verification import (
     verify_exercises,
 )
 from app.verification_output import full_output
+
+if TYPE_CHECKING:
+    from sqlalchemy.exc import DBAPIError
+
+
+def database_error_type() -> type["DBAPIError"]:
+    from sqlalchemy.exc import DBAPIError
+
+    return DBAPIError
 
 
 def compose_command() -> list[str]:
@@ -110,10 +115,14 @@ def main() -> int:
                     ]
                 subprocess.run([*compose_command(), *operation], check=True)
             case "migrate":
+                from app.migrations import migrate
+
                 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
                 migrate(database_url(), args.action)
                 print(f"Migration {args.action} complete.")
             case "api":
+                import uvicorn
+
                 host = os.environ.get("KNOWDOM_API_HOST", "127.0.0.1")
                 if os.environ.get("KNOWDOM_SYNTHETIC_ONBOARDING") == "1" and host not in (
                     "127.0.0.1", "::1", "localhost",
@@ -135,6 +144,8 @@ def main() -> int:
                 family_id = provision_local_parent(database_url(), args.email, password)
                 print(f"Family ID: {family_id}")
             case "worker":
+                import asyncio
+
                 from app.worker import run_worker
 
                 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -255,7 +266,7 @@ def main() -> int:
                 prove_summary_ollama()
     except subprocess.CalledProcessError as error:
         return error.returncode
-    except DBAPIError as error:
+    except database_error_type() as error:
         print(f"knowdom {args.command}: {error.orig}", file=sys.stderr)
         return 1
     except (OSError, RuntimeError, ValueError) as error:

@@ -163,9 +163,6 @@ def e2e_summary(flow: str, *, ai_teacher: bool) -> None:
 
 
 def e2e(flow: str, *, ai_teacher: bool = False) -> None:
-    from app.onboarding_browser import onboarding_browser
-    from app.services.llm.ollama import OllamaVisionAdapter
-
     api_env = None
     background = ai_teacher and flow == M1_FLOW and os.environ.get("KNOWDOM_TEACHER_PREPARE") == "1"
     if ai_teacher:
@@ -182,6 +179,8 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
                 api_env[key] = os.environ[key]
     worker_env = None
     if flow in OLLAMA_FLOWS:
+        from app.services.llm.ollama import OllamaVisionAdapter
+
         worker_env = {
             key: os.environ[key] for key in ("KNOWDOM_OLLAMA_MODEL", "KNOWDOM_OLLAMA_PORT")
             if key in os.environ
@@ -213,6 +212,8 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
         if flow not in ONBOARDING_FLOWS:
             subprocess.run(command, env=env, check=True)
             return
+        from app.onboarding_browser import onboarding_browser
+
         with onboarding_browser(
             worker_env=worker_env, m1=flow == M1_FLOW, second_family=flow == "F-003",
             progress_cache=Path(cache) if flow == "F-003" else None,
