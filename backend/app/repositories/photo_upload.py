@@ -42,7 +42,7 @@ def find_duplicate(
 ) -> UploadIdentity | None:
     row = connection.execute(text("""
         SELECT document_id, id FROM public.photos
-        WHERE family_id = :family AND received_sha256 = :digest
+        WHERE family_id = :family AND received_sha256 = :digest AND status <> 'discarded'
     """), {"family": family_id, "digest": digest}).one_or_none()
     return None if row is None else UploadIdentity(row.document_id, row.id)
 

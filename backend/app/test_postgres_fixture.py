@@ -19,6 +19,8 @@ from app.photo_extraction_integration import (
     verify_photo_extraction_postgres,
     verify_photo_retention_upgrade,
 )
+from app.photo_retry_integration import verify_expired_photo_retry
+from app.photo_retry_migration_integration import verify_photo_retry_migration
 from app.photo_upload_integration import (
     verify_photo_backup,
     verify_photo_upload_postgres,
@@ -73,6 +75,7 @@ def run_postgres_smoke() -> None:
         verify_teacher_paired_histories(first)
         verify_photo_upload_postgres(first)
         verify_photo_extraction_postgres(first, first_env)
+        verify_expired_photo_retry(first)
         verify_photo_retention_upgrade(second)
         verify_repeat_practice_roundtrip(second)
         verify_legacy_repeat_practice(second)
@@ -85,5 +88,6 @@ def run_postgres_smoke() -> None:
         verify_progress_window(second)
         verify_practice_advice(second)
         verify_resumed_practice_advice(second)
+        verify_photo_retry_migration(second)
         verify_photo_backup(first, first_env, second, second_env)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")
