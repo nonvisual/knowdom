@@ -7,6 +7,7 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from time import monotonic
+from typing import Protocol
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -20,6 +21,7 @@ from app.services.adaptive_practice import (
     Drafts,
     HypothesisChoice,
     Review,
+    Run,
     SetReview,
 )
 from app.services.extraction import extraction_scope
@@ -43,6 +45,10 @@ class PageCase:
     name: str
     image: bytes
     expected: tuple[Row, ...]
+
+
+class _Teacher(Protocol):
+    def open(self) -> Run: ...
 
 
 def _rows(extraction: VisionExtraction) -> tuple[Row, ...]:
@@ -133,7 +139,7 @@ def _teacher(teacher: LocalTeacher) -> dict[str, object]:
             "missed": missed, "manifest": run.provenance}
 
 
-def _generator(teacher: LocalTeacher) -> dict[str, object]:
+def _generator(teacher: _Teacher) -> dict[str, object]:
     run = teacher.open()
     rows = (("addition", [2, 2]), ("subtraction", [3, 2]), ("multiplication", [1, 1]),
             ("exact", [2, 1]), ("remainder", [2, 1]))
@@ -159,11 +165,12 @@ def _generator(teacher: LocalTeacher) -> dict[str, object]:
         accepted += len(operands) == 2 and all(value >= 0 for value in operands) and [
             len(str(value)) for value in operands
         ] == digits and (name != "subtraction" or operands[0] >= operands[1])
-    return {"requested": len(rows), "received": len(batch.operands), "first_pass": accepted,
+    return {"requested": len(rows), "received": len(batch.operands),
+            "envelope_valid": len(batch.operands) == len(rows), "diagnostic_rows_valid": accepted,
             "manifest": run.provenance}
 
 
-def _reviewer(teacher: LocalTeacher) -> dict[str, object]:
+def _reviewer(teacher: _Teacher) -> dict[str, object]:
     run = teacher.open()
     labels = ("addition", "subtraction", "multiplication", "division", "unclear", "unclear")
     review = run.ask("reviewer", REVIEW_PROMPT, json.dumps(
@@ -176,10 +183,17 @@ def _reviewer(teacher: LocalTeacher) -> dict[str, object]:
     set_review = run.ask("reviewer", SET_REVIEW_PROMPT, json.dumps(duplicate), SetReview)
     modes = run.ask("reviewer", DIVISION_REVIEW_PROMPT,
                     json.dumps(["42 ÷ 7", "57 ÷ 8", "96 ÷ 6", "93 ÷ 9"]), DivisionReview).modes
-    mode_correct = sum(a == b for a, b in zip(modes, ("exact", "remainder", "exact", "remainder"), strict=False))
-    return {"valid": 4, "invalid": 2, "false_rejects": false_rejects, "false_accepts": false_accepts,
-            "abstentions": actual.count("unclear"), "duplicate_set_caught": set_review.finding == "repetition",
-            "division_modes_correct": mode_correct, "division_modes_total": 4,
+    expected_modes = ("exact", "remainder", "exact", "remainder")
+    mode_correct = sum(a == b for a, b in zip(modes, expected_modes, strict=False))
+    return {"valid": 4, "invalid": 2, "operation_labels_received": len(actual),
+            "operation_envelope_valid": len(actual) == len(labels),
+            "operation_binding_valid": tuple(actual) == labels,
+            "diagnostic_false_rejects": false_rejects, "diagnostic_false_accepts": false_accepts,
+            "diagnostic_abstentions": actual[:len(labels)].count("unclear"),
+            "duplicate_set_caught": set_review.finding == "repetition",
+            "division_labels_received": len(modes), "division_envelope_valid": len(modes) == len(expected_modes),
+            "division_binding_valid": tuple(modes) == expected_modes,
+            "diagnostic_division_modes_correct": mode_correct, "division_modes_total": len(expected_modes),
             "manifest": run.provenance}
 
 

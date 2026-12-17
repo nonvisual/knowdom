@@ -35,22 +35,24 @@ def _start(event: Event) -> int:
     return max(1, (event.synthetic_at_ns or 0) - (event.duration_ms or 0) * 10**6)
 
 
-def _payload(publication: Event, events: list[Event]) -> dict[str, object]:
+def _payload(publication: Event, events: dict[str, Event], *, include_root: bool = True) -> dict[str, object]:
     trace = publication.trace
     root = _span_id(trace)
     name = f"Knowdom {publication.mission_type or 'practice'} mission"
     common = {"langfuse.trace.name": name, "langfuse.environment": "knowdom-local-synthetic"}
-    spans: list[dict[str, object]] = [{
-        "traceId": trace, "spanId": root, "name": name,
-        "startTimeUnixNano": str(min(map(_start, events))),
-        "endTimeUnixNano": str(publication.synthetic_at_ns),
-        "attributes": _attributes({
-            **common, "langfuse.observation.type": "chain",
-            "langfuse.trace.metadata.plan_origin": publication.plan_origin or "unknown",
-            "langfuse.trace.metadata.item_origin": "model" if publication.model_items else "templates",
-        }),
-    }]
-    for ordinal, event in enumerate(events):
+    spans: list[dict[str, object]] = []
+    if include_root:
+        spans.append({
+            "traceId": trace, "spanId": root, "name": name,
+            "startTimeUnixNano": str(min(map(_start, events.values()))),
+            "endTimeUnixNano": str(max(event.synthetic_at_ns or 0 for event in events.values())),
+            "attributes": _attributes({
+                **common, "langfuse.observation.type": "chain",
+                "langfuse.trace.metadata.plan_origin": publication.plan_origin or "unknown",
+                "langfuse.trace.metadata.item_origin": "model" if publication.model_items else "templates",
+            }),
+        })
+    for span, event in events.items():
         metadata = event.model_dump(include=_METADATA, exclude_none=True)
         values: dict[str, int | str] = {
             **common, **{f"langfuse.observation.metadata.{key}": value for key, value in metadata.items()},
@@ -68,7 +70,7 @@ def _payload(publication: Event, events: list[Event]) -> dict[str, object]:
             if count is not None:
                 values[f"gen_ai.usage.{key}_tokens"] = count
         spans.append({
-            "traceId": trace, "spanId": _span_id(f"{event.trace}:{event.stage}:{event.synthetic_at_ns}:{ordinal}"),
+            "traceId": trace, "spanId": span,
             "parentSpanId": root, "name": event.stage,
             "startTimeUnixNano": str(_start(event)), "endTimeUnixNano": str(event.synthetic_at_ns),
             "attributes": _attributes(values),
@@ -99,13 +101,23 @@ def _new_events(log: BinaryIO, cutoff: int) -> Iterator[Event]:
 
 def _journey(
     publication: Event, by_trace: dict[str, list[Event]],
-) -> list[Event]:
+) -> dict[str, Event]:
     mission = by_trace[publication.trace]
-    links = dict.fromkeys(event.link for event in mission if event.link is not None)
-    return [
-        event for key in (*links, publication.trace) for event in by_trace.get(key, ())
-        if event.stage != "linked" and (event.synthetic_at_ns or 0) <= (publication.synthetic_at_ns or 0)
-    ]
+    published_at = publication.synthetic_at_ns or 0
+    links = dict.fromkeys(
+        event.link for event in mission if event.stage == "linked" and event.link is not None
+        and event.link != publication.trace and (event.synthetic_at_ns or 0) <= published_at
+    )
+    worker = (
+        event for key in links for event in by_trace.get(key, ())
+        if event.stage not in {"linked", "publish"}
+        and (event.stage != "parser" or (event.synthetic_at_ns or 0) <= published_at)
+    )
+    local = (event for event in mission if event.stage != "linked" and (event.synthetic_at_ns or 0) <= published_at)
+    return {
+        _span_id(f"{publication.trace}:{event.model_dump_json()}"): event
+        for stream in (worker, local) for event in stream
+    }
 
 
 def _check_collector_reply(body: object) -> None:
@@ -129,7 +141,7 @@ def export_logs(paths: list[Path], port: int, *, follow: bool) -> None:
     }
     url = f"http://127.0.0.1:{port}/api/public/otel/v1/traces"
     by_trace: dict[str, list[Event]] = defaultdict(list)
-    delivered: set[str] = set()
+    delivered: dict[str, set[str]] = {}
     with ExitStack() as stack:
         client = stack.enter_context(Client(headers=headers, trust_env=False, timeout=5))
         logs = [stack.enter_context(path.open("rb")) for path in paths]
@@ -142,18 +154,21 @@ def export_logs(paths: list[Path], port: int, *, follow: bool) -> None:
                 fresh = [event for event in entries if (event.synthetic_at_ns or 0) >= cutoff]
                 if not fresh:
                     del by_trace[trace]
-                    delivered.discard(trace)
+                    delivered.pop(trace, None)
                     continue
                 by_trace[trace] = fresh
             for trace, entries in by_trace.items():
-                if trace in delivered:
-                    continue
                 publication = next((event for event in entries if event.stage == "publish"
                                     and event.outcome == "frozen"), None)
                 if publication is None:
+                    delivered.pop(trace, None)
+                    continue
+                sent = delivered.setdefault(trace, set())
+                pending = {span: event for span, event in _journey(publication, by_trace).items() if span not in sent}
+                if not pending:
                     continue
                 try:
-                    response = client.post(url, json=_payload(publication, _journey(publication, by_trace)))
+                    response = client.post(url, json=_payload(publication, pending, include_root=not sent))
                     response.raise_for_status()
                     _check_collector_reply(response.json())
                 except (HTTPError, ValueError, TypeError):
@@ -161,7 +176,7 @@ def export_logs(paths: list[Path], port: int, *, follow: bool) -> None:
                         raise ValueError("Langfuse did not accept the trace. Check the local service and keys.") from None
                     print("Langfuse export failed; will retry.", flush=True)
                     break
-                delivered.add(trace)
+                sent.update(pending)
                 print(f"Langfuse trace {trace}", flush=True)
             if not follow:
                 return
