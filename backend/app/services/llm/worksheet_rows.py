@@ -1,8 +1,8 @@
 import re
 from collections import Counter, defaultdict
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple, Self
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, model_validator
 
 from app.core.arithmetic import Operation, topic_for
 from app.services.llm.provider import ExtractionScope
@@ -39,6 +39,12 @@ class Row(ExtractionModel):
     answer: Answer | None
     mark: Mark
 
+    @model_validator(mode="after")
+    def check_answer_notation(self) -> Self:
+        if _OPERATIONS[self.printed_operator] != "division" and "R" in (self.answer or ""):
+            raise ValueError("Only division can have a remainder.")
+        return self
+
 
 PrintedOperand = Annotated[str, StringConstraints(pattern=r"^[0-9+−., -]{1,12}$")]
 _PRINTED_NATURAL = re.compile(r"(?:[0-9]{1,5}|[1-9][0-9]?\.[0-9]{3})")
@@ -63,26 +69,18 @@ class Transcription(ExtractionModel):
     issues: Annotated[tuple[Issue, ...], Field(max_length=5)]
 
     def reconcile(self, reread: "Transcription") -> "Transcription":
-        keys, marks = _evidence(self.rows)
-        other_keys, other_marks = _evidence(reread.rows)
-        occurrences: Counter[str] = Counter()
-        retained = []
-        for key, row in zip(keys, self.rows, strict=True):
-            index = occurrences[key]
-            occurrences[key] += 1
-            other = other_marks.get(key, [])
-            if index >= len(other):
+        first = tuple(map(_evidence, self.rows))
+        second = tuple(map(_evidence, reread.rows))
+        retained: list[ObservedRow] = []
+        for i, j, ambiguous_mark in _ordered_positions(first, second):
+            if first[i].answer != second[j].answer:
                 continue
-            if not isinstance(row, UnsupportedRow):
-                seen = marks[key]
-                same_mark = row.mark == other[index] and (
-                    len(seen) == len(other) or len(set((*seen, *other))) == 1
-                )
-                if not same_mark:
-                    row = row.model_copy(update={"mark": "uncertain"})
+            row = self.rows[i]
+            if not isinstance(row, UnsupportedRow) and (ambiguous_mark or first[i].mark != second[j].mark):
+                row = row.model_copy(update={"mark": "uncertain"})
             retained.append(row)
         issues = dict.fromkeys((*self.issues, *reread.issues))
-        if keys != other_keys:
+        if len(retained) != len(first) or len(retained) != len(second):
             issues["unsupported_layout"] = None
         return Transcription(rows=tuple(retained), issues=tuple(issues))
 
@@ -108,10 +106,9 @@ class Transcription(ExtractionModel):
                 ))
                 continue
             operation = _OPERATIONS[row.printed_operator]
-            if ((operation != "addition" and len(row.operands) != 2)
-                    or (operation != "division" and "R" in (row.answer or ""))):
-                raise ValueError("Malformed arithmetic transcription.")
-            if operation == "division" and not row.operands[1]:
+            if (operation != "addition" and len(row.operands) != 2) or (
+                operation == "division" and not row.operands[1]
+            ):
                 items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason="unmapped_item"))
                 continue
             unsupported = (operation == "subtraction" and row.operands[0] < row.operands[1]) or (
@@ -130,11 +127,60 @@ class Transcription(ExtractionModel):
         )
 
 
-def _evidence(rows: tuple[ObservedRow, ...]) -> tuple[list[str], dict[str, list[Mark | None]]]:
-    keys: list[str] = []
-    marks: dict[str, list[Mark | None]] = defaultdict(list)
-    for row in rows:
-        key = row.model_dump_json(exclude={"mark"})
-        keys.append(key)
-        marks[key].append(None if isinstance(row, UnsupportedRow) else row.mark)
-    return keys, marks
+class _Evidence(NamedTuple):
+    task: str
+    answer: tuple[str | None, ...]
+    mark: Mark | None
+
+
+def _evidence(row: ObservedRow) -> _Evidence:
+    if isinstance(row, UnsupportedRow):
+        return _Evidence(row.reason, (), None)
+    if isinstance(row, ComparisonRow):
+        task = row.model_dump_json(include={"kind", "left", "right"})
+        return _Evidence(task, (row.sign_status, row.observed_sign), row.mark)
+    task = row.model_dump_json(include={"kind", "layout", "printed_operator", "operands"})
+    return _Evidence(task, (row.answer,), row.mark)
+
+
+def _position_groups(
+    tasks: tuple[str, ...], anchors: tuple[str, ...],
+) -> dict[tuple[str, tuple[bool, ...]], list[int]]:
+    positions = [tasks.index(anchor) for anchor in anchors]
+    groups: dict[tuple[str, tuple[bool, ...]], list[int]] = defaultdict(list)
+    for index, task in enumerate(tasks):
+        groups[task, tuple(index < position for position in positions)].append(index)
+    return groups
+
+
+def _ordered_positions(
+    first: tuple[_Evidence, ...], second: tuple[_Evidence, ...],
+) -> list[tuple[int, int, bool]]:
+    """Pair printed tasks before comparing answers, using unique shared tasks to anchor shifts."""
+    tasks = tuple(row.task for row in first)
+    other_tasks = tuple(row.task for row in second)
+    if tasks == other_tasks:
+        return [(index, index, False) for index in range(len(tasks))]
+
+    counts, other_counts = Counter(tasks), Counter(other_tasks)
+    anchors = tuple(
+        row.task for row in first if row.mark is not None and counts[row.task] == other_counts[row.task] == 1
+    )
+    groups = _position_groups(tasks, anchors)
+    other_groups = _position_groups(other_tasks, anchors)
+    candidates: list[tuple[int, int, bool]] = []
+    for group, left in groups.items():
+        right = other_groups.get(group, [])
+        if not right:
+            continue
+        evidence = [*(first[index] for index in left), *(second[index] for index in right)]
+        if max(len(left), len(right)) > 1 and len({row.answer for row in evidence}) != 1:
+            continue
+        ambiguous_mark = len(left) != len(right) and len({row.mark for row in evidence}) != 1
+        candidates.extend((i, j, ambiguous_mark) for i, j in zip(left, right, strict=False))
+
+    return [
+        (i, j, ambiguous_mark)
+        for i, j, ambiguous_mark in sorted(candidates)
+        if all((i < other_i) == (j < other_j) for other_i, other_j, _ in candidates)
+    ]

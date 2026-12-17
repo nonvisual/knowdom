@@ -224,7 +224,7 @@ class OllamaVisionAdapter(LocalOllama):
                 )
                 rows = rows.reconcile(reread)
             if not rows.rows:
-                raise UnsupportedFixture("No attempted arithmetic found on the uploaded page.")
+                raise UnsupportedFixture("No agreed tasks found on the uploaded page.")
             if instance is not None and (self._vision_instance() != instance or self.identity() != identity):
                 raise OllamaIdentityChanged("The vision instance changed during transcription.")
             return rows.draft(scope).model_dump_json().encode()

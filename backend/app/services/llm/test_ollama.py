@@ -33,6 +33,10 @@ _MODEL = "local-vision:example"
 _GOLDEN = (_FIXTURE / "extraction.v1.json").read_text()
 _ROWS = """{"rows":[{"kind":"arithmetic","layout":"column","printed_operator":"+","operands":[47,28],
           "answer":"65","mark":"incorrect"}],"issues":[]}"""
+_COMPARISON = {
+    "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
+    "sign_status": "visible", "mark": "correct",
+}
 
 
 @pytest.fixture
@@ -113,8 +117,9 @@ def test_f027_ollama_worker_uses_the_local_model_and_schema(transport: MagicMock
         (_GOLDEN.replace('"A4"', '"A99"'), _MODEL, "stop"),
         (_ROWS, "different:model", "stop"),
         (_ROWS, _MODEL, "length"),
-        (_ROWS.replace('"+"', '":"').replace("47,28", "47,0,2"), _MODEL, "stop"),
         (_ROWS.replace('"65"', '"6R5"'), _MODEL, "stop"),
+        (_ROWS.replace("47,28", "47"), _MODEL, "stop"),
+        (_ROWS.replace("47,28", "47,28,2,3"), _MODEL, "stop"),
         (_ROWS.replace('"+"', '"<"'), _MODEL, "stop"),
         (" " * 4097, _MODEL, "stop"),
     ],
@@ -124,8 +129,6 @@ def test_f027_ollama_invalid_output_never_falls_back(
 ) -> None:
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     reads = _bodies(content, model=model, done_reason=reason)
-    if "47,0,2" in content or "6R5" in content:
-        reads.append(reads[-1])
     response.read.side_effect = reads * MAX_ATTEMPTS
     with pytest.raises(MalformedExtraction):
         _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
@@ -158,7 +161,7 @@ def test_f027_ollama_empty_transcription_is_terminal_not_a_draft(transport: Magi
     response.read.side_effect = _bodies(json.dumps({"rows": [], "issues": [issue]}))
     image = BytesIO()
     Image.new("RGB", (100, 100), "white").save(image, "PNG")
-    with pytest.raises(UnsupportedFixture, match="No attempted arithmetic"):
+    with pytest.raises(UnsupportedFixture, match="No agreed tasks"):
         _extract(SanitizedPage("image/png", image.getvalue()))
     assert connection.request.call_count == 3
 
@@ -220,7 +223,7 @@ def test_f027_reread_rejects_unconfirmed_solitary_evidence(
     second = json.dumps({"rows": [{**row, **difference}] if difference else [], "issues": []})
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.read.side_effect = [*_bodies(_ROWS), _bodies(second)[-1]]
-    with pytest.raises(UnsupportedFixture, match="No attempted arithmetic"):
+    with pytest.raises(UnsupportedFixture, match="No agreed tasks"):
         _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
 
 
@@ -325,3 +328,31 @@ def test_f002_zero_divisor_is_excluded_only_after_agreement(
         assert draft.items[1].operands == (42, 7) and draft.items[1].observed_answer == "6R0"
     else:
         assert draft.items[1] == ExcludedRow(kind="excluded", page=1, ordinal=2, reason="unmapped_item")
+
+
+def _read_pair(transport: MagicMock, first: list[object], second: list[object], *, issue: str = "") -> VisionExtraction:
+    initial = json.dumps({"rows": first, "issues": []})
+    reread = json.dumps({"rows": second, "issues": [issue] if issue else []})
+    transport.return_value.getresponse.return_value.__enter__.return_value.read.side_effect = [
+        *_bodies(initial), _bodies(reread)[-1],
+    ] * MAX_ATTEMPTS
+    return _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+
+
+def test_f002_comparison_only_disagreement_has_task_neutral_error(transport: MagicMock) -> None:
+    with pytest.raises(UnsupportedFixture, match="No agreed tasks"):
+        _read_pair(transport, [_COMPARISON], [{**_COMPARISON, "observed_sign": ">"}])
+
+
+@pytest.mark.parametrize("broken", [
+    {"operands": [2]}, {"operands": [2, 3, 4, 5]}, {"answer": "24R0"}, {"printed_operator": "?"},
+])
+def test_f002_malformed_reread_rejected_even_with_an_agreed_sibling(
+    transport: MagicMock, broken: dict[str, object],
+) -> None:
+    triple = {
+        "kind": "arithmetic", "layout": "inline", "printed_operator": "×",
+        "operands": [2, 3, 4], "answer": "24", "mark": "unmarked",
+    }
+    with pytest.raises(MalformedExtraction):
+        _read_pair(transport, [triple, _COMPARISON], [{**triple, **broken}, _COMPARISON])
