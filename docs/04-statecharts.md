@@ -86,7 +86,7 @@ Invariants:
   cap is shared by all missions, including carried-over missions. Rewards and
   worksheet links use frozen page provenance: a page is new the first mission
   that uses it (10 coins all-new, 7 mixed, 5 review before bonuses). Newly
-  confirmed pages are eligible for the next mission without altering active work.
+  confirmed pages join the Fresh queue without altering active work.
   Ambiguous legacy page links do not count as use or establish a worksheet
   result; the next proven use gets new-page credit (DEC-045).
 - In the [staged layout](15-staged-answers.md), track the active row and draft
@@ -101,19 +101,21 @@ Invariants:
   "right" is also an escape).
 - Coins animate only after the ledger entry is committed (the animation never precedes
   the write).
-- Warm-up block contains only FSRS-due topics; practice normally contains
-  open-gap and prerequisite topics plus validated reflection recaps (F-031).
-  The first mission derives its topic(s) from confirmed photographed work,
-  even if the single photographed answer is correct. When confirmed
-  work has no gaps, later missions can use a light mixed review from the
-  verified exercise pool. All paths enforce the 10–12 exercise default
-  mission range and <=12 cap. Each topic occupies at most one block per
-  mission, but that block can hold multiple distinct verified exercises.
+- Both [mission recipes](17-worksheet-practice.md) produce exactly 12 distinct
+  verified exercises. Fresh targets five mistakes and three correct examples
+  from the oldest eight pending pages, two previously practised mistakes and
+  two due reviews. Cover each selected pending page and carry overflow forward.
+  Reinforcement targets six mistakes, two correct examples and four due
+  reviews, all from previously practised pages. Fill shortages only from
+  worksheets eligible for that mission, favouring mistakes. The same source
+  restrictions apply to due-review substitutes. Each topic occupies at most
+  one block, which can contain multiple exercises.
   A first artifact with one mapped topic yields 12 varied exercises on that
   confirmed topic (DEC-008), not one question or unrelated filler. Same-topic
   attempts retain separate verdicts/grants but cannot advance FSRS more than
   once per day.
-  Extra missions may revisit previously practiced topics.
+  Extra missions may revisit previously practiced topics. Prerequisite drills
+  and reflection recaps (F-031) are future work, not fallback sources.
 
 ## 2. Artifact pipeline (F-001, F-002, F-020, F-026) — TLA+-specified
 
