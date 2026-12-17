@@ -53,7 +53,10 @@ async function prepareMission(
   await expect(kid.getByText("Coins: 100")).toBeVisible();
   await expect(kid.getByText(/practice will be ready when a parent confirms/)).toBeVisible();
   const start = kid.getByRole("button", { name: "Fresh work" });
-  await expect(start).toHaveCount(0);
+  const review = kid.getByRole("button", { name: "Reinforcement" });
+  await expect(start).toBeDisabled();
+  await expect(review).toBeDisabled();
+  await expect(review).toHaveAccessibleDescription("Finish a Fresh work mission to unlock review.");
   await kid.screenshot({ path: testInfo.outputPath("mission-waiting.png") });
 
   await page.getByRole("button", { name: "Worksheets" }).click();
@@ -74,7 +77,8 @@ async function prepareMission(
   await expect(page.locator("time")).toBeVisible();
   await page.locator(".worksheet-photo").screenshot({ path: testInfo.outputPath("receipt.png") });
   await kid.getByRole("button", { name: "Check for practice" }).click();
-  await expect(start).toBeVisible();
+  await expect(start).toBeEnabled();
+  await expect(review).toBeDisabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-ready.png") });
   return { kid, pin, start };
 }
@@ -99,6 +103,8 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   await kid.reload();
   expect(await (await resumed).json()).toMatchObject({ status: "started", mission: snapshot });
   await expect(kid.getByText("Practice saved. Exercises: 12")).toBeVisible();
+  await expect(start).toBeDisabled();
+  await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeDisabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-resumed.png") });
   await kid.route("**/missions/*/progress", async (route) => {
     const response = await route.fetch();

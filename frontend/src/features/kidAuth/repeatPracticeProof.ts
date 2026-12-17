@@ -4,7 +4,7 @@ import { expect } from "../../shared/browserProof";
 
 export async function repeatAfterLostStart(kid: Page, testInfo: TestInfo) {
   await kid.getByRole("button", { name: "Practise again" }).click();
-  await expect(kid.getByRole("button", { name: "Fresh work" })).toHaveCount(0);
+  await expect(kid.getByRole("button", { name: "Fresh work" })).toBeDisabled();
   const reinforcement = kid.getByRole("button", { name: "Reinforcement" });
   await expect(reinforcement).toBeEnabled();
   await reinforcement.focus();

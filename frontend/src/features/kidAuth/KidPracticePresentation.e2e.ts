@@ -70,6 +70,8 @@ const proofs = [
     home: "My kingdom", start: "Fresh work", title: "Arithmetic practice", answer: "Your answer",
     check: "Check answer", correct: "Correct!", next: "Continue", done: "Practice complete!",
     progress: "11 done · 1 left", earned: "Coins earned:", coins: "Coins:", total: "Coins in your kingdom:",
+    lockedReview: "Finish a Fresh work mission to unlock review.",
+    finishFirst: "Finish your current practice first.", resume: "Continue practice",
     reinforcement: "Reinforcement", again: "Practise again", back: "Back to the kingdom", lock: "Lock tablet",
   },
   {
@@ -77,6 +79,8 @@ const proofs = [
     home: "Mein Königreich", start: "Neue Aufgaben", title: "Rechnen üben", answer: "Deine Antwort",
     check: "Antwort prüfen", correct: "Richtig!", next: "Weiter", done: "Übung geschafft!",
     progress: "11 geschafft · noch 1", earned: "Verdiente Münzen:", coins: "Münzen:", total: "Münzen im Königreich:",
+    lockedReview: "Schließe eine Übung mit neuen Aufgaben ab.",
+    finishFirst: "Mach zuerst deine laufende Übung fertig.", resume: "Weiterüben",
     reinforcement: "Wiederholung", again: "Noch mal üben", back: "Zurück zum Königreich", lock: "Tablet sperren",
   },
 ] as const;
@@ -99,6 +103,9 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     await expect(home).toBeFocused();
     await expect(page.getByText(`${proof.coins} ${formatter.format(balance)}`, { exact: true })).toBeVisible();
     await expect(start).toBeEnabled();
+    const review = page.getByRole("button", { name: proof.reinforcement });
+    await expect(review).toBeDisabled();
+    await expect(review).toHaveAccessibleDescription(proof.lockedReview);
     await screenshot("kingdom");
     await page.keyboard.press("Tab");
     await expect(start).toBeFocused();
@@ -153,13 +160,25 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     await expect(home).toBeFocused();
     await expect(page.getByText(`${proof.coins} ${after}`, { exact: true })).toBeVisible();
     await expect(start).toBeEnabled();
-    await expect(page.getByRole("button", { name: proof.reinforcement })).toBeEnabled();
+    await expect(review).toBeEnabled();
     expect(fixture.treasuryReads()).toBeGreaterThan(readsBeforeReturn);
     await screenshot("returned-home");
 
     await page.reload();
     await expect(page.getByText(`${proof.coins} ${after}`, { exact: true })).toBeVisible();
     await expect(page.locator(".numeric-reward")).toHaveCount(0);
+    fixture.reportStarted();
+    await page.reload();
+    await expect(home).toBeFocused();
+    const resume = page.getByRole("button", { name: proof.resume });
+    await expect(resume).toBeEnabled();
+    await expect(start).toBeDisabled();
+    await expect(review).toBeDisabled();
+    await expect(start).toHaveAccessibleDescription(proof.finishFirst);
+    await expect(review).toHaveAccessibleDescription(proof.finishFirst);
+    await page.keyboard.press("Tab");
+    await expect(resume).toBeFocused();
+    await screenshot("resume-home");
     expect(fixture.writes).toEqual(["missions", "attempts"]);
   });
 }

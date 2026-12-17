@@ -12,27 +12,44 @@ export type MissionRunner = ComponentType<{
   onUnauthorized: () => void;
 }>;
 
+const missionChoices = ["fresh", "reinforcement"] as const;
+
 function HomePractice({ locale, view, busy, error, refresh, start, resume, failedChoice }: {
   locale: Locale;
 } & Pick<ReturnType<typeof useKidHome>, "view" | "busy" | "error" | "refresh" | "start" | "resume" | "failedChoice">) {
   const status = view?.status;
   const mission = view?.mission;
+  const active = status === "started";
   const retryChoice = view?.available_mission_types.find((choice) => choice === failedChoice);
   return <>
-    {status === "waiting_for_confirmation" && <p>{t(locale, "practice.waiting")}</p>}
     {status === "completed" && <p>{t(locale, "runner.complete")}</p>}
     {status === "expired" && <p>{t(locale, "runner.closed")}</p>}
-    {view?.available_mission_types.map((choice) => <div key={choice}>
-      <button className="kd-button" disabled={busy || (retryChoice !== undefined && retryChoice !== choice)}
-        onClick={() => start(choice)}>
-        {choice === "fresh" ? t(locale, "practice.fresh") : t(locale, "practice.reinforcement")}
-      </button>
-      <p>{choice === "fresh" ? t(locale, "practice.freshCoins") : t(locale, "practice.reinforcementCoins")}</p>
-    </div>)}
-    {status === "started" && mission && <>
-      <p>{t(locale, "practice.saved")} {mission.blocks.flatMap((block) => block.exercise_ids).length}</p>
+    {active && mission && <div className="kid-mission-resume">
       <button className="kd-button" disabled={busy} onClick={resume}>{t(locale, "practice.resume")}</button>
-    </>}
+      <p>{t(locale, "practice.saved")} {mission.blocks.flatMap((block) => block.exercise_ids).length}</p>
+    </div>}
+    {view && <div className="kid-mission-choices">
+      {missionChoices.map((type) => {
+        const fresh = type === "fresh";
+        const available = !active && view.available_mission_types.includes(type);
+        const retryOther = retryChoice !== undefined && retryChoice !== type;
+        let description: string;
+        if (active) description = t(locale, "practice.finishMission");
+        else if (!available && fresh && status === "waiting_for_confirmation") description = t(locale, "practice.waiting");
+        else if (!available) description = fresh ? t(locale, "practice.freshLocked") : t(locale, "practice.reinforcementLocked");
+        else if (retryOther) description = t(locale, "practice.retryMission");
+        else description = fresh ? t(locale, "practice.freshCoins") : t(locale, "practice.reinforcementCoins");
+        const descriptionId = `kid-mission-${type}-description`;
+        return <div key={type} className={`kid-mission-card kid-mission-${type}`}>
+          <span className="kid-mission-mark" aria-hidden="true" />
+          <button className="kd-button" disabled={!available || busy || retryOther}
+            aria-describedby={descriptionId} onClick={() => start(type)}>
+            {fresh ? t(locale, "practice.fresh") : t(locale, "practice.reinforcement")}
+          </button>
+          <p id={descriptionId}>{description}</p>
+        </div>;
+      })}
+    </div>}
     {!view && busy && <p role="status">{t(locale, "runner.loading")}</p>}
     {error && <p className="kd-form-error" role="alert">{t(locale, "practice.error")}</p>}
     {((error && !retryChoice) || status === "waiting_for_confirmation") &&

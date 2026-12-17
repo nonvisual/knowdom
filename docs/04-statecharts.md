@@ -19,6 +19,13 @@ stateDiagram-v2
     KidPinEntry --> KingdomHome : PIN ok, schoolwork confirmed
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
     WaitingForFirstWork --> KingdomHome : parent confirms photographed schoolwork
+    note right of WaitingForFirstWork
+        Both mission cards are visible and disabled.
+    end note
+    note right of KingdomHome
+        Both mission cards are visible.
+        An unfinished mission puts Resume first and disables both.
+    end note
     KingdomHome --> MissionBriefing : resume
     KingdomHome --> StartingPractice : select an available mission type
     MissionBriefing --> WarmUp : begin with due topics
@@ -69,10 +76,11 @@ Invariants:
   (kid, date, sequence) identity and re-entry resumes it without regeneration.
   At most one mission is active per kid at a time; per-mission workload caps and
   daily economy caps apply across the sequence.
-- Home offers Fresh when confirmed pages remain unpracticed, and Reinforcement
-  when proven previously used pages exist. Fresh covers the oldest eight pending
-  pages at most. Reinforcement only uses previously used pages. An active mission
-  takes precedence over both choices. An unavailable choice clears the start
+- Every successfully loaded home shows both mission cards. Fresh requires pending
+  confirmed pages and covers the oldest eight at most. Reinforcement requires proven
+  previously used pages and only uses those pages. Disabled cards explain how to
+  unlock practice. With an active mission, Resume comes first and both choices wait
+  until completion. An unavailable choice clears the start
   key and refreshes home. If the refresh fails, retry the read before offering
   a new start.
 - Concurrent start requests share the active mission. A start replay returns its
