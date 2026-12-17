@@ -61,8 +61,19 @@ def main() -> int:
             "smoke", "smoke-console-error", "smoke-page-error",
         ],
     )
+    browser.add_argument("--ai-teacher", action="store_true", help="require model-origin practice in a local proof")
     commands.add_parser("audit", help="scan Git history and locked dependencies")
     commands.add_parser("compare-worksheet", help="compare local vision with the pinned Part 6 transcript")
+    teacher = commands.add_parser("test-ai-teacher", help="evaluate the real local models on synthetic cases")
+    teacher.add_argument("--suite", choices=["smoke", "division", "roles", "strategies", "word-draft"], default="smoke")
+    commands.add_parser("ai-teacher-servers", help="start three separate local Ollama processes for practice")
+    trace = commands.add_parser("ai-teacher-traces", help="show local role metrics and linked mission traces")
+    trace.add_argument("logs", nargs="+", type=Path)
+    trace.add_argument("--trace")
+    langfuse = commands.add_parser("ai-teacher-langfuse", help="export synthetic mission traces to local Langfuse")
+    langfuse.add_argument("logs", nargs="+", type=Path)
+    langfuse.add_argument("--port", type=int, default=3300)
+    langfuse.add_argument("--follow", action="store_true", help="keep reading new events from the same log files")
     commands.add_parser("api-types", help="regenerate frontend types from the FastAPI OpenAPI schema")
     fixtures = commands.add_parser("check-fixtures", help="prove verification stages reject isolated fixtures")
     fixtures.add_argument("group", choices=["fast", "audit", "browser"])
@@ -88,6 +99,7 @@ def main() -> int:
                         "exec", "-T", "postgres", "pg_dump", "--username=knowdom", "--dbname=knowdom",
                         "--format=custom", "--exclude-table-data=public.temporary_photo_bytes",
                         "--exclude-table-data=public.temporary_photo_drafts",
+                        "--exclude-table-data=public.teacher_pool",
                     ]
                 subprocess.run([*compose_command(), *operation], check=True)
             case "migrate":
@@ -105,6 +117,7 @@ def main() -> int:
                     factory=True,
                     host=host,
                     port=int(os.environ.get("KNOWDOM_API_PORT", "8000")),
+                    access_log=os.environ.get("KNOWDOM_AI_TEACHER") != "1",
                 )
             case "local-parent":
                 from app.services.parent_auth import provision_local_parent
@@ -169,11 +182,40 @@ def main() -> int:
             case "verify-exercise":
                 verify_exercises()
             case "e2e":
-                e2e(args.flow)
+                e2e(args.flow, ai_teacher=args.ai_teacher)
             case "compare-worksheet":
                 from app.worksheet_benchmark import compare_worksheet
 
                 compare_worksheet()
+            case "test-ai-teacher":
+                if args.suite == "roles":
+                    from app.teacher_role_eval import role_eval
+
+                    role_eval()
+                elif args.suite == "strategies":
+                    from app.teacher_strategy_eval import strategy_eval
+
+                    strategy_eval()
+                elif args.suite == "word-draft":
+                    from app.teacher_word_eval import word_eval
+
+                    word_eval()
+                else:
+                    from app.teacher_benchmark import smoke_teacher
+
+                    smoke_teacher(division=args.suite == "division")
+            case "ai-teacher-servers":
+                from app.local_teacher_servers import serve_roles
+
+                serve_roles()
+            case "ai-teacher-traces":
+                from app.teacher_report import report as teacher_report
+
+                teacher_report(args.logs, args.trace)
+            case "ai-teacher-langfuse":
+                from app.teacher_langfuse import export_logs
+
+                export_logs(args.logs, args.port, follow=args.follow)
             case "tlc":
                 tlc(args.negative)
             case "audit":

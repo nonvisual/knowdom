@@ -163,6 +163,11 @@ async function completePractice(
   page: Page, context: BrowserContext, testInfo: TestInfo, local: boolean, mixed = false, tablet = context,
 ) {
   const { kid, pin, start } = await prepareMission(page, context, testInfo, local, tablet);
+  if (local && process.env.KNOWDOM_E2E_TEACHER_POOL === "1") {
+    const cache = process.env.KNOWDOM_E2E_CACHE;
+    if (!cache) throw new Error("Missing isolated preparation directory");
+    await expect(async () => access(join(cache, "prepared"))).toPass({ timeout: 100_000 });
+  }
   const answer = kid.getByLabel("Your answer", { exact: true });
   const submit = kid.getByRole("button", { name: "Check answer", exact: true });
   const next = kid.getByRole("button", { name: "Continue", exact: true });
@@ -175,7 +180,12 @@ async function completePractice(
   await page.screenshot({ path: testInfo.outputPath("runner-parent-pending.png") });
 
   await kid.bringToFront();
-  await start.click();
+  const [started] = await Promise.all([
+    kid.waitForResponse((response) =>
+      response.request().method() === "POST" && response.url().endsWith("/kid/missions"), { timeout: 120_000 }),
+    start.click(),
+  ]);
+  expect(started.status()).toBe(201);
   await expect(calculation).toBeVisible();
   const first = await calculation.getAttribute("aria-label");
   await answer.fill("0");

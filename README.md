@@ -57,6 +57,82 @@ exactly match a route backed by independently reviewed evidence in the adapter.
 The reviewed route list is empty; hosted route verification is deferred.
 Setting environment variables alone cannot enable image egress.
 
+### Try the local AI teacher
+
+Use the [synthetic worksheet and pairing flow](docs/17-worksheet-practice.md).
+The trial only runs with synthetic onboarding and local Postgres. No paid
+accounts or API keys are needed.
+
+```sh
+# One-time, if not already listed by ollama list
+ollama pull qwen3:4b-instruct-2507-q4_K_M
+
+# Terminal 1: leave the role processes running
+uv run --locked knowdom ai-teacher-servers
+
+# Terminal 2: local evaluations, no database or browser required
+uv run --locked knowdom test-ai-teacher
+KNOWDOM_OLLAMA_PORT=11438 uv run --locked knowdom test-ai-teacher --suite roles
+uv run --locked knowdom test-ai-teacher --suite strategies
+uv run --locked knowdom test-ai-teacher --suite word-draft
+```
+
+For a disposable browser and database proof with real practice models and a
+pinned worksheet transcript, run `uv run --locked knowdom e2e --flow F-012 --ai-teacher`.
+The proof fails if every mission falls back to templates.
+For the full photo-to-result flow with real vision, use an Ollama build
+that supports Qwen3-VL (verified locally on `0.40.23`), run its separate
+vision server, then run `uv run --locked knowdom e2e --flow F-001-m1 --ai-teacher`.
+
+For the app, restart the API with `KNOWDOM_AI_TEACHER=1` in addition to
+your usual synthetic onboarding and signing-key settings. Keep the frontend
+and worksheet worker running. Use `KNOWDOM_VISION_PROVIDER=ollama` and
+the vision server on port `11434` to exercise real parsing. The pinned fake
+worksheet also works if you only want to test practice. If your vision server
+uses a custom port, set `KNOWDOM_OLLAMA_PORT` on the API and worker and keep
+it distinct from the role ports (`11435`, `11436`, `11437`).
+
+Run `uv run --locked knowdom migrate upgrade` before starting the API and worker.
+Set the same random `KNOWDOM_TEACHER_TRACE_KEY` (at least 32 characters) and
+`KNOWDOM_AI_TEACHER=1` in both processes to join recent extraction traces.
+Set `KNOWDOM_TEACHER_PREPARE=1` in both to enable the temporary background
+pool for Fresh and Reinforcement; a miss runs the same bounded pipeline on
+start. Set a new `KNOWDOM_TEACHER_RELEASE` value on both when changing the
+local model bundle to invalidate previously prepared batches.
+
+For [local Langfuse](http://127.0.0.1:3300/), set `KNOWDOM_TEACHER_LANGFUSE=1`
+on the synthetic API and worker and append their output to separate files.
+Supply `LANGFUSE_PROJECT_ID` and `LANGFUSE_SECRET_KEY` from the local project
+only to the exporter:
+
+```sh
+uv run --locked knowdom ai-teacher-langfuse api.log worker.log --follow
+# Inspect a specific publication trace from the terminal:
+uv run --locked knowdom ai-teacher-traces api.log worker.log --trace TRACE_ID
+```
+
+Langfuse shows a timeline for each published mission, including recent linked
+parsing and preparation. It distinguishes plan origin from item origin and
+shows model versions, latency, usage and fallback reasons. `publish` with
+`model_items:12` confirms a model-origin mission. Only explicitly marked
+synthetic events from the last two hours are eligible. Upload a new synthetic
+worksheet after enabling export. If the logs are rotated, restart the exporter
+with the current files. For the disposable background-preparation browser proof,
+add `KNOWDOM_TEACHER_PREPARE=1` to the `F-001-m1` command above.
+The optional `division` smoke suite fails if the local division workflow has
+to use templates. `word-draft` is an offline German and English semantic
+experiment using synthetic stories; it has no child-facing publication path.
+
+Remove `KNOWDOM_AI_TEACHER=1` and restart the API and worker to roll back to
+the configured Fresh and Reinforcement recipes. Started missions keep their
+frozen exercises.
+
+The three practice roles use separate loopback processes but share the same
+small weights by default. Override `KNOWDOM_TEACHER_MODEL`,
+`KNOWDOM_GENERATOR_MODEL` or `KNOWDOM_REVIEWER_MODEL` on the API and smoke
+command to compare already installed models. See the [design and trial
+limits](docs/19-ai-teacher.md).
+
 ### Real local worksheet extraction (opt-in)
 
 Use an Ollama release that supports `qwen3-vl:8b-instruct`, with cloud features

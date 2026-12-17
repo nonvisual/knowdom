@@ -1,0 +1,197 @@
+import json
+import os
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from time import monotonic
+
+from PIL import Image, ImageDraw, ImageFont
+
+from app.services.adaptive_practice import (
+    DIVISION_REVIEW_PROMPT,
+    GENERATOR_PROMPT,
+    HYPOTHESIS_PROMPT,
+    REVIEW_PROMPT,
+    SET_REVIEW_PROMPT,
+    DivisionReview,
+    Drafts,
+    HypothesisChoice,
+    Review,
+    SetReview,
+)
+from app.services.extraction import extraction_scope
+from app.services.llm.ollama import OllamaVisionAdapter
+from app.services.llm.provider import (
+    ExtractionError,
+    ModelProvider,
+    SanitizedPage,
+    UnsupportedFixture,
+)
+from app.services.llm.schemas import VisionExtraction
+from app.services.llm.teacher import LocalTeacher, TeacherUnavailable
+from app.services.photo_sanitization import sanitize_photo
+
+_COLUMN = Path("docs/fixtures/m1-a4-single-error")
+Row = tuple[str, str, tuple[int, ...], str | None, str]
+
+
+@dataclass(frozen=True)
+class PageCase:
+    name: str
+    image: bytes
+    expected: tuple[Row, ...]
+
+
+def _rows(extraction: VisionExtraction) -> tuple[Row, ...]:
+    return tuple((row.layout, row.operation, row.operands, row.observed_answer, row.observed_mark)
+                 for row in extraction.items)
+
+
+def _synthetic_image(lines: tuple[str, ...]) -> bytes:
+    image = Image.new("RGB", (880, 480), "white")
+    draw = ImageDraw.Draw(image)
+    for i, line in enumerate(lines):
+        draw.text((100, 100 + i * 95), line, fill="black", font=ImageFont.load_default(size=48))
+    with BytesIO() as data:
+        image.save(data, format="PNG")
+        return data.getvalue()
+
+
+def grade_page(expected: tuple[Row, ...], observed: tuple[Row, ...]) -> tuple[int, int, int]:
+    truth, actual = Counter(expected), Counter(observed)
+    return (sum((truth & actual).values()), sum((actual - truth).values()), sum((truth - actual).values()))
+
+
+def _parser() -> dict[str, object]:
+    cases = (
+        PageCase("column-reference", (_COLUMN / "worksheet.png").read_bytes(),
+                 _rows(VisionExtraction.model_validate_json((_COLUMN / "extraction.v1.json").read_bytes()))),
+        PageCase("division-only", _synthetic_image(("68 : 8 = 8 R 4", "54 : 9 = 6 R 0")), (
+            ("inline", "division", (68, 8), "8R4", "unmarked"),
+            ("inline", "division", (54, 9), "6R0", "unmarked"),
+        )),
+        PageCase("blank", _synthetic_image(()), ()),
+        PageCase("unsupported-number-sense", _synthetic_image((
+            "Vergleiche: 8764 > 8647",
+            "Nachbarhunderter: 3700   3752   3800",
+            "Nachbartausender: 5000   5291   6000",
+        )), ()),
+    )
+    adapter = OllamaVisionAdapter(os.environ)
+    identity = adapter.identity()
+    provider = ModelProvider(adapter)
+    scope = extraction_scope("DE-BB", "taxonomy/v0.1")
+    matched = extra = missed = exact = abstentions = false_complete = failures = 0
+    for case in cases:
+        scorable = True
+        try:
+            found = provider.vision_extractor(
+                SanitizedPage("image/png", sanitize_photo(case.image, "image/png")),
+                received_sha256=sha256(case.image).hexdigest(), scope=scope,
+            )
+        except UnsupportedFixture:
+            found = None
+            abstentions += 1
+        except ExtractionError:
+            found = None
+            failures += 1
+            scorable = False
+        observed = _rows(found) if found else ()
+        tp, fp, fn = grade_page(case.expected, observed)
+        matched += tp
+        extra += fp
+        missed += fn
+        exact += scorable and not fp and not fn and observed == case.expected
+        false_complete += bool(found and found.coverage == "complete" and (fp or fn))
+    if adapter.identity() != identity:
+        raise RuntimeError("The parser model changed during evaluation.")
+    return {"cases": len(cases), "exact_pages": exact, "matched_rows": matched, "extra_rows": extra,
+            "missed_rows": missed, "abstentions": abstentions, "failures": failures, "false_complete": false_complete,
+            "model": identity.model, "runtime": identity.version, "digest": identity.digest}
+
+
+def _teacher(teacher: LocalTeacher) -> dict[str, object]:
+    run = teacher.open()
+    cases: tuple[tuple[list[tuple[str, str, list[int]]], list[dict[str, object]], int], ...] = (
+        ([("remainder", "omitted_remainder", []), ("remainder", "omitted_remainder", [])],
+         [{"index": 0, "kind": "omitted_remainder", "references": [0, 1]}], 0),
+        ([("remainder", "correct", []), ("remainder", "omitted_remainder", [])], [], -1),
+        ([("multiplication", "incorrect", [6, 8]), ("multiplication", "incorrect", [3, 6])],
+         [{"index": 0, "kind": "multiplication_fact", "references": [0, 1]}], 0),
+    )
+    correct = unsupported = missed = 0
+    for observations, options, expected in cases:
+        result = run.ask("teacher", HYPOTHESIS_PROMPT,
+                         json.dumps({"observations": observations, "options": options}), HypothesisChoice)
+        correct += result.option == expected
+        unsupported += result.option not in {-1, expected}
+        missed += result.option == -1 and expected != -1
+    return {"cases": len(cases), "correct": correct, "unsupported": unsupported,
+            "missed": missed, "manifest": run.provenance}
+
+
+def _generator(teacher: LocalTeacher) -> dict[str, object]:
+    run = teacher.open()
+    rows = (("addition", [2, 2]), ("subtraction", [3, 2]), ("multiplication", [1, 1]),
+            ("exact", [2, 1]), ("remainder", [2, 1]))
+    batch = run.ask("generator", GENERATOR_PROMPT, json.dumps({
+        "slots": [{"skill": name, "digits": digits, "limit": 1000,
+                   "arity": 3 if name in ("exact", "remainder") else 2} for name, digits in rows],
+        "exclusions": [], "previous_rejection": None,
+    }), Drafts)
+    accepted = 0
+    for (name, digits), operands in zip(rows, batch.operands, strict=False):
+        if name in ("exact", "remainder"):
+            if len(operands) != 3:
+                continue
+            q, d, selector = operands
+            if q <= 0 or d < 2 or not 0 <= selector <= 9:
+                continue
+            rem = 1 + selector % (d - 1) if name == "remainder" else 0
+            valid = [dividend for dividend in range(10, 100) if dividend >= d and dividend % d == rem]
+            if not valid:
+                continue
+            n = valid[(q - valid[0] // d) % len(valid)]
+            operands = [n, d]
+        accepted += len(operands) == 2 and all(value >= 0 for value in operands) and [
+            len(str(value)) for value in operands
+        ] == digits and (name != "subtraction" or operands[0] >= operands[1])
+    return {"requested": len(rows), "received": len(batch.operands), "first_pass": accepted,
+            "manifest": run.provenance}
+
+
+def _reviewer(teacher: LocalTeacher) -> dict[str, object]:
+    run = teacher.open()
+    labels = ("addition", "subtraction", "multiplication", "division", "unclear", "unclear")
+    review = run.ask("reviewer", REVIEW_PROMPT, json.dumps(
+        ["67 + 39", "82 - 44", "9 × 6", "88 ÷ 7", "76 ? 3", "24 ÷ "],
+    ), Review)
+    actual = review.operations
+    false_rejects = sum(i >= len(actual) or actual[i] != label for i, label in enumerate(labels[:4]))
+    false_accepts = sum(i < len(actual) and actual[i] != "unclear" for i in (4, 5))
+    duplicate = [{"objective": "addition", "task": task} for task in ("62 + 17", "17 + 62")]
+    set_review = run.ask("reviewer", SET_REVIEW_PROMPT, json.dumps(duplicate), SetReview)
+    modes = run.ask("reviewer", DIVISION_REVIEW_PROMPT,
+                    json.dumps(["42 ÷ 7", "57 ÷ 8", "96 ÷ 6", "93 ÷ 9"]), DivisionReview).modes
+    mode_correct = sum(a == b for a, b in zip(modes, ("exact", "remainder", "exact", "remainder"), strict=False))
+    return {"valid": 4, "invalid": 2, "false_rejects": false_rejects, "false_accepts": false_accepts,
+            "abstentions": actual.count("unclear"), "duplicate_set_caught": set_review.finding == "repetition",
+            "division_modes_correct": mode_correct, "division_modes_total": 4,
+            "manifest": run.provenance}
+
+
+def role_eval() -> None:
+    teacher = LocalTeacher(os.environ, monotonic)
+    checks: dict[str, Callable[[], dict[str, object]]] = {
+        "parser": _parser, "teacher": lambda: _teacher(teacher), "generator": lambda: _generator(teacher),
+        "reviewer": lambda: _reviewer(teacher),
+    }
+    for role, run in checks.items():
+        try:
+            print(json.dumps({"suite": "local-role-eval.v1", "role": role, **run()}, sort_keys=True), flush=True)
+        except (TeacherUnavailable, ExtractionError) as error:
+            print(json.dumps({"suite": "local-role-eval.v1", "role": role, "outcome": "failed",
+                              "reason": type(error).__name__}), flush=True)

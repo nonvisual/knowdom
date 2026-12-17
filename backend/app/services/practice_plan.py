@@ -1,5 +1,5 @@
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from random import Random
 from uuid import UUID
@@ -25,12 +25,14 @@ from app.taxonomy.catalog import load_taxonomy
 class Pattern:
     receipt: UUID
     draft: ArithmeticDraft
+    pool: Pool | None = None
 
 
 @dataclass(frozen=True)
 class PlannedExercise:
     receipt: UUID
     verified: VerifiedArithmetic
+    pool: Pool | None = field(default=None, compare=False)
 
 
 def _prioritize_new_pages(
@@ -58,7 +60,7 @@ def _prioritize_new_pages(
 
 def _include_new_pages(
     choices: list[tuple[Pool, Pattern]], required: dict[UUID, tuple[Pool, Pattern]],
-) -> list[Pattern]:
+) -> list[tuple[Pool, Pattern]]:
     counts = Counter(pattern.receipt for _, pattern in choices)
     for receipt, example in required.items():
         if counts[receipt]:
@@ -73,7 +75,7 @@ def _include_new_pages(
         counts[choices[index][1].receipt] -= 1
         choices[index] = example
         counts[receipt] += 1
-    return [pattern for _, pattern in choices]
+    return choices
 
 
 def _skill(draft: ArithmeticDraft) -> tuple[str, Operation, bool]:
@@ -136,9 +138,9 @@ def plan_block(
     recency = {key: index for index, (_, key) in reversed(tuple(enumerate(past)))}
     latest = {key for mission, key in past if mission == past[0][0]}
     groups: dict[str, list[PlannedExercise]] = {}
-    for pattern in _include_new_pages(choices, required):
+    for pool, pattern in _include_new_pages(choices, required):
         chosen = _fresh_variant(pattern.draft, rng, seen | latest, recency)
-        groups.setdefault(chosen.topic_id, []).append(PlannedExercise(pattern.receipt, verify(chosen, catalog)))
+        groups.setdefault(chosen.topic_id, []).append(PlannedExercise(pattern.receipt, verify(chosen, catalog), pool))
         seen.add(chosen.identity)
     return tuple(exercise for group in groups.values() for exercise in group)
 

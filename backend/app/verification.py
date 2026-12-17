@@ -4,6 +4,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from secrets import token_hex
 from tempfile import TemporaryDirectory
 from time import monotonic
 
@@ -71,10 +72,24 @@ def check_frontend() -> None:
     subprocess.run(["npm", "--prefix", "frontend", "run", "check"], check=True)
 
 
-def e2e(flow: str) -> None:
+def e2e(flow: str, *, ai_teacher: bool = False) -> None:
     from app.onboarding_browser import onboarding_browser
     from app.services.llm.ollama import OllamaVisionAdapter
 
+    api_env = None
+    background = ai_teacher and flow == M1_FLOW and os.environ.get("KNOWDOM_TEACHER_PREPARE") == "1"
+    if ai_teacher:
+        if flow not in {"F-012", M1_FLOW}:
+            raise ValueError("--ai-teacher supports F-012 and F-001-m1 only.")
+        api_env = {"KNOWDOM_AI_TEACHER": "1", "KNOWDOM_TEACHER_TRACE_KEY": token_hex(32)}
+        if background:
+            api_env["KNOWDOM_TEACHER_PREPARE"] = "1"
+        for key in ("KNOWDOM_OLLAMA_PORT", "KNOWDOM_OLLAMA_MODEL", *(
+            f"KNOWDOM_{role}_{field}" for role in ("TEACHER", "GENERATOR", "REVIEWER")
+            for field in ("PORT", "MODEL")
+        )):
+            if key in os.environ:
+                api_env[key] = os.environ[key]
     worker_env = None
     if flow in OLLAMA_FLOWS:
         worker_env = {
@@ -87,6 +102,8 @@ def e2e(flow: str) -> None:
         print(f"Ollama {identity.version}; model {identity.model}; digest {identity.digest}", flush=True)
     elif flow in FAKE_WORKER_FLOWS:
         worker_env = {"KNOWDOM_VISION_PROVIDER": "fake", "KNOWDOM_SUMMARY_PROVIDER": "templates"}
+    if api_env is not None and worker_env is not None:
+        worker_env.update(api_env)
 
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -109,12 +126,20 @@ def e2e(flow: str) -> None:
         with onboarding_browser(
             worker_env=worker_env, m1=flow == M1_FLOW, second_family=flow == "F-003",
             progress_cache=Path(cache) if flow == "F-003" else None,
-        ) as (browser_env, restart):
+            api_env=api_env,
+        ) as (browser_env, restart, pool_ready):
             env.update(browser_env)
             if flow == M1_FLOW:
                 from app.test_cli import wait_for
 
+                if background:
+                    env["KNOWDOM_E2E_TEACHER_POOL"] = "1"
                 with subprocess.Popen(command, env=env) as browser:
+                    if background:
+                        wait_for("prepared practice", lambda: pool_ready() or browser.poll() is not None, timeout=330)
+                        if browser.poll() is not None:
+                            raise RuntimeError("Browser exited before background practice was ready")
+                        (Path(cache) / "prepared").touch()
                     request = Path(cache) / "restart"
                     wait_for("M1 completion", lambda: request.exists() or browser.poll() is not None, timeout=360)
                     if not request.exists():

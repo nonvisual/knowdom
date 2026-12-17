@@ -16,6 +16,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.integration_support import isolated_stack, require
 from app.repositories.database import QUEUE_SCHEMA, make_engine
+from app.services.llm.trace import Event
 
 COMMAND = [sys.executable, "-m", "app.cli"]
 
@@ -41,7 +42,10 @@ def serves(url: str, status: int, expected: bytes) -> bool:
 
 
 @contextmanager
-def service(name: str, env: dict[str, str], *, module: str = "app.cli", cwd: Path | None = None) -> Iterator[None]:
+def service(
+    name: str, env: dict[str, str], *, module: str = "app.cli", cwd: Path | None = None,
+    teacher_events: list[Event] | None = None,
+) -> Iterator[None]:
     with TemporaryFile("w+t") as log:
         process = subprocess.Popen([sys.executable, "-m", module, name], env=env, cwd=cwd, stdout=log, stderr=log)
         try:
@@ -51,6 +55,14 @@ def service(name: str, env: dict[str, str], *, module: str = "app.cli", cwd: Pat
             process.send_signal(signal.SIGINT)
             if process.wait(timeout=12) not in (0, -signal.SIGINT):
                 raise RuntimeError(f"{name} failed to shut down: {process.returncode}")
+            if teacher_events is not None:
+                log.seek(0)
+                for line in log:
+                    if "ai_trace_dropped" in line:
+                        raise RuntimeError("The synthetic workflow dropped an invalid trace event.")
+                    _, marker, body = line.partition("ai_teacher ")
+                    if marker:
+                        teacher_events.append(Event.model_validate_json(body))
         except BaseException:
             log.seek(0)
             print(f"{name} output:\n{log.read()}", file=sys.stderr)
