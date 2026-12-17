@@ -266,11 +266,11 @@ def main() -> int:
                 prove_summary_ollama()
     except subprocess.CalledProcessError as error:
         return error.returncode
-    except database_error_type() as error:
-        print(f"knowdom {args.command}: {error.orig}", file=sys.stderr)
-        return 1
     except (OSError, RuntimeError, ValueError) as error:
         print(f"knowdom {args.command}: {error}", file=sys.stderr)
+        return 1
+    except database_error_type() as error:
+        print(f"knowdom {args.command}: {error.orig}", file=sys.stderr)
         return 1
     return 0
 

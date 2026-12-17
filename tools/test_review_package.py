@@ -197,7 +197,7 @@ class ReviewPackageTest(unittest.TestCase):
         ]
         previous = ("--previous-comment", "7744501240")
         summary = self.cli_subprocess("--output", "summary", *previous)
-        full = self.cli_subprocess("--output", "full", *previous)
+        full = self.cli("--output", "full", *previous)
         legacy = self.cli(*previous)
         self.assertEqual((summary.returncode, full.returncode, legacy.returncode), (0, 0, 0))
         self.assertEqual(full.stdout, legacy.stdout)
