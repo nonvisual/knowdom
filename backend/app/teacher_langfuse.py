@@ -50,7 +50,7 @@ def _payload(publication: Event, events: list[Event]) -> dict[str, object]:
             "langfuse.trace.metadata.item_origin": "model" if publication.model_items else "templates",
         }),
     }]
-    for event in events:
+    for ordinal, event in enumerate(events):
         metadata = event.model_dump(include=_METADATA, exclude_none=True)
         values: dict[str, int | str] = {
             **common, **{f"langfuse.observation.metadata.{key}": value for key, value in metadata.items()},
@@ -68,7 +68,7 @@ def _payload(publication: Event, events: list[Event]) -> dict[str, object]:
             if count is not None:
                 values[f"gen_ai.usage.{key}_tokens"] = count
         spans.append({
-            "traceId": trace, "spanId": _span_id(f"{event.trace}:{event.stage}:{event.synthetic_at_ns}"),
+            "traceId": trace, "spanId": _span_id(f"{event.trace}:{event.stage}:{event.synthetic_at_ns}:{ordinal}"),
             "parentSpanId": root, "name": event.stage,
             "startTimeUnixNano": str(_start(event)), "endTimeUnixNano": str(event.synthetic_at_ns),
             "attributes": _attributes(values),

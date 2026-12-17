@@ -24,3 +24,11 @@ reports small and inexpensive; do not require a large benchmark for this
 local trial. Preserve role-specific provider interfaces so approved API
 providers can be added later. Hosted calls and release activation remain
 separate decisions.
+
+2026-12-17 · Vladimir Fux · [#132](https://github.com/nonvisual/knowdom/issues/132) · [PR #148](https://github.com/nonvisual/knowdom/pull/148)
+
+The Fresh and Reinforcement recipes from [PR #147](https://github.com/nonvisual/knowdom/pull/147)
+supersede the 6/4/2 baseline for this trial. Adaptive planning preserves the
+selected recipe's eligibility and quotas, and fallback uses its verified
+templates. Keep foreground teaching, optional preparation, and the local
+synthetic Langfuse bridge in the trial while addressing the independent review.

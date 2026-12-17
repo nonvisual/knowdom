@@ -27,6 +27,13 @@ def is_synthetic_parent(connection: Connection, family_id: UUID, parent_id: UUID
     return email is not None and email.endswith(".test")
 
 
+def is_synthetic_family(connection: Connection, family_id: UUID) -> bool:
+    return connection.execute(text("""
+        SELECT coalesce(bool_and(right(email, 5) = '.test'), false)
+        FROM public.parents WHERE family_id = :family
+    """), {"family": family_id}).scalar_one() is True
+
+
 def load(connection: Connection, family_id: UUID) -> FamilyProfile | None:
     row = connection.execute(text("""
         SELECT k.id, k.kingdom_name, c.version, c.granted_at

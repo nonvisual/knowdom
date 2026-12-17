@@ -33,6 +33,7 @@ class PlannedExercise:
     receipt: UUID
     verified: VerifiedArithmetic
     pool: Pool | None = field(default=None, compare=False)
+    reference: ArithmeticDraft | None = field(default=None, compare=False)
 
 
 def _prioritize_new_pages(
@@ -140,7 +141,9 @@ def plan_block(
     groups: dict[str, list[PlannedExercise]] = {}
     for pool, pattern in _include_new_pages(choices, required):
         chosen = _fresh_variant(pattern.draft, rng, seen | latest, recency)
-        groups.setdefault(chosen.topic_id, []).append(PlannedExercise(pattern.receipt, verify(chosen, catalog), pool))
+        groups.setdefault(chosen.topic_id, []).append(
+            PlannedExercise(pattern.receipt, verify(chosen, catalog), pool, pattern.draft),
+        )
         seen.add(chosen.identity)
     return tuple(exercise for group in groups.values() for exercise in group)
 

@@ -138,10 +138,7 @@ def test_f020_recipe_fills_each_pool_when_teacher_repeats_one_preference() -> No
     assert evidence.required_pages <= {slot.receipt for slot in slots}
 
 
-def test_f020_factor_probe_pins_the_approved_factor_in_both_operations() -> None:
-    multiplication = ArithmeticDraft(topic_id="A2", operation="multiplication", layout="inline", operands=(7, 9))
+def test_f020_division_generation_retains_the_existing_keyless_encoding() -> None:
     division = ArithmeticDraft(topic_id="A3", operation="division", layout="inline", operands=(72, 9))
-    product = _candidate(multiplication, [3, 8], factor=6)
-    sharing = _candidate(division, [8, 3, 1], factor=6)
-    assert product.operands == (6, 8)
+    sharing = _candidate(division, [8, 6, 1])
     assert sharing.operands == (48, 6)

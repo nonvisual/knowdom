@@ -127,6 +127,7 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
             worker_env=worker_env, m1=flow == M1_FLOW, second_family=flow == "F-003",
             progress_cache=Path(cache) if flow == "F-003" else None,
             api_env=api_env,
+            teacher_choices=(("fresh", "reinforcement") if flow == "F-012" else ("fresh",)) if ai_teacher else (),
         ) as (browser_env, restart, pool_ready):
             env.update(browser_env)
             if flow == M1_FLOW:

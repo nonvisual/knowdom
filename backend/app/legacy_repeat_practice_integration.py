@@ -7,6 +7,7 @@ from alembic import command
 from sqlalchemy import Connection, Engine, MetaData, Table, select
 
 from app.core.economy.ledger import MissionGrant, TreasuryScope
+from app.integration_support import fixture_tablet
 from app.migrations import migration_config
 from app.progress_integration import _seed_a4_session
 from app.repositories import (
@@ -20,7 +21,7 @@ from app.repositories.database import lock_migrations
 from app.services.first_mission import FirstMission
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.numeric_attempts import NumericAttempts
-from app.services.parent_auth import Principal, Role, provision_local_parent
+from app.services.parent_auth import Principal, provision_local_parent
 from app.services.verification.arithmetic import verify
 from app.services.worksheet_review import ConfirmedItem
 from app.taxonomy.catalog import load_taxonomy
@@ -166,7 +167,7 @@ def verify_legacy_repeat_practice(engine: Engine) -> None:
         legacy = _seed_active(connection, skipped)
         command.upgrade(config, "head")
 
-    principal = Principal(KID, family, Role.KID, uuid4())
+    principal = fixture_tablet(engine, family, KID, NOW)
     starts = FirstMission(url, lambda: NOW)
     attempts = NumericAttempts(url, lambda: NOW)
     try:

@@ -5,11 +5,11 @@ from itertools import combinations
 from typing import Literal
 from uuid import UUID
 
-from app.core.arithmetic import Operation, answer_for
+from app.core.arithmetic import answer_for
 from app.core.practice import DailyReview, Pool
 from app.repositories.first_mission import MissionSource
 from app.services.generation.arithmetic import ArithmeticDraft
-from app.services.practice_plan import Pattern, PlannedExercise, _due_patterns, _skill
+from app.services.practice_plan import Pattern, PlannedExercise
 from app.services.worksheet_review import receipt_items
 
 Trial = tuple[str, str, str]
@@ -17,7 +17,7 @@ Skill = Literal["addition", "subtraction", "multiplication", "exact", "remainder
 Focus = tuple[Skill, tuple[int, ...]]
 Kind = Literal["omitted_remainder", "multiplication_fact", "place_value"]
 Observation = tuple[Skill, str, tuple[int, ...]]
-PatternKey = tuple[UUID, tuple[str, Operation, bool], Pool | None]
+PatternKey = tuple[UUID, ArithmeticDraft, Pool | None]
 
 
 @dataclass(frozen=True)
@@ -90,9 +90,9 @@ def build_evidence(
             draft = ArithmeticDraft(
                 operation=item.operation, operands=item.operands, layout=item.layout, topic_id=item.topic_id,
             )
-            seen.add(draft.identity)
             if page.receipt_id not in eligible:
                 continue
+            seen.add(draft.identity)
             if draft.identity not in observed_attempts and len(observations) < 32:
                 observations.append(_observation(draft, item.answer, item.verdict))
                 observed_attempts.add(draft.identity)
@@ -101,21 +101,18 @@ def build_evidence(
                 "new_mistakes" if wrong else "new_correct"
             )
             if quotas[pool] and len(patterns) < 24:
-                patterns.setdefault((page.receipt_id, _skill(draft), pool), Pattern(page.receipt_id, draft, pool))
-    recent = tuple(ArithmeticDraft.model_validate_json(raw) for _, raw in previous[:24])
-    if previous:
-        seen.update(draft.identity for (mission, _), draft in zip(previous, recent, strict=False)
-                    if mission == previous[0][0])
-    due = _due_patterns(history, day, eligible, list(patterns.values()))
+                patterns.setdefault((page.receipt_id, draft, pool), Pattern(page.receipt_id, draft, pool))
+    practiced = tuple(ArithmeticDraft.model_validate_json(raw) for _, raw in previous)
+    recent = practiced[:24]
+    seen.update(draft.identity for draft in practiced)
     required: set[int] = set()
-    for entry in due:
-        key: PatternKey = (entry.receipt, _skill(entry.draft), "due")
-        if any(item.pool == "due" and _skill(item.verified.draft) == key[1] for item in baseline):
-            patterns.setdefault(key, Pattern(entry.receipt, entry.draft, "due"))
-            required.add(list(patterns).index(key))
     for planned in baseline:
-        draft = planned.verified.draft
-        patterns.setdefault((planned.receipt, _skill(draft), planned.pool), Pattern(planned.receipt, draft, planned.pool))
+        draft = planned.reference or planned.verified.draft
+        key: PatternKey = (planned.receipt, draft, planned.pool)
+        patterns.setdefault(key, Pattern(planned.receipt, draft, planned.pool))
+        if planned.pool == "due":
+            required.add(list(patterns).index(key))
+            seen.add(draft.identity)
     return Evidence(tuple(patterns.values()), frozenset(required), new, recent, frozenset(seen),
                     tuple(observations), quotas)
 

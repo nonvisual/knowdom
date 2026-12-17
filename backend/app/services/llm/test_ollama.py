@@ -81,13 +81,13 @@ def _extract(page: SanitizedPage) -> VisionExtraction:
 def test_f027_ollama_worker_uses_the_local_model_and_schema(transport: MagicMock) -> None:
     connection = transport.return_value
     response = connection.getresponse.return_value.__enter__.return_value
-    response.read.side_effect = _bodies(_ROWS)
+    response.read.side_effect = [*_bodies(_ROWS), _bodies(_ROWS)[-1]]
     buffer = BytesIO()
     Image.new("RGB", (321, 456)).save(buffer, "PNG")
     image = buffer.getvalue()
     draft = _extract(SanitizedPage("image/png", image))
     assert draft.items == VisionExtraction.model_validate_json(_GOLDEN).items
-    assert [call.args for call in transport.call_args_list] == [("127.0.0.1", 11435)] * 3
+    assert [call.args for call in transport.call_args_list] == [("127.0.0.1", 11435)] * 4
     method, path, body, _ = connection.request.call_args.args
     assert (method, path) == ("POST", "/api/chat")
     request = json.loads(body)
@@ -113,10 +113,13 @@ def test_f027_ollama_invalid_output_never_falls_back(
     transport: MagicMock, content: str, model: str, reason: str,
 ) -> None:
     response = transport.return_value.getresponse.return_value.__enter__.return_value
-    response.read.side_effect = _bodies(content, model=model, done_reason=reason) * MAX_ATTEMPTS
+    reads = _bodies(content, model=model, done_reason=reason)
+    if "47,0" in content:
+        reads.append(reads[-1])
+    response.read.side_effect = reads * MAX_ATTEMPTS
     with pytest.raises(MalformedExtraction):
         _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
-    assert transport.return_value.request.call_count == MAX_ATTEMPTS * 3
+    assert transport.return_value.request.call_count == MAX_ATTEMPTS * len(reads)
 
 
 @pytest.mark.parametrize("models", [[], [{"name": _MODEL, "digest": "1" * 64, "remote_host": "ollama.com"}]])
@@ -160,3 +163,31 @@ def test_f027_ollama_keeps_only_rows_with_a_confirmed_operator_on_reread(transpo
     assert draft.items == VisionExtraction.model_validate_json(_GOLDEN).items
     assert draft.coverage == "incomplete"
     assert draft.issues == ("unsupported_layout",)
+
+
+@pytest.mark.parametrize(("first_count", "second_count", "coverage"), [
+    (2, 1, "incomplete"), (1, 2, "incomplete"), (2, 2, "complete"),
+])
+def test_f027_reread_requires_one_occurrence_per_printed_row(
+    transport: MagicMock, first_count: int, second_count: int, coverage: str,
+) -> None:
+    row = json.loads(_ROWS)["rows"][0]
+    first = json.dumps({"rows": [row] * first_count, "issues": []})
+    second = json.dumps({"rows": [row] * second_count, "issues": []})
+    response = transport.return_value.getresponse.return_value.__enter__.return_value
+    response.read.side_effect = [*_bodies(first), _bodies(second)[-1]]
+    draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+    assert draft.coverage == coverage
+    assert len(draft.items) == min(first_count, second_count)
+
+
+@pytest.mark.parametrize("difference", [{}, {"layout": "inline"}, {"answer": "75"}, {"mark": "correct"}])
+def test_f027_reread_rejects_unconfirmed_solitary_evidence(
+    transport: MagicMock, difference: dict[str, str],
+) -> None:
+    row = json.loads(_ROWS)["rows"][0]
+    second = json.dumps({"rows": [{**row, **difference}] if difference else [], "issues": []})
+    response = transport.return_value.getresponse.return_value.__enter__.return_value
+    response.read.side_effect = [*_bodies(_ROWS), _bodies(second)[-1]]
+    with pytest.raises(UnsupportedFixture, match="No attempted arithmetic"):
+        _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))

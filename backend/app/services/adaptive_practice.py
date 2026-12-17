@@ -2,6 +2,7 @@ import json
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date
+from hashlib import sha256
 from typing import Annotated, Literal, Protocol, TypeVar
 from uuid import UUID
 
@@ -10,7 +11,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.practice import DailyReview
 from app.repositories.first_mission import MissionSource
 from app.services.generation.arithmetic import ArithmeticDraft
+from app.services.llm.ollama import PRACTICE_OPTIONS
 from app.services.llm.teacher import TeacherUnavailable
+from app.services.practice_objectives import (
+    Objective,
+    check_sequence,
+    objectives,
+    place_value,
+)
 from app.services.practice_plan import Pattern, PlannedExercise
 from app.services.teacher_evidence import (
     Evidence,
@@ -26,7 +34,6 @@ from app.taxonomy.catalog import load_taxonomy
 Response = TypeVar("Response", bound=BaseModel)
 Presentation = Literal["addition", "subtraction", "multiplication", "division", "unclear"]
 PlanOrigin = Literal["adaptive", "baseline"]
-PlaceValue = Literal["carry", "borrow"]
 
 
 @dataclass(frozen=True)
@@ -34,20 +41,8 @@ class PracticeBatch:
     items: tuple[PlannedExercise, ...]
     origin: PlanOrigin
     fallback: str | None = None
-
-
-@dataclass(frozen=True)
-class Probe:
-    factor: int | None = None
-    place_value: PlaceValue | None = None
-
-    def matches(self, draft: ArithmeticDraft) -> bool:
-        if self.factor is not None:
-            return self.factor in (draft.operands[1:] if draft.operation == "division" else draft.operands)
-        if self.place_value is not None:
-            left, right = draft.operands[:2]
-            return (left % 10 + right % 10 >= 10 if self.place_value == "carry" else left % 10 < right % 10)
-        return True
+    slots: tuple[Pattern, ...] = ()
+    focus: Focus | None = None
 
 
 class Run(Protocol):
@@ -112,13 +107,12 @@ def _fit_recipe(evidence: Evidence, proposal: Plan, baseline: tuple[PlannedExerc
     if any(not 0 <= index < len(evidence.patterns) for index in proposal.slots):
         raise TeacherUnavailable("ineligible_plan")
     patterns = evidence.patterns
-    indexes = {(p.receipt, p.pool, p.draft.topic_id, skill(p.draft)): i for i, p in enumerate(patterns)}
+    indexes = {pattern: i for i, pattern in enumerate(patterns)}
     preferences = list(proposal.slots)
     selected: list[int] = []
     represented: set[UUID] = set()
     for item in baseline:
-        draft = item.verified.draft
-        original = indexes[item.receipt, item.pool, draft.topic_id, skill(draft)]
+        original = indexes[Pattern(item.receipt, item.reference or item.verified.draft, item.pool)]
         keep_page = item.receipt in evidence.required_pages - represented
         preferred = next((
             index for index in preferences if patterns[index].pool == item.pool
@@ -133,7 +127,7 @@ def _fit_recipe(evidence: Evidence, proposal: Plan, baseline: tuple[PlannedExerc
         target = patterns[required]
         receipts = Counter(patterns[index].receipt for index in selected)
         position = next((
-            i for i, index in enumerate(selected) if patterns[index].pool == target.pool
+            i for i, index in enumerate(selected) if target.pool != "due" and patterns[index].pool == target.pool
             and (index not in evidence.required or selected.count(index) > 1)
             and (patterns[index].receipt == target.receipt or patterns[index].receipt not in evidence.required_pages
                  or receipts[patterns[index].receipt] > 1)
@@ -145,17 +139,19 @@ def _fit_recipe(evidence: Evidence, proposal: Plan, baseline: tuple[PlannedExerc
     return Plan(slots=sorted(selected, key=lambda index: ranks.get(index, len(proposal.slots))))
 
 
-def _progression(
+def progression(
     slots: list[Pattern], prereqs: dict[str, tuple[str, ...]], focus: Focus | None,
 ) -> list[Pattern]:
     topics = list(dict.fromkeys(slot.draft.topic_id for slot in slots))
     ordered: list[str] = []
     probe_topic = next((
-        slot.draft.topic_id for slot in slots if slot.draft.operation == "multiplication"
-        and _matching_factor(slot.draft, focus[1]) is not None
-    ), None) if focus is not None and focus[0] == "multiplication" else None
+        slot.draft.topic_id for slot in slots if skill(slot.draft) == focus[0]
+        and (focus[0] != "multiplication" or _matching_factor(slot.draft, focus[1]) is not None)
+    ), None) if focus is not None else None
     while topics:
         ready = [topic for topic in topics if not set(prereqs[topic]).intersection(topics)]
+        if not ready:
+            raise TeacherUnavailable("ineligible_plan")
         topic = probe_topic if probe_topic is not None and probe_topic in ready else ready[0]
         ordered.append(topic)
         topics.remove(topic)
@@ -163,6 +159,8 @@ def _progression(
     return sorted(slots, key=lambda slot: (
         ordered.index(slot.draft.topic_id), operation_order[skill(slot.draft)],
         sum(len(str(value)) for value in slot.draft.operands),
+        tuple(len(str(value)) for value in slot.draft.operands),
+        place_value(slot.draft) in ("carry", "borrow"),
     ))
 
 
@@ -176,12 +174,19 @@ PLAN_PROMPT = (
 )
 GENERATOR_PROMPT = (
     "Invent new school arithmetic exercises, one for each listed slot in order. "
-    "Return only operands, one array of integers per slot. For exact and remainder division use exactly "
+    "Return only operands: exactly requested_items arrays of integers. "
+    "On a repair return only the listed replacements, not the previous full set. "
+    "For exact and remainder division use exactly "
     "three integers [quotient seed, divisor, selector], e.g. [8, 7, 1]. Do not return a dividend/divisor pair. "
     "Use a positive seed, a divisor with the second digit count, and a selector from 0 to 9. "
     "The app maps the seed to the permitted dividend range. For other tasks output only the "
     "operands with the indicated digits. If a factor is supplied, use it as one multiplication operand "
     "or as the divisor. Subtraction must be nonnegative. Stay within the limit. "
+    "For carry make a column sum at least 10 (easiest in the ones column). "
+    "For no_carry each column sum must be at most 9. For borrow choose a first digit smaller than "
+    "the second in a column (for example 2 before 8), but keep the first full operand at least the second. "
+    "For no_borrow the first digit in each column must be at least the second. When ones is true, use "
+    "the ones column for the carry or borrow. Check the calculation digits, including on a repair. "
     "Never copy an exclusion or repeat the same calculation, including commuted addition and multiplication. "
     "No answers, explanation or other fields."
 )
@@ -206,27 +211,33 @@ SET_REVIEW_PROMPT = (
 SIGNS = {"addition": "+", "subtraction": "-", "multiplication": "×", "division": "÷"}
 
 
+def practice_contract() -> str:
+    contracts = [(prompt, schema.model_json_schema()) for prompt, schema in (
+        (HYPOTHESIS_PROMPT, HypothesisChoice), (PLAN_PROMPT, Plan), (GENERATOR_PROMPT, Drafts),
+        (REVIEW_PROMPT, Review), (DIVISION_REVIEW_PROMPT, DivisionReview), (SET_REVIEW_PROMPT, SetReview),
+    )]
+    return sha256(json.dumps(("verified-plan.v2", contracts, PRACTICE_OPTIONS), sort_keys=True).encode()).hexdigest()
+
+
 def _draft(
-    run: Run, source: MissionSource, evidence: Evidence, slots: list[Pattern], pending: list[int],
-    exercises: dict[int, PlannedExercise], reason: str | None, probes: dict[int, Probe],
+    run: Run, source: MissionSource, evidence: Evidence, expected: tuple[Objective, ...], pending: list[int],
+    exercises: dict[int, PlannedExercise], reason: str | None,
 ) -> str | None:
     catalog = load_taxonomy(source.curriculum_id, source.taxonomy_version)
     requested = [{
-        "skill": skill(slot.draft), "digits": [len(str(n)) for n in slot.draft.operands],
+        "skill": objective.kind, "digits": objective.digits,
         "arity": 3 if slot.draft.operation == "division" else len(slot.draft.operands),
         "limit": rules.zahlraum if (rules := catalog.topic(slot.draft.topic_id).m1_numeric) else 100000,
-        **({"factor": probe.factor, "place_value": probe.place_value} if (probe := probes.get(index)) else {}),
-    } for index in pending for slot in (slots[index],)]
+        **({"factor": objective.factor} if objective.factor is not None else {}),
+        **({"place_value": objective.place} if objective.place is not None else {}),
+        **({"ones": objective.ones} if objective.ones is not None else {}),
+    } for index in pending for objective in (expected[index],) for slot in (objective.slot,)]
     retained = {item.verified.draft.identity for item in exercises.values()}
     excluded = evidence.excluded | retained
-    recent = sorted(evidence.excluded)[:36] + sorted(retained)
-    recent.extend(draft.identity for draft in evidence.recent)
-    instructions = GENERATOR_PROMPT
-    if any(probes[index].place_value is not None for index in pending if index in probes):
-        instructions += (" For place_value carry, the ones digits must sum to at least ten. "
-                         "For borrow, the first ones digit must be smaller than the second.")
-    batch = run.ask("generator", instructions, json.dumps({
-        "slots": requested, "exclusions": recent, "previous_rejection": reason,
+    recent = list(dict.fromkeys((*sorted(retained), *(draft.identity for draft in evidence.recent),
+                                *sorted(evidence.excluded))))[:48]
+    batch = run.ask("generator", GENERATOR_PROMPT, json.dumps({
+        "slots": requested, "requested_items": len(pending), "exclusions": recent, "previous_rejection": reason,
     }), Drafts)
     if len(batch.operands) != len(pending):
         run.event("exact_check", "rejected", reason="invalid_candidate", count=0, requested_items=len(pending))
@@ -235,13 +246,12 @@ def _draft(
     reason = None
     for index, operands in zip(pending, batch.operands, strict=True):
         try:
-            probe = probes.get(index)
-            draft = _candidate(slots[index].draft, operands, factor=probe.factor if probe else None)
-            if probe is not None and not probe.matches(draft):
-                raise TeacherUnavailable("objective_mismatch")
+            objective = expected[index]
+            draft = _candidate(objective.slot.draft, operands)
+            objective.check(draft)
             if draft.identity in excluded:
                 raise TeacherUnavailable("duplicate")
-            exercises[index] = PlannedExercise(slots[index].receipt, verify(draft, catalog), slots[index].pool)
+            exercises[index] = PlannedExercise(objective.slot.receipt, verify(draft, catalog), objective.slot.pool)
         except TeacherUnavailable as error:
             reason = str(error)
         except ValueError:
@@ -277,7 +287,7 @@ def _draft(
     return reason
 
 
-def _candidate(source: ArithmeticDraft, operands: list[int], *, factor: int | None = None) -> ArithmeticDraft:
+def _candidate(source: ArithmeticDraft, operands: list[int]) -> ArithmeticDraft:
     if any(not 0 <= value <= 99999 for value in operands):
         raise TeacherUnavailable("invalid_candidate")
     if source.operation == "division":
@@ -286,8 +296,6 @@ def _candidate(source: ArithmeticDraft, operands: list[int], *, factor: int | No
         seed, divisor, selector = operands
         if not (1 <= seed <= 99999 and 2 <= divisor <= 99999 and 0 <= selector <= 9):
             raise TeacherUnavailable("invalid_division_parameters")
-        if factor is not None:
-            divisor = factor
         remainder = 1 + selector % (divisor - 1) if skill(source) == "remainder" else 0
         digits = len(str(source.operands[0]))
         low = max(1, (10 ** (digits - 1) - remainder + divisor - 1) // divisor)
@@ -296,48 +304,31 @@ def _candidate(source: ArithmeticDraft, operands: list[int], *, factor: int | No
             raise TeacherUnavailable("difficulty_mismatch")
         quotient = low + (seed - low) % (high - low + 1)
         operands = [quotient * divisor + remainder, divisor]
-    elif factor is not None and source.operation == "multiplication" and len(operands) == 2:
-        position = next(i for i, value in enumerate(source.operands) if len(str(value)) == len(str(factor)))
-        operands = list(operands)
-        operands[position] = factor
     draft = ArithmeticDraft(operation=source.operation, layout=source.layout,
                             topic_id=source.topic_id, operands=tuple(operands))
-    if skill(draft) != skill(source):
-        raise TeacherUnavailable("objective_mismatch")
-    if tuple(len(str(n)) for n in draft.operands) != tuple(len(str(n)) for n in source.operands):
-        raise TeacherUnavailable("difficulty_mismatch")
     return draft
 
 
 def _generate(
-    run: Run, source: MissionSource, evidence: Evidence, slots: list[Pattern], focus: Focus | None,
+    run: Run, source: MissionSource, evidence: Evidence, slots: tuple[Pattern, ...], focus: Focus | None,
 ) -> tuple[PlannedExercise, ...]:
     exercises: dict[int, PlannedExercise] = {}
     pending = list(range(len(slots)))
-    probes: dict[int, Probe] = {}
-    if focus is not None and focus[0] == "multiplication":
-        for name in ("multiplication", "exact"):
-            for index, slot in enumerate(slots):
-                if skill(slot.draft) == name and (factor := _matching_factor(slot.draft, focus[1])) is not None:
-                    probes[index] = Probe(factor=factor)
-                    break
-    if focus is not None and focus[0] in ("addition", "subtraction"):
-        for index, slot in enumerate(slots):
-            if skill(slot.draft) == focus[0] and len(slot.draft.operands) == 2:
-                probes[index] = Probe(place_value="carry" if focus[0] == "addition" else "borrow")
-                break
-    reason = _draft(run, source, evidence, slots, pending, exercises, None, probes)
+    expected = objectives(slots, focus)
+    reason = _draft(run, source, evidence, expected, pending, exercises, None)
     missing = [index for index in pending if index not in exercises]
     if missing:
         run.event("replace", "retry", count=len(missing), reason=reason)
-        reason = _draft(run, source, evidence, slots, missing, exercises, reason, probes)
+        reason = _draft(run, source, evidence, expected, missing, exercises, reason)
     if len(exercises) != len(slots):
         raise TeacherUnavailable(reason or "invalid_candidate")
-    ordered = [exercises[index] for index in pending]
+    ordered = tuple(exercises[index] for index in pending)
+    check_sequence(ordered, expected, evidence)
     result = run.ask("reviewer", SET_REVIEW_PROMPT, json.dumps([{
-        "objective": skill(slot.draft),
+        "objective": objective.kind, "digits": objective.digits,
+        "place_value": objective.place, "factor": objective.factor,
         "task": f" {SIGNS[draft.operation]} ".join(map(str, draft.operands)),
-    } for slot, item in zip(slots, ordered, strict=True) for draft in (item.verified.draft,)]), SetReview)
+    } for objective, item in zip(expected, ordered, strict=True) for draft in (item.verified.draft,)]), SetReview)
     if result.finding != "pass":
         run.event("review_set", "rejected", reason="set_disagreement")
         raise TeacherUnavailable("set_disagreement")
@@ -381,6 +372,7 @@ def _choose_slots(
     options = [{
         "index": i, "page": pages.index(pattern.receipt), "topic": pattern.draft.topic_id,
         "skill": skill(pattern.draft), "digits": [len(str(n)) for n in pattern.draft.operands], "pool": pattern.pool,
+        "place_value": place_value(pattern.draft),
     } for i, pattern in enumerate(evidence.patterns)]
     counts = Counter((name, feature) for name, feature, _ in evidence.observations)
     focus = _choose_focus(run, evidence)
@@ -389,14 +381,10 @@ def _choose_slots(
     prereqs = {topic.id: topic.prereqs for topic in catalog.topics}
     required = set(evidence.required)
     if focus is not None:
-        names = (focus[0], "exact") if focus[0] in ("remainder", "multiplication") else (focus[0],)
-        for name in names:
-            matching = next((
-                i for i, pattern in enumerate(evidence.patterns) if skill(pattern.draft) == name
-                and (focus[0] != "multiplication" or _matching_factor(pattern.draft, focus[1]) is not None)
-            ), None)
-            if matching is not None and len(required) + len(evidence.required_pages) < 12:
-                required.add(matching)
+        pair = _probe_slots(evidence, focus)
+        if pair is None:
+            raise TeacherUnavailable("missing_probe")
+        required.update(pair)
         evidence = replace(evidence, required=frozenset(required))
     payload = json.dumps({
         "options": options, "required": sorted(evidence.required),
@@ -406,9 +394,29 @@ def _choose_slots(
         "checked_focus": focus,
         "prerequisites": prereqs,
     })
-    proposal = run.ask("teacher", PLAN_PROMPT, payload, Plan)
-    slots = approved_slots(evidence, _fit_recipe(evidence, proposal, baseline))
-    return _progression(slots, prereqs, focus), focus
+    try:
+        proposal = run.ask("teacher", PLAN_PROMPT, payload, Plan)
+        slots = approved_slots(evidence, _fit_recipe(evidence, proposal, baseline))
+    except TeacherUnavailable as error:
+        if str(error) in ("identity_changed", "deadline"):
+            raise
+        if focus is not None:
+            raise TeacherUnavailable("missing_probe") from None
+        raise
+    return progression(slots, prereqs, focus), focus
+
+
+def _probe_slots(evidence: Evidence, focus: Focus) -> tuple[int, int] | None:
+    for first, left in enumerate(evidence.patterns):
+        for second, right in enumerate(evidence.patterns):
+            if first == second:
+                continue
+            try:
+                objectives((left, right), focus)
+            except TeacherUnavailable:
+                continue
+            return first, second
+    return None
 
 
 def adaptive_block(
@@ -418,7 +426,7 @@ def adaptive_block(
 ) -> PracticeBatch:
     try:
         evidence = build_evidence(source, day, history, previous, attempts, baseline)
-        slots = [Pattern(item.receipt, item.verified.draft, item.pool) for item in baseline]
+        slots = [Pattern(item.receipt, item.reference or item.verified.draft, item.pool) for item in baseline]
         origin: PlanOrigin = "baseline"
         focus = None
         fallback = None
@@ -426,12 +434,14 @@ def adaptive_block(
             try:
                 slots, focus = _choose_slots(run, source, evidence, baseline)
             except TeacherUnavailable as error:
+                if str(error) in ("missing_probe", "identity_changed", "deadline"):
+                    raise
                 fallback = str(error)
                 run.event("plan_check", "fallback", reason=fallback, plan_origin="baseline")
             else:
                 origin = "adaptive"
         run.event("plan_check", "accepted", count=len(slots), topics=len({slot.draft.topic_id for slot in slots}))
-        result = _generate(run, source, evidence, slots, focus)
+        result = _generate(run, source, evidence, tuple(slots), focus)
     except TeacherUnavailable as error:
         run.event("prepare", "fallback", reason=str(error), template_items=len(baseline))
         return PracticeBatch(baseline, "baseline", str(error))
@@ -439,4 +449,4 @@ def adaptive_block(
         run.event("prepare", "fallback", reason="invalid_candidate", template_items=len(baseline))
         return PracticeBatch(baseline, "baseline", "invalid_candidate")
     run.event("prepare", "accepted", model_items=len(result), plan_origin=origin, manifest=run.provenance)
-    return PracticeBatch(result, origin, fallback)
+    return PracticeBatch(result, origin, fallback, tuple(slots), focus)

@@ -84,8 +84,10 @@ For the full photo-to-result flow with real vision, use an Ollama build
 that supports Qwen3-VL (verified locally on `0.40.23`), run its separate
 vision server, then run `uv run --locked knowdom e2e --flow F-001-m1 --ai-teacher`.
 
-For the app, restart the API with `KNOWDOM_AI_TEACHER=1` in addition to
-your usual synthetic onboarding and signing-key settings. Keep the frontend
+For the app, set `KNOWDOM_AI_TEACHER=1`, `KNOWDOM_SYNTHETIC_ONBOARDING=1`,
+and `KNOWDOM_TEACHER_SYNTHETIC_FAMILY` to the ID of the disposable synthetic
+family in both the API and worker, then restart them. The trial uses loopback
+Postgres. Keep the frontend
 and worksheet worker running. Use `KNOWDOM_VISION_PROVIDER=ollama` and
 the vision server on port `11434` to exercise real parsing. The pinned fake
 worksheet also works if you only want to test practice. If your vision server
@@ -98,7 +100,8 @@ Set the same random `KNOWDOM_TEACHER_TRACE_KEY` (at least 32 characters) and
 Set `KNOWDOM_TEACHER_PREPARE=1` in both to enable the temporary background
 pool for Fresh and Reinforcement; a miss runs the same bounded pipeline on
 start. Set a new `KNOWDOM_TEACHER_RELEASE` value on both when changing the
-local model bundle to invalidate previously prepared batches.
+local model bundle to invalidate previously prepared batches. Prepared
+batches also bind to the observed local model bundle and approved plan.
 
 For [local Langfuse](http://127.0.0.1:3300/), set `KNOWDOM_TEACHER_LANGFUSE=1`
 on the synthetic API and worker and append their output to separate files.
@@ -117,7 +120,10 @@ shows model versions, latency, usage and fallback reasons. `publish` with
 `model_items:12` confirms a model-origin mission. Only explicitly marked
 synthetic events from the last two hours are eligible. Upload a new synthetic
 worksheet after enabling export. If the logs are rotated, restart the exporter
-with the current files. For the disposable background-preparation browser proof,
+with the current files. The two-hour filter does not delete source logs or
+Langfuse records. Keep trial logs and the local Langfuse project under the
+local operator's control; clean up both when disposing of a trial.
+For the disposable background-preparation browser proof,
 add `KNOWDOM_TEACHER_PREPARE=1` to the `F-001-m1` command above.
 The optional `division` smoke suite fails if the local division workflow has
 to use templates. `word-draft` is an offline German and English semantic

@@ -1,7 +1,8 @@
 import json
 import re
 from base64 import b64encode
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from http.client import HTTPConnection, HTTPException
@@ -11,6 +12,7 @@ from typing import Literal
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
+from app.services.llm.ollama_inventory import local_instances
 from app.services.llm.provider import (
     ExtractionScope,
     ProviderUnavailable,
@@ -24,6 +26,7 @@ from app.services.llm.worksheet_rows import Transcription
 DEFAULT_MODEL = "qwen3-vl:8b-instruct"
 _MAX_HTTP_BODY_BYTES = 64 * 1024
 PRACTICE_OPTIONS = {"temperature": 0, "num_predict": 2048, "num_ctx": 6144}
+PRACTICE_PORTS = {"teacher": "11435", "generator": "11436", "reviewer": "11437"}
 _VISIBLE_OPERATORS = (
     "Transcribe only attempted calculations with a visible printed +, minus, multiplication or division "
     "operator joining the operands. Copy that exact glyph into printed_operator. Never supply an implicit "
@@ -90,6 +93,10 @@ class _Completion(_Envelope):
         }
 
 
+class OllamaIdentityChanged(ProviderUnavailable):
+    pass
+
+
 @dataclass(frozen=True)
 class OllamaIdentity:
     model: str
@@ -114,10 +121,15 @@ class LocalOllama:
     def port(self) -> int:
         return self._port
 
-    def identity(self) -> OllamaIdentity:
+    def identity(self, remaining: Callable[[], float] | None = None) -> OllamaIdentity:
+        def request(path: str) -> bytes:
+            if remaining is None:
+                return self._request("GET", path)
+            return self._request("GET", path, timeout=min(remaining(), 5))
+
         try:
-            tags = _Tags.model_validate_json(self._request("GET", "/api/tags"))
-            version = _Version.model_validate_json(self._request("GET", "/api/version")).version
+            tags = _Tags.model_validate_json(request("/api/tags"))
+            version = _Version.model_validate_json(request("/api/version")).version
         except (ValueError, TransientProviderError):
             raise ProviderUnavailable("Cannot verify the local Ollama installation.") from None
         for model in tags.models:
@@ -131,7 +143,7 @@ class LocalOllama:
         raise ProviderUnavailable("The selected Ollama model is not installed locally.")
 
     def _request(
-        self, method: str, path: str, body: bytes | None = None, *, timeout: int = 5,
+        self, method: str, path: str, body: bytes | None = None, *, timeout: float = 5,
     ) -> bytes:
         connection = HTTPConnection("127.0.0.1", self._port, timeout=timeout)
         try:
@@ -154,6 +166,14 @@ class LocalOllama:
 
 
 class OllamaVisionAdapter(LocalOllama):
+    def __init__(self, env: Mapping[str, str]) -> None:
+        super().__init__(env)
+        self._teacher_ports = (
+            (self.port, *(client.port for client in practice_clients(env).values()))
+            if env.get("KNOWDOM_AI_TEACHER") == env.get("KNOWDOM_SYNTHETIC_ONBOARDING") == "1"
+            and env.get("KNOWDOM_TEACHER_SYNTHETIC_FAMILY") else ()
+        )
+
     def extract(
         self,
         page: SanitizedPage,
@@ -167,25 +187,36 @@ class OllamaVisionAdapter(LocalOllama):
                 image.verify()
         except (OSError, ValueError, Image.DecompressionBombError) as error:
             raise UnsupportedFixture("Expected a sanitized worksheet image.") from error
+        instances = local_instances(self._teacher_ports, 5) if self._teacher_ports else ()
         identity = self.identity()
         instructions = _INSTRUCTIONS
         if repair:
             instructions += " Recheck every field against the extraction schema and scope."
         try:
             rows = self._transcribe(page, identity, instructions, "Read the visible arithmetic calculations and marks.")
-            if len(rows.rows) > 1 or (rows.rows and "unsupported_layout" in rows.issues):
+            if rows.rows:
+                if self._teacher_ports and local_instances(self._teacher_ports, 5) != instances:
+                    raise OllamaIdentityChanged("The vision listener changed before the reread.")
                 reread = self._transcribe(
                     page, identity, f"{_VISIBLE_OPERATORS} {_INSTRUCTIONS}",
                     "Copy calculations and marks only where a supported printed operator is visible.",
                 )
-                visible = {(row.printed_operator, row.operands) for row in reread.rows}
-                supported = tuple(row for row in rows.rows if (row.printed_operator, row.operands) in visible)
+                visible = Counter(row.model_dump_json() for row in reread.rows)
+                supported = []
+                for row in rows.rows:
+                    key = row.model_dump_json()
+                    if visible[key]:
+                        supported.append(row)
+                        visible[key] -= 1
                 issues = list(dict.fromkeys((*rows.issues, *reread.issues)))
-                if supported != rows.rows and "unsupported_layout" not in issues:
+                if rows.rows != reread.rows and "unsupported_layout" not in issues:
                     issues.append("unsupported_layout")
-                rows = rows.model_copy(update={"rows": supported, "issues": tuple(issues)})
+                rows = rows.model_copy(update={"rows": tuple(supported), "issues": tuple(issues)})
             if not rows.rows:
                 raise UnsupportedFixture("No attempted arithmetic found on the uploaded page.")
+            if self._teacher_ports and (local_instances(self._teacher_ports, 5) != instances
+                                        or self.identity() != identity):
+                raise OllamaIdentityChanged("The vision instance changed during transcription.")
             return rows.draft(scope).model_dump_json().encode()
         except ValueError:
             return b""
@@ -235,7 +266,7 @@ class OllamaSummary(LocalOllama):
 class OllamaStructured(LocalOllama):
     def complete(
         self, identity: OllamaIdentity, system: str, payload: str, schema: type[BaseModel],
-        timeout: int,
+        remaining: Callable[[], float],
     ) -> _Completion:
         body = json.dumps({
             "model": identity.model, "stream": False, "think": False,
@@ -243,7 +274,19 @@ class OllamaStructured(LocalOllama):
             "options": PRACTICE_OPTIONS,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": payload}],
         }).encode("ascii")
-        result = _Completion.model_validate_json(self._request("POST", "/api/chat", body, timeout=timeout))
-        if result.model != identity.model or self.identity() != identity:
-            raise ProviderUnavailable("The model changed during inference.")
+        result = _Completion.model_validate_json(
+            self._request("POST", "/api/chat", body, timeout=min(remaining(), 30)),
+        )
+        if result.model != identity.model or self.identity(remaining) != identity:
+            raise OllamaIdentityChanged("The model changed during inference.")
         return result
+
+
+def practice_clients(env: Mapping[str, str]) -> dict[str, OllamaStructured]:
+    return {
+        role: OllamaStructured({
+            "KNOWDOM_OLLAMA_PORT": env.get(f"KNOWDOM_{role.upper()}_PORT", port),
+            "KNOWDOM_OLLAMA_MODEL": env.get(f"KNOWDOM_{role.upper()}_MODEL", "qwen3:4b-instruct-2507-q4_K_M"),
+        })
+        for role, port in PRACTICE_PORTS.items()
+    }

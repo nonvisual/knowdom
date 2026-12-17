@@ -8,7 +8,7 @@ from app.repositories.database import QUEUE_SCHEMA
 from app.repositories.photo_upload import EXTRACTION_QUEUE
 
 
-def next_target(connection: Connection, now: datetime) -> tuple[UUID, UUID, MissionType] | None:
+def next_target(connection: Connection, family: UUID, now: datetime) -> tuple[UUID, UUID, MissionType] | None:
     row = connection.execute(text(f"""
         SELECT k.family_id, k.id, choice.mission_type FROM public.kids k
         JOIN LATERAL (
@@ -26,7 +26,9 @@ def next_target(connection: Connection, now: datetime) -> tuple[UUID, UUID, Miss
         LEFT JOIN LATERAL (
             SELECT max(m.completed_at) AS completed_at FROM public.missions m WHERE m.kid_id = k.id
         ) latest ON true
-        WHERE p.kid_id IS NULL
+        WHERE k.family_id = :family AND p.kid_id IS NULL
+          AND (SELECT bool_and(right(p.email, 5) = '.test') FROM public.parents p
+               WHERE p.family_id = k.family_id)
           AND greatest(choice.confirmed_at, latest.completed_at) > :now - interval '10 minutes'
           AND NOT EXISTS (SELECT 1 FROM public.missions m WHERE m.kid_id = k.id AND m.status = 'started')
           AND NOT EXISTS (
@@ -36,7 +38,7 @@ def next_target(connection: Connection, now: datetime) -> tuple[UUID, UUID, Miss
           )
         ORDER BY greatest(choice.confirmed_at, latest.completed_at), k.id, choice.mission_type
         LIMIT 1
-    """), {"now": now, "extraction_queue": EXTRACTION_QUEUE}).one_or_none()
+    """), {"family": family, "now": now, "extraction_queue": EXTRACTION_QUEUE}).one_or_none()
     return (row.family_id, row.id, row.mission_type) if row is not None else None
 
 
@@ -54,24 +56,25 @@ def claim(
            "lease": lease, "now": now}).scalar_one_or_none() is not None
 
 
-def finish(connection: Connection, kid: UUID, lease: UUID, now: datetime, trace: str, batch: str | None) -> None:
-    connection.execute(text("""
+def finish(connection: Connection, kid: UUID, lease: UUID, now: datetime, trace: str, batch: str | None) -> bool:
+    return connection.execute(text("""
         UPDATE public.teacher_pool SET trace = :trace, batch = CAST(:batch AS jsonb),
             expires_at = :now + interval '10 minutes'
         WHERE kid_id = :kid AND lease = :lease AND expires_at > :now
-    """), {"kid": kid, "lease": lease, "now": now, "trace": trace, "batch": batch})
+        RETURNING lease
+    """), {"kid": kid, "lease": lease, "now": now, "trace": trace, "batch": batch}).scalar_one_or_none() is not None
 
 
 def take(
-    connection: Connection, kid: UUID, mission_type: MissionType, context: str, now: datetime,
-) -> tuple[str, str] | None:
+    connection: Connection, kid: UUID, mission_type: MissionType, now: datetime,
+) -> tuple[str, str, str] | None:
     row = connection.execute(text("""
         DELETE FROM public.teacher_pool
-        WHERE kid_id = :kid AND mission_type = :mission_type AND context = :context AND expires_at > :now
+        WHERE kid_id = :kid AND mission_type = :mission_type AND expires_at > :now
           AND batch IS NOT NULL
-        RETURNING trace, CAST(batch AS text) AS batch
-    """), {"kid": kid, "mission_type": mission_type, "context": context, "now": now}).one_or_none()
-    return (row.trace, row.batch) if row is not None else None
+        RETURNING trace, CAST(batch AS text) AS batch, context
+    """), {"kid": kid, "mission_type": mission_type, "now": now}).one_or_none()
+    return (row.trace, row.batch, row.context) if row is not None else None
 
 
 def discard(connection: Connection, kid: UUID) -> None:

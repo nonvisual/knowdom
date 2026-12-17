@@ -1,6 +1,8 @@
 import asyncio
 import logging
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -24,9 +26,21 @@ from app.services.progress import refresh
 logger = logging.getLogger(__name__)
 
 
-class _HideJobArguments(logging.Filter):
-    def filter(self, record: logging.LogRecord) -> bool:
-        return "job" not in vars(record)
+@contextmanager
+def synthetic_worker_logs(enabled: bool) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    library = logging.getLogger("procrastinate")
+    previous = library.propagate
+    sink = logging.NullHandler()
+    library.addHandler(sink)
+    library.propagate = False
+    try:
+        yield
+    finally:
+        library.propagate = previous
+        library.removeHandler(sink)
 
 
 def _utc_clock() -> datetime:
@@ -72,8 +86,11 @@ async def _prepare(missions: FirstMission, stopped: asyncio.Event) -> None:
 
 
 async def run_worker(url: str) -> None:
-    if os.environ.get("KNOWDOM_AI_TEACHER") == "1":
-        logging.getLogger("procrastinate.worker").addFilter(_HideJobArguments())
+    with synthetic_worker_logs(os.environ.get("KNOWDOM_AI_TEACHER") == "1"):
+        await _run_worker(url)
+
+
+async def _run_worker(url: str) -> None:
     probe = make_engine(url, readiness_probe=True)
     try:
         readiness = database_readiness(probe, migration_heads())

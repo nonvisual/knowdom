@@ -141,18 +141,18 @@ or instructions. Disable provider request-body logging.
    difficulty, review obligations and intended contrasts. Recheck after
    every replacement. An item-level pass cannot certify a mission.
 6. **Publish.** Snapshot inputs briefly under lock. Run inference outside
-   the family transaction. At commit, recheck family, eligible receipts,
+    the family transaction. At commit, recheck the initiating tablet session,
+    family, eligible receipts,
    history version, day, sequence, active mission and erasure. Discard stale
    work. Concurrent starts resolve to the same frozen mission. Resume uses
    the stored parameters and private grading rules, never another inference.
 
-Example: the slot requires remainder practice. G emits `48 ÷ 6`. Exact
-verification returns `OBJECTIVE_MISMATCH` before calling V. G receives
-only the slot and bounded reason code. For `74 ÷ 6`, code privately derives
-`12 R2`. V sees only the public division task and reports the skill. If V
-calls it exact division, quarantine the candidate; do not change the key.
-In offline evaluation, classify that event as a possible **false rejection
-by V**, not evidence that G was wrong.
+The current local division adapter requests a quotient seed, divisor and
+selector. It constructs operands within the slot's bounds and exact or
+remainder mode. Knowdom verifies the resulting task and derives its private
+key before V sees the public operands. Report generator acceptance for this
+bounded encoding separately from any experiment with direct operand drafts;
+the trial has not established that the model can reliably draft those pairs.
 
 | Failure | Proposed disposition |
 |---|---|

@@ -140,7 +140,7 @@ def _generator(teacher: LocalTeacher) -> dict[str, object]:
     batch = run.ask("generator", GENERATOR_PROMPT, json.dumps({
         "slots": [{"skill": name, "digits": digits, "limit": 1000,
                    "arity": 3 if name in ("exact", "remainder") else 2} for name, digits in rows],
-        "exclusions": [], "previous_rejection": None,
+        "exclusions": [], "previous_rejection": None, "requested_items": len(rows),
     }), Drafts)
     accepted = 0
     for (name, digits), operands in zip(rows, batch.operands, strict=False):

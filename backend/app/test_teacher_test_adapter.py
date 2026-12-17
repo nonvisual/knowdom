@@ -1,0 +1,210 @@
+import json
+from pathlib import Path
+from threading import Event
+from time import monotonic
+from unittest.mock import MagicMock
+
+import pytest
+from pydantic import BaseModel
+
+from app.services.adaptive_practice import (
+    DivisionReview,
+    Drafts,
+    HypothesisChoice,
+    Plan,
+    Review,
+    SetReview,
+    adaptive_block,
+)
+from app.services.llm import ollama, teacher
+from app.services.llm.ollama_inventory import distinct_listeners
+from app.services.llm.provider import (
+    ExtractionScope,
+    ProviderUnavailable,
+    SanitizedPage,
+)
+from app.services.llm.teacher import LocalTeacher, TeacherUnavailable
+from app.services.llm.worksheet_rows import Transcription
+from app.services.practice_plan import plan_block
+from app.teacher_benchmark import DAY, KID, SOURCE
+from app.teacher_test_adapter import FixtureTeacher
+
+_MODEL = "qwen3:4b-instruct-2507-q4_K_M"
+_PORTS = (11434, 11435, 11436, 11437)
+_ROLES = {11435: "teacher", 11436: "generator", 11437: "reviewer"}
+_SCHEMAS = {schema.__name__: schema for schema in (Plan, HypothesisChoice, Drafts, Review, DivisionReview, SetReview)}
+
+
+def _inventory(pids: tuple[int, ...], reviewer: str = "ollama") -> str:
+    return "".join(f"p{pid}\nc{reviewer if port == 11437 else 'ollama'}\nn127.0.0.1:{port}\n"
+                   for port, pid in zip(_PORTS, pids, strict=True))
+
+
+@pytest.mark.parametrize("negative", ["duplicate", "proxy", "unknown", "wildcard"])
+def test_f020_actual_listener_inventory_rejects_aliases_even_with_different_ports(negative: str) -> None:
+    assert distinct_listeners(_inventory((110, 111, 112, 113)), _PORTS) == (110, 111, 112, 113)
+    sample = _inventory((110, 111, 112, 112) if negative == "duplicate" else (110, 111, 112, 113),
+                        "proxy" if negative == "proxy" else "ollama")
+    if negative == "unknown":
+        sample = sample.replace("n127.0.0.1:11437", "n127.0.0.1:11500")
+    if negative == "wildcard":
+        sample += "p119\ncollama\nn*:11437\n"
+    with pytest.raises(ProviderUnavailable):
+        distinct_listeners(sample, _PORTS)
+
+
+class Wire:
+    def __init__(self) -> None:
+        self.fixture = FixtureTeacher()
+        self.requests: list[tuple[int, str, str, bytes | None]] = []
+        self.port = 0
+        self.repair = False
+        self.fault: str | None = None
+        self.stall = Event()
+        self.release = Event()
+        self.unblocked = Event()
+        self.instances = (110, 111, 112, 113)
+        self.digest = "a" * 64
+
+    def _record(self, method: str, path: str, body: bytes | None, headers: dict[str, str]) -> None:
+        assert headers == {"Content-Type": "application/json"}
+        self.requests.append((self.port, method, path, body))
+
+    def connection(self, host: str, port: int, *, timeout: float) -> MagicMock:
+        assert host == "127.0.0.1" and timeout > 0
+        self.port = port
+        connection = MagicMock()
+        connection.request.side_effect = self._record
+        response = connection.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.length = 0
+        response.getheader.return_value = "identity"
+        response.read.side_effect = self._reply
+        return connection
+
+    def _reply(self, amount: int) -> bytes:
+        port, _, path, body = self.requests[-1]
+        chats = [(p, raw) for p, _, endpoint, raw in self.requests if endpoint == "/api/chat"]
+        if self.fault == ("chat" if path == "/api/chat" else "postflight" if chats else "preflight"):
+            self.stall.set()
+            try:
+                assert self.release.wait(2)
+            finally:
+                self.unblocked.set()
+        if path == "/api/tags":
+            models = [] if self.fault == "missing" and port == 11437 else [{
+                "name": ollama.DEFAULT_MODEL if port == 11434 else _MODEL,
+                "digest": "b" * 64 if self.fault == "weights" and chats else self.digest,
+            }]
+            return json.dumps({"models": models}).encode()
+        if path == "/api/version":
+            return b'{"version":"0.40.22"}'
+        if self.fault == "oversized" and port == 11437:
+            return b"x" * amount
+        assert body is not None
+        request = json.loads(body)
+        if port == 11434:
+            assert request["model"] == ollama.DEFAULT_MODEL and request["format"] == Transcription.model_json_schema()
+            return json.dumps({
+                "model": ollama.DEFAULT_MODEL, "done": True, "done_reason": "stop",
+                "message": {"role": "assistant", "content": json.dumps({"rows": [{
+                    "layout": "column", "printed_operator": "+", "operands": [47, 28],
+                    "answer": "65", "mark": "incorrect",
+                }], "issues": []})},
+            }).encode()
+        schema: type[BaseModel] = _SCHEMAS[request["format"]["title"]]
+        system, user = request["messages"]
+        assert request == {
+            "model": _MODEL, "stream": False, "think": False, "format": schema.model_json_schema(),
+            "options": ollama.PRACTICE_OPTIONS, "messages": [
+                {"role": "system", "content": system["content"]}, {"role": "user", "content": user["content"]},
+            ],
+        }
+        role = _ROLES[port]
+        parsed = self.fixture.ask(role, system["content"], user["content"], schema)
+        content = parsed.model_dump_json()
+        if schema is Drafts and self.repair and sum(p == port for p, _ in chats) == 1:
+            batch = Drafts.model_validate(parsed.model_dump())
+            batch.operands[0] = [48, 6]
+            content = batch.model_dump_json()
+        if self.fault == "invalid" and port == 11437:
+            content = '{"operations":["division"],"extra":"forged"}'
+        if self.fault == "listener":
+            self.instances = (110, 111, 112, 119)
+        return json.dumps({
+            "model": _MODEL, "done": True, "done_reason": "stop",
+            "message": {"role": "assistant", "content": content},
+        }).encode()
+
+
+@pytest.fixture
+def wire(monkeypatch: pytest.MonkeyPatch) -> Wire:
+    transport = Wire()
+    monkeypatch.setattr(ollama, "HTTPConnection", transport.connection)
+    monkeypatch.setattr(teacher, "local_instances", lambda ports, budget: transport.instances)
+    return transport
+
+
+def test_f020_wire_routes_repair_without_sending_producer_context_to_reviewer(wire: Wire) -> None:
+    wire.repair = True
+    baseline = plan_block(SOURCE, KID, DAY, 1, mission_type="fresh")
+    batch = adaptive_block(LocalTeacher({}, monotonic).open(), SOURCE, DAY, (), (), (), baseline)
+    assert len(batch.slots) == 12 and batch.items != baseline
+    calls = [(port, json.loads(body)) for port, _, path, body in wire.requests if path == "/api/chat" and body]
+    assert {port for port, _ in calls} == {11435, 11436, 11437}
+    generator = [json.loads(body["messages"][1]["content"]) for port, body in calls if port == 11436]
+    assert [len(call["slots"]) for call in generator] == [12, 1]
+    assert generator[1]["previous_rejection"] == "invalid_division_parameters"
+    reviewer = [body for port, body in calls if port == 11437]
+    assert all(not {"exclusions", "observations", "previous_rejection", "answer"}.intersection(
+        json.loads(body["messages"][1]["content"])[0] if body["format"]["title"] == "SetReview" else (),
+    ) and "12R0" not in body["messages"][1]["content"] for body in reviewer)
+
+
+def test_f027_aliased_vision_listener_never_receives_the_trial_image(
+    wire: Wire, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def alias(ports: tuple[int, ...], timeout: float) -> tuple[int, ...]:
+        return distinct_listeners(_inventory((110, 111, 112, 110)), ports)
+
+    monkeypatch.setattr(ollama, "local_instances", alias)
+    adapter = ollama.OllamaVisionAdapter({
+        "KNOWDOM_AI_TEACHER": "1", "KNOWDOM_SYNTHETIC_ONBOARDING": "1",
+        "KNOWDOM_TEACHER_SYNTHETIC_FAMILY": "positive-fixture-scope",
+    })
+    image = Path("docs/fixtures/m1-a4-single-error/worksheet.png").read_bytes()
+    with pytest.raises(ProviderUnavailable, match="independent"):
+        adapter.extract(SanitizedPage("image/png", image), received_sha256="b" * 64,
+                        scope=ExtractionScope("DE-BB", "taxonomy/v0.1", {}), repair=False)
+    assert not wire.requests
+
+
+@pytest.mark.parametrize("fault", ["missing", "oversized", "invalid", "weights", "listener"])
+def test_f020_role_faults_publish_only_the_complete_verified_recipe(wire: Wire, fault: str) -> None:
+    wire.fault = fault
+    baseline = plan_block(SOURCE, KID, DAY, 1, mission_type="fresh")
+    batch = adaptive_block(LocalTeacher({}, monotonic).open(), SOURCE, DAY, (), (), (), baseline)
+    assert batch.items == baseline and not batch.slots
+    if fault == "missing":
+        assert not any(port == 11437 and path == "/api/chat" for port, _, path, _ in wire.requests)
+
+
+@pytest.mark.parametrize(("phase", "chat_count"), [("preflight", 0), ("chat", 1), ("postflight", 1)])
+def test_f020_stalled_transport_cannot_hold_start_past_its_one_deadline(
+    wire: Wire, monkeypatch: pytest.MonkeyPatch, phase: str, chat_count: int,
+) -> None:
+    monkeypatch.setattr(teacher, "_PREPARATION_SECONDS", 0.18)
+    wire.fault = phase
+    local = LocalTeacher({}, monotonic)
+    baseline = plan_block(SOURCE, KID, DAY, 1, mission_type="fresh")
+    before = monotonic()
+    try:
+        batch = adaptive_block(local.open(), SOURCE, DAY, (), (), (), baseline)
+        assert batch.items == baseline and batch.fallback == "deadline" and wire.stall.is_set()
+        assert monotonic() - before < 1
+        with pytest.raises(TeacherUnavailable, match="unavailable"):
+            local.open().ask("teacher", "fixture", "only-on-time", Plan)
+    finally:
+        wire.release.set()
+        assert wire.unblocked.wait(1)
+    assert sum(path == "/api/chat" for _, _, path, _ in wire.requests) == chat_count
