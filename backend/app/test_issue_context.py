@@ -38,8 +38,8 @@ if comments:
     print(json.dumps(pages))
 else:
     issue = json.loads((Path(__file__).parent / "issues.json").read_text())[number]
-    if mode == "list-body":
-        issue["body"] = (Path(__file__).parent / "list-body.md").read_text()
+    if mode in {"list-body", "scoped-body"}:
+        issue["body"] = (Path(__file__).parent / (mode + ".md")).read_text()
     if mode == "invalid-identity":
         issue["html_url"] = "https://example.test/other/152"
     if mode == "edited":
@@ -173,6 +173,44 @@ def test_context_classifies_list_paragraphs_and_code_relative_to_the_item(gh_fix
         "omitted": [line for line in requirements if line not in criteria],
     }
     assert misclassified == {"promoted": [], "omitted": []}
+
+
+def test_context_scopes_list_headings_and_keeps_examples_unclassified(gh_fixture: Path) -> None:
+    result = invoke(gh_fixture, 9158, mode="scoped-body")
+    assert result.returncode == 0, result.stderr
+    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
+    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
+    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
+              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
+    assert "\n".join(content for _, content in blocks) == (FIXTURE / "scoped-body.md").read_text()
+    expected = {
+        "Acceptance criteria / checklist": (
+            "Preserve the CLI result.", "This still belongs", "Criteria can start", "parent criteria resume",
+            "Preserve the new operation.", "Preserve the ordered scope.", "Keep the genuine task",
+            "Continue the requirement after quoted code.", "Continue the requirement after the comment.",
+            "Visible requirement with an inline comment.", "Continue the requirement after the inline comment.",
+            "Keep the requirement after the literal.", "Keep the requirement after the quote ends.",
+            "A sibling can end an unclosed item comment.",
+        ),
+        "Requested verification / proof": (
+            "Run the scoped CLI proof.", "Run the nested operation proof.",
+            "Run the new operation proof.", "Run the global proof after the examples.",
+        ),
+        "Other issue text": (
+            "A sibling item is not proof.", "This note is outside", "Hidden root task.",
+            "No proof should be inferred", "Not a requirement in quoted code.", "Nested quote task.",
+            "Lazy continuation of the quote.", "Hidden task in a real checklist item.", "Hidden proof in that item.",
+            "Hidden task after an inline opener.", "Hidden task in a quote.", "Hidden task after a list marker.",
+            "Quoted task in an explicit proof section.", "Single-line template comment.",
+            "Indented example in an explicit proof section.",
+        ),
+    }
+    wrong = {
+        fragment: [label for label, content in blocks if fragment in content]
+        for expected_label, fragments in expected.items() for fragment in fragments
+        if [label for label, content in blocks if fragment in content] != [expected_label]
+    }
+    assert wrong == {}
 
 
 def test_context_tooling_has_visible_gaps(gh_fixture: Path) -> None:
