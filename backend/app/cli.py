@@ -18,9 +18,11 @@ from app.verification import (
     audit,
     check,
     e2e,
+    e2e_summary,
     test,
     verify_exercises,
 )
+from app.verification_output import full_output
 
 
 def compose_command() -> list[str]:
@@ -62,6 +64,11 @@ def main() -> int:
         ],
     )
     browser.add_argument("--ai-teacher", action="store_true", help="require model-origin practice in a local proof")
+    for command in (fast, browser):
+        command.add_argument(
+            "--output", choices=["summary", "full"],
+            help="bounded summary with complete local logs, or live full output (default in CI)",
+        )
     commands.add_parser("audit", help="scan Git history and locked dependencies")
     commands.add_parser("compare-worksheet", help="compare local vision with the pinned Part 6 transcript")
     teacher = commands.add_parser("test-ai-teacher", help="evaluate the real local models on synthetic cases")
@@ -176,13 +183,14 @@ def main() -> int:
                 finally:
                     engine.dispose()
             case "check":
-                check(args.seed)
+                check(args.seed, full=full_output(args.output))
             case "test":
                 test(args.seed)
             case "verify-exercise":
                 verify_exercises()
             case "e2e":
-                e2e(args.flow, ai_teacher=args.ai_teacher)
+                run_browser = e2e if full_output(args.output) else e2e_summary
+                run_browser(args.flow, ai_teacher=args.ai_teacher)
             case "compare-worksheet":
                 from app.worksheet_benchmark import compare_worksheet
 

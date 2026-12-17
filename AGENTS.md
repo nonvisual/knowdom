@@ -148,6 +148,12 @@ knowdom tlc                          # TLA+ model check (specs/)
 Prioritize `knowdom check` overruns immediately. Keep unrelated infrastructure
 repairs in a separate issue and PR; the feature still needs a passing gate.
 
+Start with scoped searches and excerpts (paths, test IDs, or line ranges), not
+whole files or logs. Local `check` and `e2e` default to summary output; use the
+printed log path for drilldown or `--output full` for live transcripts. For CI
+review-package inspection, start with the
+[summary command](docs/18-review-controller.md#export-evidence-for-a-manual-review).
+
 ## PR evidence and merge policy
 
 Follow the artifact checklist and risk tiers in

@@ -9,13 +9,105 @@ import shlex
 import shutil
 import subprocess
 import sys
+import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import is_zipfile
 
+from app.verification_output import Transcript
+
+
+class VerificationOutputTest(unittest.TestCase):
+    def test_summary_bounds_long_failures_and_preserves_full_log_and_status(self) -> None:
+        stdout = StringIO()
+        with redirect_stdout(stdout):
+            transcript = Transcript("test", ("synthetic test", "dependent gate"))
+            self.addCleanup(shutil.rmtree, transcript.directory)
+            code = (
+                "import sys; print('unrelated progress\\n' * 2000, end=''); "
+                "print('FAILED backend/app/test_synthetic.py:42 :: assertion'); "
+                "print('error: ' + 'X' * 100000 + ' UNCLIPPED-END', file=sys.stderr); sys.exit(7)"
+            )
+            with self.assertRaises(subprocess.CalledProcessError) as raised:
+                transcript.run("synthetic test", [sys.executable, "-u", "-c", code])
+            transcript.report()
+        self.assertEqual(raised.exception.returncode, 7)
+        summary = stdout.getvalue()
+        self.assertIn("FAIL (exit 7) synthetic test", summary)
+        self.assertIn("FAILED backend/app/test_synthetic.py:42", summary)
+        self.assertIn("SKIPPED dependent gate", summary)
+        self.assertIn("[line clipped]", summary)
+        self.assertIn("Output omitted", summary)
+        self.assertNotIn("UNCLIPPED-END", summary)
+        log = transcript.paths["synthetic test"]
+        self.assertIn(f"cat {shlex.quote(str(log))}", summary)
+        full = log.read_text(encoding="utf-8")
+        self.assertIn("UNCLIPPED-END", full)
+        self.assertLess(len(summary.encode()) * 20, len(full.encode()))
+        self.assertEqual(transcript.directory.stat().st_mode & 0o777, 0o700)
+
+    def test_summary_marks_unavailable_log_separately_from_exit_status(self) -> None:
+        stdout = StringIO()
+        with redirect_stdout(stdout):
+            transcript = Transcript("test", ("silent command", "missing command"))
+            self.addCleanup(shutil.rmtree, transcript.directory)
+            transcript.run("silent command", [sys.executable, "-c", "pass"])
+            transcript.paths["silent command"].unlink()
+            with self.assertRaises(FileNotFoundError):
+                transcript.run("missing command", [str(transcript.directory / "absent")])
+            transcript.report()
+        self.assertIn("PASS silent command", stdout.getvalue())
+        self.assertIn("Full log unavailable", stdout.getvalue())
+        self.assertIn("FAIL (no exit status) missing command", stdout.getvalue())
+
+    def test_e2e_cli_keeps_exit_codes_and_distinguishes_fresh_stale_and_missing_artifacts(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            npm = root / "npm"
+            npm.write_text(
+                "#!/bin/sh\n"
+                "if [ \"$KNOWDOM_E2E_FLOW\" = smoke ]; then\n"
+                "  mkdir -p frontend/test-results/smoke frontend/playwright-report/smoke\n"
+                "  echo '<html>report</html>' > frontend/playwright-report/smoke/index.html\n"
+                "  echo '1 passed (1s)'\n"
+                "  exit 0\n"
+                "fi\n"
+                "echo 'Error: synthetic browser process failed'; exit 7\n",
+                encoding="utf-8",
+            )
+            npm.chmod(0o700)
+            (root / "frontend/test-results/F-029").mkdir(parents=True)
+            env = os.environ | {"CI": "", "TMPDIR": directory,
+                                "PATH": f"{root}{os.pathsep}{os.environ['PATH']}"}
+
+            def invoke(flow: str, *args: str, ci: str = "") -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [sys.executable, "-m", "app.cli", "e2e", "--flow", flow, *args],
+                    cwd=root, env=env | {"CI": ci}, capture_output=True, text=True, timeout=15, check=False,
+                )
+
+            good = invoke("smoke")
+            self.assertEqual(good.returncode, 0, good.stderr)
+            self.assertIn("PASS Browser flow smoke", good.stdout)
+            self.assertIn("Artifact: frontend/playwright-report/smoke/index.html", good.stdout)
+            failed = invoke("F-029", "--output", "summary", ci="true")
+            self.assertEqual(failed.returncode, 7, failed.stderr)
+            self.assertIn("Error: synthetic browser process failed", failed.stdout)
+            self.assertIn("Artifact unchanged (not evidence from this run): frontend/test-results/F-029", failed.stdout)
+            self.assertIn("Artifact unavailable: frontend/playwright-report/F-029/index.html", failed.stdout)
+            for full in (invoke("F-029", "--output", "full"), invoke("F-029", ci="true")):
+                self.assertEqual(full.returncode, 7, full.stderr)
+                self.assertEqual(full.stdout, "Error: synthetic browser process failed\n")
+            rejected = invoke("F-005", "--ai-teacher")
+            self.assertEqual(rejected.returncode, 1)
+            self.assertIn("--ai-teacher supports F-012 and F-001-m1 only.", rejected.stdout)
+
+
 GIT = ["git", "-c", "user.name=Knowdom fixture", "-c", "user.email=fixture@example.invalid"]
 FAST_FIXTURES = (
-    ("backend/app/api.py", "\nmissing_fixture_symbol()\n", "Undefined name"),
+    ("backend/app/api.py", "\n" + "missing_fixture_symbol()\n" * 90, "Undefined name"),
     ("backend/app/api.py", '\nfixture_type: int = "wrong"\n', "Incompatible types"),
     (
         "backend/app/api.py",
@@ -121,7 +213,7 @@ sys.exit(1 if name == os.environ["KNOWDOM_PROBE_FAILURE"] else 0)
 
 
 def run_suite_probe(
-    directory: Path, failure: str = "", *, missing: str = "",
+    directory: Path, failure: str = "", *, missing: str = "", summary: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     directory.mkdir()
     probes: tuple[tuple[str, str, str, list[str]], ...] = (
@@ -144,6 +236,13 @@ def run_suite_probe(
         npm.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} probe_npm.py "$@"\n', encoding="utf-8")
         npm.chmod(0o700)
     call = "from app.verification import test; test(237)"
+    if summary:
+        call = (
+            "from app.verification import TEST_STAGES, Transcript, test\n"
+            "logs = Transcript('probe', TEST_STAGES)\n"
+            "try: test(237, logs)\n"
+            "finally: logs.report()"
+        )
     if missing == "python":
         call = "import sys; sys.executable = './missing-python'; " + call
     return subprocess.run(
@@ -154,6 +253,7 @@ def run_suite_probe(
             "PATH": str(directory),
             "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
             "KNOWDOM_PROBE_FAILURE": failure,
+            "TMPDIR": str(directory),
         },
         capture_output=True, text=True, timeout=15,
     )
@@ -200,10 +300,28 @@ def test_128_launch_errors_retain_remaining_reports(tmp_path: Path) -> None:
             assert f"{name} diagnostic" in lines, result
 
 
-def expect_failure(directory: Path, command: str, expected: str, also: str = "") -> None:
+def full_logs(summary: str) -> str:
+    paths = re.findall(r"^  Full log: cat (.+)$", summary, re.MULTILINE)
+    return "\n".join(Path(shlex.split(path)[0]).read_text(encoding="utf-8") for path in paths)
+
+
+def test_161_parallel_summary_retains_each_suite_log_on_failure(tmp_path: Path) -> None:
+    result = run_suite_probe(tmp_path / "summary", failure="pytest", summary=True)
+    assert result.returncode == 1, result
+    assert re.findall(r"^(PASS|FAIL \(exit 1\)) (\w+)", result.stdout, re.MULTILINE) == [
+        ("PASS", "unittest"), ("FAIL (exit 1)", "pytest"), ("PASS", "Vitest"),
+    ]
+    assert full_logs(result.stdout) == "\n".join(
+        f"{name} report\n{name} diagnostic\n" for name in ("unittest", "pytest", "Vitest")
+    )
+
+
+def expect_failure(directory: Path, command: str, expected: str, also: str = "",
+                   *, output_mode: str | None = None) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "PYTHONPATH": str(directory / "backend")}
+    options = ["--output", output_mode] if output_mode else []
     result = subprocess.run(
-        [sys.executable, "-m", "app.cli", command],
+        [sys.executable, "-m", "app.cli", command, *options],
         cwd=directory,
         env=env,
         capture_output=True,
@@ -211,9 +329,11 @@ def expect_failure(directory: Path, command: str, expected: str, also: str = "")
         timeout=120,
     )
     output = result.stdout + result.stderr
-    if result.returncode <= 0 or expected not in output or also not in output:
+    evidence = full_logs(result.stdout) if output_mode == "summary" else output
+    if result.returncode <= 0 or expected not in evidence or also not in output:
         raise RuntimeError(f"Expected {command} to fail with {expected!r}; got:\n{output}")
     print(f"PASS: {command} exited {result.returncode} with {expected!r}", flush=True)
+    return result
 
 
 def fast_fixtures(root: Path, fixture: Path) -> None:
@@ -236,7 +356,18 @@ def fast_fixtures(root: Path, fixture: Path) -> None:
         original = target.read_text(encoding="utf-8") if target.is_file() else None
         replacement = probe if target.suffix == ".json" else (original or "") + probe
         target.write_text(replacement, encoding="utf-8")
-        expect_failure(fixture, "check", expected)
+        summary = expect_failure(fixture, "check", expected, "Full log: cat ", output_mode="summary")
+        if expected == "Undefined name":
+            if expected not in summary.stdout:
+                raise RuntimeError("The Ruff summary omitted all undefined-name diagnostics.")
+            full = expect_failure(fixture, "check", expected, output_mode="full")
+            if summary.returncode != full.returncode:
+                raise RuntimeError("The summary changed the Ruff failure exit code.")
+            summary_bytes = len((summary.stdout + summary.stderr).encode())
+            full_bytes = len((full.stdout + full.stderr).encode())
+            if summary_bytes * 3 >= full_bytes:
+                raise RuntimeError("The summary did not bound the long Ruff failure.")
+            print(f"PASS: long Ruff failure output: {full_bytes} full bytes, {summary_bytes} summary bytes", flush=True)
         if original is None:
             target.unlink()
         else:
@@ -306,12 +437,14 @@ def browser_fixtures(root: Path) -> None:
         ("smoke-page-error", "page error: synthetic browser proof"),
     ):
         result = subprocess.run(
-            [sys.executable, "-m", "app.cli", "e2e", "--flow", flow],
+            [sys.executable, "-m", "app.cli", "e2e", "--flow", flow, "--output", "summary"],
             cwd=root, capture_output=True, text=True, timeout=120,
         )
         lines = {line.strip() for line in result.stdout.splitlines()}
         if result.returncode != 1 or not {"Error: Browser errors detected:", error} <= lines:
             raise RuntimeError(f"{flow} did not fail as expected:\n{result.stdout}{result.stderr}")
+        if error not in full_logs(result.stdout):
+            raise RuntimeError(f"{flow} did not retain the full browser diagnostic")
         artifacts = root / "frontend/test-results" / flow
         report = root / "frontend/playwright-report" / flow / "index.html"
         for name in ("test-failed-1.png", "video.webm"):
