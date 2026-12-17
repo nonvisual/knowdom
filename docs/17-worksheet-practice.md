@@ -5,15 +5,20 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
 ## Parent
 
 1. Choose or photograph one identifier-free test page. Check the preview and
-   approve it. The local worker reads attempted calculations, written answers
-   and visible marks. It must not solve the problems or infer marks.
-2. Compare the rows with the paper. Exclude anything misread. The app warns
-   about missing work and skips unreadable or unsupported rows. There is no
-   manual problem entry. A page needs at least one usable, included row.
+   approve it. The local worker reads attempted calculations and comparisons,
+   written answers and visible marks. It must not solve the problems or fill
+   in a missing comparison sign.
+2. Compare the rows with the paper. Exclude anything misread. If the worker
+   has accounted for the whole page, the app shows and skips unsupported or
+   unreadable rows. If some of the page may have been missed, take a new photo
+   of the whole worksheet before confirming. There is no manual problem
+   entry. A page needs at least one usable, included row.
 3. Check mark conflicts. If `13 ÷ 3 = 4 R 1` is crossed out, the arithmetic
    is still right. If `47 + 28 = 65` is unmarked, it still counts as a mistake.
-   The mark is evidence, not the verdict. A model can misread a plausible
-   answer, so the parent must check the actual digits before confirming.
+   The mark is evidence, not the verdict. If the child wrote `8764 < 8647`,
+   review shows the written `<` even if the teacher marked it correct. A
+   model can misread a plausible answer, so check the digits and sign before
+   confirming.
 4. Confirm once for this page. The photo and temporary draft are deleted.
    Upload another page if needed. Pages confirmed before the child starts
    are eligible for the next mission, even that day. The receipt's
@@ -30,7 +35,9 @@ kingdom to choose again.
 Fresh is available while confirmed pages are unpracticed. Reinforcement becomes
 available once a worksheet has been used. Each set contains 12 different,
 verified problems with new numbers and similar difficulty. Division keeps
-exact division separate from division with a remainder.
+exact division separate from division with a remainder. Grade 4 A9 practice
+asks children to compare whole numbers from 0 to 10,000 using `<`, `=`, or
+`>`. Signed comparisons are a separate future level.
 
 | Mission | New mistakes | New correct work | Used mistakes | Used correct work | Due review |
 | --- | ---: | ---: | ---: | ---: | ---: |

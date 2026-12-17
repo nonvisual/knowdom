@@ -83,9 +83,11 @@ class Transcription(ExtractionModel):
                 continue
             operation = _OPERATIONS[row.printed_operator]
             if ((operation != "addition" and len(row.operands) != 2)
-                    or (operation == "division" and not row.operands[1])
                     or (operation != "division" and "R" in (row.answer or ""))):
                 raise ValueError("Malformed arithmetic transcription.")
+            if operation == "division" and not row.operands[1]:
+                items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason="unmapped_item"))
+                continue
             unsupported = (operation == "subtraction" and row.operands[0] < row.operands[1]) or (
                 operation == "multiplication" and row.operands[0] * row.operands[1] > 100_000
             ) or (operation == "addition" and sum(row.operands) > 100_000)

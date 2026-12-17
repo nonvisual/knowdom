@@ -16,6 +16,7 @@ from app.onboarding_integration import PATH as ONBOARDING
 from app.onboarding_integration import PAYLOAD
 from app.photo_extraction_integration import ScriptedAdapter
 from app.repositories import family_data
+from app.repositories.database import make_engine
 from app.repositories.verdict_disputes import exercise_feedback
 from app.services.extraction import extraction_scope
 from app.services.llm.provider import ModelProvider
@@ -27,6 +28,10 @@ from app.services.test_practice_plan import GRID, SIGN, SUM
 from app.test_api import bearer, login
 
 MISSIONS = "/api/v1/kid/missions"
+ZERO_DIVISOR = {
+    "kind": "arithmetic", "layout": "inline", "printed_operator": ":", "operands": [42, 0],
+    "answer": None, "mark": "unmarked",
+}
 
 
 def _key() -> dict[str, str]:
@@ -119,17 +124,27 @@ def verify_comparison_practice(engine: Engine) -> None:
     for mixed in (True, False):
         _verify(engine, mixed)
     print("PASS: #152 mixed and comparison-only Fresh/Reinforcement, frozen retry, review and one reward per mission")
+    print("PASS: #152 current readers reopened v3 drafts, tagged receipts and completed history after app shutdown")
 
 
-def _verify(engine: Engine, mixed: bool) -> None:
+def comparison_history_fixture(url: str) -> tuple[str, str]:
+    engine = make_engine(url)
+    try:
+        return _verify(engine, True, browser=True)
+    finally:
+        engine.dispose()
+
+
+def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str, str]:
     url = engine.url.render_as_string(hide_password=False)
-    now = datetime(2026, 12, 17, 12, tzinfo=UTC)
+    draft_time = datetime.now(UTC) if browser else datetime(2026, 12, 17, 12, tzinfo=UTC)
+    now = draft_time
     password = token_urlsafe()
     email = f"comparison-{mixed}@example.test"
     family = provision_local_parent(url, email, password)
     extraction = PhotoExtraction(engine, lambda: now)
     scope = extraction_scope("DE-BB", "taxonomy/v0.1")
-    rows = [SIGN, GRID, SUM] if mixed else [SIGN]
+    rows = [SIGN, GRID, ZERO_DIVISOR, SUM] if mixed else [SIGN]
     with MonkeyPatch.context() as settings:
         settings.setenv("KNOWDOM_DATABASE_URL", url)
         settings.setenv("KNOWDOM_PARENT_AUTH_KEY", token_hex(32))
@@ -148,15 +163,15 @@ def _verify(engine: Engine, mixed: bool) -> None:
             assert parent.put("/api/v1/parent/kid-pin", headers=owner, json={"pin": pin}).status_code == 204
             assert _pair(tablet, _code(parent, owner)) == 204 and _unlock(tablet, pin) == 200
 
-            def extracted_page(uncertain: bool) -> str:
+            def extracted_page(uncertain: bool, *, arithmetic_only: bool = False) -> str:
                 photo = parent.post(f"/api/v1/kids/{kid}/documents", content=synthetic_photo(
-                    (19, 20, 1 if uncertain else 2),
+                    (19, 20, 3 if arithmetic_only else 1 if uncertain else 2),
                 ), headers={
                     **owner, **_key(), "Content-Type": "image/png", "X-Photo-Attestation": "1",
                 })
                 assert photo.status_code == 202
                 transcript = Transcription.model_validate_json(json.dumps({
-                    "rows": rows, "issues": ["missing_item"] if uncertain else [],
+                    "rows": [SUM] if arithmetic_only else rows, "issues": ["missing_item"] if uncertain else [],
                 }))
                 extraction.process(family, UUID(photo.json()["photo_id"]), ModelProvider(ScriptedAdapter(
                     lambda: transcript.draft(scope).model_dump_json().encode(),
@@ -165,22 +180,31 @@ def _verify(engine: Engine, mixed: bool) -> None:
 
             if mixed:
                 uncertain = extracted_page(True)
-                assert not parent.get(uncertain, headers=owner).json()["coverage_allows_confirmation"]
+                uncertain_draft = parent.get(uncertain, headers=owner).json()["draft"]
+                assert uncertain_draft["coverage"] == "incomplete"
                 rejected = parent.post(f"{uncertain}/confirm", headers={**owner, **_key()}, json={"draft_revision": 1})
                 assert rejected.status_code == 409 and rejected.json()["code"] == "draft_not_confirmable"
+                arithmetic = extracted_page(False, arithmetic_only=True)
+                arithmetic_draft = parent.get(arithmetic, headers=owner).json()["draft"]
+                assert arithmetic_draft["schema_version"] == "vision-extraction.v3"
+                assert arithmetic_draft["coverage"] == "complete"
             page = extracted_page(False)
             draft = parent.get(page, headers=owner).json()
             assert draft["coverage_allows_confirmation"] and draft["conflicts"] == [1]
-            assert draft["usable"] == ([1, 3] if mixed else [1])
+            assert draft["usable"] == ([1, 4] if mixed else [1])
             assert draft["draft"]["items"][0]["observed_sign"] == "<"
             assert draft["draft"]["items"][0]["observed_mark"] == "correct"
+            if mixed:
+                assert draft["draft"]["items"][2] == {
+                    "kind": "excluded", "ordinal": 3, "page": 1, "reason": "unmapped_item",
+                }
             receipt = parent.post(f"{page}/confirm", headers={**owner, **_key()}, json={"draft_revision": 1})
             assert receipt.status_code == 200
             assert parent.get(page, headers=owner).json()["receipt"] == receipt.json()
             assert len(receipt.json()["confirmed_items"]) == (2 if mixed else 1)
 
             previous: set[tuple[str, tuple[int, ...]]] = set()
-            for recipe in ("fresh", "reinforcement"):
+            for recipe in (("fresh",) if browser else ("fresh", "reinforcement")):
                 assert _unlock(tablet, pin) == 200
                 response = tablet.post(MISSIONS, headers={**GUARD, **_key()}, json={"mission_type": recipe})
                 assert response.status_code == 201
@@ -202,9 +226,27 @@ def _verify(engine: Engine, mixed: bool) -> None:
                     assert missed["parameters"]["kind"] == "compare_natural"
                     assert missed["answers"] == ["?", "?"] and missed["solution"] in ("<", "=", ">")
                     _assert_scheduled(engine, kid)
-                    now += timedelta(days=1)
-    with engine.begin() as connection:
-        family_data.erase(connection, family)
+                    if not browser:
+                        now += timedelta(days=1)
+        if mixed:
+            with TestClient(create_app(auth_clock=lambda: draft_time)) as recovered:
+                recovered_owner = bearer(login(recovered, email, password).access_token)
+                reopened = recovered.get(uncertain, headers=recovered_owner)
+                assert reopened.status_code == 200 and reopened.json()["draft"] == uncertain_draft
+                assert not reopened.json()["coverage_allows_confirmation"]
+                reopened = recovered.get(arithmetic, headers=recovered_owner)
+                assert reopened.status_code == 200 and reopened.json()["draft"] == arithmetic_draft
+                assert reopened.json()["coverage_allows_confirmation"]
+                reopened = recovered.get(page, headers=recovered_owner)
+                assert reopened.status_code == 200 and reopened.json()["receipt"] == receipt.json()
+                saved = recovered.get("/api/v1/documents/practice-history", headers=recovered_owner, params={
+                    "kid_id": kid,
+                })
+                assert saved.status_code == 200 and session in saved.json()
+    if not browser:
+        with engine.begin() as connection:
+            family_data.erase(connection, family)
+    return email, password
 
 
 def _assert_frozen(engine: Engine, mission: str, receipt: str, dispute: UUID | None) -> None:

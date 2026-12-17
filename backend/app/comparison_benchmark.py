@@ -1,5 +1,4 @@
 import os
-from collections import Counter
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
@@ -8,10 +7,19 @@ from PIL import Image, ImageDraw, ImageFont
 
 from app.services.extraction import extraction_scope
 from app.services.llm.ollama import OllamaVisionAdapter
-from app.services.llm.provider import ExtractionError, ModelProvider, SanitizedPage
-from app.services.worksheet_review import ConfirmedComparison, preview_items
+from app.services.llm.provider import (
+    MalformedExtraction,
+    ModelProvider,
+    SanitizedPage,
+    UnsupportedFixture,
+)
+from app.services.llm.schemas import ExcludedRow, ExtractedComparison, VisionExtraction
+from app.services.worksheet_review import preview_items
 
-Signature = tuple[str, tuple[int, ...], str, str]
+Signature = tuple[str, tuple[int, ...], str | None, str, str, bool]
+
+_EXCLUDED: Signature = ("excluded", (), None, "", "unsupported_layout", False)
+_SUM: Signature = ("addition", (42, 36), "78", "unmarked", "inline", True)
 
 
 @dataclass(frozen=True)
@@ -19,7 +27,7 @@ class Layout:
     name: str
     labels: tuple[tuple[int, int, str], ...]
     expected: tuple[Signature, ...]
-    excluded: int
+    complete: bool = True
 
 
 _LAYOUTS = (
@@ -31,24 +39,36 @@ _LAYOUTS = (
         (45, 344, "Stellentafel"),
         (45, 406, "| T | H | Z | E |"),
         (45, 470, "| 4 | 1 | 0 | 7 |"),
-    ), (("compare_natural", (8764, 8647), ">", "unmarked"), ("addition", (42, 36), "78", "unmarked")), 2),
+    ), (("compare_natural", (8764, 8647), ">", "unmarked", "visible", True),
+        ("compare_natural", (5000, 5000), None, "unmarked", "blank", False), _SUM, _EXCLUDED)),
     Layout("side-by-side", (
         (45, 32, "Vergleiche."), (430, 32, "Nachbarhunderter"),
         (45, 120, "1000 = 1000"), (430, 120, "[  ]  4250  [  ]"),
         (45, 208, "0 < 10000"),
-    ), (("compare_natural", (1000, 1000), "=", "unmarked"),
-        ("compare_natural", (0, 10000), "<", "unmarked")), 1),
-    Layout("unsupported-only", (
+    ), (("compare_natural", (1000, 1000), "=", "unmarked", "visible", True),
+        ("compare_natural", (0, 10000), "<", "unmarked", "visible", True), _EXCLUDED)),
+    Layout("number-word-only", (
         (45, 45, "Schreibe als Zahl."),
         (45, 120, "Zweitausendsechs  =  2006"),
-        (45, 254, "Nachbartausender"),
-        (45, 329, "5000   |   5674   |   6000"),
-    ), (), 2),
-    Layout("signed-and-decimal", (
+    ), (_EXCLUDED,)),
+    Layout("neighboring-thousands", (
+        (45, 45, "Rechne: 42 + 36 = 78"),
+        (45, 200, "Nachbartausender"),
+        (45, 270, "5000   |   5674   |   6000"),
+    ), (_SUM, _EXCLUDED)),
+    Layout("signed-only", (
         (45, 45, "Vergleiche."),
         (45, 130, "-6 < -1"),
-        (45, 210, "1,4 < 2,7"),
-    ), (), 2),
+    ), (_EXCLUDED,)),
+    Layout("decimal-only", (
+        (45, 45, "Vergleiche."),
+        (45, 130, "1,4 < 2,7"),
+    ), (_EXCLUDED,)),
+    Layout("cropped-right-edge", (
+        (45, 45, "Rechne."),
+        (45, 120, "42 + 36 = 78"),
+        (727, 225, "543 + 227 = 770"),
+    ), (_SUM,), complete=False),
 )
 
 
@@ -63,43 +83,62 @@ def _render(layout: Layout) -> bytes:
         return data.getvalue()
 
 
+def score(layout: Layout, draft: VisionExtraction | None) -> tuple[str, ...]:
+    if draft is None:
+        return ("unexpected rejection",) if layout.complete else ()
+    errors = []
+    usable = {item.ordinal for item in preview_items(draft)}
+    if layout.complete and not draft.coverage_allows_confirmation:
+        errors.append("unexpected incomplete coverage")
+    if not layout.complete and draft.coverage_allows_confirmation:
+        errors.append("false completeness: cropped page permits confirmation")
+    observed: dict[int, Signature] = {}
+    for item in draft.items:
+        supported = item.ordinal in usable
+        signature: Signature
+        if isinstance(item, ExcludedRow):
+            signature = ("excluded", (), None, "", item.reason, supported)
+        elif isinstance(item, ExtractedComparison):
+            signature = ("compare_natural", (item.left, item.right), item.observed_sign,
+                         item.observed_mark, item.sign_status, supported)
+        else:
+            signature = (item.operation, item.operands, item.observed_answer,
+                         item.observed_mark, item.layout, supported)
+        if layout.complete or supported:
+            observed[item.ordinal] = signature
+    expected = dict(enumerate(layout.expected, 1))
+    for ordinal in sorted(observed.keys() | (expected.keys() if layout.complete else set())):
+        actual, reference = observed.get(ordinal), expected.get(ordinal)
+        if actual != reference:
+            errors.append(f"row {ordinal}: expected {reference!r}, got {actual!r}")
+    return tuple(errors)
+
+
 def comparison_benchmark() -> None:
     adapter = OllamaVisionAdapter(os.environ)
     identity = adapter.identity()
     print(f"Ollama {identity.version}; model {identity.model}; digest {identity.digest}", flush=True)
     provider = ModelProvider(adapter)
     scope = extraction_scope("DE-BB", "taxonomy/v0.1")
-    false_supported = missed = rejected = false_complete = 0
+    failures = 0
     for layout in _LAYOUTS:
         image = _render(layout)
         try:
-            draft = provider.vision_extractor(
+            extracted = provider.vision_extractor(
                 SanitizedPage("image/png", image), received_sha256=sha256(image).hexdigest(), scope=scope,
             )
-        except ExtractionError as error:
-            rejected += 1
-            missed += len(layout.expected)
-            print(f"{layout.name}: rejected ({type(error).__name__}); missed={len(layout.expected)}", flush=True)
-            continue
-        supported: Counter[Signature] = Counter()
-        for item in preview_items(draft):
-            signature: Signature
-            if isinstance(item, ConfirmedComparison):
-                signature = (item.draft.kind, (item.draft.left, item.draft.right), item.answer, item.observed_mark)
-            else:
-                signature = (item.operation, item.operands, item.answer, item.observed_mark)
-            supported[signature] += 1
-        expected = Counter(layout.expected)
-        extra, missing = supported - expected, expected - supported
-        false_supported += extra.total()
-        missed += missing.total()
-        abstained = len(draft.items) - supported.total()
-        false_complete += int(draft.coverage == "complete" and (bool(missing) or abstained < layout.excluded))
-        print(f"{layout.name}: coverage={draft.coverage}; false_supported={extra.total()} {list(extra.elements())}; "
-              f"missed={missing.total()} {list(missing.elements())}; abstained={abstained}/{layout.excluded}", flush=True)
+        except (MalformedExtraction, UnsupportedFixture) as error:
+            draft = None
+            outcome = f"rejected ({type(error).__name__})"
+        else:
+            draft = extracted
+            outcome = f"coverage={extracted.coverage}; rows={len(extracted.items)}"
+        errors = score(layout, draft)
+        failures += bool(errors)
+        details = "; ".join(errors) if errors else "matches row/coverage reference"
+        print(f"{layout.name}: {outcome}; {details}", flush=True)
     if adapter.identity() != identity:
         raise RuntimeError("The Ollama installation changed during worksheet comparison.")
-    print(f"#152 holdout: false_supported={false_supported}, missed={missed}, "
-          f"rejected={rejected}, false_complete={false_complete}", flush=True)
-    if false_supported or missed or rejected or false_complete:
+    print(f"#152 holdout: {len(_LAYOUTS) - failures}/{len(_LAYOUTS)} layouts passed", flush=True)
+    if failures:
         raise RuntimeError("Comparison holdout differs from the reference; see row mismatches above.")

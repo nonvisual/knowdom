@@ -18,7 +18,12 @@ from app.services.llm.provider import (
     SanitizedPage,
     UnsupportedFixture,
 )
-from app.services.llm.schemas import ExcludedRow, ExtractedComparison, VisionExtraction
+from app.services.llm.schemas import (
+    ExcludedRow,
+    ExtractedComparison,
+    ExtractedItem,
+    VisionExtraction,
+)
 from app.services.llm.summary import prioritize
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256
 from app.services.llm.worksheet_rows import Transcription
@@ -74,7 +79,8 @@ def _extract(page: SanitizedPage) -> VisionExtraction:
     })
     return provider.vision_extractor(
         page, received_sha256=RECEIVED_SHA256,
-        scope=ExtractionScope("DE-BB", "taxonomy/v0.1", {"A4": "Schriftliche Addition"}, (0, 10000)),
+        scope=ExtractionScope("DE-BB", "taxonomy/v0.1",
+                              {"A3": "Division", "A4": "Schriftliche Addition"}, (0, 10000)),
     )
 
 
@@ -104,7 +110,8 @@ def test_f027_ollama_worker_uses_the_local_model_and_schema(transport: MagicMock
         (_GOLDEN.replace('"A4"', '"A99"'), _MODEL, "stop"),
         (_ROWS, "different:model", "stop"),
         (_ROWS, _MODEL, "length"),
-        (_ROWS.replace('"+"', '":"').replace("47,28", "47,0"), _MODEL, "stop"),
+        (_ROWS.replace('"+"', '":"').replace("47,28", "47,0,2"), _MODEL, "stop"),
+        (_ROWS.replace('"65"', '"6R5"'), _MODEL, "stop"),
         (_ROWS.replace('"+"', '"<"'), _MODEL, "stop"),
         (" " * 4097, _MODEL, "stop"),
     ],
@@ -114,7 +121,7 @@ def test_f027_ollama_invalid_output_never_falls_back(
 ) -> None:
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     reads = _bodies(content, model=model, done_reason=reason)
-    if "47,0" in content:
+    if "47,0,2" in content or "6R5" in content:
         reads.append(reads[-1])
     response.read.side_effect = reads * MAX_ATTEMPTS
     with pytest.raises(MalformedExtraction):
@@ -222,3 +229,46 @@ def test_f002_ocr_keeps_mixed_evidence_only_when_both_reads_agree(
         assert isinstance(observed, ExtractedComparison)
         assert (observed.observed_sign, observed.observed_mark, observed.topic_id) == ("<", "correct", "A9")
         assert isinstance(draft.items[1], ExcludedRow)
+
+
+@pytest.mark.parametrize("operator", ["÷", ":", "/"])
+@pytest.mark.parametrize("variation", ["agreed", "first-issue", "second-issue", "missing", "disagreed", "nonzero"])
+def test_f002_zero_divisor_is_excluded_only_after_agreement(
+    transport: MagicMock, operator: str, variation: str,
+) -> None:
+    arithmetic = json.loads(_ROWS)["rows"][0]
+    comparison = {
+        "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
+        "sign_status": "visible", "mark": "correct",
+    }
+    division = {
+        "kind": "arithmetic", "layout": "inline", "printed_operator": operator,
+        "operands": [42, 7 if variation == "nonzero" else 0],
+        "answer": "6R0" if variation == "nonzero" else "0R0", "mark": "unmarked",
+    }
+    first = json.dumps({
+        "rows": [comparison, division, arithmetic],
+        "issues": ["missing_item"] if variation == "first-issue" else [],
+    })
+    second_rows = [] if variation == "missing" else [
+        {**division, "operands": [41, 0]} if variation == "disagreed" else division,
+    ]
+    second = json.dumps({
+        "rows": [comparison, *second_rows, arithmetic],
+        "issues": ["illegible_item"] if variation == "second-issue" else [],
+    })
+    transport.return_value.getresponse.return_value.__enter__.return_value.read.side_effect = [
+        *_bodies(first), _bodies(second)[-1],
+    ]
+    draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+    assert draft.coverage_allows_confirmation == (variation in ("agreed", "nonzero"))
+    assert isinstance(draft.items[0], ExtractedComparison) and draft.items[0].observed_sign == "<"
+    arithmetic_item = draft.items[-1]
+    assert isinstance(arithmetic_item, ExtractedItem) and arithmetic_item.observed_answer == "65"
+    if variation in ("missing", "disagreed"):
+        assert len(draft.items) == 2
+    elif variation == "nonzero":
+        assert isinstance(draft.items[1], ExtractedItem)
+        assert draft.items[1].operands == (42, 7) and draft.items[1].observed_answer == "6R0"
+    else:
+        assert draft.items[1] == ExcludedRow(kind="excluded", page=1, ordinal=2, reason="unmapped_item")

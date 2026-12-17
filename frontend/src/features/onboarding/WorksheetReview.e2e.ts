@@ -117,3 +117,41 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await confirm.click();
   await expect(page.getByRole("status")).toHaveText("Worksheet confirmed.");
 }
+
+test("a parent reopens a saved mixed worksheet and completed mixed session after reload @F-002", async ({
+  page,
+}, testInfo) => {
+  const { KNOWDOM_TEST_HISTORY_EMAIL: email, KNOWDOM_TEST_HISTORY_PASSWORD: password } = process.env;
+  if (!email || !password) throw new Error("Missing persisted synthetic history fixture");
+  await page.goto("/?lang=en");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.reload();
+
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await page.getByRole("button", { name: "Previous confirmed worksheets" }).click();
+  await page.getByRole("button", { name: /Worksheet 1 ·/ }).click();
+  const comparison = page.getByRole("listitem").filter({ hasText: "8.764 < 8.647" });
+  await expect(comparison).toContainText("Marked correct on the worksheet.");
+  const arithmetic = page.getByRole("listitem").filter({ hasText: "8 + 7 = 15" });
+  await expect(arithmetic).toContainText("No mark was found.");
+  await page.screenshot({ path: testInfo.outputPath("worksheet-saved-mixed.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "Practice history", exact: true }).click();
+  await page.getByRole("button", { name: /Complete.*12/ }).click();
+  await expect(page.getByText("Comparing numbers", { exact: true })).toBeVisible();
+  await expect(page.getByText("Addition", { exact: true })).toBeVisible();
+  const revealed = page.getByRole("listitem").filter({ hasText: "Answer revealed" });
+  await expect(revealed).toContainText(/\d\s+□\s+\d/);
+  await expect(revealed).toContainText("Submitted: ? → ?");
+  await expect(revealed).toContainText(/Correct answer: [<=>]/);
+  await page.getByText("Show first-try answers (11)", { exact: true }).click();
+  const arithmeticAttempts = page.getByRole("listitem").filter({ hasText: /\d \+ \d/ });
+  await expect(arithmeticAttempts.first()).toContainText(/Submitted: \d+/);
+  await expect(arithmeticAttempts.first()).toContainText(/Correct answer: \d+/);
+  await page.screenshot({ path: testInfo.outputPath("worksheet-saved-mixed-session.png"), fullPage: true });
+  await arithmeticAttempts.first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("worksheet-saved-mixed-session-arithmetic.png"), fullPage: true });
+});
