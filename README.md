@@ -108,12 +108,16 @@ Run `uv run --locked knowdom migrate upgrade` before starting the API and worker
 Set the same random `KNOWDOM_TEACHER_TRACE_KEY` (at least 32 characters) and
 `KNOWDOM_AI_TEACHER=1` in both processes to join recent extraction traces.
 Set `KNOWDOM_TEACHER_PREPARE=1` in both to enable the temporary background
-pool for Fresh and Reinforcement; a miss runs the same bounded pipeline on
-start. Set a new `KNOWDOM_TEACHER_RELEASE` value on both when changing the
-local model bundle to invalidate previously prepared batches. Prepared
-batches also bind to the observed local model bundle and approved plan.
+pool for Fresh and Reinforcement. If the pool is empty, the role servers
+are healthy and the practice context is unchanged, Start generates exercises
+in the foreground. If a batch exists but its model bundle or practice context
+doesn't match, Start rejects it and freezes verified templates for that mission.
+When changing models, set the same new `KNOWDOM_TEACHER_RELEASE` in both
+processes and use a newly prepared batch for the comparison.
 
-For [local Langfuse](http://127.0.0.1:3300/), set `KNOWDOM_TEACHER_LANGFUSE=1`
+For [local Langfuse](http://127.0.0.1:3300/), use a disposable synthetic project
+accessible only to the local operator. Bind all published ports, including
+object storage, to loopback. Set `KNOWDOM_TEACHER_LANGFUSE=1`
 on the synthetic API and worker and append their output to separate files.
 Supply `LANGFUSE_PROJECT_ID` and `LANGFUSE_SECRET_KEY` from the local project
 only to the exporter:
@@ -131,8 +135,8 @@ shows model versions, latency, usage and fallback reasons. `publish` with
 synthetic events from the last two hours are eligible. Upload a new synthetic
 worksheet after enabling export. If the logs are rotated, restart the exporter
 with the current files. The two-hour filter does not delete source logs or
-Langfuse records. Keep trial logs and the local Langfuse project under the
-local operator's control; clean up both when disposing of a trial.
+Langfuse records. After verification, stop export, delete the disposable
+project and its API, worker and provider logs, and verify removal.
 For the disposable background-preparation browser proof,
 add `KNOWDOM_TEACHER_PREPARE=1` to the `F-001-m1` command above.
 The optional `division` smoke suite fails if the local division workflow has
@@ -145,8 +149,11 @@ frozen exercises.
 
 The three practice roles use separate loopback processes but share the same
 small weights by default. Override `KNOWDOM_TEACHER_MODEL`,
-`KNOWDOM_GENERATOR_MODEL` or `KNOWDOM_REVIEWER_MODEL` on the API and smoke
-command to compare already installed models. See the [design and trial
+`KNOWDOM_GENERATOR_MODEL` or `KNOWDOM_REVIEWER_MODEL` to compare installed
+models. Apply identical model and port overrides (`KNOWDOM_TEACHER_PORT`,
+`KNOWDOM_GENERATOR_PORT`, `KNOWDOM_REVIEWER_PORT`) to the API and preparation
+worker, then restart both. Use the same settings for the smoke command and
+match the ports to the running role servers. See the [design and trial
 limits](docs/19-ai-teacher.md).
 
 ### Real local worksheet extraction (opt-in)
