@@ -24,25 +24,23 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
 ## Child
 
 Before the first confirmation, wait. Resume unfinished practice first, even
-across midnight. After completing it, practise again right away or later
-from home; another photo is not needed. The app chooses the work;
-the parent does not select drills. Each set contains 12 different, verified
-problems with new numbers and similar difficulty. Division keeps exact
-division separate from division with a remainder.
+across midnight. After completing it, return to the kingdom to choose again.
+Fresh is available while confirmed pages are unpracticed. Reinforcement becomes
+available once a worksheet has been used. Each set contains 12 different,
+verified problems with new numbers and similar difficulty. Division keeps
+exact division separate from division with a remainder.
 
-| Available evidence | From mistakes | From correct work | Due review |
-| --- | ---: | ---: | ---: |
-| All three | 6 | 4 | 2 |
-| No due skills | 8 | 4 | 0 |
-| Only correct work, nothing due | 0 | 12 | 0 |
-| Only mistakes and due skills | 10 | 0 | 2 |
+| Mission | New mistakes | New correct work | Used mistakes | Used correct work | Due review |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fresh | 5 | 3 | 2 | 0 | 2 |
+| Reinforcement | 0 | 0 | 6 | 2 | 4 |
 
-Empty slots go to mistakes, then correct work, then due review. On days
-without unused pages, start with due skills and fill from confirmed history,
-favoring past mistakes. Unused pages take priority over the quota split:
-give one slot each to up to 12 unused pages in confirmation order, and carry
-any overflow into the next mission. Each set freezes the confirmed sources
-it actually uses.
+Fill empty slots from eligible worksheet material, favoring mistakes. Fresh
+covers each of the oldest eight unpracticed pages before taking any additional
+new pages into a later mission. Reinforcement draws only from proven previously
+used pages, including when a due review needs a substitute worksheet source.
+Each mission freezes the sources it actually uses.
+See [DEC-I146](decisions/DEC-I146-mission-choice.md).
 
 ## What returns
 

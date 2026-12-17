@@ -34,7 +34,12 @@ async function practiceFixture(page: Page, amount: number | null, attemptStatus 
   await page.route("**/api/v1/kid/practice", (route) => {
     const snapshotStatus = reportStarted ? "started" : status;
     return route.fulfill({
-      json: { status: snapshotStatus, mission: snapshotStatus === "ready" ? null : { ...mission, status: snapshotStatus } },
+      json: {
+        status: snapshotStatus,
+        mission: snapshotStatus === "ready" ? null : { ...mission, status: snapshotStatus },
+        available_mission_types: snapshotStatus === "ready" ? ["fresh"]
+          : snapshotStatus === "completed" ? ["fresh", "reinforcement"] : [],
+      },
     });
   });
   await page.route("**/api/v1/kid/treasury", (route) => {
@@ -62,17 +67,17 @@ async function practiceFixture(page: Page, amount: number | null, attemptStatus 
 const proofs = [
   {
     lang: "en", motion: "no-preference", amount: 10,
-    home: "My kingdom", start: "Start practice", title: "Arithmetic practice", answer: "Your answer",
+    home: "My kingdom", start: "Fresh work", title: "Arithmetic practice", answer: "Your answer",
     check: "Check answer", correct: "Correct!", next: "Continue", done: "Practice complete!",
     progress: "11 done · 1 left", earned: "Coins earned:", coins: "Coins:", total: "Coins in your kingdom:",
-    again: "Practise again", back: "Back to the kingdom", lock: "Lock tablet",
+    reinforcement: "Reinforcement", again: "Practise again", back: "Back to the kingdom", lock: "Lock tablet",
   },
   {
     lang: "de", motion: "reduce", amount: 0,
-    home: "Mein Königreich", start: "Übung starten", title: "Rechnen üben", answer: "Deine Antwort",
+    home: "Mein Königreich", start: "Neue Aufgaben", title: "Rechnen üben", answer: "Deine Antwort",
     check: "Antwort prüfen", correct: "Richtig!", next: "Weiter", done: "Übung geschafft!",
     progress: "11 geschafft · noch 1", earned: "Verdiente Münzen:", coins: "Münzen:", total: "Münzen im Königreich:",
-    again: "Noch mal üben", back: "Zurück zum Königreich", lock: "Tablet sperren",
+    reinforcement: "Wiederholung", again: "Noch mal üben", back: "Zurück zum Königreich", lock: "Tablet sperren",
   },
 ] as const;
 
@@ -147,7 +152,7 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     await page.keyboard.press("Enter");
     await expect(home).toBeFocused();
     await expect(page.getByText(`${proof.coins} ${after}`, { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: proof.again })).toBeEnabled();
+    await expect(page.getByRole("button", { name: proof.reinforcement })).toBeEnabled();
     expect(fixture.treasuryReads()).toBeGreaterThan(readsBeforeReturn);
     await screenshot("returned-home");
 
@@ -163,7 +168,7 @@ for (const [amount, attemptStatus] of [[10, 201], [10, 200], [null, 201]] as con
     await page.emulateMedia({ reducedMotion: "reduce" });
     const fixture = await practiceFixture(page, amount, attemptStatus);
     await page.goto("/kid?lang=en");
-    await page.getByRole("button", { name: "Start practice" }).click();
+    await page.getByRole("button", { name: "Fresh work" }).click();
     await page.getByRole("textbox", { name: "Your answer" }).fill("65");
     await page.getByRole("button", { name: "Check answer" }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -195,7 +200,7 @@ for (const failRefresh of [false, true]) {
     async ({ page }) => {
       const fixture = await practiceFixture(page, 10);
       await page.goto("/kid?lang=en");
-      await page.getByRole("button", { name: "Start practice" }).click();
+      await page.getByRole("button", { name: "Fresh work" }).click();
       await page.getByRole("textbox", { name: "Your answer" }).fill("65");
       await page.getByRole("button", { name: "Check answer" }).click();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -210,14 +215,25 @@ for (const failRefresh of [false, true]) {
       const keys: string[] = [];
       await page.route("**/api/v1/kid/missions", (route) => {
         keys.push(route.request().headers()["idempotency-key"]);
+        expect(route.request().postDataJSON()).toEqual({ mission_type: "reinforcement" });
         return keys.length === 1
           ? route.fulfill({ status: 201, json: null })
           : route.fulfill({ status: 200, json: closed });
       });
       const again = page.getByRole("button", { name: "Practise again" });
       await again.click();
+      const choice = page.getByRole("button", { name: "Reinforcement" });
+      await expect(page.getByRole("heading", { name: "My kingdom" })).toBeFocused();
+      const fresh = page.getByRole("button", { name: "Fresh work" });
+      await expect(fresh).toBeEnabled();
+      await expect(choice).toBeEnabled();
+      await expect(page.getByText("New worksheet practice starts at 10 coins, or 7 when mixed with review.")).toBeVisible();
+      await expect(page.getByText("Review starts at 5 coins.")).toBeVisible();
+      expect(keys).toEqual([]);
+      await choice.click();
       const error = page.getByRole("alert");
       await expect(error).toHaveText("Practice could not be loaded. Try again.");
+      await expect(fresh).toBeDisabled();
 
       const runnerReads: string[] = [];
       page.on("request", (request) => {
@@ -228,13 +244,12 @@ for (const failRefresh of [false, true]) {
       let treasuryReads = 0;
       await page.route("**/api/v1/kid/practice", (route) => ++practiceReads === 1 && failRefresh
         ? route.fulfill({ json: null })
-        : route.fulfill({ json: { status: "started", mission: current } }));
+        : route.fulfill({ json: { status: "started", mission: current, available_mission_types: [] } }));
       await page.route("**/api/v1/kid/treasury", (route) => {
         treasuryReads++;
         return route.fulfill({ json: { balance: 137 } });
       });
-      await again.click();
-      await expect(page.getByRole("heading", { name: "My kingdom" })).toBeFocused();
+      await choice.click();
       const resume = page.getByRole("button", { name: "Continue practice" });
       if (failRefresh) {
         await expect(error).toHaveText("Practice could not be loaded. Try again.");

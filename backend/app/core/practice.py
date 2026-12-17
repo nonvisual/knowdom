@@ -1,13 +1,33 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import TypeVar
+from typing import Literal, TypeVar
 from uuid import UUID
 
 from app.core.numeric_grading import ReviewRating
 
 T = TypeVar("T")
-SLOTS = (6, 4, 2)
+MissionType = Literal["fresh", "reinforcement"]
+Pool = Literal["new_mistakes", "new_correct", "used_mistakes", "used_correct", "due"]
+PENDING_PAGE_LIMIT = 8
+
+
+@dataclass(frozen=True)
+class Recipe:
+    quotas: tuple[tuple[Pool, int], ...]
+    fallback: tuple[Pool, ...]
+
+
+RECIPES: Mapping[MissionType, Recipe] = {
+    "fresh": Recipe(
+        (("due", 2), ("new_mistakes", 5), ("new_correct", 3), ("used_mistakes", 2)),
+        ("new_mistakes", "used_mistakes", "new_correct", "used_correct"),
+    ),
+    "reinforcement": Recipe(
+        (("due", 4), ("used_mistakes", 6), ("used_correct", 2)),
+        ("used_mistakes", "used_correct"),
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -20,18 +40,18 @@ class DailyReview:
 
 
 def practice_mix(
-    wrong: Sequence[T], correct: Sequence[T], due: Sequence[T], *, historical: bool = False,
-) -> list[T]:
-    pools = (wrong, correct, due)
-    counts = [quota if pool else 0 for quota, pool in zip(SLOTS, pools, strict=True)]
-    if historical:
-        counts = [0, 0, min(len(due), sum(SLOTS))]
-        counts[0 if wrong else 1 if correct else 2] += sum(SLOTS) - sum(counts)
-    if not any(counts):
-        raise ValueError("No confirmed practice source.")
-    counts[next(index for index, pool in enumerate(pools) if pool)] += sum(SLOTS) - sum(counts)
-    return [
-        pools[index][slot % len(pools[index])]
-        for index in (2, 0, 1)
-        for slot in range(counts[index])
-    ]
+    recipe: Recipe, pools: Mapping[Pool, Sequence[T]],
+) -> list[tuple[Pool, T]]:
+    choices: list[tuple[Pool, T]] = []
+    missing = 0
+    for pool, target in recipe.quotas:
+        examples = pools[pool]
+        count = min(target, len(examples)) if pool == "due" else target if examples else 0
+        choices.extend((pool, examples[slot % len(examples)]) for slot in range(count))
+        missing += target - count
+    if missing:
+        fallback = next(pool for pool in recipe.fallback if pools[pool])
+        examples = pools[fallback]
+        offset = sum(pool == fallback for pool, _ in choices)
+        choices.extend((fallback, examples[(offset + slot) % len(examples)]) for slot in range(missing))
+    return choices

@@ -291,6 +291,8 @@ export interface Schemas2 {
              */
             status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
             mission: components["schemas"]["MissionSummary"] | null;
+            /** Available Mission Types */
+            available_mission_types: ("fresh" | "reinforcement")[];
         };
         /** PracticeAdvice */
         PracticeAdvice: {

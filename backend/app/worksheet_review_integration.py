@@ -72,10 +72,12 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             practice_path = "/api/v1/kid/practice"
             missions_path = "/api/v1/kid/missions"
             assert client.get(practice_path, headers=owner).status_code == 403
-            assert tablet.get(practice_path).json() == {"status": "waiting_for_confirmation", "mission": None}
+            assert tablet.get(practice_path).json() == {
+                "status": "waiting_for_confirmation", "mission": None, "available_mission_types": [],
+            }
             assert tablet.post(missions_path, headers={
                 **GUARD, "Idempotency-Key": str(uuid4()),
-            }).status_code == 409
+            }, json={"mission_type": "fresh"}).status_code == 409
 
             def upload(content: bytes) -> tuple[str, UUID]:
                 result = client.post(f"/api/v1/kids/{kid}/documents", content=content, headers={
@@ -129,10 +131,15 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             result_path = f"{path}/result"
             assert client.get(result_path, headers=owner).json() == {"status": "pending"}
             assert tablet.get(result_path).status_code == 403
-            assert tablet.get(practice_path).json() == {"status": "ready", "mission": None}
+            assert tablet.get(practice_path).json() == {
+                "status": "ready", "mission": None, "available_mission_types": ["fresh"],
+            }
 
             def start() -> tuple[int, object]:
-                result = tablet.post(missions_path, headers={**GUARD, "Idempotency-Key": str(uuid4())})
+                result = tablet.post(
+                    missions_path, headers={**GUARD, "Idempotency-Key": str(uuid4())},
+                    json={"mission_type": "fresh"},
+                )
                 return result.status_code, result.json()
 
             with ThreadPoolExecutor(max_workers=2) as pool:
@@ -317,7 +324,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert tablet.get(practice_path).json()["status"] == "completed"
             assert start()[0] == 201
             today = tablet.get(practice_path).json()["mission"]
-            assert {b["topic_id"]: len(b["exercise_ids"]) for b in today["blocks"]} == {"A4": 8, "A3": 4}
+            assert {b["topic_id"]: len(b["exercise_ids"]) for b in today["blocks"]} == {"A4": 9, "A3": 3}
             root = f"{missions_path}/{today['mission_id']}"
             for index in range(12):
                 prompt = tablet.get(f"{root}/progress").json()["prompt"]

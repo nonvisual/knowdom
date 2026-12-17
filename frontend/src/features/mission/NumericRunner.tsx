@@ -123,8 +123,7 @@ function Calculation({ prompt, canAnswer }: { prompt: NumericPrompt; canAnswer: 
 }
 
 function showsCompletion(state: RunnerState) {
-  return state.matches("RewardMoment") || state.matches("MissionComplete") ||
-    state.matches("StartingPractice") || state.matches("StartFailed");
+  return state.matches("RewardMoment") || state.matches("MissionComplete");
 }
 
 export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
@@ -161,8 +160,7 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
   if (state.matches("KingdomHome")) return null;
   if (showsCompletion(state)) {
     return <MissionCompletion locale={locale} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
-      count={count} onHome={onHome} starting={state.matches("StartingPractice")}
-      startFailed={state.matches("StartFailed")} onAgain={() => send({ type: "PRACTISE_AGAIN" })} />;
+      count={count} onHome={onHome} onAgain={() => send({ type: "PRACTISE_AGAIN" })} />;
   }
 
   return (

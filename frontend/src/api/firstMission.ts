@@ -4,6 +4,9 @@ import type { paths } from "./generated";
 import { request } from "./onboarding";
 
 type Start = paths["/api/v1/kid/missions"]["post"];
+type StartBody = Start["requestBody"]["content"]["application/json"];
+export type MissionType = StartBody["mission_type"];
+const missionType = z.enum(["fresh", "reinforcement"] satisfies MissionType[]);
 const mission = z.object({
   mission_id: z.uuid(),
   source_receipt_id: z.uuid(),
@@ -21,6 +24,7 @@ const mission = z.object({
 const practice = z.object({
   status: z.enum(["waiting_for_confirmation", "ready", "started", "completed", "expired"]),
   mission: mission.nullable(),
+  available_mission_types: z.array(missionType),
 });
 const treasury = z.object({ balance: z.int().nonnegative() });
 
@@ -38,14 +42,28 @@ export function clearPendingStart() {
   sessionStorage.removeItem(pendingStart);
 }
 
-export async function startPractice() {
-  const key = sessionStorage.getItem(pendingStart) ?? crypto.randomUUID();
-  sessionStorage.setItem(pendingStart, key);
+const pending = z.object({ key: z.uuid(), type: missionType });
+
+function readPending(): unknown {
+  try {
+    return JSON.parse(sessionStorage.getItem(pendingStart) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+export async function startPractice(type: MissionType) {
+  const saved = pending.safeParse(readPending());
+  const key = saved.success && saved.data.type === type ? saved.data.key : crypto.randomUUID();
+  const entry = JSON.stringify({ key, type });
+  sessionStorage.setItem(pendingStart, entry);
   const headers = { "X-Knowdom-Tablet": "1", "Idempotency-Key": key } satisfies Start["parameters"]["header"];
+  const body: StartBody = { mission_type: type };
   const result = mission.parse(await request("/api/v1/kid/missions", {
     method: "POST",
-    headers,
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   }));
-  if (sessionStorage.getItem(pendingStart) === key) clearPendingStart();
+  if (sessionStorage.getItem(pendingStart) === entry) clearPendingStart();
   return result;
 }

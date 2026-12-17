@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import Connection, text
 
 from app.core.economy.policy import PracticeMaterial
-from app.core.practice import DailyReview
+from app.core.practice import DailyReview, MissionType
 
 MissionStatus = Literal["started", "completed", "expired"]
 
@@ -67,9 +67,9 @@ def history(
     return tuple(DailyReview(*row) for row in rows)
 
 
-def source(
+def sources(
     connection: Connection, family: UUID, kid: UUID, now: datetime,
-) -> MissionSource | None:
+) -> dict[MissionType, MissionSource]:
     rows = connection.execute(text("""
         SELECT id, curriculum_id, taxonomy_version, item, used FROM (
             SELECT r.id, d.curriculum_id, d.taxonomy_version, CAST(r.confirmed_item AS text) AS item,
@@ -83,11 +83,15 @@ def source(
         ) pages
         ORDER BY used, CASE WHEN NOT used THEN confirmed_at END, confirmed_at DESC, id
     """), {"family": family, "kid": kid, "now": now}).all()
-    if not rows:
-        return None
-    first = rows[0]
-    pages = tuple(SourcePage(row.id, row.item, row.used) for row in rows if row[1:3] == first[1:3])
-    return MissionSource(first[1], first[2], pages)
+    available: dict[MissionType, MissionSource] = {}
+    source_types: tuple[tuple[MissionType, bool], ...] = (("fresh", False), ("reinforcement", True))
+    for mission_type, used in source_types:
+        first = next((row for row in rows if row.used == used), None)
+        if first is None:
+            continue
+        pages = tuple(SourcePage(row.id, row.item, row.used) for row in rows if row[1:3] == first[1:3])
+        available[mission_type] = MissionSource(first[1], first[2], pages)
+    return available
 
 
 def last(

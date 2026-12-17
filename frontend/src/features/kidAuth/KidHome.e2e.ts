@@ -52,7 +52,7 @@ async function prepareMission(
   await kid.getByRole("button", { name: "Unlock" }).click();
   await expect(kid.getByText("Coins: 100")).toBeVisible();
   await expect(kid.getByText(/practice will be ready when a parent confirms/)).toBeVisible();
-  const start = kid.getByRole("button", { name: "Start practice" });
+  const start = kid.getByRole("button", { name: "Fresh work" });
   await expect(start).toHaveCount(0);
   await kid.screenshot({ path: testInfo.outputPath("mission-waiting.png") });
 
@@ -123,7 +123,7 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   await kid.getByRole("button", { name: "Back to the kingdom" }).click();
   await expect(kid.getByText("Coins: 123")).toBeVisible();
   await kid.reload();
-  await expect(again).toBeEnabled();
+  await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeEnabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-home.png") });
 });
 
@@ -339,7 +339,7 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
 
 async function completeSecondPractice(kid: Page) {
   await kid.reload();
-  await kid.getByRole("button", { name: "Practise again" }).click();
+  await kid.getByRole("button", { name: "Reinforcement" }).click();
   await finishPerfectPractice(kid);
   await expect(kid.getByText(/^Coins earned: /)).toBeVisible();
 }

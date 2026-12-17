@@ -5,15 +5,13 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import { CoinReadout } from "../../shared/ui/CoinReadout";
 import { focusScreen } from "../../shared/ui/focusScreen";
 
-export function MissionCompletion({ locale, reward, celebrate, count, onHome, onAgain, starting, startFailed }: {
+export function MissionCompletion({ locale, reward, celebrate, count, onHome, onAgain }: {
   locale: Locale;
   reward: MissionProgress["reward"] | undefined;
   celebrate: boolean;
   count: ReactNode;
   onHome: () => void;
   onAgain: () => void;
-  starting: boolean;
-  startFailed: boolean;
 }) {
   const basis = reward?.material && {
     new: t(locale, "practice.newCoins"),
@@ -35,9 +33,7 @@ export function MissionCompletion({ locale, reward, celebrate, count, onHome, on
       {basis && <p>{basis}</p>}
       {reward.amount === 0 && <p>{basis ? t(locale, "practice.capReached") : t(locale, "runner.zeroReward")}</p>}
     </> : <p>{t(locale, "runner.missingReward")}</p>}
-    {starting && <p role="status">{t(locale, "runner.loading")}</p>}
-    {startFailed && <p role="alert">{t(locale, "practice.error")}</p>}
-    <button className="kd-button" disabled={starting} onClick={onAgain}>{t(locale, "practice.again")}</button>
-    <button className="kd-button" disabled={starting} onClick={onHome}>{t(locale, "runner.home")}</button>
+    <button className="kd-button" onClick={onAgain}>{t(locale, "practice.again")}</button>
+    <button className="kd-button" onClick={onHome}>{t(locale, "runner.home")}</button>
   </section>;
 }

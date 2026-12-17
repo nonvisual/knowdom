@@ -19,7 +19,8 @@ stateDiagram-v2
     KidPinEntry --> KingdomHome : PIN ok, schoolwork confirmed
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
     WaitingForFirstWork --> KingdomHome : parent confirms photographed schoolwork
-    KingdomHome --> MissionBriefing : idempotent start, Practise again, or resume
+    KingdomHome --> MissionBriefing : resume
+    KingdomHome --> StartingPractice : select an available mission type
     MissionBriefing --> WarmUp : begin with due topics
     MissionBriefing --> Practice : no warm-up due
     WarmUp --> ExercisePrompt
@@ -38,16 +39,14 @@ stateDiagram-v2
     Practice --> ExercisePrompt : next practice exercise
     VerdictCorrect --> MissionComplete : final exercise resolved
     Reveal --> MissionComplete : final exercise resolved
-    MissionComplete --> KingdomHome : no grant due (extra mission remains available)
     MissionComplete --> RewardMoment : coins granted (ledger entry)
-    MissionComplete --> StartingPractice : Practise again
-    RewardMoment --> StartingPractice : Practise again
+    MissionComplete --> KingdomHome : Practise again or return home
+    RewardMoment --> KingdomHome : Practise again or return home
     StartingPractice --> MissionBriefing : start or replay returns active mission
     StartingPractice --> KingdomHome : closed replay; refresh current practice and balance
     StartingPractice --> StartFailed : request failed
-    StartFailed --> StartingPractice : retry with the same request key
-    StartFailed --> KingdomHome : return home
-    RewardMoment --> KingdomHome
+    StartFailed --> StartingPractice : retry with the same mission type and request key
+    StartingPractice --> KingdomHome : choice unavailable, refresh choices
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
     ExercisePrompt --> KidPinEntry : app closed mid-mission (resume even after midnight)
     RetryWithHint --> KidPinEntry : lock or close
@@ -70,12 +69,14 @@ Invariants:
   (kid, date, sequence) identity and re-entry resumes it without regeneration.
   At most one mission is active per kid at a time; per-mission workload caps and
   daily economy caps apply across the sequence.
+- Home offers Fresh when confirmed pages remain unpracticed, and Reinforcement
+  when proven previously used pages exist. Fresh covers the oldest eight pending
+  pages at most. Reinforcement only uses previously used pages. An active mission
+  takes precedence over both choices.
 - Concurrent start requests share the active mission. A start replay returns its
-  original mission even after completion. A closed replay from home or
-  completion refreshes home without loading the closed runner or starting
-  another mission. If the read fails, hide stale data and retry only the read.
-  Postgres enforces
-  unique sequence allocation and at most one active mission. A retried submit returns
+  original mission even after completion. A closed replay refreshes the choice
+  screen. If the read fails, hide stale data and retry only the read. Postgres
+  enforces unique sequence allocation and at most one active mission. A retried submit returns
   the persisted verdict for (mission, exercise, phase) without a second attempt or
   ledger grant. Both default and extra missions resume across Europe/Berlin
   midnight under their original identity. Only the default (sequence 1) advances

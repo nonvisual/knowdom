@@ -7,10 +7,12 @@ from fastapi import APIRouter, Depends, Header, Response
 from pydantic import BaseModel
 
 from app.auth_errors import AuthError, AuthErrorResponse
+from app.core.practice import MissionType
 from app.repositories.first_mission import MissionSnapshot
 from app.services.first_mission import (
     FirstMission,
     FirstMissionUnavailable,
+    MissionTypeUnavailable,
     PracticeStatus,
     WaitingForConfirmation,
 )
@@ -46,6 +48,11 @@ class MissionSummary(BaseModel):
 class Practice(BaseModel):
     status: PracticeStatus
     mission: MissionSummary | None
+    available_mission_types: tuple[MissionType, ...]
+
+
+class StartMission(BaseModel):
+    mission_type: MissionType
 
 
 class TreasuryBalance(BaseModel):
@@ -70,11 +77,14 @@ def first_mission_router(
         service: Annotated[FirstMission, Depends(enabled)], response: Response,
     ) -> Practice:
         try:
-            status, mission = service.practice(kid)
+            status, mission, available = service.practice(kid)
         except FirstMissionUnavailable as error:
             raise AuthError("not_found") from error
         response.headers["Cache-Control"] = "no-store"
-        return Practice(status=status, mission=None if mission is None else MissionSummary.from_snapshot(mission))
+        return Practice(
+            status=status, mission=None if mission is None else MissionSummary.from_snapshot(mission),
+            available_mission_types=available,
+        )
 
     @router.post(
         "/missions", status_code=201,
@@ -83,15 +93,18 @@ def first_mission_router(
     def start(
         kid: Annotated[Principal, Depends(kid_principal)],
         service: Annotated[FirstMission, Depends(enabled)], response: Response,
+        selection: StartMission,
         request_key: Annotated[UUID, Header(alias="Idempotency-Key")],
         tablet: Annotated[str, Header(alias="X-Knowdom-Tablet")],
     ) -> MissionSummary:
         if tablet != "1":
             raise AuthError("forbidden")
         try:
-            mission, created = service.start(kid, request_key)
+            mission, created = service.start(kid, request_key, selection.mission_type)
         except FirstMissionUnavailable as error:
             raise AuthError("not_found") from error
+        except MissionTypeUnavailable as error:
+            raise AuthError("mission_type_unavailable") from error
         except WaitingForConfirmation as error:
             raise AuthError("waiting_for_confirmation") from error
         response.headers["Cache-Control"] = "no-store"

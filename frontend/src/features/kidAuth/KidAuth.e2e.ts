@@ -97,7 +97,7 @@ for (const exit of ["lock", "expiry"] as const) {
       json: { status: "unlocked", kid_id: kidId, expires_at: new Date(now + (renewed ? 300_000 : 60_000)).toISOString() },
     }));
     await page.route("**/api/v1/kid/practice", (route) => route.fulfill({
-      json: { status: "waiting_for_confirmation", mission: null },
+      json: { status: "waiting_for_confirmation", mission: null, available_mission_types: [] },
     }));
     await page.route("**/api/v1/kid/lock", (route) => route.fulfill({ status: 204 }));
     await page.route("**/api/v1/kid/unlock", (route) => {

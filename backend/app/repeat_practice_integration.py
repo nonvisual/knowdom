@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api import create_app
 from app.core.arithmetic import answer_for
+from app.core.practice import MissionType
 from app.core.progress import ProgressArchive, SavedProgress
 from app.family_data_integration import ERASE
 from app.first_mission_routes import MissionSummary
@@ -54,8 +55,10 @@ def _key() -> dict[str, str]:
     return {"Idempotency-Key": str(uuid4())}
 
 
-def _start(tablet: TestClient, key: dict[str, str], expected_status: int) -> MissionSummary:
-    response = tablet.post(MISSIONS, headers={**GUARD, **key})
+def _start(
+    tablet: TestClient, key: dict[str, str], expected_status: int, mission_type: MissionType = "reinforcement",
+) -> MissionSummary:
+    response = tablet.post(MISSIONS, headers={**GUARD, **key}, json={"mission_type": mission_type})
     assert response.status_code == expected_status, response.text
     return MissionSummary.model_validate_json(response.content)
 
@@ -103,14 +106,15 @@ def _finish(
 def _duplicate_starts(tablet: TestClient) -> tuple[MissionSummary, tuple[dict[str, str], ...]]:
     barrier = Barrier(2, timeout=5)
 
-    def start(key: dict[str, str]) -> Response:
+    def start(key: dict[str, str], mission_type: MissionType) -> Response:
         barrier.wait()
-        return tablet.post(MISSIONS, headers={**GUARD, **key})
+        return tablet.post(MISSIONS, headers={**GUARD, **key}, json={"mission_type": mission_type})
 
     keys = (_key(), _key())
     with ThreadPoolExecutor(max_workers=2) as pool:
-        jobs = [pool.submit(start, key) for key in keys]
-        results = [job.result(timeout=10) for job in jobs]
+        first = pool.submit(start, keys[0], "fresh")
+        second = pool.submit(start, keys[1], "fresh")
+        results = [first.result(timeout=10), second.result(timeout=10)]
     assert sorted(result.status_code for result in results) == [200, 201]
     assert results[0].json() == results[1].json()
     return MissionSummary.model_validate_json(results[0].content), keys
@@ -156,21 +160,28 @@ def verify_repeat_practice(engine: Engine) -> None:
 
             original = upload((7, 8, 24), FIRST_PAGE)
             first_receipt = confirm(original)
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["fresh"]
+            rejected = tablet.post(MISSIONS, headers={**GUARD, **_key()}, json={"mission_type": "reinforcement"})
+            assert rejected.status_code == 409 and rejected.json() == {"code": "mission_type_unavailable"}
             daily, first_keys = _duplicate_starts(tablet)
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == []
+            assert _start(tablet, _key(), 200, "reinforcement") == daily
             assert daily.sequence == 1
             assert daily.source_receipt_id == first_receipt.receipt_id
             _prove_single_active(engine, UUID(kid), daily)
             first, first_problems = _finish(tablet, daily)
             assert first.progress.reward is not None and first.progress.reward.amount == 15
             assert tablet.get(PRACTICE).json()["status"] == "completed"
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["reinforcement"]
             pending = upload((21, 13, 1), SECOND_PAGE)
+            new_receipt = confirm(pending)
+            assert new_receipt.next_practice_date == daily.practice_date
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["fresh", "reinforcement"]
             second_key = _key()
             review = _start(tablet, second_key, 201)
             assert review.sequence == 2 and review.practice_date == daily.practice_date
-            persisted = tablet.get(PRACTICE).json()
-            new_receipt = confirm(pending)
-            assert new_receipt.next_practice_date == daily.practice_date
-            assert tablet.get(PRACTICE).json() == persisted
+            assert review.source_receipt_id == first_receipt.receipt_id
+            assert _start(tablet, _key(), 200, "fresh") == review
             assert parent.get(pending + "/result", headers=owner).json() == {"status": "pending"}
             second, second_problems = _finish(tablet, review)
             assert not (first_problems & second_problems)
@@ -180,7 +191,8 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert prior_result["mission_id"] == str(review.mission_id)
             assert prior_result["committed_reward_summary"]["mission_completion_amount"] == 8
 
-            mixed = _start(tablet, _key(), 201)
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["fresh", "reinforcement"]
+            mixed = _start(tablet, _key(), 201, "fresh")
             assert mixed.sequence == 3 and {block.topic_id for block in mixed.blocks} == {"A2", "A4"}
             for key in first_keys:
                 replay = _start(tablet, key, 200)
@@ -188,6 +200,7 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert _start(tablet, second_key, 200).mission_id == review.mission_id
             assert parent.get(original + "/result", headers=owner).json() == prior_result
             third, _ = _finish(tablet, mixed, active_ms=None)
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["reinforcement"]
             assert third.progress.reward is not None and third.progress.reward.amount == 11
             assert third.progress.reward.material == "mixed"
             for worksheet in (original, pending):

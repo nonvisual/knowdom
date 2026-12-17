@@ -1,7 +1,7 @@
 import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { clearPendingStart, readKidHome, startPractice } from "../../api/firstMission";
+import { clearPendingStart, readKidHome, startPractice, type MissionType } from "../../api/firstMission";
 import { RequestError } from "../../api/onboarding";
 
 const homeKey = ["kid-home"] as const;
@@ -41,14 +41,22 @@ export function useKidHome(onUnauthorized: () => void) {
     error: home.isError || start.isError,
     missionId,
     refresh: () => { start.reset(); void home.refetch(); },
-    start: () => {
-      start.mutate(undefined, {
+    failedChoice: start.isError ? start.variables : undefined,
+    start: (choice: MissionType) => {
+      start.mutate(choice, {
         onSuccess: (mission) => {
           if (mission.status === "started") setMissionId(mission.mission_id);
           else void client.resetQueries({ queryKey: homeKey });
         },
         onError: (error) => {
-          if (error instanceof RequestError && error.status === 401) onUnauthorized();
+          if (error instanceof RequestError) {
+            if (error.status === 401) onUnauthorized();
+            if (error.code === "mission_type_unavailable" || error.code === "waiting_for_confirmation") {
+              clearPendingStart();
+              start.reset();
+              void client.resetQueries({ queryKey: homeKey });
+            }
+          }
         },
       });
     },

@@ -87,7 +87,7 @@ def finish_synthetic_session(
     document = uploaded.json()["document_id"]
     assert parent.post(f"/api/v1/documents/{document}/confirm", headers={**owner, **key()},
                        json={"draft_revision": 1}).status_code == 200
-    started = tablet.post("/api/v1/kid/missions", headers={**GUARD, **key()})
+    started = tablet.post("/api/v1/kid/missions", headers={**GUARD, **key()}, json={"mission_type": "fresh"})
     assert started.status_code == 201
     mission: str = started.json()["mission_id"]
     root = f"/api/v1/kid/missions/{mission}"
