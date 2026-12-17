@@ -245,6 +245,27 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert third_daily.sequence == 1 and third_daily.practice_date == daily.practice_date + timedelta(days=2)
             _finish(tablet, third_daily)
             _verify_review_dates(engine, UUID(kid), daily, next_daily, third_daily)
+            owner = bearer(login(parent, email, password).access_token)
+            waiting = upload((15, 25, 35), SECOND_PAGE)
+            pending_receipt = confirm(waiting)
+            both = tablet.get(PRACTICE).json()
+            assert both["available_mission_types"] == ["fresh", "reinforcement"]
+            choice_key = _key()
+            for payload in (None, {}, {"mission_type": "unknown"}):
+                invalid = tablet.post(MISSIONS, headers={**GUARD, **choice_key}, json=payload)
+                assert invalid.status_code == 422
+                assert tablet.get(PRACTICE).json() == both
+            reinforcement = _start(tablet, choice_key, 201, "reinforcement")
+            completed, _ = _finish(tablet, reinforcement)
+            assert completed.progress.reward is not None
+            assert completed.progress.reward.material == "review" and completed.progress.reward.amount == 8
+            assert parent.get(waiting + "/result", headers=owner).json() == {"status": "pending"}
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["fresh", "reinforcement"]
+            fresh = _start(tablet, _key(), 201, "fresh")
+            assert fresh.source_receipt_id == pending_receipt.receipt_id
+            _finish(tablet, fresh)
+            assert parent.get(waiting + "/result", headers=owner).json()["mission_id"] == str(fresh.mission_id)
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["reinforcement"]
             verify_repeat_practice_downgrade_guard(engine)
             owner = bearer(login(parent, email, password).access_token)
             assert parent.post(ERASE, headers=owner, json={"password": password}).status_code == 204
