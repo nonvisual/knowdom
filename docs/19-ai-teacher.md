@@ -134,9 +134,11 @@ or instructions. Disable provider request-body logging.
    integers; reject extra keys, expressions, executable strings and prose.
 4. **Verify.** Compute exact keys, acceptance, bounds, carries, borrowing,
    factors and remainder mode independently. Reject hard failures before V.
-   Bind V results one-to-one to a server-issued batch and opaque item IDs.
-   Reject missing, duplicated, stale or unknown bindings. No model vote
-   overrides a failed check. V never supplies a key or changes a verdict.
+    In the local trial, bind V's labels by position within each call and
+    require exactly one label per candidate. This cannot distinguish a swap
+    between identical labels. Opaque item IDs are a target for a future
+    contract. No model vote overrides a failed check. V never supplies a key
+    or changes a verdict.
 5. **Select.** Check the actual set for source coverage, normalized duplicates,
    difficulty, review obligations and intended contrasts. Recheck after
    every replacement. An item-level pass cannot certify a mission.

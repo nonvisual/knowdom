@@ -174,6 +174,10 @@ Ollama worker accepts custom, identifier-free test pages (up to 64 attempted
 calculations). Only the deterministic fake matches fixture pixels. The fake remains in
 use for the deterministic browser flows.
 
+The local Ollama adapter uses a second read to check a candidate transcription
+for disagreement before confirmation, including on single-row pages. This extra
+vision call also applies when the AI teacher is disabled.
+
 The command prints the Ollama version, model tag, and digest. Record those
 alongside `git rev-parse HEAD`, the test result, and the cropped screenshots
 `ollama-rejected-photo.png` and `ollama-worksheet-review.png` in
