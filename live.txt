@@ -1,0 +1,17 @@
+d7873a0e845b7eb28197dfd7ae5a4ed98bfb17665845cf24e771728bfecce2d2 F-012
+PASS: 2 browser missions each persisted 12 independently verified model-origin exercises.
+PASS: joined worksheet and fresh publication trace [redacted]
+PASS: joined worksheet and reinforcement publication trace [redacted]
+fresh [('generator', 'qwen3:4b-instruct-2507-q4_K_M', '0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0', '0.40.23'), ('reviewer', 'qwen3:4b-instruct-2507-q4_K_M', '0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0', '0.40.23'), ('teacher', 'qwen3:4b-instruct-2507-q4_K_M', '0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0', '0.40.23')]
+reinforcement [('generator', 'qwen3:4b-instruct-2507-q4_K_M', '0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0', '0.40.23'), ('reviewer', 'qwen3:4b-instruct-2507-q4_K_M', '0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0', '0.40.23'), ('teacher', 'qwen3:4b-instruct-2507-q4_K_M', '0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0', '0.40.23')]
+d7873a0e845b7eb28197dfd7ae5a4ed98bfb17665845cf24e771728bfecce2d2 F-001-m1
+Ollama 0.40.23; model qwen3-vl:8b-instruct; digest 70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb
+PASS: 1 browser missions each persisted 12 independently verified model-origin exercises.
+PASS: restarted result, 12 verified A4 exercises, attempts, dispute, reward, isolation and erasure
+PASS: joined worksheet and background preparation, fresh publication trace [redacted]
+fresh [('generator', 'qwen3:4b-instruct-2507-q4_K_M', '0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0', '0.40.23'), ('parser', 'qwen3-vl:8b-instruct', '70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb', '0.40.23'), ('reviewer', 'qwen3:4b-instruct-2507-q4_K_M', '0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0', '0.40.23'), ('teacher', 'qwen3:4b-instruct-2507-q4_K_M', '0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0', '0.40.23')]
+d7873a0e845b7eb28197dfd7ae5a4ed98bfb17665845cf24e771728bfecce2d2 outage
+Ollama 0.40.23; model qwen3-vl:8b-instruct; digest 70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb
+PASS: offline witness froze 12 template items, zero model items.
+PASS: restarted result, 12 verified A4 exercises, attempts, dispute, reward, isolation and erasure
+PASS: real vision parser success linked to frozen offline publication.
