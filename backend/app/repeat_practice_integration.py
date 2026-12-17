@@ -56,9 +56,10 @@ def _key() -> dict[str, str]:
 
 
 def _start(
-    tablet: TestClient, key: dict[str, str], expected_status: int, mission_type: MissionType = "reinforcement",
+    tablet: TestClient, key: dict[str, str], expected_status: int, mission_type: MissionType | None = "reinforcement",
 ) -> MissionSummary:
-    response = tablet.post(MISSIONS, headers={**GUARD, **key}, json={"mission_type": mission_type})
+    payload = None if mission_type is None else {"mission_type": mission_type}
+    response = tablet.post(MISSIONS, headers={**GUARD, **key}, json=payload)
     assert response.status_code == expected_status, response.text
     return MissionSummary.model_validate_json(response.content)
 
@@ -142,6 +143,8 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert _pair(tablet, _code(parent, owner)) == 204
             assert _unlock(tablet, pin) == 200
             assert tablet.get(PRACTICE).json()["status"] == "waiting_for_confirmation"
+            result = tablet.post(MISSIONS, headers={**GUARD, **_key()})
+            assert result.status_code == 409 and result.json() == {"code": "waiting_for_confirmation"}
 
             def upload(color: tuple[int, int, int], fixture: bytes) -> str:
                 response = parent.post(f"/api/v1/kids/{kid}/documents", content=synthetic_photo(color), headers={
@@ -174,14 +177,18 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert tablet.get(PRACTICE).json()["status"] == "completed"
             assert tablet.get(PRACTICE).json()["available_mission_types"] == ["reinforcement"]
             pending = upload((21, 13, 1), SECOND_PAGE)
-            new_receipt = confirm(pending)
-            assert new_receipt.next_practice_date == daily.practice_date
-            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["fresh", "reinforcement"]
             second_key = _key()
             review = _start(tablet, second_key, 201)
             assert review.sequence == 2 and review.practice_date == daily.practice_date
             assert review.source_receipt_id == first_receipt.receipt_id
+            before_confirmation = tablet.get(PRACTICE).json()
+            new_receipt = confirm(pending)
+            assert new_receipt.next_practice_date == daily.practice_date
+            assert tablet.get(PRACTICE).json() == before_confirmation
+            assert before_confirmation["available_mission_types"] == []
             assert _start(tablet, _key(), 200, "fresh") == review
+            legacy_resume_key = _key()
+            assert _start(tablet, legacy_resume_key, 200, None) == review
             assert parent.get(pending + "/result", headers=owner).json() == {"status": "pending"}
             second, second_problems = _finish(tablet, review)
             assert not (first_problems & second_problems)
@@ -192,12 +199,14 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert prior_result["committed_reward_summary"]["mission_completion_amount"] == 8
 
             assert tablet.get(PRACTICE).json()["available_mission_types"] == ["fresh", "reinforcement"]
-            mixed = _start(tablet, _key(), 201, "fresh")
+            mixed = _start(tablet, _key(), 201, None)
             assert mixed.sequence == 3 and {block.topic_id for block in mixed.blocks} == {"A2", "A4"}
             for key in first_keys:
-                replay = _start(tablet, key, 200)
+                replay = _start(tablet, key, 200, None)
                 assert replay.mission_id == daily.mission_id and replay.status == "completed"
             assert _start(tablet, second_key, 200).mission_id == review.mission_id
+            legacy_replay = _start(tablet, legacy_resume_key, 200, None)
+            assert legacy_replay.mission_id == review.mission_id and legacy_replay.status == "completed"
             assert parent.get(original + "/result", headers=owner).json() == prior_result
             third, _ = _finish(tablet, mixed, active_ms=None)
             assert tablet.get(PRACTICE).json()["available_mission_types"] == ["reinforcement"]
@@ -210,7 +219,7 @@ def verify_repeat_practice(engine: Engine) -> None:
                 assert result["committed_reward_summary"]["mission_completion_amount"] == 11
             saved = _verify_same_day_reporting(parent, engine, now, owner, family, kid, (mixed, review, daily))
             for sequence, expected in ((4, 6), (5, 0)):
-                extra = _start(tablet, _key(), 201)
+                extra = _start(tablet, _key(), 201, None)
                 assert extra.sequence == sequence
                 completed, _ = _finish(tablet, extra)
                 assert completed.progress.reward is not None and completed.progress.reward.amount == expected

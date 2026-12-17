@@ -310,3 +310,111 @@ for (const [status, message, failRead] of [
     expect(writes).toEqual(["POST /api/v1/kid/missions"]);
   });
 }
+
+function routeSavedProgress(page: Page, mission: ReturnType<typeof savedMission>, reads: string[]) {
+  return page.route("**/api/v1/kid/missions/*/progress", (route) => {
+    reads.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: {
+      status: "started", reward: null,
+      prompt: {
+        exercise_id: mission.blocks[0]!.exercise_ids[0], remaining: 12, phase: 1,
+        parameters: { layout: "inline", operation: "addition", operands: [27, 38] },
+      },
+    } });
+  });
+}
+
+for (const failRead of [false, true]) {
+  test(`stale mission choice refreshes availability ${failRead ? "after read retry" : "directly"} @F-012`, async ({ page }) => {
+    await routeSession(page);
+    const mission = savedMission("started");
+    const keys: string[] = [];
+    const progress: string[] = [];
+    let practiceReads = 0;
+    await routeSavedProgress(page, mission, progress);
+    await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
+    await page.route("**/api/v1/kid/practice", (route) => {
+      practiceReads++;
+      if (practiceReads === 1) return route.fulfill({ json: { ...ready, available_mission_types: ["reinforcement"] } });
+      if (practiceReads === 2 && failRead) return route.fulfill({ status: 503, json: { code: "unavailable" } });
+      return route.fulfill({ json: ready });
+    });
+    await page.route("**/api/v1/kid/missions", (route) => {
+      keys.push(route.request().headers()["idempotency-key"]);
+      if (keys.length === 1) {
+        expect(route.request().postDataJSON()).toEqual({ mission_type: "reinforcement" });
+        return route.fulfill({ status: 409, json: { code: "mission_type_unavailable" } });
+      }
+      expect(route.request().postDataJSON()).toEqual({ mission_type: "fresh" });
+      return route.fulfill({ status: 201, json: mission });
+    });
+
+    await page.goto("/kid?lang=en");
+    const stale = page.getByRole("button", { name: "Reinforcement" });
+    const fresh = page.getByRole("button", { name: "Fresh work" });
+    await stale.click();
+    if (failRead) {
+      await expect(page.getByRole("alert")).toHaveText(homeError);
+      await expect(stale).toHaveCount(0);
+      await expect(fresh).toHaveCount(0);
+      await page.getByRole("button", { name: "Check for practice" }).click();
+    }
+    await expect(fresh).toBeEnabled();
+    await expect(stale).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Arithmetic practice" })).toHaveCount(0);
+    expect(practiceReads).toBe(failRead ? 3 : 2);
+    expect(progress).toEqual([]);
+    expect(keys).toEqual([expect.stringMatching(/^[a-f0-9-]{36}$/)]);
+    expect(await page.evaluate(() => sessionStorage.getItem("knowdom.pendingPracticeStart"))).toBeNull();
+
+    await fresh.click();
+    await expect(page.getByRole("textbox", { name: "Your answer" })).toBeEditable();
+    expect(progress).toEqual([`/api/v1/kid/missions/${mission.mission_id}/progress`]);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toMatch(/^[a-f0-9-]{36}$/);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+}
+
+for (const [locale, update, resume, answer, choices] of [
+  ["en", "Ask a parent to update Knowdom, then reload this page to choose new practice.",
+    "Continue practice", "Your answer", ["Fresh work", "Reinforcement"]],
+  ["de", "Bitte einen Elternteil, Knowdom zu aktualisieren. Lade danach diese Seite neu, um eine Übung auszuwählen.",
+    "Weiterüben", "Deine Antwort", ["Neue Aufgaben", "Wiederholung"]],
+] as const) {
+  test(`old practice contract allows resume and requires an update for new choices (${locale}) @F-012`, async ({ page }) => {
+    await routeSession(page);
+    const mission = savedMission("started");
+    const progress: string[] = [];
+    let snapshot: unknown = { status: "ready", mission: null };
+    let starts = 0;
+    await routeSavedProgress(page, mission, progress);
+    await page.route("**/api/v1/kid/practice", (route) => route.fulfill({ json: snapshot }));
+    await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
+    await page.route("**/api/v1/kid/missions", (route) => {
+      starts++;
+      return route.fulfill({ status: 201, json: mission });
+    });
+
+    await page.goto(`/kid?lang=${locale}`);
+    const instructions = page.getByText(update, { exact: true });
+    const [fresh, reinforcement] = choices.map((name) => page.getByRole("button", { name, exact: true }));
+    await expect(instructions).toBeVisible();
+    await expect(fresh).toHaveCount(0);
+    await expect(reinforcement).toHaveCount(0);
+
+    snapshot = { status: "started", mission };
+    await page.reload();
+    await expect(instructions).toBeVisible();
+    await page.getByRole("button", { name: resume, exact: true }).click();
+    await expect(page.getByRole("textbox", { name: answer })).toBeEditable();
+    expect(progress).toEqual([`/api/v1/kid/missions/${mission.mission_id}/progress`]);
+    expect(starts).toBe(0);
+
+    snapshot = { ...ready, available_mission_types: ["fresh", "reinforcement"] };
+    await page.reload();
+    await expect(fresh).toBeEnabled();
+    await expect(reinforcement).toBeEnabled();
+    await expect(instructions).toHaveCount(0);
+  });
+}

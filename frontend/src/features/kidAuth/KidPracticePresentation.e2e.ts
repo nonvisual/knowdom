@@ -152,6 +152,7 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     await page.keyboard.press("Enter");
     await expect(home).toBeFocused();
     await expect(page.getByText(`${proof.coins} ${after}`, { exact: true })).toBeVisible();
+    await expect(start).toBeEnabled();
     await expect(page.getByRole("button", { name: proof.reinforcement })).toBeEnabled();
     expect(fixture.treasuryReads()).toBeGreaterThan(readsBeforeReturn);
     await screenshot("returned-home");

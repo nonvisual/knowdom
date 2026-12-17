@@ -61,8 +61,8 @@ Invariants:
   before upload. If no safe legible photo can be made, the kid sees
   `WaitingForFirstWork`; there is no generic placement mission, no gap
   computed from unconfirmed work, and no active first mission. The first
-  mission targets topics from parent-confirmed photographed work. Confirmed work with
-  no errors can seed a light mixed review; later gapless days work likewise.
+  mission targets topics from parent-confirmed photographed work. A correct
+  item can seed Fresh when the page has not been practised.
 - The plan is deterministic for (kid, date, sequence) and its inputs. The kid may
   start another mission from confirmed history after completing the previous
   mission, even after reaching the cap or while a new upload is pending. Each has a distinct
@@ -72,7 +72,10 @@ Invariants:
 - Home offers Fresh when confirmed pages remain unpracticed, and Reinforcement
   when proven previously used pages exist. Fresh covers the oldest eight pending
   pages at most. Reinforcement only uses previously used pages. An active mission
-  takes precedence over both choices.
+  takes precedence over both choices. An unavailable choice clears the start
+  key and refreshes home. If the refresh fails, retry the read before offering
+  a new start. A legacy practice response without choices allows resume and
+  shows update and reload instructions for starting new work.
 - Concurrent start requests share the active mission. A start replay returns its
   original mission even after completion. A closed replay refreshes the choice
   screen. If the read fails, hide stale data and retry only the read. Postgres

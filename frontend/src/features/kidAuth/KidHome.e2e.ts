@@ -84,11 +84,15 @@ test("the child resumes and practises again with no new worksheet @F-012", async
 }, testInfo) => {
   const { kid, start } = await prepareMission(page, context, testInfo);
   await kid.bringToFront();
+  await expect(start).toBeEnabled();
+  await start.focus();
+  await kid.screenshot({ path: testInfo.outputPath("mission-choice-fresh.png") });
   const started = kid.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/kid/missions"));
   await start.click();
   const saved = await started;
   expect(saved.status()).toBe(201);
+  expect(saved.request().postDataJSON()).toEqual({ mission_type: "fresh" });
   const snapshot: unknown = await saved.json();
   await expect(kid.getByRole("heading", { name: "Arithmetic practice" })).toBeVisible();
   const resumed = kid.waitForResponse((response) => response.url().endsWith("/kid/practice"));
@@ -112,7 +116,7 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   const again = kid.getByRole("button", { name: "Practise again" });
   await expect(again).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-first-complete.png") });
-  await repeatAfterLostStart(kid);
+  await repeatAfterLostStart(kid, testInfo);
   const secondProblems = await finishPerfectPractice(kid);
   expect(secondProblems).toHaveLength(12);
   expect(secondProblems.every((problem) => !firstProblems.includes(problem))).toBe(true);
@@ -122,6 +126,8 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-complete.png") });
   await kid.getByRole("button", { name: "Back to the kingdom" }).click();
   await expect(kid.getByText("Coins: 123")).toBeVisible();
+  await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeEnabled();
+  await kid.screenshot({ path: testInfo.outputPath("mission-choice-return.png") });
   await kid.reload();
   await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeEnabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-home.png") });

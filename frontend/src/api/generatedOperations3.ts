@@ -331,9 +331,9 @@ export interface operations extends More {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["StartMission"];
+                "application/json": components["schemas"]["StartMission"] | null;
             };
         };
         responses: {

@@ -1,11 +1,14 @@
-import type { Page } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
 
-export async function repeatAfterLostStart(kid: Page) {
+export async function repeatAfterLostStart(kid: Page, testInfo: TestInfo) {
   await kid.getByRole("button", { name: "Practise again" }).click();
   await expect(kid.getByRole("button", { name: "Fresh work" })).toHaveCount(0);
   const reinforcement = kid.getByRole("button", { name: "Reinforcement" });
+  await expect(reinforcement).toBeEnabled();
+  await reinforcement.focus();
+  await kid.screenshot({ path: testInfo.outputPath("mission-choice-reinforcement.png") });
   const awaitStart = () => kid.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/kid/missions"));
   let committed: unknown;

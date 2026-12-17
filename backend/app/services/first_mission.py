@@ -58,7 +58,9 @@ class FirstMission:
                 return "completed", current, available
             return ("ready" if available else "waiting_for_confirmation"), None, available
 
-    def start(self, kid: Principal, request_key: UUID, mission_type: MissionType) -> tuple[MissionSnapshot, bool]:
+    def start(
+        self, kid: Principal, request_key: UUID, mission_type: MissionType | None,
+    ) -> tuple[MissionSnapshot, bool]:
         with self._locked(kid) as (connection, now):
             replay = first_mission.last(connection, kid.family_id, kid.id, request_key)
             if replay is not None:
@@ -71,6 +73,8 @@ class FirstMission:
             available = first_mission.sources(connection, kid.family_id, kid.id, now)
             if not available:
                 raise WaitingForConfirmation
+            if mission_type is None:
+                mission_type = "fresh" if "fresh" in available else "reinforcement"
             source = available.get(mission_type)
             if source is None:
                 raise MissionTypeUnavailable

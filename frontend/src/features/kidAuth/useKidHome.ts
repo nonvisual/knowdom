@@ -43,6 +43,7 @@ export function useKidHome(onUnauthorized: () => void) {
     refresh: () => { start.reset(); void home.refetch(); },
     failedChoice: start.isError ? start.variables : undefined,
     start: (choice: MissionType) => {
+      if (home.isError || home.isFetching || !home.data?.available_mission_types?.includes(choice)) return;
       start.mutate(choice, {
         onSuccess: (mission) => {
           if (mission.status === "started") setMissionId(mission.mission_id);
@@ -61,7 +62,7 @@ export function useKidHome(onUnauthorized: () => void) {
       });
     },
     resume: () => {
-      if (home.data?.mission) {
+      if (home.data?.status === "started" && home.data.mission?.status === "started") {
         clearPendingStart();
         setMissionId(home.data.mission.mission_id);
       }

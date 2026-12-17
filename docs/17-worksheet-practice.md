@@ -81,3 +81,23 @@ assigned dates. If a misplaced rating displaced legitimate work on another
 date, the migration recovers the correct owner from the saved attempts.
 After a repeat-practice start request, extra mission or new-policy grant,
 downgrade refuses to discard repeat-practice history.
+
+### Updating or rolling back local synthetic tablets
+
+Before switching versions, pause practice on the paired tablets and record whether
+an unfinished mission is visible. Serve the matching API and frontend from the
+same checkout, then reload each open tablet page. For an installed tablet app,
+close it and reopen it. Keep the synthetic database and tablet pairing so the
+saved mission can resume. Check that the home shows the same unfinished mission
+or the expected practice actions before starting any new work.
+
+During an update, start the new API before opening the new frontend. An old open
+tablet can still submit a start without a mission type. The API replays a known key
+first, then resumes any active mission, then uses Fresh if available or Reinforcement
+otherwise. The new frontend can resume an unfinished mission on the old API.
+When that API omits mission choices, the tablet displays update and reload
+instructions and offers no new mission.
+
+For rollback, pause practice, restore the previous frontend and API together,
+and reload or reopen every tablet before starting again. Verify resume with the
+saved mission before using the previous version’s default practice action.

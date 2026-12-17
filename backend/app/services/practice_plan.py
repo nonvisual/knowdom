@@ -65,7 +65,11 @@ def _include_new_pages(
             continue
         replaceable = [index for index, (_, pattern) in enumerate(choices)
                        if pattern.receipt not in required or counts[pattern.receipt] > 1]
-        index = max(replaceable, key=lambda index: (choices[index][0] == example[0], index))
+        index = max(replaceable, key=lambda index: (
+            choices[index][0] == example[0],
+            choices[index][0] in ("new_mistakes", "new_correct"),
+            index,
+        ))
         counts[choices[index][1].receipt] -= 1
         choices[index] = example
         counts[receipt] += 1

@@ -219,3 +219,19 @@ def test_f012_covering_a_page_with_both_verdicts_preserves_achievable_quotas() -
     assert counted[used.receipt_id] == 3
     assert all(counted[page.receipt_id] == 1 for page in pages[5:7])
     assert sum(row.verified.topic_id == "A3" for row in plan if row.receipt == pages[-1].receipt_id) == 1
+
+
+@pytest.mark.parametrize("mistake_count", [2, 6])
+def test_f012_skewed_pending_pages_preserve_due_and_historical_slots(mistake_count: int) -> None:
+    pages = tuple(_addition_page(index, mistake=index <= mistake_count) for index in range(1, 9))
+    historical = _addition_page(9, used=True, mistake=True)
+    due_sources = (_addition_page(10, used=True), _addition_page(11, used=True))
+    source = MissionSource("DE-BB", "taxonomy/v0.1", (*pages, historical, *due_sources))
+    reviews = tuple(replace(_LEGACY_REMAINDER_REVIEW, topic=topic, receipt_id=page.receipt_id)
+                    for topic, page in zip(("A3", "A3:remainder"), due_sources, strict=True))
+    plan = plan_block(source, UUID(int=1), date(2026, 12, 15), 1, reviews, mission_type="fresh")
+    counts = Counter(row.receipt for row in plan)
+    assert counts == {**dict.fromkeys((page.receipt_id for page in (*pages, *due_sources)), 1),
+                      historical.receipt_id: 2}
+    assert sum(counts[page.receipt_id] for page in pages[:mistake_count]) == mistake_count
+    assert sum(counts[page.receipt_id] for page in pages[mistake_count:]) == 8 - mistake_count

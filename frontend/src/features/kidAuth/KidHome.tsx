@@ -17,25 +17,27 @@ function HomePractice({ locale, view, busy, error, refresh, start, resume, faile
 } & Pick<ReturnType<typeof useKidHome>, "view" | "busy" | "error" | "refresh" | "start" | "resume" | "failedChoice">) {
   const status = view?.status;
   const mission = view?.mission;
-  const retryChoice = view?.available_mission_types.find((choice) => choice === failedChoice);
+  const choices = view?.available_mission_types;
+  const waiting = status === "waiting_for_confirmation" && choices !== undefined;
+  const retryChoice = choices?.find((choice) => choice === failedChoice);
   return <>
-    {status === "waiting_for_confirmation" && <p>{t(locale, "practice.waiting")}</p>}
+    {waiting && <p>{t(locale, "practice.waiting")}</p>}
     {status === "completed" && <p>{t(locale, "runner.complete")}</p>}
     {status === "expired" && <p>{t(locale, "runner.closed")}</p>}
-    {view?.available_mission_types.map((choice) => <div key={choice}>
+    {choices?.map((choice) => <div key={choice}>
       <button className="kd-button" disabled={busy || (retryChoice !== undefined && retryChoice !== choice)}
         onClick={() => start(choice)}>
         {choice === "fresh" ? t(locale, "practice.fresh") : t(locale, "practice.reinforcement")}
       </button>
       <p>{choice === "fresh" ? t(locale, "practice.freshCoins") : t(locale, "practice.reinforcementCoins")}</p>
     </div>)}
-    {status === "started" && mission && <>
+    {status === "started" && mission?.status === "started" && <>
       <p>{t(locale, "practice.saved")} {mission.blocks.flatMap((block) => block.exercise_ids).length}</p>
       <button className="kd-button" disabled={busy} onClick={resume}>{t(locale, "practice.resume")}</button>
     </>}
     {!view && busy && <p role="status">{t(locale, "runner.loading")}</p>}
     {error && <p className="kd-form-error" role="alert">{t(locale, "practice.error")}</p>}
-    {((error && !retryChoice) || status === "waiting_for_confirmation") &&
+    {((error && !retryChoice) || waiting) &&
       <button className="kd-button kid-secondary" disabled={busy} onClick={refresh}>
         {t(locale, "practice.refresh")}
       </button>}
@@ -71,6 +73,7 @@ export function KidHome({ locale, onUnauthorized, Runner }: {
       <div className="kid-home-body kd-form-stack">
         {view && <CoinReadout locale={locale} label={t(locale, "practice.balance")} amount={view.balance} />}
         <HomePractice locale={locale} {...home} />
+        {view && view.available_mission_types === undefined && <p role="status">{t(locale, "practice.update")}</p>}
       </div>
     </section>
   );

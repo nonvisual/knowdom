@@ -193,6 +193,7 @@
   "practice.capReached": "You’ve reached today’s coin limit. You can still practise!",
   "practice.saved": "Practice saved. Exercises:",
   "practice.error": "Practice could not be loaded. Try again.",
+  "practice.update": "Ask a parent to update Knowdom, then reload this page to choose new practice.",
   "practice.refresh": "Check for practice",
   "practice.resume": "Continue practice",
   "runner.title": "Arithmetic practice",
