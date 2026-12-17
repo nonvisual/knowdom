@@ -108,6 +108,17 @@ def _journey(
     ]
 
 
+def _check_collector_reply(body: object) -> None:
+    if not isinstance(body, dict):
+        raise ValueError("Invalid Langfuse response.")
+    partial = body.get("partialSuccess", {})
+    if not isinstance(partial, dict):
+        raise ValueError("Invalid Langfuse partial success.")
+    rejected = partial.get("rejectedSpans", 0)
+    if type(rejected) not in (int, str) or rejected not in (0, "0"):
+        raise ValueError("Langfuse rejected spans or returned an invalid count.")
+
+
 def export_logs(paths: list[Path], port: int, *, follow: bool) -> None:
     secret = environ.get("LANGFUSE_SECRET_KEY")
     project = environ.get("LANGFUSE_PROJECT_ID")
@@ -144,9 +155,7 @@ def export_logs(paths: list[Path], port: int, *, follow: bool) -> None:
                 try:
                     response = client.post(url, json=_payload(publication, _journey(publication, by_trace)))
                     response.raise_for_status()
-                    rejected = response.json().get("partialSuccess", {}).get("rejectedSpans", 0)
-                    if int(rejected):
-                        raise ValueError("Langfuse rejected spans.")
+                    _check_collector_reply(response.json())
                 except (HTTPError, ValueError, TypeError):
                     if not follow:
                         raise ValueError("Langfuse did not accept the trace. Check the local service and keys.") from None

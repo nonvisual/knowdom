@@ -456,6 +456,10 @@ record the opportunity and whether it was captured, not just successful uploads.
 
 ### Exercise generation (F-020, F-021) — the trust pipeline
 
+The [opt-in local AI-teacher trial](19-ai-teacher.md) exercises keyless
+numeric model drafts with synthetic data. The pilot and release gates below
+still apply.
+
 Two sources, one verifier, no exceptions:
 
 1. **Templates.** Parameterized drill generators per topic (seeded RNG, Zahlenraum
@@ -545,6 +549,10 @@ threshold with two Good ratings at least N days apart. A proposed schoolwork
 stability boost for correct items would be capped at one step per artifact.
 
 ### Practice reflection (F-031)
+
+The [local synthetic trial](19-ai-teacher.md) exercises evidence-backed
+reflection within the selected Fresh or Reinforcement recipe. Pilot practice
+continues to use the deterministic recipes.
 
 Deferred from the first pilot by DEC-003. The pilot uses the worksheet
 recipes above. The following contract applies only if reflection and

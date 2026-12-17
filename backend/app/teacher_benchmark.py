@@ -1,11 +1,11 @@
 import json
 import logging
 import os
-from datetime import date
+from datetime import UTC, date, datetime, time
 from time import monotonic
 from uuid import UUID
 
-from app.repositories.first_mission import MissionSource, SourcePage
+from app.repositories.first_mission import MissionSource, SourcePage, Trial
 from app.services.adaptive_practice import adaptive_block
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.teacher import LocalTeacher
@@ -32,7 +32,7 @@ def smoke_teacher(*, division: bool = False) -> None:
     baseline = plan_block(source, KID, DAY, 1, mission_type="fresh")
     earlier = ArithmeticDraft(operation="division", layout="inline", topic_id="A3", operands=(53, 5))
     attempts = (
-        (earlier.model_dump_json(), "10R0", "incorrect"),
+        Trial(earlier.model_dump_json(), "10R0", "incorrect", datetime.combine(DAY, time(), tzinfo=UTC)),
     ) if division else ()
     batch = adaptive_block(adapter.open(), source, DAY, (), (), attempts, baseline)
     result = batch.items

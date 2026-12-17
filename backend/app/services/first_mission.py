@@ -21,6 +21,7 @@ from app.repositories.first_mission import (
     ExerciseSnapshot,
     MissionSnapshot,
     MissionSource,
+    Trial,
 )
 from app.services.adaptive_practice import (
     PracticeBatch,
@@ -33,7 +34,7 @@ from app.services.parent_auth import Principal, Role
 from app.services.practice_plan import PlannedExercise, plan_block
 from app.services.prepared_practice import encode, reverify
 from app.services.synthetic_teacher_scope import trial_family
-from app.services.teacher_evidence import Trial, build_evidence
+from app.services.teacher_evidence import build_evidence
 
 PracticeStatus = Literal["waiting_for_confirmation", "ready", "started", "completed", "expired"]
 

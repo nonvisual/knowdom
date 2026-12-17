@@ -17,6 +17,15 @@ class SourcePage:
     item: str
     used: bool = False
     document_id: UUID | None = None
+    confirmed_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class Trial:
+    parameters: str
+    answer: str
+    verdict: str
+    submitted_at: datetime
 
 
 @dataclass(frozen=True)
@@ -72,7 +81,7 @@ def sources(
     connection: Connection, family: UUID, kid: UUID, now: datetime,
 ) -> dict[MissionType, MissionSource]:
     rows = connection.execute(text("""
-        SELECT id, curriculum_id, taxonomy_version, item, used, document_id FROM (
+        SELECT id, curriculum_id, taxonomy_version, item, used, document_id, confirmed_at FROM (
             SELECT r.id, d.curriculum_id, d.taxonomy_version, CAST(r.confirmed_item AS text) AS item,
                    r.confirmed_at, EXISTS (
                        SELECT 1 FROM public.mission_pages p WHERE p.receipt_id = r.id AND p.is_new IS NOT NULL
@@ -90,7 +99,8 @@ def sources(
         first = next((row for row in rows if row.used == used), None)
         if first is None:
             continue
-        pages = tuple(SourcePage(row.id, row.item, row.used, row.document_id) for row in rows if row[1:3] == first[1:3])
+        pages = tuple(SourcePage(row.id, row.item, row.used, row.document_id, row.confirmed_at)
+                      for row in rows if row[1:3] == first[1:3])
         available[mission_type] = MissionSource(first[1], first[2], pages)
     return available
 
@@ -144,18 +154,18 @@ def previous_variants(connection: Connection, kid: UUID) -> tuple[tuple[UUID, st
     return tuple((row[0], row[1]) for row in rows)
 
 
-def recent_attempts(connection: Connection, family: UUID, kid: UUID) -> tuple[tuple[str, str, str], ...]:
+def recent_attempts(connection: Connection, family: UUID, kid: UUID) -> tuple[Trial, ...]:
     rows = connection.execute(text("""
-        SELECT CAST(e.parameters AS text), a.answer, a.verdict
+        SELECT CAST(e.parameters AS text), a.answer, a.verdict, a.submitted_at
         FROM public.mission_attempts a
         JOIN public.mission_exercises e ON e.id = a.exercise_id
         JOIN public.missions m ON m.id = e.mission_id
         JOIN public.kids k ON k.id = m.kid_id
         WHERE k.family_id = :family AND k.id = :kid AND a.phase = 1
-        ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC
+        ORDER BY a.submitted_at DESC, m.practice_date DESC, m.sequence DESC, e.ordinal DESC
         LIMIT 24
     """), {"family": family, "kid": kid})
-    return tuple((row[0], row[1], row[2]) for row in rows)
+    return tuple(Trial(*row) for row in rows)
 
 
 def reward_material(connection: Connection, mission: UUID) -> PracticeMaterial:

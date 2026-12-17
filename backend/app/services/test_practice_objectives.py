@@ -1,18 +1,19 @@
 import json
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import UTC, datetime, time
 from uuid import UUID
 
 import pytest
 
 from app.core.arithmetic import Layout, Operation, topic_for
-from app.repositories.first_mission import MissionSource, SourcePage
+from app.repositories.first_mission import MissionSource, SourcePage, Trial
 from app.services.adaptive_practice import adaptive_block
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.teacher import TeacherUnavailable
 from app.services.practice_objectives import Objective, objectives
 from app.services.practice_plan import Pattern, plan_block
-from app.services.teacher_evidence import Trial, skill
+from app.services.teacher_evidence import skill
 from app.teacher_benchmark import DAY, KID
 from app.teacher_test_adapter import FixtureDraftRequest, FixtureTeacher
 
@@ -71,7 +72,8 @@ def test_f020_factor_contrast_requires_order_and_same_factor() -> None:
 
 
 def _trial(op: Operation, left: int, right: int, answer: str, verdict: str = "incorrect") -> Trial:
-    return _draft(op, (left, right)).model_dump_json(), answer, verdict
+    return Trial(_draft(op, (left, right)).model_dump_json(), answer, verdict,
+                 datetime.combine(DAY, time(), tzinfo=UTC))
 
 
 def test_f020_same_sheet_paired_histories_change_returned_probes_and_abstain_on_new_success() -> None:

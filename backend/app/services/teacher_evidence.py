@@ -1,23 +1,23 @@
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from itertools import combinations
 from typing import Literal
 from uuid import UUID
 
 from app.core.arithmetic import answer_for
 from app.core.practice import DailyReview, Pool
-from app.repositories.first_mission import MissionSource
+from app.repositories.first_mission import MissionSource, Trial
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.practice_plan import Pattern, PlannedExercise
 from app.services.worksheet_review import receipt_items
 
-Trial = tuple[str, str, str]
 Skill = Literal["addition", "subtraction", "multiplication", "exact", "remainder"]
 Focus = tuple[Skill, tuple[int, ...]]
 Kind = Literal["omitted_remainder", "multiplication_fact", "place_value"]
 Observation = tuple[Skill, str, tuple[int, ...]]
 PatternKey = tuple[UUID, ArithmeticDraft, Pool | None]
+_UNKNOWN_TIME = datetime.min.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -77,14 +77,12 @@ def build_evidence(
     eligible = {page.receipt_id for page in source.pages if page.used or page.receipt_id in new}
     quotas = Counter(item.pool for item in baseline)
     patterns: dict[PatternKey, Pattern] = {}
-    observations: list[Observation] = []
     seen: set[tuple[str, tuple[int, ...]]] = set()
-    observed_attempts: set[tuple[str, tuple[int, ...]]] = set()
-    for raw, answer, verdict in attempts:
-        draft = ArithmeticDraft.model_validate_json(raw)
-        if draft.identity not in observed_attempts:
-            observations.append(_observation(draft, answer, verdict))
-            observed_attempts.add(draft.identity)
+    # Stable ties favor direct attempts, then repository order within each source.
+    timeline = [
+        (attempt.submitted_at, ArithmeticDraft.model_validate_json(attempt.parameters), attempt.answer, attempt.verdict)
+        for attempt in attempts
+    ]
     for page in source.pages:
         for item in receipt_items(page.item):
             draft = ArithmeticDraft(
@@ -93,15 +91,19 @@ def build_evidence(
             if page.receipt_id not in eligible:
                 continue
             seen.add(draft.identity)
-            if draft.identity not in observed_attempts and len(observations) < 32:
-                observations.append(_observation(draft, item.answer, item.verdict))
-                observed_attempts.add(draft.identity)
+            timeline.append((page.confirmed_at or _UNKNOWN_TIME, draft, item.answer, item.verdict))
             wrong = item.verdict == "incorrect"
             pool: Pool = ("used_mistakes" if wrong else "used_correct") if page.used else (
                 "new_mistakes" if wrong else "new_correct"
             )
             if quotas[pool] and len(patterns) < 24:
                 patterns.setdefault((page.receipt_id, draft, pool), Pattern(page.receipt_id, draft, pool))
+    observations: dict[tuple[str, tuple[int, ...]], Observation] = {}
+    for _, draft, answer, verdict in sorted(timeline, key=lambda entry: entry[0], reverse=True):
+        if draft.identity not in observations:
+            observations[draft.identity] = _observation(draft, answer, verdict)
+            if len(observations) == 32:
+                break
     practiced = tuple(ArithmeticDraft.model_validate_json(raw) for _, raw in previous)
     recent = practiced[:24]
     seen.update(draft.identity for draft in practiced)
@@ -114,7 +116,7 @@ def build_evidence(
             required.add(list(patterns).index(key))
             seen.add(draft.identity)
     return Evidence(tuple(patterns.values()), frozenset(required), new, recent, frozenset(seen),
-                    tuple(observations), quotas)
+                    tuple(observations.values()), quotas)
 
 
 def hypotheses(evidence: Evidence) -> list[Hypothesis]:

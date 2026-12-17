@@ -67,19 +67,30 @@ accounts or API keys are needed.
 # One-time, if not already listed by ollama list
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 
-# Terminal 1: leave the role processes running
+# Terminal 1: leave the separate vision listener running
+OLLAMA_NO_CLOUD=1 OLLAMA_DEBUG=0 OLLAMA_HOST=127.0.0.1:11438 ollama serve
+
+# Terminal 2: leave the three practice role processes running
 uv run --locked knowdom ai-teacher-servers
 
-# Terminal 2: local evaluations, no database or browser required
+# Terminal 3: local evaluations, no database or browser required
+export KNOWDOM_OLLAMA_PORT=11438
 uv run --locked knowdom test-ai-teacher
-KNOWDOM_OLLAMA_PORT=11438 uv run --locked knowdom test-ai-teacher --suite roles
+uv run --locked knowdom test-ai-teacher --suite roles
 uv run --locked knowdom test-ai-teacher --suite strategies
 uv run --locked knowdom test-ai-teacher --suite word-draft
 ```
 
+Install `lsof` and make it available on `PATH`. The teacher checks for four
+distinct, direct `ollama` listeners on `127.0.0.1`. Keep the vision listener
+running even for practice-only evaluations and the pinned worksheet transcript.
+Install `qwen3-vl:8b-instruct` before running the live vision scorecard or photo
+flow.
+
 For a disposable browser and database proof with real practice models and a
 pinned worksheet transcript, run `uv run --locked knowdom e2e --flow F-012 --ai-teacher`.
-The proof fails if every mission falls back to templates.
+The proof requires 12 model-origin items in a Fresh mission and in a
+Reinforcement mission.
 For the full photo-to-result flow with real vision, use an Ollama build
 that supports Qwen3-VL (verified locally on `0.40.23`), run its separate
 vision server, then run `uv run --locked knowdom e2e --flow F-001-m1 --ai-teacher`.
@@ -87,12 +98,11 @@ vision server, then run `uv run --locked knowdom e2e --flow F-001-m1 --ai-teache
 For the app, set `KNOWDOM_AI_TEACHER=1`, `KNOWDOM_SYNTHETIC_ONBOARDING=1`,
 and `KNOWDOM_TEACHER_SYNTHETIC_FAMILY` to the ID of the disposable synthetic
 family in both the API and worker, then restart them. The trial uses loopback
-Postgres. Keep the frontend
-and worksheet worker running. Use `KNOWDOM_VISION_PROVIDER=ollama` and
-the vision server on port `11434` to exercise real parsing. The pinned fake
-worksheet also works if you only want to test practice. If your vision server
-uses a custom port, set `KNOWDOM_OLLAMA_PORT` on the API and worker and keep
-it distinct from the role ports (`11435`, `11436`, `11437`).
+Postgres. Keep the frontend and worksheet worker running. Use
+`KNOWDOM_VISION_PROVIDER=ollama` and `KNOWDOM_OLLAMA_PORT=11438` on the API
+and worker to use the vision server above. The pinned fake worksheet also
+works for practice-only testing. If you change the vision port, keep it
+distinct from the role ports (`11435`, `11436`, `11437`).
 
 Run `uv run --locked knowdom migrate upgrade` before starting the API and worker.
 Set the same random `KNOWDOM_TEACHER_TRACE_KEY` (at least 32 characters) and

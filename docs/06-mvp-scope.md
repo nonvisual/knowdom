@@ -35,6 +35,11 @@ parent keeps photographing**. Everything else exists to make that loop worth rep
 
 ## Out of scope (explicit, again)
 
+The [local synthetic AI-teacher trial](19-ai-teacher.md) exercises numeric
+drafting and reflection separately from the pilot. Its
+[decision record](decisions/DEC-I132-ai-teacher.md) does not activate either
+feature for pilot families.
+
 Deutsch and every other subject; social features and share-card export; free-text
 answers; kid-facing chat; offline; native apps; multi-Bundesland packs; more than one
 kid per family; school/B2B distribution; gamified streak-repair purchases (coins can

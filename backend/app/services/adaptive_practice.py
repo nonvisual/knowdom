@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.practice import DailyReview
-from app.repositories.first_mission import MissionSource
+from app.repositories.first_mission import MissionSource, Trial
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.ollama import PRACTICE_OPTIONS
 from app.services.llm.teacher import TeacherUnavailable
@@ -23,7 +23,6 @@ from app.services.practice_plan import Pattern, PlannedExercise
 from app.services.teacher_evidence import (
     Evidence,
     Focus,
-    Trial,
     build_evidence,
     hypotheses,
     skill,
