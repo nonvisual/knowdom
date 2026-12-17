@@ -10,6 +10,9 @@ permissions:
 
 Follow [AGENTS.md](../../AGENTS.md) and
 [the autonomous development procedure](../../docs/11-autonomous-development.md).
+Reuse the primary's [issue briefing](../../docs/11-autonomous-development.md#reuse-the-issue-briefing)
+to locate code, tests and sibling operations. Check its snapshot and revision
+against the plan and flag discrepancies before acting on affected scope.
 Use the approved scope, acceptance criteria, and required checks from the primary
 agent's handoff. Make the smallest changes that meet those criteria and add or
 update tests for functional changes. Run the required local checks through

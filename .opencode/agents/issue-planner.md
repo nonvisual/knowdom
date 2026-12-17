@@ -35,7 +35,9 @@ permissions:
 
 Follow [AGENTS.md](../../AGENTS.md) and
 [the autonomous development procedure](../../docs/11-autonomous-development.md).
-Read the complete issue and relevant project docs before proposing a plan. Return:
+Start from the primary's [issue briefing](../../docs/11-autonomous-development.md#reuse-the-issue-briefing).
+Check its leads against the complete issue and relevant project docs. Include
+the snapshot digest, revision and unresolved gaps in the plan. Return:
 
 1. The user problem and intended behavior.
 2. Acceptance criteria, distinguishing explicit criteria from gaps/questions.
