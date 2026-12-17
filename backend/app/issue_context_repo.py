@@ -1,5 +1,6 @@
 """Use committed navigation sources without reading mutable checkout files."""
 
+import ast
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -216,6 +217,69 @@ def decision_links(revision: Revision, number: int, direct: str, inferred: str, 
     return result
 
 
+def module_path(revision: Revision, module: str) -> str | None:
+    if not module.startswith(("app.", "tools.")):
+        return None
+    path = ("backend/" if module.startswith("app.") else "") + module.replace(".", "/") + ".py"
+    return path if path in revision.blobs else None
+
+
+def command_leads(revision: Revision, command: str, gaps: list[str]) -> list[str]:
+    cli = "backend/app/cli.py"
+    lines = revision.lines(cli)
+    match = next((i for i, line in enumerate(lines, 1)
+                  if re.search(rf"""\.add_parser\(\s*["']{re.escape(command)}["'](?:\s*[,)]|\s*$)""", line)), None)
+    if match is None:
+        gaps.append(f"No `knowdom {command}` entry point found at HEAD.")
+        return []
+    prefix = f"`knowdom {command}`"
+    results = [f"- [{prefix} entry point]({revision.link(cli, match)})"]
+    try:
+        tree = ast.parse("\n".join(lines))
+        branch = next((node for node in ast.walk(tree) if isinstance(node, ast.match_case)
+                       and isinstance(node.pattern, ast.MatchValue)
+                       and isinstance(node.pattern.value, ast.Constant)
+                       and node.pattern.value.value == command), None)
+        nodes = list(ast.walk(branch)) if branch else []
+        imports = [node for node in tree.body + nodes if isinstance(node, ast.ImportFrom)]
+        called = {node.func.id for node in nodes if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+        targets = {node.module for node in imports if node.module
+                   and any((alias.asname or alias.name) in called for alias in node.names)}
+        targets.update(node.value for node in nodes if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                       and node.value.startswith(("app.", "tools.")))
+        code = {path for module in targets if (path := module_path(revision, module))}
+        for path in sorted(code):
+            module_name = PurePosixPath(path).stem
+            for node in ast.parse("\n".join(revision.lines(path))).body:
+                if (isinstance(node, ast.ImportFrom) and node.module
+                        and node.module.rsplit(".", 1)[-1].startswith(f"{module_name}_")
+                        and (dependency := module_path(revision, node.module))):
+                    code.add(dependency)
+    except SyntaxError:
+        gaps.append(f"Could not parse committed sources for {prefix}; inspect the entry point.")
+        return results
+    if code:
+        results.append("  Implementation: " + " · ".join(file_links(revision, sorted(code))))
+    else:
+        gaps.append(f"No command implementation module found for {prefix} at HEAD; inspect the entry point.")
+    tests = []
+    for path in sorted(code):
+        source = PurePosixPath(path)
+        candidate = str(source.with_name(f"test_{source.name}"))
+        if source.name.startswith("test_"):
+            tests.append(path)
+        if candidate in revision.blobs:
+            text = "\n".join(revision.lines(candidate))
+            names = (command.replace("-", "_"), *(name for name in sorted(called) if name != command))
+            if any(re.search(rf"(?<![a-zA-Z0-9]){re.escape(name)}(?![a-zA-Z0-9])", text) for name in names):
+                tests.append(candidate)
+    if tests:
+        results.append("  Command test candidates: " + " · ".join(file_links(revision, tests)))
+    else:
+        gaps.append(f"No relevant test lead found for {prefix} at HEAD.")
+    return results
+
+
 def repository_leads(
     revision: Revision, number: int, texts: tuple[str, ...], features: set[str], gaps: list[str],
 ) -> list[str]:
@@ -256,19 +320,10 @@ def repository_leads(
     if issue_refs:
         results.append("Issue-linked sources resolved at HEAD: " + " · ".join(issue_refs))
     commands = sorted(set(re.findall(r"\bknowdom ([a-z][a-z0-9-]*)", explicit)))
-    cli = "backend/app/cli.py"
     for command in commands:
-        match = next((i for i, line in enumerate(revision.lines(cli), 1) if f'add_parser("{command}",' in line), None)
-        if match:
-            results.append(f"- [`knowdom {command}` entry point]({revision.link(cli, match)})")
-        else:
-            gaps.append(f"No `knowdom {command}` entry point found at HEAD.")
+        results.extend(command_leads(revision, command, gaps))
     if not features:
         gaps.append("No feature-linked design, sibling, code or test candidates; inspect the issue-linked sources and checklist.")
-        if commands:
-            tooling = [path for path in (cli, "backend/app/test_cli.py") if path in revision.blobs]
-            if tooling:
-                results.append("CLI command and smoke-test candidates: " + " · ".join(file_links(revision, tooling)))
     decisions = decision_links(revision, number, explicit, "\n".join(inferred), gaps)
     if decisions:
         results.append("Candidate decisions (check applicability and supersession): " + " · ".join(decisions))

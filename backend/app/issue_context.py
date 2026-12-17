@@ -13,7 +13,10 @@ FIELD_HEADERS = {
     "proof": {"proof", "verification", "required verification", "test plan"},
 }
 HEADER_KIND = {name: key for key, group in FIELD_HEADERS.items() for name in group}
-CHECKLIST = re.compile(r"^\s*[-*+]\s+\[[ xX]\]")
+CHECKLIST = re.compile(r"^\s*(?:[-*+]|[0-9]{1,9}[.)])\s+\[[ xX]\]")
+LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])\s+")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+THEMATIC_BREAK = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 FEATURE = re.compile(r"\bF-[0-9]{3}\b")
 LEVEL = re.compile(r"\bA[1-9][0-9]*\b")
 HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*#*\s*$")
@@ -51,9 +54,10 @@ class Source:
     author: str
     updated: str
     text: str
+    node_id: str = ""
 
     @classmethod
-    def read(cls, record: object, url_pattern: str) -> "Source":
+    def read(cls, record: object, url_pattern: str, *, comment: bool = False) -> "Source":
         url = text_field(record, "html_url")
         author = field(record, "user")
         updated = text_field(record, "updated_at")
@@ -62,10 +66,14 @@ class Source:
             raise ValueError("GitHub response has invalid source attribution.")
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", updated):
             raise ValueError("GitHub response has invalid update time.")
-        return cls(url, login, updated, text_field(record, "body", optional=True))
+        node_id = text_field(record, "node_id") if comment else ""
+        if comment and not re.fullmatch(r"[a-zA-Z0-9_+/=-]+", node_id):
+            raise ValueError("GitHub response has invalid comment node ID.")
+        return cls(url, login, updated, text_field(record, "body", optional=True), node_id)
 
     def label(self) -> str:
-        return f"@{self.author} · updated {self.updated} · <{self.url}>"
+        identity = f" · id `{self.node_id}`" if self.node_id else ""
+        return f"@{self.author} · updated {self.updated}{identity} · <{self.url}>"
 
 
 def comments(endpoint: str, url: str, expected: object) -> tuple[Source, ...]:
@@ -73,59 +81,65 @@ def comments(endpoint: str, url: str, expected: object) -> tuple[Source, ...]:
     if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
         raise ValueError("GitHub returned invalid comment pages.")
     sources = tuple(sorted(
-        (Source.read(record, re.escape(url) + r"#issuecomment-[1-9][0-9]*") for page in pages for record in page),
+        (Source.read(record, re.escape(url) + r"#issuecomment-[1-9][0-9]*", comment=True)
+         for page in pages for record in page),
         key=lambda source: (source.updated, source.url),
     ))
-    if type(expected) is not int or len(sources) != expected or len({source.url for source in sources}) != expected:
+    if (type(expected) is not int or len(sources) != expected
+            or len({source.url for source in sources}) != expected
+            or len({source.node_id for source in sources}) != expected):
         raise ValueError("Comment count differs from the issue snapshot; retry before relying on this briefing.")
     return sources
 
 
-def sections(text: str) -> tuple[dict[str, list[str]], list[str]]:
-    result: dict[str, list[str]] = {"criteria": [], "proof": []}
-    remaining: list[str] = []
+def heading_name(text: str) -> str:
+    name = text.strip().rstrip(":").strip()
+    for marker in ("**", "__"):
+        if name.startswith(marker) and name.endswith(marker):
+            name = name[len(marker):-len(marker)].rstrip(":").strip()
+            break
+    return name.lower()
+
+
+def sections(text: str) -> list[tuple[str, list[str]]]:
+    result: list[tuple[str, list[str]]] = []
     stack: list[tuple[int, str]] = []
     fence = ""
     checklist = False
-    lines = text.splitlines()
+    lines = text.split("\n")
     for i, line in enumerate(lines):
-        name = line.strip().rstrip(":").lower()
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        name = heading_name(line)
+        marker = FENCE.match(line)
+        fenced = bool(fence or marker)
+        heading = None if fenced else HEADING.fullmatch(line)
+        setext = (not fenced and i + 1 < len(lines) and bool(line.strip()) and not LIST_ITEM.match(line)
+                  and re.fullmatch(r" {0,3}(=+|-+)\s*", lines[i + 1]))
+        label = not fenced and name in HEADER_KIND and not line.startswith(("    ", "\t"))
         if marker and not fence:
             fence = marker[1]
         elif marker and fence and marker[1].startswith(fence) and not marker[2].strip():
             fence = ""
-        elif not fence and (
-            (heading := HEADING.fullmatch(line))
-            or (i + 1 < len(lines) and bool(line.strip()) and re.fullmatch(r" {0,3}(=+|-+)\s*", lines[i + 1]))
-            or name in HEADER_KIND
-        ):
-            depth = len(heading[1]) if heading else 2
+        elif heading or setext or label:
+            depth = len(heading[1]) if heading else 1 if setext and "=" in lines[i + 1] else 2
             stack = [(level, key) for level, key in stack if level < depth]
-            name = heading[2].rstrip(":").lower() if heading else name
+            name = heading_name(heading[2]) if heading else name
             if name in HEADER_KIND:
                 stack.append((depth, HEADER_KIND[name]))
-        if not fence and CHECKLIST.match(line):
+        if not fenced and CHECKLIST.match(line):
             checklist = True
-        elif line.strip() and not line.startswith(("  ", "\t")):
+        elif (fenced or heading or setext or label or not line.strip() or LIST_ITEM.match(line)
+              or THEMATIC_BREAK.match(line) or line.lstrip().startswith(">")):
             checklist = False
-        kinds = {kind for _, kind in stack}
-        if checklist:
-            kinds.add("criteria")
-        if not kinds:
-            remaining.append(line)
-        for key in kinds:
-            result[key].append(line)
-    return result, remaining
+        kind = "other" if fenced else stack[-1][1] if stack else "criteria" if checklist else "other"
+        if not result or result[-1][0] != kind:
+            result.append((kind, []))
+        result[-1][1].append(line)
+    return result
 
 
 def quote(text: str) -> str:
     safe = "".join(c if c.isprintable() or c in "\n\t" else f"\\u{ord(c):04x}" for c in text)
-    return "\n".join(f"    {line}" for line in safe.strip("\n").split("\n"))
-
-
-def excerpt(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[:limit].rstrip() + " … [excerpt; see full source]"
+    return "\n".join(f"    {line}" for line in safe.split("\n"))
 
 
 def issue_context(number: int) -> int:
@@ -160,28 +174,23 @@ def issue_context(number: int) -> int:
         "## Explicit issue text\n\nTitle:\n\n" + quote(title),
         f"Issue body: {body.label()}",
     ]
-    extracted, remaining = sections(body.text)
-    context = "\n".join(remaining).strip()
-    if context:
-        output.append("Other issue text:\n\n" + quote(excerpt(context, 760)))
-        if len(context) > 760:
-            gaps.append("Unclassified issue text was shortened; check the full issue for additional requirements.")
-    for key, heading in (("criteria", "Acceptance criteria / checklist"), ("proof", "Requested verification / proof")):
-        lines = extracted[key]
-        if any(line.strip() for line in lines):
-            output.append(f"{heading} (verbatim):\n\n" + quote("\n".join(lines)))
-        else:
+    labels = {"other": "Other issue text", "criteria": "Acceptance criteria / checklist", "proof": "Requested verification / proof"}
+    seen = set()
+    for kind, lines in sections(body.text):
+        seen.add(kind)
+        output.append(f"{labels[kind]}:\n\n" + quote("\n".join(lines)))
+    for key in ("criteria", "proof"):
+        if key not in seen:
+            heading = labels[key]
             gaps.append(f"No {heading.lower()} section or matching items found in the issue body; check the full issue.")
 
     explicit = f"{title}\n{body.text}"
     features = set(FEATURE.findall(explicit))
     comment_features = {feature for source in discussion for feature in FEATURE.findall(source.text)}
+    if not incomplete:
+        output.append(f"Comments in snapshot: {len(discussion)}")
     for source in discussion:
-        output.append(f"Comment (claim, not approval): {source.label()}\n\n" + quote(excerpt(source.text, 640)))
-        comment_sections, _ = sections(source.text)
-        for key, lines in comment_sections.items():
-            if any(line.strip() for line in lines) and len(source.text) > 640:
-                output.append(f"Comment {key} (verbatim):\n\n" + quote("\n".join(lines)))
+        output.append(f"Comment (claim, not approval): {source.label()}\n\n" + quote(source.text))
     output.append(
         "Feature IDs in title/body: " + (", ".join(sorted(features)) or "none")
         + "; in comments: " + (", ".join(sorted(comment_features)) or "none") + ".",

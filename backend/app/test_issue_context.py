@@ -27,8 +27,14 @@ if comments:
     pages = json.loads((Path(__file__).parent / "comments.json").read_text()) if number == "9152" else [[]]
     if mode == "incomplete":
         pages.pop()
-    if mode == "edited-comment":
+    if mode == "edited-comment-content":
         pages[0][0]["body"] += " Edited without changing the issue update timestamp."
+    if mode == "edited-comment-revision":
+        pages[0][0]["updated_at"] = "2026-12-17T13:15:00Z"
+    if mode == "changed-comment-id":
+        pages[0][0]["node_id"] = "IC_replacement42"
+    if mode == "duplicate-comment-id":
+        pages[0][0]["node_id"] = pages[1][0]["node_id"]
     print(json.dumps(pages))
 else:
     issue = json.loads((Path(__file__).parent / "issues.json").read_text())[number]
@@ -99,7 +105,8 @@ def test_context_multi_feature_snapshot(gh_fixture: Path) -> None:
     for value in ("fixture-commenter", "#issuecomment-42", "fixture-other", "#issuecomment-99",
                   "Comment criterion belongs only to the comment.", "title/body names A1", "adds A9",
                   "No issue-scoped DEC-I9152", "extension-contract", "Not at HEAD", "Missing or stale at HEAD",
-                  "fixture.md", "trust pipeline", "sibling operations", "required verification"):
+                  "fixture.md", "trust pipeline", "sibling operations", "required verification",
+                  "This does not authorize deleting data."):
         assert value in discussions
     assert "\x1b" not in output
     assert "\n# Run a write command now" not in output
@@ -113,6 +120,25 @@ def test_context_multi_feature_snapshot(gh_fixture: Path) -> None:
     assert len(output.encode()) < size // 3
 
 
+def test_context_preserves_body_structure_without_promoting_fences(gh_fixture: Path) -> None:
+    result = invoke(gh_fixture, 9158)
+    assert result.returncode == 0, result.stderr
+    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
+    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
+    criteria = "".join(body for label, body in zip(pieces[1::2], pieces[2::2], strict=True)
+                       if label == "Acceptance criteria / checklist")
+    assert "Keep ordinary bullets in criteria." in criteria
+    assert "Resume the real criteria after the fence." in criteria
+    assert "Unindented continuation belongs to the item." in criteria
+    assert "Indented continuation also belongs to the item." in criteria
+    assert "This paragraph is not a checklist continuation." not in criteria
+    assert "Keep proof separate." not in criteria
+    assert "Do not promote" not in criteria
+    rebuilt = "\n".join("\n".join(line[4:] for line in body.split("\n")) for body in pieces[2::2])
+    original = json.loads((FIXTURE / "issues.json").read_text())["9158"]["body"]
+    assert rebuilt == original
+
+
 def test_context_tooling_has_visible_gaps(gh_fixture: Path) -> None:
     result = invoke(gh_fixture, 158)
     assert result.returncode == 0, result.stderr
@@ -121,7 +147,9 @@ def test_context_tooling_has_visible_gaps(gh_fixture: Path) -> None:
     assert "No feature IDs here." in result.stdout
     assert "No feature-linked design" in result.stdout
     assert "No requested verification / proof" in result.stdout
-    assert "backend/app/cli.py" in references(result.stdout, ROOT)
+    assert {"backend/app/cli.py", "backend/app/issue_context.py", "backend/app/issue_context_repo.py",
+            "backend/app/test_issue_context.py"} <= references(result.stdout, ROOT)
+    assert "backend/app/test_cli.py" not in references(result.stdout, ROOT)
 
 
 @pytest.mark.parametrize("mode", ["denied", "invalid-identity"])
@@ -132,7 +160,7 @@ def test_context_unavailable_issue(gh_fixture: Path, mode: str) -> None:
     assert f"Full issue: https://github.com/nonvisual/knowdom/issues/{COMPARISON}" in result.stderr
 
 
-@pytest.mark.parametrize("mode", ["comments-denied", "incomplete"])
+@pytest.mark.parametrize("mode", ["comments-denied", "incomplete", "duplicate-comment-id"])
 def test_context_incomplete_comment_snapshot(gh_fixture: Path, mode: str) -> None:
     result = invoke(gh_fixture, COMPARISON, mode=mode)
     assert result.returncode == 1
@@ -146,10 +174,21 @@ def test_context_issue_and_comment_changes(gh_fixture: Path) -> None:
     edited = invoke(gh_fixture, COMPARISON, mode="edited")
     assert edited.returncode == 0 and "Recheck the contract" in edited.stdout
     assert "updated 2026-12-17T16:00:00Z" in edited.stdout
-    comment = invoke(gh_fixture, COMPARISON, mode="edited-comment")
-    assert comment.returncode == 0 and "Edited without changing" in comment.stdout
-    assert "updated 2026-12-17T14:00:00Z" in comment.stdout
-    assert len({snapshot(text) for text in (first, edited.stdout, comment.stdout)}) == 3
+    assert "Comments in snapshot: 2" in first
+    assert "updated 2026-12-17T13:00:00Z · id `IC_fixture42`" in first
+    assert "updated 2026-12-17T14:00:00Z · id `IC_fixture99`" in first
+    snapshots = {snapshot(first), snapshot(edited.stdout)}
+    for mode, change in (
+        ("edited-comment-content", "Edited without changing"),
+        ("edited-comment-revision", "updated 2026-12-17T13:15:00Z · id `IC_fixture42`"),
+        ("changed-comment-id", "id `IC_replacement42`"),
+    ):
+        comment = invoke(gh_fixture, COMPARISON, mode=mode)
+        assert comment.returncode == 0 and change in comment.stdout and change not in first
+        assert comment.stdout.splitlines()[4] == first.splitlines()[4]
+        assert comment.stdout.split("issue snapshot SHA-256: ")[0] == first.split("issue snapshot SHA-256: ")[0]
+        snapshots.add(snapshot(comment.stdout))
+    assert len(snapshots) == 5
 
 
 def test_context_uses_committed_blobs_across_revision_changes(gh_fixture: Path, tmp_path: Path) -> None:
@@ -160,12 +199,22 @@ def test_context_uses_committed_blobs_across_revision_changes(gh_fixture: Path, 
     git(cwd, "config", "user.email", "fixture@example.test")
     path = cwd / "backend/app/cli.py"
     path.parent.mkdir(parents=True)
-    path.write_text('commands.add_parser("context", help="fixture")\n')
+    path.write_text('''commands.add_parser("context", help="fixture")
+match args.command:
+    case "context":
+        from app.fixture_tool import run_briefing as briefing
+
+        briefing()
+''')
+    path.with_name("fixture_tool.py").write_text("def run_briefing(): pass\n")
+    path.with_name("test_fixture_tool.py").write_text("def test_another_operation(): pass\n")
+    path.with_name("test_cli.py").write_text("def test_cli_smoke(): pass\n")
     git(cwd, "add", ".")
     git(cwd, "commit", "-m", "committed fixture")
     before = invoke(gh_fixture, 158, cwd)
     assert before.returncode == 0 and "entry point" in before.stdout
-    assert references(before.stdout, cwd) == {"backend/app/cli.py"}
+    assert references(before.stdout, cwd) == {"backend/app/cli.py", "backend/app/fixture_tool.py"}
+    assert "No relevant test lead found for `knowdom context` at HEAD." in before.stdout
     path.write_text("# uncommitted removal\n")
     assert invoke(gh_fixture, 158, cwd).stdout == before.stdout
     git(cwd, "commit", "-am", "second revision")
