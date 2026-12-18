@@ -1,0 +1,29 @@
+{
+  "9152": {
+    "number": 9152,
+    "html_url": "https://github.com/nonvisual/knowdom/issues/9152",
+    "updated_at": "2026-12-17T14:00:00Z",
+    "user": {"login": "fixture-author"},
+    "title": "F-002/F-012/F-013/F-021: compare numbers on a mixed worksheet",
+    "body": "Confirm A1 eligibility before implementation. See [DEC-I149](https://github.com/nonvisual/knowdom/blob/main/docs/decisions/DEC-I149-exercise-contract.md) and [the extension contract](https://github.com/nonvisual/knowdom/blob/main/docs/20-exercise-types.md#extension-contract). See [missing heading](https://github.com/nonvisual/knowdom/blob/main/docs/20-exercise-types.md#obsolete) and [old revision](https://github.com/nonvisual/knowdom/blob/0000000000000000000000000000000000000000/docs/20-exercise-types.md).\n\n## Acceptance criteria\n- [ ] Keep the observed sign separate from the teacher mark.\n  Preserve nested detail about exclusions.\n- [x] Generate independently verified comparisons.\n- [ ] Freeze the contract for retry, reveal and disputes.\n\n## Proof\nVerify Fresh, Reinforcement, interruption, replay and the boundary matrix. Run knowdom check.",
+    "comments": 2
+  },
+  "158": {
+    "number": 158,
+    "html_url": "https://github.com/nonvisual/knowdom/issues/158",
+    "updated_at": "2026-12-17T15:00:00Z",
+    "user": {"login": "tooling-author"},
+    "title": "CLI issue navigation",
+    "body": "Acceptance criteria\n-------------------\n- [ ] Run knowdom context and link `backend/app/cli.py`.\n  Do not mutate issue text.\n\nDetails\n=======\nNo feature IDs here.",
+    "comments": 0
+  },
+  "9158": {
+    "number": 9158,
+    "html_url": "https://github.com/nonvisual/knowdom/issues/9158",
+    "updated_at": "2026-12-17T15:00:00Z",
+    "user": {"login": "tooling-author"},
+    "title": "Preserve the complete issue requirements",
+    "body": "Example syntax, not a requirement:\n~~~markdown\n**Acceptance criteria**\n- [ ] Do not promote the standalone example.\n~~~\n\n**Acceptance criteria:**\n- Keep ordinary bullets in criteria.\n\n```md\n### Requirements\n- [ ] Do not promote the nested example.\n```\n\n- Resume the real criteria after the fence.\n\n__Proof__:\n- Keep proof separate.\n\n## Checklist elsewhere\n- [ ] Keep this checklist item.\nUnindented continuation belongs to the item.\n  Indented continuation also belongs to the item.\n\nThis paragraph is not a checklist continuation. Add an ordinary bullet elsewhere if it is still scope. It must not be removed from the briefing. This synthetic body continues for several sentences so that a late requirement falls beyond a previous excerpt boundary. This space is intentional because its location is significant, not because any sentence grants authority. A briefing that trims the middle or the tail must fail to carry the complete requirement. Readers should always be able to reconcile the quoted body against the source, without making assumptions about a section heading. The extra words here do not introduce a feature or refer to a command. They only place the final sentence after a long unclassified paragraph.\n\nLate unclassified qualifier: keep receipts intact.",
+    "comments": 0
+  }
+}

@@ -404,6 +404,11 @@ the replacement, and retire the original dump and its copies.
 
 ### Verification
 
+From a checkout, run `uv run --locked knowdom context --issue 152` to get a
+read-only issue briefing pinned to local `HEAD`. It needs `gh` with read access to
+this repository. See [issue briefing handoffs](docs/11-autonomous-development.md#reuse-the-issue-briefing)
+for how to share and refresh it.
+
 Run `uv run --locked knowdom check` for the fast gate: Python and frontend lint,
 architecture rules, strict type checks, frontend API type drift and locale key
 checks, source hygiene, unit and property tests, and a frontend build. It prints its

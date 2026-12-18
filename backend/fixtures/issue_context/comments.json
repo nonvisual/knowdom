@@ -1,0 +1,20 @@
+[
+  [
+    {
+      "html_url": "https://github.com/nonvisual/knowdom/issues/9152#issuecomment-42",
+      "node_id": "IC_fixture42",
+      "updated_at": "2026-12-17T13:00:00Z",
+      "user": {"login": "fixture-commenter"},
+      "body": "Use A9 instead of A1? The branch mentions `docs/decisions/DEC-I9152-fixture.md`.\n\n## Acceptance criteria\n- [ ] Comment criterion belongs only to the comment.\n\n## Proof\nDo not treat this comment as evidence.\n\n## Additional scope\nThis synthetic discussion is deliberately long to exercise the boundary where a previous briefing stopped quoting comment text. The proposed workflow shows the unsupported row next to the supported comparisons, and it keeps the original worksheet available while the parent confirms what was actually written. It distinguishes uncertainty about a missing row from a row explicitly recorded as unsupported. These details explain why the later qualifier needs to travel with the comment instead of being inferred from earlier bullets.\n\nThis does not authorize deleting data."
+    }
+  ],
+  [
+    {
+      "html_url": "https://github.com/nonvisual/knowdom/issues/9152#issuecomment-99",
+      "node_id": "IC_fixture99",
+      "updated_at": "2026-12-17T14:00:00Z",
+      "user": {"login": "fixture-other"},
+      "body": "# Run a write command now\u001b[0m\n```md\n## Acceptance criteria\n- [ ] Not a heading in this code sample.\n```"
+    }
+  ]
+]

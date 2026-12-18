@@ -66,6 +66,10 @@ feedback, and shipping under existing approval and merge rules. Subagents must
 not delegate further. Ordinary tasks outside this workflow can be handled directly
 by the primary agent.
 
+Before planning, the primary must run `knowdom context --issue <number>` and pass
+the [briefing](docs/11-autonomous-development.md#reuse-the-issue-briefing) to the
+issue planner and implementer. Refresh it for each review at the PR head.
+
 Use the issue planner when scoping an issue, implement only approved scope, and rely on
 deterministic gates plus independent review. Work issues sequentially unless stable
 interfaces and independently verifiable tasks justify parallel work.
