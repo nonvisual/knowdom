@@ -50,7 +50,27 @@ hash, which the old API cannot handle. If that retry history exists, downgrade
 is refused. Keep the new schema and recover forward with compatible code; do
 not restart the old release or delete history to force a downgrade.
 
-For F-027 synthetic extraction, start the worker with
+### Worksheet vision (F-027)
+
+Set `KNOWDOM_VISION_PROVIDER` in the worker environment or in a Git-ignored
+`.env.vision.local` at the repository root. Restart the worker after changes:
+
+```sh
+uv run --locked --env-file .env.vision.local knowdom worker
+```
+
+- `local`: set `KNOWDOM_OLLAMA_MODEL` (for example `qwen3-vl:8b-instruct`).
+- `remote`: set `KNOWDOM_REMOTE_VISION_ENDPOINT` to the full HTTPS URL ending
+  in `/chat/completions`, `KNOWDOM_REMOTE_VISION_MODEL` to the model ID, and
+  `KNOWDOM_REMOTE_VISION_SECRET_REF` to the **name** of the variable holding
+  your API key. `KNOWDOM_REMOTE_VISION_MAX_COMPLETION_TOKENS` defaults to 4096.
+
+See [`.env.example`](.env.example). The operator verifies EU processing,
+retention and failover before sending worksheets. To roll back, select `local`
+and restart. The [synthetic smoke command](docs/21-hosted-vision-smoke.md)
+has separate settings and never handles uploads.
+
+For synthetic extraction, start the worker with
 `KNOWDOM_VISION_PROVIDER=fake uv run --locked knowdom worker`. It uses the
 received-byte digest to match the pinned worksheet and stores the validated
 draft. One hour after upload, the worker can no longer read the photo or
@@ -64,30 +84,8 @@ The OpenAI adapter reads `KNOWDOM_OPENAI_VISION_ENDPOINT`,
 The secret reference names an environment variable that holds the project API key.
 The EU Chat Completions endpoint, project, model and secret reference must
 exactly match a route backed by independently reviewed evidence in the adapter.
-The reviewed route list is empty; hosted route verification is deferred.
-Setting environment variables alone cannot enable image egress.
-
-The worksheet worker uses the same provider configuration in development and
-deployment. Set the environment variables for the worker and restart it. For
-local development, put them in a Git-ignored environment file:
-
-```dotenv
-KNOWDOM_VISION_PROVIDER=local
-KNOWDOM_OLLAMA_MODEL=qwen3-vl:8b-instruct
-```
-
-```sh
-uv run --locked --env-file .env.vision.local knowdom worker
-```
-
-For remote inference, set `KNOWDOM_VISION_PROVIDER=remote` and set
-`KNOWDOM_REMOTE_VISION_ENDPOINT`, `KNOWDOM_REMOTE_VISION_MODEL`, and
-`KNOWDOM_REMOTE_VISION_SECRET_REF`. Put the project key in the environment
-variable named by the secret reference. The deployment operator verifies the
-route for EU processing, retention and failover; the worker cannot determine
-where an HTTPS endpoint processes images. To switch providers, endpoints or models, change
-the deployment settings and restart the worker. The public Nebius synthetic
-smoke is separate; see the [F-027 runbook](docs/21-hosted-vision-smoke.md).
+The `openai` adapter's reviewed route list is empty. This restriction is
+specific to that adapter.
 
 ### Try the local AI teacher
 

@@ -1,12 +1,14 @@
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from http.client import HTTPSConnection
 
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from app.services.llm.chat_completions import (
+    ADDITION_INSTRUCTIONS,
     TIMEOUT_SECONDS,
     VISION_MAX_COMPLETION_TOKENS,
     post_vision,
@@ -14,14 +16,23 @@ from app.services.llm.chat_completions import (
 )
 from app.services.llm.provider import (
     ExtractionScope,
+    MalformedExtraction,
     ProviderUnavailable,
     SanitizedPage,
     TransientProviderError,
 )
-from app.services.llm.schemas import SmokeVisionExtraction
+from app.services.llm.schemas import ExtractedItem, SmokeVisionExtraction
 from app.services.llm.smoke_spend import reserve_once
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256
 
+_INSTRUCTIONS = (
+    ADDITION_INSTRUCTIONS
+    + " Return only one JSON object matching the schema below. Copy curriculum_id and "
+    "taxonomy_version from the supplied scope. Store the written answer as a string, "
+    "and use null for an unavailable answer. Use an empty issues array for complete "
+    "coverage and at least one issue for incomplete coverage.\nJSON Schema: "
+    + json.dumps(SmokeVisionExtraction.model_json_schema(), separators=(",", ":"))
+)
 _DNS_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 _ENDPOINT = re.compile(
     rf"https://(?P<host>(?:{_DNS_LABEL}\.)+[a-z](?:[a-z0-9-]{{0,61}}[a-z0-9])?)"
@@ -118,14 +129,37 @@ class HostedSmokeVisionAdapter:
         body = vision_body(
             page, fixed_scope, model=self._route.model, repair=repair,
             service_tier="default" if self._route == _NEBIUS_ROUTE else None,
-            prompt_schema=SmokeVisionExtraction,
+            instructions=_INSTRUCTIONS, schema=SmokeVisionExtraction,
         )
         reserve_once(self._spend.marker)
         try:
             connection = HTTPSConnection(self._host, timeout=TIMEOUT_SECONDS)
-            return post_vision(connection, self._path, body, {
-                "Authorization": f"Bearer {self._key.get_secret_value()}",
-                "Content-Type": "application/json",
-            }, provider="Hosted", diagnose=True)
+            raw = post_vision(connection, self._path, body, self._key, provider="Hosted", diagnose=True)
         except OSError:
             raise TransientProviderError("Hosted vision transport failed.") from None
+        try:
+            SmokeVisionExtraction.model_validate_json(raw)
+        except ValidationError as error:
+            diagnostic = _schema_diagnostic(error)
+            raise MalformedExtraction(f"Hosted vision worksheet schema rejected: {diagnostic}.") from None
+        return raw
+
+
+def _schema_diagnostic(error: ValidationError) -> str:
+    failures: set[str] = set()
+    for detail in error.errors(include_input=False, include_context=False, include_url=False):
+        location = detail["loc"]
+        code = detail["type"]
+        if code == "extra_forbidden":
+            location = location[:-1]
+        match location:
+            case ("items", int(), field, *_) if field in ExtractedItem.model_fields:
+                path = f"items[].{field}"
+            case ("items", int(), *_):
+                path = "items[]"
+            case (field, *_) if field in SmokeVisionExtraction.model_fields:
+                path = field
+            case _:
+                path = "worksheet"
+        failures.add(f"{path}: {code}")
+    return "; ".join(sorted(failures))

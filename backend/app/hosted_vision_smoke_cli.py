@@ -32,9 +32,9 @@ def smoke_hosted_vision(env: Mapping[str, str]) -> None:
     try:
         result = provider.extract_once(
             SanitizedPage("image/png", content), received_sha256=sha256(content).hexdigest(),
-            scope=smoke_scope(), repair=False, extraction_model=SmokeVisionExtraction, diagnose=True,
+            scope=smoke_scope(), repair=False,
         )
     except TransientProviderError:
         raise ProviderUnavailable("Vision provider is unavailable.") from None
-    if result != expected:
+    if result.model_dump() != expected.model_dump():
         raise MalformedExtraction("Hosted vision smoke did not match the synthetic reference.")

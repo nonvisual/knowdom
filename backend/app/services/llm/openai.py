@@ -61,8 +61,7 @@ class OpenAIVisionAdapter:
         repair: bool,
     ) -> bytes:
         body = vision_body(page, scope, model=self._route.model, repair=repair)
-        return post_vision(HTTPSConnection(_HOST, timeout=TIMEOUT_SECONDS), _PATH, body, {
-            "Authorization": f"Bearer {self._key.get_secret_value()}",
-            "OpenAI-Project": self._route.project,
-            "Content-Type": "application/json",
-        }, provider="OpenAI")
+        return post_vision(
+            HTTPSConnection(_HOST, timeout=TIMEOUT_SECONDS), _PATH, body, self._key,
+            project=self._route.project, provider="OpenAI",
+        )

@@ -7,7 +7,6 @@ from pydantic import ValidationError
 from app.services.llm.schemas import (
     ExcludedRow,
     ExtractedComparison,
-    ExtractedItem,
     VisionExtraction,
     WorksheetRow,
 )
@@ -96,18 +95,15 @@ class ModelProvider:
 
     def extract_once(
         self, page: SanitizedPage, *, received_sha256: str, scope: ExtractionScope, repair: bool,
-        extraction_model: type[VisionExtraction] = VisionExtraction, diagnose: bool = False,
     ) -> VisionExtraction:
         raw = self._adapter.extract(
             page, received_sha256=received_sha256, scope=scope, repair=repair,
         )
         if len(raw) <= 32 * 1024:
             try:
-                result = extraction_model.model_validate_json(raw)
-            except ValidationError as error:
-                if diagnose:
-                    diagnostic = _schema_diagnostic(error)
-                    raise MalformedExtraction(f"Hosted vision worksheet schema rejected: {diagnostic}.") from None
+                result = VisionExtraction.model_validate_json(raw)
+            except ValidationError:
+                pass
             else:
                 if (
                     result.curriculum_id == scope.curriculum_id
@@ -117,23 +113,3 @@ class ModelProvider:
                 ):
                     return result
         raise MalformedExtraction("Vision provider returned an invalid extraction.")
-
-
-def _schema_diagnostic(error: ValidationError) -> str:
-    failures: set[str] = set()
-    for detail in error.errors(include_input=False, include_context=False, include_url=False):
-        location = detail["loc"]
-        code = detail["type"]
-        if code == "extra_forbidden":
-            location = location[:-1]
-        match location:
-            case ("items", int(), field, *_) if field in ExtractedItem.model_fields:
-                path = f"items[].{field}"
-            case ("items", int(), *_):
-                path = "items[]"
-            case (field, *_) if field in VisionExtraction.model_fields:
-                path = field
-            case _:
-                path = "worksheet"
-        failures.add(f"{path}: {code}")
-    return "; ".join(sorted(failures))
