@@ -115,10 +115,13 @@ The first reply was not retained, so this does not establish its exact result.
 Both $0.16 reservations remain in place.
 
 The maintainer selected [Nemotron 3.5 Super VL](decisions/DEC-I173-nebius-nemotron-candidate.md)
-as the next candidate. Its conservative $0.32 reservation would bring the
-total to $0.64 under the existing accounting. The local configuration can
-select it, but the live route stays disabled until that amount fits within
-an approved cap.
+as the next candidate and [approved one test under a $0.64 total cap](decisions/DEC-I173-nebius-nemotron-dispatch.md).
+The test returned HTTP 200 and `finish_reason: stop`, with 470 characters of
+answer content, 1,770 prompt tokens, and 343 completion tokens. The response
+passed Chat Completions envelope validation but failed the worksheet schema
+with missing fields, extra fields, literal mismatches, and a value error.
+Only these redacted diagnostics were retained, so the exact fields and
+transcription accuracy are unknown. All three reservations remain in place.
 
 That smoke would not qualify a production processor. Real worksheet traffic
 remains blocked until the exact EU route passes a separate review of processing
