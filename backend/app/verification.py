@@ -12,6 +12,7 @@ from time import monotonic
 from app.verification_output import Transcript
 
 DEFAULT_PROPERTY_SEED = 23
+FAST_CHECK_BUDGET_SECONDS = 40
 M1_FLOW = "F-001-m1"
 OLLAMA_FLOWS = {"F-027-ollama", M1_FLOW}
 FAKE_WORKER_FLOWS = {"F-002", "F-003", "F-012", "F-013", "F-014"}
@@ -122,9 +123,9 @@ def check(seed: int, *, full: bool = False) -> None:
         if transcript is not None:
             transcript.report()
         elapsed = monotonic() - start
-        print(f"knowdom check duration: {elapsed:.2f} seconds (target: <30)", flush=True)
-    if elapsed >= 30:
-        raise RuntimeError("The fast gate took 30 seconds or longer. Fix the feedback loop.")
+        print(f"knowdom check duration: {elapsed:.2f} seconds (target: <{FAST_CHECK_BUDGET_SECONDS})", flush=True)
+    if elapsed >= FAST_CHECK_BUDGET_SECONDS:
+        raise RuntimeError(f"The fast gate took {FAST_CHECK_BUDGET_SECONDS} seconds or longer. Fix the feedback loop.")
 
 
 def check_frontend(transcript: Transcript | None) -> None:

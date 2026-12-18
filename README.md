@@ -407,7 +407,7 @@ the replacement, and retire the original dump and its copies.
 Run `uv run --locked knowdom check` for the fast gate: Python and frontend lint,
 architecture rules, strict type checks, frontend API type drift and locale key
 checks, source hygiene, unit and property tests, and a frontend build. It prints its
-duration and fails if it takes 30 seconds or more. GitHub Actions runs the same
+duration and fails if it takes 40 seconds or more. GitHub Actions runs the same
 command and publishes the duration in the job summary.
 
 Local `check` and `e2e` default to `--output summary`: look for timed outcomes,

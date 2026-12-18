@@ -139,7 +139,7 @@ Run via the `knowdom` CLI driver — never ad-hoc commands; the CLI is the same 
 uses:
 
 ```
-knowdom check        # fast gate: typecheck + lint + boundaries + unit+PBT, must be < 30s
+knowdom check        # fast gate: typecheck + lint + boundaries + unit+PBT, must be < 40s
 knowdom verify-exercise --suite all   # SymPy verification suite on generators
 knowdom e2e --flow <F-ID>             # Playwright golden flow, artifact output
 knowdom tlc                          # TLA+ model check (specs/)

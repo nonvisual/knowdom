@@ -2,6 +2,8 @@
 
 [Issue #20](https://github.com/nonvisual/knowdom/issues/20) · Infrastructure · Tier 3
 
+The original timing limit below was superseded by [DEC-I168](../decisions/DEC-I168-fast-check-budget.md).
+
 Extend the #19 driver so a failed local check fails the GitHub Actions job using
 the same command. Report the duration on success or failure and enforce the
 30-second limit on the fast gate after dependencies are installed. Run Gitleaks
