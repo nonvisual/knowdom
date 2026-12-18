@@ -130,8 +130,16 @@ Validation reports known schema paths and error codes; unexpected field names
 and response values are omitted. The reply must still match the checked-in
 reference exactly. Mocked tests cover this contract and redaction. Nebius
 [lists structured output for Nemotron](https://nebius.com/models/nvidia/Nemotron-3.5-Super-VL),
-but does not document strict enforcement for this image request. Live
-compatibility remains unverified pending a separately authorized run.
+but does not document strict enforcement for this image request.
+
+The [approved verification run](decisions/DEC-I173-nebius-nemotron-schema-retry.md)
+returned HTTP 200 with `finish_reason: length`, 2,372 prompt tokens, and
+1,024 completion tokens. It returned no string answer, so worksheet
+validation did not run. The updated request therefore remains unqualified
+live. The estimated charge at published rates is $0.0016332; four reservations
+totaling $0.96 remain in place. The API counts reasoning against the completion
+limit. For any separately authorized test, 4,096 completion tokens would
+still round up to a $0.32 reservation at the same rates and input ceiling.
 
 That smoke would not qualify a production processor. Real worksheet traffic
 remains blocked until the exact EU route passes a separate review of processing
