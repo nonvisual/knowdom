@@ -14,6 +14,7 @@ from app.services.llm.provider import (
     TransientProviderError,
 )
 from app.services.llm.schemas import VisionExtraction
+from app.services.llm.worksheet_rows import Transcription
 
 _MAX_IMAGE_BYTES = 20_000_000
 _MAX_SCOPE_BYTES = 4096
@@ -59,6 +60,7 @@ def vision_body(
     page: SanitizedPage, scope: ExtractionScope, *,
     model: str, repair: bool, service_tier: Literal["default"] | None = None,
     prompt_schema: type[VisionExtraction] | None = None,
+    transcription_instructions: str | None = None,
 ) -> bytes:
     if page.media_type not in _MEDIA_TYPES or not 0 < len(page.content) <= _MAX_IMAGE_BYTES:
         raise ProviderUnavailable("Unsupported sanitized worksheet image.")
@@ -71,6 +73,11 @@ def vision_body(
         raise ProviderUnavailable("Worksheet extraction scope is too large.")
     instructions = _INSTRUCTIONS
     schema = _EXTRACTION_SCHEMA
+    max_tokens = VISION_MAX_COMPLETION_TOKENS
+    if transcription_instructions is not None:
+        instructions = transcription_instructions
+        schema = Transcription.model_json_schema()
+        max_tokens = 4096
     if prompt_schema is not None:
         schema = prompt_schema.model_json_schema()
         instructions += (
@@ -87,7 +94,7 @@ def vision_body(
         "model": model,
         "store": False,
         "n": 1,
-        "max_completion_tokens": VISION_MAX_COMPLETION_TOKENS,
+        "max_completion_tokens": max_tokens,
         **({"service_tier": service_tier} if service_tier is not None else {}),
         "response_format": {
             "type": "json_schema",
@@ -106,6 +113,7 @@ def vision_body(
 def post_vision(
     connection: HTTPSConnection, path: str, body: bytes, headers: dict[str, str], *,
     provider: str, diagnose: bool = False,
+    max_content_bytes: int = MAX_RESPONSE_BYTES,
 ) -> bytes:
     try:
         connection.request("POST", path, body, headers)
@@ -125,7 +133,7 @@ def post_vision(
     except (OSError, HTTPException):
         pass
     else:
-        return _normalize(raw, diagnose=diagnose)
+        return _normalize(raw, diagnose=diagnose, max_content_bytes=max_content_bytes)
     finally:
         connection.close()
     raise TransientProviderError(f"{provider} vision transport failed.")
@@ -137,7 +145,7 @@ def _invalid_completion(reason: str, *, diagnose: bool) -> bytes:
     return b""
 
 
-def _normalize(raw: bytes, *, diagnose: bool) -> bytes:
+def _normalize(raw: bytes, *, diagnose: bool, max_content_bytes: int = MAX_RESPONSE_BYTES) -> bytes:
     try:
         completion = _Completion.model_validate_json(raw)
     except ValidationError as error:
@@ -155,6 +163,6 @@ def _normalize(raw: bytes, *, diagnose: bool) -> bytes:
         content = choice.message.content.encode("utf-8")
     except ValueError:
         return _invalid_completion("invalid Chat Completions choice or content", diagnose=diagnose)
-    if len(content) > MAX_RESPONSE_BYTES:
+    if len(content) > max_content_bytes:
         return _invalid_completion("completion content exceeded its size limit", diagnose=diagnose)
     return content

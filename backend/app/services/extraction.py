@@ -21,7 +21,7 @@ def extract_worksheet(
 
 def synthetic_worker_provider() -> ModelProvider | None:
     selected = os.environ.get("KNOWDOM_VISION_PROVIDER")
-    if selected in ("fake", "ollama"):
+    if selected in ("fake", "local", "ollama", "remote"):
         return configured_model_provider(selected, os.environ)
     return None
 
