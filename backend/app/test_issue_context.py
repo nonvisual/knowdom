@@ -38,7 +38,8 @@ if comments:
     print(json.dumps(pages))
 else:
     issue = json.loads((Path(__file__).parent / "issues.json").read_text())[number]
-    if mode in {"list-body", "scoped-body", "parser-body", "comment-boundaries", "html-body", "html-wrapping"}:
+    if mode in {"list-body", "scoped-body", "parser-body", "comment-boundaries", "html-body", "html-wrapping",
+                "html-across-blocks"}:
         issue["body"] = (Path(__file__).parent / (mode + ".md")).read_text()
     if mode == "invalid-identity":
         issue["html_url"] = "https://example.test/other/152"
@@ -353,6 +354,24 @@ def test_context_warns_for_wrapped_raw_html_at_exact_source_ranges(gh_fixture: P
         "- Unclassified raw HTML at issue body lines 63–64: possibly missed acceptance criteria or proof.",
         "- Unclassified raw HTML at issue body line 66: possibly missed acceptance criteria or proof.",
         "- Unclassified raw HTML at issue body lines 68–69: possibly missed acceptance criteria or proof.",
+    }
+
+
+def test_context_tracks_html_across_blocks_and_consecutive_comments(gh_fixture: Path) -> None:
+    result = invoke(gh_fixture, 9158, mode="html-across-blocks")
+    assert result.returncode == 0, result.stderr
+    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
+    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
+    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
+              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
+    assert "\n".join(content for _, content in blocks) == (FIXTURE / "html-across-blocks.md").read_text()
+    gaps = result.stdout.split("## Gaps and freshness\n\n")[1].splitlines()
+    assert {line for line in gaps if "Unclassified raw HTML" in line} == {
+        "- Unclassified raw HTML at issue body lines 3–7: possibly missed acceptance criteria or proof.",
+        "- Unclassified raw HTML at issue body lines 9–10: possibly missed acceptance criteria or proof.",
+        "- Unclassified raw HTML at issue body lines 18–22: possibly missed acceptance criteria or proof.",
+        "- Unclassified raw HTML at issue body lines 28–32: possibly missed acceptance criteria.",
+        "- Unclassified raw HTML at issue body lines 42–43: possibly missed proof.",
     }
 
 
