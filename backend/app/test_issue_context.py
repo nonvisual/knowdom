@@ -38,7 +38,7 @@ if comments:
     print(json.dumps(pages))
 else:
     issue = json.loads((Path(__file__).parent / "issues.json").read_text())[number]
-    if mode in {"list-body", "scoped-body", "parser-body"}:
+    if mode in {"list-body", "scoped-body", "parser-body", "comment-boundaries"}:
         issue["body"] = (Path(__file__).parent / (mode + ".md")).read_text()
     if mode == "invalid-identity":
         issue["html_url"] = "https://example.test/other/152"
@@ -241,6 +241,49 @@ def test_context_uses_markdown_structure_for_comments_and_lazy_quotes(gh_fixture
             "Ordered quoted example", "Lazily continued nested quote",
             "hidden heading in the inline HTML comment", "Do not promote the template example",
             "A sibling stays outside local proof",
+        ),
+    }
+    wrong = {
+        fragment: [label for label, content in blocks if fragment in content]
+        for expected_label, fragments in expected.items() for fragment in fragments
+        if [label for label, content in blocks if fragment in content] != [expected_label]
+    }
+    assert wrong == {}
+
+
+def test_context_bounds_template_comments_and_retains_visible_suffixes(gh_fixture: Path) -> None:
+    result = invoke(gh_fixture, 9158, mode="comment-boundaries")
+    assert result.returncode == 0, result.stderr
+    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
+    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
+    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
+              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
+    assert "\n".join(content for _, content in blocks) == (FIXTURE / "comment-boundaries.md").read_text()
+    expected = {
+        "Acceptance criteria / checklist": (
+            "Ship the required fix.", "Do not delete the original.", "Keep the recorded result.",
+            "Keep the requirement before indented code.", "Keep this ordinary list requirement.",
+            "This ordinary list suffix is visible.", "Keep the blank-separated task.",
+            "This blank-separated suffix is visible.", "A visible requirement before a genuine inline",
+            "Keep this visible suffix in the parent task.", "Keep the sibling after the template.",
+            "Resume the parent task.", "Keep the inline multiline suffix too.",
+            "Keep the unrelated adjacent task.", "Keep the adjacent task suffix too.",
+            "Keep the unrelated blank-separated nested task.", "Keep its closing-marker example.",
+            "Keep the requirement after the nested quote.",
+            "Keep the differently worded comment suffix.", "Keep this qualifier in criteria, not proof.",
+        ),
+        "Requested verification / proof": (
+            "Run the smoke proof.", "Record the proof result.", "This proof before quoted code is visible.",
+            "Proof remains visible after the quote.",
+            "Keep the separate proof paragraph.",
+        ),
+        "Other issue text": (
+            "The token <!-- is literal here.", "```text\n-->\n```", "Hidden multiline criteria note.",
+            "Hidden-only criterion.", "Second hidden-only criterion.", "Hidden multiline proof note.",
+            "Hidden-only proof note.", "Quoted example closer.", "Indented example closer.",
+            "Hidden adjacent template task.", "and a hidden continuation.",
+            "The nested quote stays an example.",
+            "Hidden task under a differently worded comment.",
         ),
     }
     wrong = {

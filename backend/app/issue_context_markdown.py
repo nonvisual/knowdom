@@ -1,7 +1,6 @@
 """Classify source lines from Markdown tokens without rendering issue text."""
 
 import re
-from bisect import bisect_left
 from dataclasses import dataclass, field
 
 from markdown_it import MarkdownIt
@@ -13,7 +12,8 @@ HEADER_KIND = dict.fromkeys(("acceptance criteria", "acceptance", "requirements"
     ("proof", "verification", "required verification", "test plan"), "proof",
 )
 CHECKLIST = re.compile(r"^\[[ xX]\](?:\s|$)")
-EXAMPLES = {"blockquote", "code_block", "fence", "html_block"}
+CHECKLIST_COMMENT_INTRO = re.compile(r"<!--[^\n]*:\s*$")
+EXAMPLES = {"blockquote", "code_block", "fence"}
 LISTS = {"bullet_list", "ordered_list"}
 
 
@@ -45,51 +45,98 @@ def is_checklist_item(item: SyntaxTreeNode, start: int) -> bool:
                 and CHECKLIST.match(first.children[0].content))
 
 
+def adjacent_template_task(sibling: SyntaxTreeNode, start: int) -> str:
+    if sibling.type not in LISTS or not sibling.children:
+        return ""
+    item = sibling.children[0]
+    if not is_checklist_item(item, start):
+        return ""
+    paragraph = item.children[0]
+    text = paragraph.children[0].content
+    _, newline, closing = text.rpartition("\n")
+    return text if newline and closing.lstrip().startswith("-->") else ""
+
+
 @dataclass
 class SectionLabels:
     parser: MarkdownIt
     lines: list[str]
     labels: list[str]
-    closers: list[int]
     hidden: set[int] = field(default_factory=set)
 
-    def inline_comments(self, inline: Token, start: int, end: int, limit: int) -> None:
+    def visible_inline(self, text: str) -> bool:
+        if not text.strip():
+            return False
+        return any(token.type in {"text", "text_special", "code_inline", "image"} and token.content.strip()
+                   for token in self.parser.parseInline(text)[0].children or [])
+
+    def adjacent_comment_tail(self, inline: Token, start: int, siblings: list[SyntaxTreeNode]) -> str:
+        if not siblings or not any(token.type == "text" and "<!--" in token.content
+                                   for token in inline.children or []):
+            return ""
+        sibling = siblings[0]
+        if CHECKLIST_COMMENT_INTRO.search(inline.content):
+            if task := adjacent_template_task(sibling, start):
+                return task
+        mapped = sibling.map
+        if sibling.type == "heading" and mapped and mapped[0] == start and len(siblings) == 2:
+            closing = siblings[1]
+            close_line = mapped[1]
+            if (closing.type == "paragraph" and closing.map and closing.map[0] == close_line
+                    and self.lines[close_line].lstrip().startswith("-->")):
+                return "\n".join(self.lines[start:close_line + 1])
+        return ""
+
+    def inline_comments(self, inline: Token, start: int, tail: str) -> None:
         text = inline.content
         children = inline.children or []
         if "<!--" not in text:
             return
-        # A GitHub template comment can cross a block-looking line (e.g. a checklist).
-        # Retry the inline rule through the next closer in this container, not through an unclosed tail.
-        close = bisect_left(self.closers, end)
-        if (close < len(self.closers) and self.closers[close] < limit
-                and any(node.type == "text" and "<!--" in node.content for node in children)):
-            text = "\n".join([text, *self.lines[end:self.closers[close] + 1]])
+        # A template can interrupt the block parse. Retry only across the mapped adjacent block and closer.
+        if tail:
+            text = f"{text}\n{tail}"
             children = self.parser.parseInline(text)[0].children or []
         for token in children:
             offset = token.meta.get("comment_start")
-            if not isinstance(offset, int) or offset >= len(inline.content) or "\n" not in token.content:
+            if not isinstance(offset, int) or offset >= len(inline.content):
                 continue
             first = start + text.count("\n", 0, offset)
             last = first + token.content.count("\n")
             stop = offset + len(token.content)
-            if text[stop:].partition("\n")[0].strip():
-                last -= 1
-            self.hidden.update(range(first + 1, last + 1))
+            prefix = text[text.rfind("\n", 0, offset) + 1:offset]
+            suffix = text[stop:].partition("\n")[0]
+            if first == last:
+                if not self.visible_inline(prefix + suffix):
+                    self.hidden.add(first)
+            else:
+                hidden_start = first + int(self.visible_inline(prefix))
+                hidden_end = last + 1 - int(self.visible_inline(suffix))
+                self.hidden.update(range(hidden_start, hidden_end))
 
-    def walk(self, container: SyntaxTreeNode, inherited: str, limit: int) -> None:
+    def comment_block(self, node: SyntaxTreeNode, start: int, current: str) -> None:
+        if node.content.lstrip().startswith("<!--"):
+            before, delimiter, after = node.content.partition("-->")
+            if delimiter and self.visible_inline(after.partition("\n")[0]):
+                self.labels[start + before.count("\n")] = current
+
+    def walk(self, container: SyntaxTreeNode, inherited: str) -> None:
         headings: list[tuple[int, str]] = []
         current = inherited
         scope_map = None if container.is_root else container.map
         cursor = scope_map[0] if scope_map else 0
-        for node in container.children:
+        children = container.children
+        for i, node in enumerate(children):
             if not node.map:
                 continue
             start, end = node.map
-            for i in range(cursor, start):
-                if not self.lines[i].strip():
-                    self.labels[i] = current
+            for gap in range(cursor, start):
+                if not self.lines[gap].strip():
+                    self.labels[gap] = current
             cursor = end
             if node.type in EXAMPLES:
+                continue
+            if node.type == "html_block":
+                self.comment_block(node, start, current)
                 continue
             if node.type in LISTS:
                 for item in node.children:
@@ -98,12 +145,15 @@ class SectionLabels:
                     kind = current
                     if kind == "other" and item.map[0] not in self.hidden and is_checklist_item(item, item.map[0]):
                         kind = "criteria"
-                    self.walk(item, kind, item.map[1])
+                    self.walk(item, kind)
                 continue
             if node.type in {"paragraph", "heading"} and start not in self.hidden:
                 inline = node.children[0].token
                 if inline:
-                    self.inline_comments(inline, start, end, limit)
+                    tail = ""
+                    if node.type == "paragraph" and not container.is_root:
+                        tail = self.adjacent_comment_tail(inline, end, children[i + 1:i + 3])
+                    self.inline_comments(inline, start, tail)
                     name = heading_name(inline.children or [])
                     if node.type == "heading" or name in HEADER_KIND:
                         depth = int(node.tag[1:]) if node.type == "heading" else 2
@@ -120,9 +170,8 @@ def sections(text: str) -> list[tuple[str, list[str]]]:
     lines = text.split("\n")
     source = text.replace("\r\n", "\n").replace("\r", " ")
     tree = SyntaxTreeNode(parser.parse(source))
-    labels = SectionLabels(parser, source.split("\n"), ["other"] * len(lines),
-                           [i for i, line in enumerate(lines) if "-->" in line])
-    labels.walk(tree, "other", len(lines))
+    labels = SectionLabels(parser, source.split("\n"), ["other"] * len(lines))
+    labels.walk(tree, "other")
     result: list[tuple[str, list[str]]] = []
     for i, (line, label) in enumerate(zip(lines, labels.labels, strict=True)):
         kind = "other" if i in labels.hidden else label
