@@ -112,9 +112,13 @@ used the same request and returned HTTP 200 with `finish_reason: length`,
 2,275 prompt tokens, 1,024 completion tokens, and zero characters of answer
 content. It reached the completion limit before producing worksheet JSON.
 The first reply was not retained, so this does not establish its exact result.
-Both $0.16 reservations remain in place. Before any further live test, verify
-whether this model supports disabling or reducing reasoning on this route, or
-approve a higher completion limit with a recalculated cost bound.
+Both $0.16 reservations remain in place.
+
+The maintainer selected [Nemotron 3.5 Super VL](decisions/DEC-I173-nebius-nemotron-candidate.md)
+as the next candidate. Its conservative $0.32 reservation would bring the
+total to $0.64 under the existing accounting. The local configuration can
+select it, but the live route stays disabled until that amount fits within
+an approved cap.
 
 That smoke would not qualify a production processor. Real worksheet traffic
 remains blocked until the exact EU route passes a separate review of processing
