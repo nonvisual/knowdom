@@ -3,11 +3,12 @@ from base64 import b64encode
 from http.client import HTTPException, HTTPSConnection
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.services.llm.provider import (
     MAX_RESPONSE_BYTES,
     ExtractionScope,
+    MalformedExtraction,
     ProviderUnavailable,
     SanitizedPage,
     TransientProviderError,
@@ -96,7 +97,8 @@ def vision_body(
 
 
 def post_vision(
-    connection: HTTPSConnection, path: str, body: bytes, headers: dict[str, str], *, provider: str
+    connection: HTTPSConnection, path: str, body: bytes, headers: dict[str, str], *,
+    provider: str, diagnose: bool = False,
 ) -> bytes:
     try:
         connection.request("POST", path, body, headers)
@@ -107,23 +109,45 @@ def post_vision(
             if status != 200:
                 raise ProviderUnavailable(f"{provider} vision rejected the request.")
             if response.getheader("Content-Encoding", "identity") != "identity":
-                return b""
+                return _invalid_completion("unsupported response encoding", diagnose=diagnose)
             raw = response.read(_MAX_HTTP_BODY_BYTES + 1)
-            if len(raw) > _MAX_HTTP_BODY_BYTES or response.length:
-                return b""
+            if len(raw) > _MAX_HTTP_BODY_BYTES:
+                return _invalid_completion("response body exceeded its size limit", diagnose=diagnose)
+            if response.length:
+                return _invalid_completion("response body was incomplete", diagnose=diagnose)
     except (OSError, HTTPException):
         pass
     else:
-        return _normalize(raw)
+        return _normalize(raw, diagnose=diagnose)
     finally:
         connection.close()
     raise TransientProviderError(f"{provider} vision transport failed.")
 
 
-def _normalize(raw: bytes) -> bytes:
+def _invalid_completion(reason: str, *, diagnose: bool) -> bytes:
+    if diagnose:
+        raise MalformedExtraction(f"Hosted vision response rejected: {reason}.") from None
+    return b""
+
+
+def _normalize(raw: bytes, *, diagnose: bool) -> bytes:
     try:
-        (choice,) = _Completion.model_validate_json(raw).choices
+        completion = _Completion.model_validate_json(raw)
+    except ValidationError as error:
+        reason = "invalid Chat Completions envelope"
+        if diagnose:
+            for detail in error.errors(include_url=False, include_context=False):
+                if detail["loc"] == ("choices", 0, "finish_reason") and detail.get("input") == "length":
+                    reason = "completion reached its token limit"
+                    break
+                if detail["loc"] == ("choices", 0, "message", "refusal") and detail["type"] == "none_required":
+                    reason = "model refused the request"
+        return _invalid_completion(reason, diagnose=diagnose)
+    try:
+        (choice,) = completion.choices
         content = choice.message.content.encode("utf-8")
     except ValueError:
-        return b""
-    return content if len(content) <= MAX_RESPONSE_BYTES else b""
+        return _invalid_completion("invalid Chat Completions choice or content", diagnose=diagnose)
+    if len(content) > MAX_RESPONSE_BYTES:
+        return _invalid_completion("completion content exceeded its size limit", diagnose=diagnose)
+    return content

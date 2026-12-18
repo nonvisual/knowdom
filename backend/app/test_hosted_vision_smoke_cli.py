@@ -70,11 +70,11 @@ def isolate_spend_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path
     return tmp_path / smoke_spend._STATE_DIR
 
 
-def _completion(content: str = _GOLDEN, *, refusal: str | None = None) -> bytes:
+def _completion(content: str = _GOLDEN, *, refusal: str | None = None, finish_reason: str = "stop") -> bytes:
     return json.dumps({
         "object": "chat.completion",
         "choices": [{
-            "index": 0, "finish_reason": "stop",
+            "index": 0, "finish_reason": finish_reason,
             "message": {"role": "assistant", "content": content, "refusal": refusal},
         }],
     }).encode()
@@ -350,14 +350,16 @@ def test_f027_smoke_route_is_not_in_application_provider_factory(reviewed: None,
     transport.assert_not_called()
 
 
-@pytest.mark.parametrize("raw", [
-    _PRIVATE.encode(),
-    _completion(refusal=_PRIVATE),
-    _completion(_GOLDEN.replace('"A4"', '"Z999"')),
+@pytest.mark.parametrize(("raw", "diagnostic"), [
+    (_PRIVATE.encode(), "Hosted vision response rejected: invalid Chat Completions envelope."),
+    (_completion(refusal=_PRIVATE), "Hosted vision response rejected: model refused the request."),
+    (_completion(_PRIVATE, finish_reason="length"), "Hosted vision response rejected: completion reached its token limit."),
+    (_completion(finish_reason=_PRIVATE), "Hosted vision response rejected: invalid Chat Completions envelope."),
+    (_completion(_GOLDEN.replace('"A4"', '"Z999"')), "Vision provider returned an invalid extraction."),
 ])
 def test_f027_smoke_malformed_or_refused_response_spends_once_and_is_redacted(
     reviewed: None, transport: MagicMock, capsys: pytest.CaptureFixture[str],
-    caplog: pytest.LogCaptureFixture, raw: bytes,
+    caplog: pytest.LogCaptureFixture, raw: bytes, diagnostic: str,
 ) -> None:
     caplog.set_level(logging.DEBUG)
     _response(transport).read.return_value = raw
@@ -365,7 +367,7 @@ def test_f027_smoke_malformed_or_refused_response_spends_once_and_is_redacted(
     transport.assert_called_once()
     output = capsys.readouterr()
     assert output.out == ""
-    assert output.err == "knowdom smoke-hosted-vision: Vision provider returned an invalid extraction.\n"
+    assert output.err == f"knowdom smoke-hosted-vision: {diagnostic}\n"
     assert caplog.text == ""
     assert main() == 1
     transport.assert_called_once()

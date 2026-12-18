@@ -124,6 +124,6 @@ class HostedSmokeVisionAdapter:
             return post_vision(connection, self._path, body, {
                 "Authorization": f"Bearer {self._key.get_secret_value()}",
                 "Content-Type": "application/json",
-            }, provider="Hosted")
+            }, provider="Hosted", diagnose=True)
         except OSError:
             raise TransientProviderError("Hosted vision transport failed.") from None
