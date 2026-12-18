@@ -74,7 +74,7 @@ Engineering (weekly):
 | --- | --- |
 | Auto-merge rate | ~70% of PRs Tier 1 |
 | Revert rate | < 2% of merged PRs |
-| `knowdom check` duration | < 30s |
+| `knowdom check` duration | Aim for < 30s; the [enforced gate](05-verification-charter.md#fast-local-loop) is < 40s |
 | LLM cost per active kid per month | <= EUR 0.30 (ADR-008 instrumentation); alert at EUR 1 = premium fallback engaged |
 
 ## Pilot plan

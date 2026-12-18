@@ -2,6 +2,8 @@
 
 [Issue #23](https://github.com/nonvisual/knowdom/issues/23) · Infrastructure · Tier 3
 
+The original timing limit below was superseded by [DEC-I168](../decisions/DEC-I168-fast-check-budget.md).
+
 1. Run bounded Hypothesis and fast-check profiles in `knowdom check`. Print one
    replay seed and pass it to both runners. Exercise generated data with an
    injected UTC clock and seeded random generator in a smoke test. Use pytest's

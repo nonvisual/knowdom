@@ -12,7 +12,7 @@ volume; verification produces trust.
 | Layer | What | In this repo |
 | --- | --- | --- |
 | Base — deterministic | Strict types, lint-as-law, boundary enforcement, banned footguns, small boring files | mypy strict + ruff + import-linter + custom AST checks; tsc strict + ESLint + eslint-plugin-boundaries; CI file-size and key-parity checks |
-| Middle — behavioral | Fast unit + property-based tests; schema validation at every boundary; runtime verification with artifacts | Hypothesis (backend), fast-check (frontend), Pydantic/zod contracts, `knowdom check` < 30s, Playwright/CDP golden flows, dispute + injection corpora |
+| Middle — behavioral | Fast unit + property-based tests; schema validation at every boundary; runtime verification with artifacts | Hypothesis (backend), fast-check (frontend), Pydantic/zod contracts, `knowdom check` < 40s, Playwright/CDP golden flows, dispute + injection corpora |
 | Upper — formal | Model checking where state machines are real | TLA+ specs (ArtifactPipeline, EconomyLedger) + TLC in CI |
 | Top — prose | Judgment calls only | AGENTS.md (kept minimal, points at checks) |
 
@@ -58,8 +58,8 @@ ritual; AGENTS.md prime directive).
 ### Fast local loop
 
 `knowdom check` = typecheck + lint + boundaries + unit + PBT (fast profile). Target:
-**under 30 seconds wall-clock** on a laptop; CI measures and publishes the duration; a
-regression past 30s is a bug against this charter. Slow suites (full Playwright, TLC
+**[under 40 seconds wall-clock](decisions/DEC-I168-fast-check-budget.md)** locally
+and in CI. CI publishes the duration. Slow suites (full Playwright, TLC
 deep runs, coverage) are separate CI jobs, never the local gate.
 
 The required CI **Tests** check collects the results of the non-browser job and
@@ -207,7 +207,7 @@ Reviewing a PR means reviewing evidence, not prose:
 - [ ] Independent Tests job logs show the expected suites executed; review explains
       any missing or skipped coverage.
 - [ ] Applicable boundary fixtures and sibling failure paths map to executed regressions.
-- [ ] `knowdom check` duration < 30s, green
+- [ ] `knowdom check` duration < 40s, green
 - [ ] UI: PR description shows screenshots of the changed feature and links the
       independent Playwright recording, with flow ID, tested SHA, and outcome
 - [ ] State: statechart section link; TLC output if `specs/` changed

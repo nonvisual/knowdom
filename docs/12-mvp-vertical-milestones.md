@@ -106,7 +106,8 @@ was correct; that confirmed topic drives review rather than generic placement.
   through the same provider port; without this proof the M1 provider gate
   remains blocked, even if the local fake-provider flow passes. Never use
   real family photos to satisfy this smoke test.
-  Run `knowdom check` (<30s), `knowdom verify-exercise --suite all`,
+  Run `knowdom check` under the [current fast-check limit](05-verification-charter.md#fast-local-loop),
+  `knowdom verify-exercise --suite all`,
   `knowdom tlc` (ArtifactPipeline +
   EconomyLedger), and an automated photo -> receipt -> targeted practice ->
   linked result browser flow with its required recording. Assert exactly
