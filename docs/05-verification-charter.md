@@ -18,7 +18,7 @@ volume; verification produces trust.
 
 ## Step 1 — Make the codebase boring and self-documenting
 
-- One pattern per concern (AGENTS.md Style): server state = typed client + TanStack
+- One pattern per concern: server state = typed client + TanStack
   Query; session state = XState; forms = shared form module; backend = routers ->
   services -> repositories. Agents copy patterns; we keep exactly one of each.
 - Files: soft limit ~300 lines, CI hard-fail at 500. No tangled 1,500-line modules.
@@ -26,6 +26,18 @@ volume; verification produces trust.
   agent reads the contract with the code.
 - No legacy workarounds accumulate: a workaround that survives its sprint becomes a
   refactor task or it becomes the pattern agents copy.
+
+### Implementation conventions
+
+- Use English for identifiers, docs and commit messages. Use conventional commits
+  (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), without emojis, and
+  reference the issue in the subject or body.
+- Use `uv` for Python, never `pip`. Use strict types throughout.
+- Put justifications in the commit, test or docs, not inline comments; TODOs require
+  an issue reference.
+- Follow [frontend instructions](../frontend/AGENTS.md) for frontend state ownership and
+  verification. New frontend patterns require a Tier 3 docs change first.
+- New dependencies require a Tier 3 PR; state the alternative rejected.
 
 ## Step 2 — Every rule that can be a gate, is a gate
 
@@ -53,6 +65,8 @@ Static gates (all blocking, all with instructive error messages that name the fi
 When a new correction happens twice, it becomes a row in this table (the correction
 ritual; AGENTS.md prime directive).
 
+Inject seeded `random.Random` in core and generation; no unseeded randomness.
+
 ## Step 3 — Behavioral verification, fast and honest
 
 ### Fast local loop
@@ -65,6 +79,12 @@ deep runs, coverage) are separate CI jobs, never the local gate.
 The required CI **Tests** check collects the results of the non-browser job and
 three parallel Playwright jobs. These suites still run if lint or audit fails
 (DEC-011). The fast check still runs the fast test profile locally.
+
+Start with scoped searches and excerpts (paths, test IDs, or line ranges), not
+whole files or logs. Local `check` and `e2e` default to summary output; use the
+printed log path for drilldown or `--output full` for live transcripts. For CI
+review-package inspection, start with the
+[summary command](18-review-controller.md#export-evidence-for-a-manual-review).
 
 ### Property-based testing catalog
 

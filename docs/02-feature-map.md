@@ -5,13 +5,17 @@ vocabulary for agents, tests, routes, commits, and runtime verification — the 
 as a site map of user flows: nobody says "the thingy in the left sidebar", everybody says
 F-013 ExerciseRunner.
 
+Use the [repository index](repository-index.md) to find relevant design, decisions,
+code and tests by feature ID or subsystem.
+
 Rules:
 
 - IDs are stable and never reused. Features get removed by marking them `Removed`, not
   by deleting rows.
 - Adding or changing a feature is a PR against this file *first*; code follows the map,
   never the reverse.
-- Frontend feature folders are named `src/features/<kebab-name>/`, E2E golden flows are
+- Reference feature IDs in routes and test names. Frontend feature folders are named
+  `src/features/<kebab-name>/`, E2E golden flows are
   named `--flow <F-ID>`, commits reference the ID (`feat(F-013): ...`).
 
 Legend: **MVP** = in v1 scope; **Stub** = present in v1 as a flagged placeholder with no

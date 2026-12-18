@@ -9,6 +9,8 @@ from urllib.parse import unquote
 import pytest
 
 from app import cli, issue_context
+from app.issue_context_index import INDEX, NO_LEAD, index_target, parse_index
+from app.issue_context_repo import anchor
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "backend/fixtures/issue_context"
@@ -220,7 +222,7 @@ def test_context_tooling_has_visible_gaps(gh_fixture: Path) -> None:
     assert "Feature IDs in title/body: none" in result.stdout
     assert "Do not mutate issue text." in result.stdout
     assert "No feature IDs here." in result.stdout
-    assert "No feature-linked design" in result.stdout
+    assert "No feature-linked design" in result.stdout or "Issue briefing index entry" in result.stdout
     assert "No requested verification / proof" in result.stdout
     assert {"backend/app/cli.py", "backend/app/issue_context.py", "backend/app/issue_context_repo.py",
             "backend/app/test_issue_context.py"} <= references(result.stdout, ROOT)
@@ -301,3 +303,75 @@ match args.command:
     invalid = invoke(gh_fixture, 158, cwd)
     assert invalid.returncode == 1 and not invalid.stdout
     assert "Git rev-parse failed" in invalid.stderr
+
+
+def test_context_uses_committed_index_with_fallback(gh_fixture: Path, tmp_path: Path) -> None:
+    cwd = tmp_path / "checkout"
+    docs = cwd / "docs"
+    docs.mkdir(parents=True)
+    git(cwd, "init")
+    git(cwd, "config", "user.name", "Fixture")
+    git(cwd, "config", "user.email", "fixture@example.test")
+    (docs / "02-feature-map.md").write_text("| F-002 | Fixture | MVP |\n")
+    (docs / "guide.md").write_text("# Guide\n\n## Current heading\n\nDetails.\n")
+    index = cwd / INDEX
+    index.write_text(
+        "| F-002 | — | [Old](guide.md#old-heading) | — | [Invalid](https://example.test/) | — |\n"
+        "| F-012 | — | [Current](guide.md#current-heading) | — | — | — |\n"
+        "| F-999 | — | [Comment only](guide.md) | — | — | — |\n"
+        "| Fixture tooling | `knowdom context` | [Current](guide.md#current-heading) | — | — | — |\n"
+        "| F-021 | — | — |\n"
+    )
+    comments = gh_fixture / "comments.json"
+    data = json.loads(comments.read_text())
+    data[1][0]["body"] += "\nRelated candidate: F-999."
+    comments.write_text(json.dumps(data))
+    git(cwd, "add", ".")
+    git(cwd, "commit", "-m", "committed index fixture")
+    comparison = invoke(gh_fixture, COMPARISON, cwd)
+    assert comparison.returncode == 0, comparison.stderr
+    assert references(comparison.stdout, cwd) == {INDEX, "docs/guide.md", "docs/02-feature-map.md"}
+    for text in (
+        f"{INDEX}?plain=1#L2)", "docs/guide.md?plain=1#L3-L5)", "in comments: F-999.",
+        "F-999 index entry", "F-002 feature map", "Missing or stale indexed design",
+        "Malformed code link for F-002", "Malformed repository index row for F-021",
+        "No repository index entry for F-013", "No tests mapped in the repository index for F-002",
+    ):
+        assert text in comparison.stdout
+    assert "Fixture tooling index entry" not in comparison.stdout
+    subsystem = invoke(gh_fixture, 158, cwd)
+    assert subsystem.returncode == 0 and "Fixture tooling index entry" in subsystem.stdout
+    assert "No feature-linked design" not in subsystem.stdout
+    assert references(subsystem.stdout, cwd) == {INDEX, "docs/guide.md"}
+    no_match = invoke(gh_fixture, 9158, cwd)
+    assert no_match.returncode == 0 and "No feature-linked design" in no_match.stdout
+    assert "index entry]" not in no_match.stdout
+
+    index.write_text(index.read_text().replace("Comment only", "Committed replacement"))
+    git(cwd, "add", INDEX)
+    assert invoke(gh_fixture, COMPARISON, cwd).stdout == comparison.stdout
+    git(cwd, "commit", "-m", "update the committed index")
+    after = invoke(gh_fixture, COMPARISON, cwd)
+    assert "Committed replacement" in after.stdout and "Comment only" not in after.stdout
+    assert snapshot(after.stdout) == snapshot(comparison.stdout)
+    assert references(after.stdout, cwd) == {INDEX, "docs/guide.md", "docs/02-feature-map.md"}
+
+
+def test_repository_index_covers_feature_map_and_points_to_files_and_headings() -> None:
+    gaps: list[str] = []
+    rows = parse_index((ROOT / INDEX).read_text().splitlines(), gaps)
+    assert not gaps
+    features = set(re.findall(r"^\| (F-\d{3}) \|", (ROOT / "docs/02-feature-map.md").read_text(), re.M))
+    assert {key for key in rows if re.fullmatch(r"F-\d{3}", key)} == features
+    for row in rows.values():
+        for cell in row.cells:
+            if cell == NO_LEAD:
+                continue
+            for token in cell.split(" · "):
+                target = index_target(token)
+                assert target, (row.key, token)
+                _, path, fragment = target
+                assert (ROOT / path).is_file(), (row.key, path)
+                if fragment:
+                    headings = re.findall(r"^#{1,6} (.+)$", (ROOT / path).read_text(), re.M)
+                    assert fragment in {anchor(title) for title in headings}, (row.key, token)

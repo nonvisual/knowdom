@@ -7,6 +7,15 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from urllib.parse import quote, unquote
 
+from app.issue_context_index import (
+    COLUMNS,
+    INDEX,
+    NO_LEAD,
+    IndexRow,
+    index_target,
+    parse_index,
+)
+
 REPO = "nonvisual/knowdom"
 WEB = f"https://github.com/{REPO}"
 FEATURE_MAP = "docs/02-feature-map.md"
@@ -283,6 +292,32 @@ def command_leads(revision: Revision, command: str, gaps: list[str]) -> list[str
     return results
 
 
+def indexed_leads(revision: Revision, row: IndexRow, results: list[str], gaps: list[str]) -> set[str]:
+    covered = set()
+    results.append(f"- [{row.key} index entry]({revision.link(INDEX, row.line)})")
+    for label, cell in zip(COLUMNS, row.cells, strict=True):
+        if cell == NO_LEAD:
+            gaps.append(f"No {label} mapped in the repository index for {row.key}.")
+            covered.add(label)
+            continue
+        links = []
+        for token in cell.split(" · "):
+            target = index_target(token)
+            if target is None:
+                gaps.append(f"Malformed {label} link for {row.key} at {INDEX}:{row.line}.")
+                continue
+            name, path, fragment = target
+            if ref := design_ref(revision, path, fragment):
+                links.append(f"[{name}]({ref})")
+            else:
+                gaps.append(f"Missing or stale indexed {label} for {row.key} at HEAD: "
+                            f"{path}{'#' + fragment if fragment else ''}.")
+        if links:
+            results.append(f"  {row.key} {label}: " + " · ".join(links))
+            covered.add(label)
+    return covered
+
+
 def repository_leads(
     revision: Revision, number: int, texts: tuple[str, ...], features: set[str], gaps: list[str],
 ) -> list[str]:
@@ -302,12 +337,28 @@ def repository_leads(
     results = ["## Repository leads (inferred; pinned to HEAD)"]
     if policy:
         results.append("Trust boundaries / sibling regression checklist / required verification: " + " · ".join(policy))
+    if INDEX not in revision.blobs:
+        gaps.append(f"No repository index at HEAD: {INDEX}; using fallback leads.")
+    rows = parse_index(revision.lines(INDEX), gaps)
+    subsystems = [row for row in rows.values() if row.matches(explicit)]
+    for row in subsystems:
+        indexed_leads(revision, row, results, gaps)
     inferred: list[str] = []
     for feature in sorted(features):
+        covered = set()
+        if entry := rows.get(feature):
+            covered = indexed_leads(revision, entry, results, gaps)
+        elif INDEX in revision.blobs:
+            gaps.append(f"No repository index entry for {feature} at HEAD; using fallback leads.")
+        if covered == set(COLUMNS):
+            continue
         design, tokens, descriptions = feature_entries(revision, feature)
-        inferred.extend(descriptions)
-        code, tests = entry_links(revision, feature, tokens)
+        if "decisions" not in covered:
+            inferred.extend(descriptions)
+        code, tests = entry_links(revision, feature, tokens) if not {"code", "tests"} <= covered else ([], [])
         for label, links in (("design / sibling operations", design), ("code", code), ("tests", tests)):
+            if label in covered:
+                continue
             if links:
                 results.append(f"- {feature} {label}: " + " · ".join(links))
             else:
@@ -325,7 +376,7 @@ def repository_leads(
     commands = sorted(set(re.findall(r"\bknowdom ([a-z][a-z0-9-]*)", explicit)))
     for command in commands:
         results.extend(command_leads(revision, command, gaps))
-    if not features:
+    if not (features or subsystems):
         gaps.append("No feature-linked design, sibling, code or test candidates; inspect the issue-linked sources and checklist.")
     decisions = decision_links(revision, number, explicit, "\n".join(inferred), gaps)
     if decisions:
