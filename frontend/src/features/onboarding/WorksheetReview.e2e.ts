@@ -35,9 +35,28 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   await expect(confirm).toHaveCount(0);
   await page.getByRole("button", { name: "Discard and take a new photo" }).click();
 
-  await choose.setInputFiles({ name: "worksheet.png", mimeType: "image/png", buffer: await readFile(worksheet) });
-  await attest.check();
-  await approve.click();
+  const file = { name: "worksheet.png", mimeType: "image/png", buffer: await readFile(worksheet) };
+  const upload = async () => {
+    await choose.setInputFiles(file);
+    await attest.check();
+    const posted = page.waitForResponse((response) =>
+      response.request().method() === "POST" && response.url().endsWith("/documents"));
+    await approve.click();
+    return posted;
+  };
+  const first = await upload();
+  expect(first.status()).toBe(202);
+  const original = await first.json();
+  await expect(confirm).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Discard and take a new photo" }).click();
+
+  const retried = await upload();
+  expect(retried.status()).toBe(202);
+  expect(retried.request().postDataBuffer()).toEqual(first.request().postDataBuffer());
+  expect(retried.request().headers()["idempotency-key"]).not.toBe(first.request().headers()["idempotency-key"]);
+  const replacement = await retried.json();
+  expect(replacement.document_id).not.toBe(original.document_id);
+  expect(replacement.photo_id).not.toBe(original.photo_id);
   await expect(confirm).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("47 + 28 = 65")).toBeVisible();
   const exclude = page.getByLabel("Exclude from practice");
