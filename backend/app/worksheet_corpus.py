@@ -74,19 +74,27 @@ _LITERAL = (
     + _TYPES
 )
 _PRODUCTION = (ollama._INSTRUCTIONS, ollama._VISIBLE_OPERATORS)
+_BALANCED = (
+    "Inventory the printed task sections first. Read columns from top to bottom. "
+    "Stop once every visible task was recorded once; do not pad the list. "
+    "A place-value table is one excluded row per printed task, never an arithmetic exercise. "
+    "For overwritten or crossed-out values that are not clearly legible, return null. "
+    + _PRODUCTION[0]
+)
 _PROMPTS = {
     "baseline": _PRODUCTION,
     "sections": (_SCAN + _PRODUCTION[0], _PRODUCTION[1]),
     "compact": (_COMPACT + _TYPES, _TYPES),
-    "balanced": (
-        "Inventory the printed task sections first. Read columns from top to bottom. "
-        "Stop once every visible task was recorded once; do not pad the list. "
-        "A place-value table is one excluded row per printed task, never an arithmetic exercise. "
-        "For overwritten or crossed-out values that are not clearly legible, return null. "
-        + _PRODUCTION[0],
-        "Read the whole page independently. Do not duplicate rows or fill the array to its limit.",
-    ),
+    "balanced": (_BALANCED, "Read the whole page independently. Do not duplicate rows or fill the array to its limit."),
     "literal": (_LITERAL, "Read independently from the image. Stop at the last printed exercise."),
+    "anchored": (
+        _BALANCED
+        + " Before including an arithmetic row, confirm the operator and both operands are printed on that task. "
+        "Worksheet grid bars, handwriting and digits in a place-value table are not printed operators or operands. "
+        "For a neighbour row, the printed target must be between two answer positions under the matching heading. "
+        "Never use a number copied from handwritten scratch work or from either answer position as a printed target.",
+        "Independently re-read the page. A row is usable only if the printed task and actual handwriting are both visible.",
+    ),
 }
 
 

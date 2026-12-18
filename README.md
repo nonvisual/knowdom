@@ -229,7 +229,7 @@ KNOWDOM_OLLAMA_PORT=11435 uv run --locked python -m app.worksheet_corpus \
   --images "$HOME/Documents/worksheets" \
   --labels "$HOME/Documents/worksheet-eval-v1/labels.json" \
   --output "$HOME/Documents/worksheet-eval-v1/run-01" \
-  --split tune --prompt baseline --prompt balanced --prompt literal
+  --split tune --prompt baseline --prompt balanced --prompt literal --prompt anchored
 ```
 
 Keep photos, labels and reports outside Git. Reports include private worksheet
