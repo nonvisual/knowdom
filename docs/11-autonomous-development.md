@@ -66,9 +66,10 @@ review package. This briefing handoff does not apply to the unattended
 controller and its tool-free evidence reviewer.
 The briefing links to the live issue and comments, quotes identified
 criteria and proof requests, and points to committed sources at local `HEAD`.
-For raw HTML flagged under **Gaps and freshness**, inspect the cited lines
-in the original issue body for requirements or proof requests. The briefing
-preserves the source without rendering the markup.
+Under **Gaps and freshness**, check every unclassified HTML warning against
+the cited lines in the original issue body. Inline markup and HTML blocks
+can contain requirements or proof requests, including text that wraps onto
+later lines. The briefing preserves the source without rendering the markup.
 It does not read unstaged edits or fetch another revision. For an unpublished
 commit, use `git show <sha>:<path>` locally if a pinned GitHub link isn't reachable.
 

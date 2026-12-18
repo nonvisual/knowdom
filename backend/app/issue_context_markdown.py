@@ -1,6 +1,7 @@
 """Classify source lines from Markdown tokens without rendering issue text."""
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
 
 from markdown_it import MarkdownIt
@@ -15,14 +16,40 @@ CHECKLIST = re.compile(r"^\[[ xX]\](?:\s|$)")
 CHECKLIST_COMMENT_INTRO = re.compile(r"<!--[^\n]*:\s*$")
 EXAMPLES = {"blockquote", "code_block", "fence"}
 LISTS = {"bullet_list", "ordered_list"}
+HTML_TAG = re.compile(r"^<(/?)([A-Za-z][A-Za-z0-9:-]*)(?=[\s/>])")
+VOID_TAGS = frozenset("area base br col embed hr img input link meta param source track wbr".split())
 
 
-def locate_comment(state: StateInline, silent: bool) -> bool:
+def locate_html(state: StateInline, silent: bool) -> bool:
     start = state.pos
     matched = html_inline(state, silent)
-    if matched and not silent and state.tokens[-1].content.startswith("<!--"):
-        state.tokens[-1].meta["comment_start"] = start
+    if matched and not silent:
+        state.tokens[-1].meta["html_start"] = start
     return matched
+
+
+def markup_ranges(inline: Token) -> tuple[list[tuple[int, int]], list[int]]:
+    """Return local half-open ranges and opener lines still awaiting a closer."""
+    ranges: list[tuple[int, int]] = []
+    open_tags: dict[str, list[int]] = {}
+    newlines = [i for i, char in enumerate(inline.content) if char == "\n"]
+    for token in inline.children or []:
+        offset = token.meta.get("html_start")
+        if token.type != "html_inline" or not isinstance(offset, int) or token.content.startswith("<!--"):
+            continue
+        start = bisect_right(newlines, offset)
+        end = start + token.content.count("\n") + 1
+        tag = HTML_TAG.match(token.content)
+        if tag:
+            name = tag[2].lower()
+            if tag[1]:
+                if pending := open_tags.get(name):
+                    start = pending.pop()
+            elif name not in VOID_TAGS and not token.content.endswith("/>"):
+                open_tags.setdefault(name, []).append(start)
+                continue
+        ranges.append((start, end))
+    return ranges, [start for pending in open_tags.values() for start in pending]
 
 
 def heading_name(tokens: list[Token]) -> str:
@@ -63,7 +90,7 @@ class SectionLabels:
     lines: list[str]
     labels: list[str]
     hidden: set[int] = field(default_factory=set)
-    gaps: list[str] = field(default_factory=list)
+    html_ranges: list[tuple[int, int, str]] = field(default_factory=list)
 
     def visible_inline(self, text: str) -> bool:
         if not text.strip():
@@ -98,8 +125,9 @@ class SectionLabels:
             text = f"{text}\n{tail}"
             children = self.parser.parseInline(text)[0].children or []
         for token in children:
-            offset = token.meta.get("comment_start")
-            if not isinstance(offset, int) or offset >= len(inline.content):
+            offset = token.meta.get("html_start")
+            if (not token.content.startswith("<!--") or not isinstance(offset, int)
+                    or offset >= len(inline.content)):
                 continue
             first = start + text.count("\n", 0, offset)
             last = first + token.content.count("\n")
@@ -114,19 +142,49 @@ class SectionLabels:
                 hidden_end = last + 1 - int(self.visible_inline(suffix))
                 self.hidden.update(range(hidden_start, hidden_end))
 
-    def html_block(self, node: SyntaxTreeNode, start: int, end: int, current: str) -> None:
-        if node.content.lstrip().startswith("<!--"):
-            before, delimiter, after = node.content.partition("-->")
-            if not delimiter or not self.visible_inline(after.partition("\n")[0]):
-                return
-            start += before.count("\n")
-            if current != "other":
-                self.labels[start] = current
-                return
-            end = start + 1
-        location = f"line {end}" if start + 1 == end else f"lines {start + 1}–{end}"
-        missed = {"criteria": "acceptance criteria", "proof": "proof"}.get(current, "acceptance criteria or proof")
-        self.gaps.append(f"Unclassified raw HTML at issue body {location}: possibly missed {missed}.")
+    def warn_markup(self, inline: Token, start: int, end: int, current: str) -> None:
+        ranges, openers = markup_ranges(inline)
+        self.html_ranges.extend((start + first, start + last, current) for first, last in ranges)
+        self.html_ranges.extend((start + first, end, current) for first in openers)
+
+    def html_block(
+        self, node: SyntaxTreeNode, start: int, end: int, current: str, following: SyntaxTreeNode | None,
+    ) -> None:
+        if not node.content.lstrip().startswith("<!--"):
+            self.html_ranges.append((start, end, current))
+            return
+        before, delimiter, after = node.content.partition("-->")
+        if not delimiter:
+            return
+        suffix = after.partition("\n")[0]
+        start += before.count("\n")
+        inline = self.parser.parseInline(suffix)[0]
+        ranges, openers = markup_ranges(inline)
+        visible = self.visible_inline(suffix)
+        if visible and current != "other":
+            self.labels[start] = current
+        if openers and following and following.type == "paragraph" and following.map and following.map[0] == end:
+            # The block parser ends the comment token at the closer, even if an HTML
+            # opener on that line continues into the immediately adjoining paragraph.
+            inline = self.parser.parseInline("\n".join([suffix, *self.lines[end:following.map[1]]]))[0]
+            self.warn_markup(inline, start, following.map[1], current)
+        elif openers or (ranges and not visible) or (visible and current == "other"):
+            self.html_ranges.append((start, start + 1, current))
+
+    def html_gaps(self) -> list[str]:
+        merged: list[tuple[int, int, str]] = []
+        for start, end, current in sorted(self.html_ranges):
+            if merged and merged[-1][1] > start and merged[-1][2] == current:
+                first, last, _ = merged.pop()
+                merged.append((first, max(last, end), current))
+            else:
+                merged.append((start, end, current))
+        gaps = []
+        for start, end, current in merged:
+            location = f"line {end}" if start + 1 == end else f"lines {start + 1}–{end}"
+            missed = {"criteria": "acceptance criteria", "proof": "proof"}.get(current, "acceptance criteria or proof")
+            gaps.append(f"Unclassified raw HTML at issue body {location}: possibly missed {missed}.")
+        return gaps
 
     def walk(self, container: SyntaxTreeNode, inherited: str) -> None:
         headings: list[tuple[int, str]] = []
@@ -145,7 +203,7 @@ class SectionLabels:
             if node.type in EXAMPLES:
                 continue
             if node.type == "html_block":
-                self.html_block(node, start, end, current)
+                self.html_block(node, start, end, current, children[i + 1] if i + 1 < len(children) else None)
                 continue
             if node.type in LISTS:
                 for item in node.children:
@@ -170,12 +228,14 @@ class SectionLabels:
                         if name in HEADER_KIND:
                             headings.append((depth, HEADER_KIND[name]))
                         current = headings[-1][1] if headings else inherited
+                    if current == "other":
+                        self.warn_markup(inline, start, end, current)
             self.labels[start:end] = [current] * (end - start)
 
 
 def sections(text: str) -> tuple[list[tuple[str, list[str]]], list[str]]:
     parser = MarkdownIt("commonmark")
-    parser.inline.ruler.at("html_inline", locate_comment)
+    parser.inline.ruler.at("html_inline", locate_html)
     lines = text.split("\n")
     source = text.replace("\r\n", "\n").replace("\r", " ")
     tree = SyntaxTreeNode(parser.parse(source))
@@ -187,4 +247,4 @@ def sections(text: str) -> tuple[list[tuple[str, list[str]]], list[str]]:
         if not result or result[-1][0] != kind:
             result.append((kind, []))
         result[-1][1].append(line)
-    return result, labels.gaps
+    return result, labels.html_gaps()
