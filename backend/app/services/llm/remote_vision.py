@@ -27,9 +27,6 @@ class RemoteVisionAdapter:
     def __init__(self, env: Mapping[str, str]) -> None:
         endpoint = env.get("KNOWDOM_REMOTE_VISION_ENDPOINT", "")
         secret_ref = env.get("KNOWDOM_REMOTE_VISION_SECRET_REF", "")
-        if not env.get("KNOWDOM_REMOTE_VISION_EU_EVIDENCE", "").strip():
-            raise ProviderUnavailable("Set the deployment's EU review reference for remote vision.")
-
         model = env.get("KNOWDOM_REMOTE_VISION_MODEL", "")
         key = env.get(secret_ref, "")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", model):
@@ -41,7 +38,7 @@ class RemoteVisionAdapter:
             route = urlsplit(endpoint)
             host = route.hostname
         except ValueError:
-            raise ProviderUnavailable("Invalid reviewed remote vision endpoint.") from None
+            raise ProviderUnavailable("Remote vision requires an HTTPS Chat Completions endpoint.") from None
         if (
             route.scheme != "https"
             or not host
@@ -49,7 +46,7 @@ class RemoteVisionAdapter:
             or not re.fullmatch(r"(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*/chat/completions", route.path)
             or endpoint != f"https://{host}{route.path}"
         ):
-            raise ProviderUnavailable("Invalid reviewed remote vision endpoint.")
+            raise ProviderUnavailable("Remote vision requires an HTTPS Chat Completions endpoint.")
         self._host = host
         self._path = route.path
         self._model = model

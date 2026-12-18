@@ -83,11 +83,9 @@ uv run --locked --env-file .env.vision.local knowdom worker
 For remote inference, set `KNOWDOM_VISION_PROVIDER=remote` and set
 `KNOWDOM_REMOTE_VISION_ENDPOINT`, `KNOWDOM_REMOTE_VISION_MODEL`, and
 `KNOWDOM_REMOTE_VISION_SECRET_REF`. Put the project key in the environment
-variable named by the secret reference. Once the endpoint and project credential
-are reviewed for EU processing, retention and failover, set
-`KNOWDOM_REMOTE_VISION_EU_EVIDENCE` to the operator's review reference. The
-operator verifies the route; the worker cannot determine where an HTTPS
-endpoint processes images. To switch providers, endpoints or models, change
+variable named by the secret reference. The deployment operator verifies the
+route for EU processing, retention and failover; the worker cannot determine
+where an HTTPS endpoint processes images. To switch providers, endpoints or models, change
 the deployment settings and restart the worker. The public Nebius synthetic
 smoke is separate; see the [F-027 runbook](docs/21-hosted-vision-smoke.md).
 

@@ -33,11 +33,10 @@ def test_f027_worker_switches_provider_and_model_by_configuration(
 ) -> None:
     transport = MagicMock()
     monkeypatch.setattr(remote_vision, "HTTPSConnection", transport)
-    monkeypatch.delenv("KNOWDOM_REMOTE_VISION_EU_EVIDENCE", raising=False)
-    with pytest.raises(ProviderUnavailable, match="EU review reference"):
+    monkeypatch.setenv("KNOWDOM_REMOTE_VISION_ENDPOINT", "http://eu.example/v1/chat/completions")
+    with pytest.raises(ProviderUnavailable, match="HTTPS Chat Completions endpoint"):
         configured_model_provider("remote", os.environ)
     transport.assert_not_called()
-    monkeypatch.setenv("KNOWDOM_REMOTE_VISION_EU_EVIDENCE", "mock approval")
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.status = 200
     response.length = 0
