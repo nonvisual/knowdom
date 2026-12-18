@@ -143,6 +143,7 @@ def test_context_points_to_markdown_headings_and_checklists(
 ) -> None:
     result = invoke(gh_fixture, 9158, mode=mode)
     assert result.returncode == 0, result.stderr
+    assert_preserved_body(result.stdout, mode)
     nav = result.stdout.partition("## Markdown navigation\n\n")[2].split("\n\n")[0]
     assert nav.splitlines() == [f"- {label}: body {location}" for label, location in (
         ("Acceptance criteria / checklist", criteria), ("Requested verification / proof", proof),
@@ -151,15 +152,19 @@ def test_context_points_to_markdown_headings_and_checklists(
 
 
 @pytest.mark.parametrize("mode", [
-    "", "list-body", "scoped-body", "parser-body", "comment-boundaries",
+    "scoped-body", "comment-boundaries",
     "html-body", "html-wrapping", "html-across-blocks", "html-review-body",
 ])
 def test_context_preserves_full_issue_body_with_authoritative_notice(gh_fixture: Path, mode: str) -> None:
     result = invoke(gh_fixture, 9158, mode=mode)
     assert result.returncode == 0, result.stderr
-    intro, _, explicit = result.stdout.partition("## Explicit issue text\n\n")
+    assert_preserved_body(result.stdout, mode)
+
+
+def assert_preserved_body(output: str, mode: str) -> None:
+    intro, _, explicit = output.partition("## Explicit issue text\n\n")
     notice = "Check the authoritative original issue for all requirements and proof"
-    assert "**" + notice in intro and result.stdout.count(notice) == 1
+    assert "**" + notice in intro and output.count(notice) == 1
     assert "not approval" in intro
     attributed = explicit.partition("\n\nIssue body: ")[2]
     quoted = attributed.partition("\n\n")[2].split("\n\nComments in snapshot:")[0]
@@ -168,7 +173,7 @@ def test_context_preserves_full_issue_body_with_authoritative_notice(gh_fixture:
     original = ((FIXTURE / f"{mode}.md").read_text() if mode
                 else json.loads((FIXTURE / "issues.json").read_text())["9158"]["body"])
     assert "\n".join(line[4:] for line in lines) == original
-    assert "Unclassified raw HTML" not in result.stdout
+    assert "Unclassified raw HTML" not in output
 
 
 def test_context_tooling_has_visible_gaps(gh_fixture: Path) -> None:
