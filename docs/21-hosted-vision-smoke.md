@@ -147,6 +147,29 @@ reference exactly. The estimated charge is $0.0020121; all five reservations
 totaling $1.28 remain in place. This qualifies Nemotron for this synthetic
 fixture with the tested request settings.
 
+## Live browser proof
+
+The [separately approved browser proof](decisions/DEC-I173-nebius-browser-proof.md)
+ran the existing `F-001-m1` Playwright flow against an isolated local stack.
+The test worker checked the uploaded image against the pinned pixels before
+sending the canonical fixture to Nemotron. The draft matched the reference:
+`47 + 28 = 65`, marked incorrect. The parent confirmed it in the browser,
+then the test submitted answers for all 12 exercises. The parent result showed
+11 of 12 correct and 10 coins; the result survived a stack restart. The
+existing proof also checked the stored attempts, dispute, family isolation
+and erasure.
+
+After verifying that result, the proof sent only the topic and counts to a
+second live Nemotron call and validated its structured response. Nemotron
+selected checking the carry: “After adding the ones, check whether you need
+to carry a ten. Try two short column additions.” This was a separate step in
+the test runner, not a feature in the parent dashboard.
+
+Nebius reported 2,372 input and 2,641 completion tokens for vision, and 129
+input and 435 completion tokens for advice. Estimated combined charge:
+$0.0035187 at published rates. Two $0.32 reservations were added, bringing
+the cumulative reserved total to $1.92 under the $2 cap.
+
 This smoke does not qualify a production processor. Real worksheet traffic
 remains blocked until the exact EU route passes a separate review of processing
 location, retention and failover, the existing image-sanitization requirements
