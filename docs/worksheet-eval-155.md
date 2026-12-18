@@ -70,6 +70,9 @@ omitted a blank neighbour row on a side-by-side page, and rejected the
 number-word-only page instead of returning an explicit exclusion. The latter
 two layouts lost no confirmable work.
 
+The maintainer [accepted the two specified OCR limitations](decisions/DEC-I155-worksheet-coverage-limits.md)
+for the current local model. The exact-layout benchmark remains nonzero.
+
 ## Reproduce locally
 
 Use the [external corpus evaluator](../README.md#real-local-worksheet-extraction-opt-in)
