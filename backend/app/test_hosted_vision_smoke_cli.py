@@ -26,7 +26,7 @@ from app.services.llm.provider import (
     ProviderUnavailable,
     SanitizedPage,
 )
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import SmokeVisionExtraction
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256, matches_fixture_pixels
 
 _COMMAND = "smoke-hosted-vision"
@@ -179,13 +179,19 @@ def test_f027_smoke_proves_the_image_and_schema_contract_and_config_only_cutover
         assert payload["store"] is False
         assert payload["n"] == 1
         assert "service_tier" not in payload
+        schema = SmokeVisionExtraction.model_json_schema()
         assert payload["response_format"] == {
             "type": "json_schema",
             "json_schema": {
                 "name": "vision_extraction_v1", "strict": True,
-                "schema": VisionExtraction.model_json_schema(),
+                "schema": schema,
             },
         }
+        assert schema["properties"]["schema_version"]["const"] == "vision-extraction.v1"
+        assert schema["properties"]["items"]["maxItems"] == 1
+        assert schema["properties"]["items"]["items"] == {"$ref": "#/$defs/SmokeAddition"}
+        assert json.loads(payload["messages"][0]["content"].split("\nJSON Schema: ", 1)[1]) == schema
+        assert '"observed_answer":"65"' not in payload["messages"][0]["content"]
         parts = payload["messages"][1]["content"]
         assert json.loads(parts[0]["text"]) == {
             "curriculum_id": "DE-BB", "taxonomy_version": "taxonomy/v0.1",
@@ -356,6 +362,12 @@ def test_f027_smoke_route_is_not_in_application_provider_factory(reviewed: None,
     (_completion(_PRIVATE, finish_reason="length"), "Hosted vision response rejected: completion reached its token limit."),
     (_completion(finish_reason=_PRIVATE), "Hosted vision response rejected: invalid Chat Completions envelope."),
     (_completion(_GOLDEN.replace('"A4"', '"Z999"')), "Vision provider returned an invalid extraction."),
+    (_completion(_GOLDEN.replace("vision-extraction.v1", _PRIVATE)),
+     "Hosted vision worksheet schema rejected: schema_version: literal_error."),
+    (_completion(_GOLDEN.replace('"observed_answer": "65"', f'"{_PRIVATE}": "{_PRIVATE}"')),
+     "Hosted vision worksheet schema rejected: items[].observed_answer: missing; items[]: extra_forbidden."),
+    (_completion(_GOLDEN.replace('[47, 28]', '[1, 28]')),
+     "Hosted vision worksheet schema rejected: worksheet: value_error."),
 ])
 def test_f027_smoke_malformed_or_refused_response_spends_once_and_is_redacted(
     reviewed: None, transport: MagicMock, capsys: pytest.CaptureFixture[str],

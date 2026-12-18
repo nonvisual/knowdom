@@ -11,7 +11,7 @@ from app.services.llm.provider import (
     SanitizedPage,
     TransientProviderError,
 )
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import SmokeVisionExtraction
 
 _FIXTURE = Path(__file__).resolve().parents[2] / "docs/fixtures/m1-a4-single-error"
 _MAX_FIXTURE_BYTES = 64 * 1024
@@ -26,13 +26,13 @@ def smoke_hosted_vision(env: Mapping[str, str]) -> None:
             raw = reference.read(MAX_RESPONSE_BYTES + 1)
         if len(content) > _MAX_FIXTURE_BYTES or len(raw) > MAX_RESPONSE_BYTES:
             raise ValueError
-        expected = VisionExtraction.model_validate_json(raw)
+        expected = SmokeVisionExtraction.model_validate_json(raw)
     except (OSError, ValueError):
         raise ProviderUnavailable("Hosted vision smoke could not load its checked-in fixture.") from None
     try:
         result = provider.extract_once(
             SanitizedPage("image/png", content), received_sha256=sha256(content).hexdigest(),
-            scope=smoke_scope(), repair=False,
+            scope=smoke_scope(), repair=False, extraction_model=SmokeVisionExtraction, diagnose=True,
         )
     except TransientProviderError:
         raise ProviderUnavailable("Vision provider is unavailable.") from None

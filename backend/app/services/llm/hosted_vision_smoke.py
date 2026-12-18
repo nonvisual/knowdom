@@ -18,6 +18,7 @@ from app.services.llm.provider import (
     SanitizedPage,
     TransientProviderError,
 )
+from app.services.llm.schemas import SmokeVisionExtraction
 from app.services.llm.smoke_spend import reserve_once
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256
 
@@ -117,6 +118,7 @@ class HostedSmokeVisionAdapter:
         body = vision_body(
             page, fixed_scope, model=self._route.model, repair=repair,
             service_tier="default" if self._route == _NEBIUS_ROUTE else None,
+            prompt_schema=SmokeVisionExtraction,
         )
         reserve_once(self._spend.marker)
         try:

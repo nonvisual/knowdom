@@ -123,6 +123,16 @@ with missing fields, extra fields, literal mismatches, and a value error.
 Only these redacted diagnostics were retained, so the exact fields and
 transcription accuracy are unknown. All three reservations remain in place.
 
+The smoke now requests only the v1 single-column-addition contract, both in
+`response_format` and in the prompt, as recommended by
+[Nebius's structured-output guide](https://docs.tokenfactory.nebius.com/ai-models-inference/json).
+Validation reports known schema paths and error codes; unexpected field names
+and response values are omitted. The reply must still match the checked-in
+reference exactly. Mocked tests cover this contract and redaction. Nebius
+[lists structured output for Nemotron](https://nebius.com/models/nvidia/Nemotron-3.5-Super-VL),
+but does not document strict enforcement for this image request. Live
+compatibility remains unverified pending a separately authorized run.
+
 That smoke would not qualify a production processor. Real worksheet traffic
 remains blocked until the exact EU route passes a separate review of processing
 location, retention and failover, the existing image-sanitization requirements
