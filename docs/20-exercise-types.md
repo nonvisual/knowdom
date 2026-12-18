@@ -3,8 +3,9 @@
 [DEC-I149](decisions/DEC-I149-exercise-contract.md) approves typed, versioned
 exercise contracts and separate grade profiles. For the first comparison
 release, see the approved [curriculum scope](decisions/DEC-I152-comparison-scope.md),
-[review policy](decisions/DEC-I152-mixed-page-review.md) and its
-[partial-row update](decisions/DEC-I152-partial-row-confirmation.md),
+[review policy](decisions/DEC-I152-mixed-page-review.md), its
+[partial-row update](decisions/DEC-I152-partial-row-confirmation.md) and the latest
+[coverage decision](decisions/DEC-I152-confirm-readable-partial-pages.md),
 [attempt policy](decisions/DEC-I152-comparison-attempts.md), and
 [client rollout](decisions/DEC-I152-client-rollout.md). The other exercise
 families and their grading conventions below are proposals.

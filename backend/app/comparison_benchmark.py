@@ -1,22 +1,27 @@
 import os
+from collections import Counter
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
+from typing import Literal
 
 from PIL import Image, ImageDraw, ImageFont
 
 from app.services.extraction import extraction_scope
-from app.services.llm.ollama import OllamaVisionAdapter
+from app.services.llm.ollama import OllamaIdentity, OllamaVisionAdapter
 from app.services.llm.provider import (
+    ExtractionScope,
     MalformedExtraction,
     ModelProvider,
     SanitizedPage,
     UnsupportedFixture,
 )
 from app.services.llm.schemas import ExcludedRow, ExtractedComparison, VisionExtraction
+from app.services.llm.worksheet_rows import Box, Transcription
 from app.services.worksheet_review import preview_items
 
 Signature = tuple[str, tuple[int, ...], str | None, str, str, bool]
+SupportedTask = tuple[str, tuple[int, ...], str | None, str]
 
 _EXCLUDED: Signature = ("excluded", (), None, "", "unsupported_layout", False)
 _SUM: Signature = ("addition", (42, 36), "78", "unmarked", "inline", True)
@@ -27,8 +32,10 @@ class Layout:
     name: str
     labels: tuple[tuple[int, int, str], ...]
     expected: tuple[Signature, ...]
-    complete: bool = True
+    coverage: Literal["complete", "crop", "no_usable"] = "complete"
     teacher_tick: tuple[int, int] | None = None
+    answer_bar: tuple[int, int, int] | None = None
+    anchors: tuple[tuple[int, int], ...] = ()
 
 
 _LAYOUTS = (
@@ -75,7 +82,37 @@ _LAYOUTS = (
         (45, 45, "Rechne."),
         (45, 120, "42 + 36 = 78"),
         (727, 225, "543 + 227 = 770"),
-    ), (_SUM,), complete=False),
+    ), (_SUM,), coverage="crop", anchors=((157, 251),)),
+    Layout("no-usable-clipped-only", (
+        (45, 45, "Rechne."),
+        (727, 225, "543 + 227 = 770"),
+    ), (), coverage="no_usable"),
+    Layout("repeated-comparison-tasks", (
+        (45, 28, "Setze <, = oder > ein."),
+        (55, 96, "6203 < 6023"),
+        (55, 242, "6203 > 6023"),
+        (55, 416, "6203 < 6023"),
+    ), (
+        ("compare_natural", (6203, 6023), "<", "unmarked", "visible", True),
+        ("compare_natural", (6203, 6023), ">", "unmarked", "visible", True),
+        ("compare_natural", (6203, 6023), "<", "unmarked", "visible", True),
+    ), anchors=((170, 208), (170, 469), (170, 779))),
+    Layout("fresh-arithmetic", (
+        (45, 28, "Rechne."),
+        (55, 96, "27 + 45 = 73"),
+        (55, 169, "81 - 37 = 44"),
+        (55, 242, "6 × 8 = 46"),
+        (55, 315, "20 : 4 = 5"),
+        (560, 96, "123"),
+        (530, 145, "+ 256"),
+        (560, 207, "378"),
+    ), (
+        ("addition", (27, 45), "73", "unmarked", "inline", True),
+        ("subtraction", (81, 37), "44", "unmarked", "inline", True),
+        ("multiplication", (6, 8), "46", "unmarked", "inline", True),
+        ("division", (20, 4), "5", "unmarked", "inline", True),
+        ("addition", (123, 256), "378", "unmarked", "column", True),
+    ), answer_bar=(525, 193, 635), anchors=((169, 208), (163, 338), (145, 469), (139, 600), (665, 350))),
 )
 
 
@@ -88,20 +125,18 @@ def _render(layout: Layout) -> bytes:
     if layout.teacher_tick is not None:
         x, y = layout.teacher_tick
         draw.line(((x, y), (x + 10, y + 11), (x + 35, y - 15)), fill="#b00020", width=5)
+    if layout.answer_bar is not None:
+        left, y, right = layout.answer_bar
+        draw.line(((left, y), (right, y)), fill="black", width=3)
     with BytesIO() as data:
         image.save(data, format="PNG")
         return data.getvalue()
 
 
-def score(layout: Layout, draft: VisionExtraction | None) -> tuple[str, ...]:
+def _observations(draft: VisionExtraction | None) -> dict[int, Signature]:
     if draft is None:
-        return ("unexpected rejection",) if layout.complete else ()
-    errors = []
+        return {}
     usable = {item.ordinal for item in preview_items(draft)}
-    if layout.complete and draft.coverage != "complete":
-        errors.append("unexpected incomplete coverage")
-    if not layout.complete and (draft.coverage != "incomplete" or "missing_item" not in draft.issues):
-        errors.append("false completeness: cropped page has no missing-content warning")
     observed: dict[int, Signature] = {}
     for item in draft.items:
         supported = item.ordinal in usable
@@ -115,26 +150,88 @@ def score(layout: Layout, draft: VisionExtraction | None) -> tuple[str, ...]:
             signature = (item.operation, item.operands, item.observed_answer,
                          item.observed_mark, item.layout, supported)
         observed[item.ordinal] = signature
+    return observed
+
+
+def _supported(rows: tuple[Signature, ...]) -> Counter[SupportedTask]:
+    return Counter(_task(row) for row in rows if row[-1])
+
+
+def _task(row: Signature) -> SupportedTask:
+    kind, operands, answer, _, layout, _ = row
+    return kind, operands, answer, layout
+
+
+def score(layout: Layout, draft: VisionExtraction | None) -> tuple[str, ...]:
+    observed = _observations(draft)
+    if layout.coverage == "no_usable":
+        return ("unexpected confirmable row",) if _supported(tuple(observed.values())) else ()
+    if draft is None:
+        return ("unexpected rejection",)
+    errors = []
+    if layout.coverage == "complete" and draft.coverage != "complete":
+        errors.append("unexpected incomplete coverage")
+    if layout.coverage == "crop" and (draft.coverage != "incomplete" or "missing_item" not in draft.issues):
+        errors.append("false completeness: cropped page has no missing-content warning")
     expected = dict(enumerate(layout.expected, 1))
-    for ordinal in sorted(observed.keys() | (expected.keys() if layout.complete else set())):
+    for ordinal in sorted(observed.keys() | expected.keys()):
         actual, reference = observed.get(ordinal), expected.get(ordinal)
         if actual != reference:
             errors.append(f"row {ordinal}: expected {reference!r}, got {actual!r}")
     return tuple(errors)
 
 
+def _covers(box: Box | None, x: int, y: int) -> bool:
+    return box is not None and box[0] < x < box[2] and box[1] < y < box[3]
+
+
+def score_locations(
+    layout: Layout, reads: list[Transcription], scope: ExtractionScope,
+) -> tuple[str, ...]:
+    if not layout.anchors:
+        return ()
+    if len(reads) < 2:
+        return ("missing localization evidence from both reads",)
+    errors = []
+    for read_number, read in enumerate(reads[-2:], 1):
+        signatures = _observations(read.draft(scope))
+        for ordinal, (x, y) in enumerate(layout.anchors, 1):
+            at_anchor = [
+                _task(signatures[index]) for index, row in enumerate(read.rows, 1) if _covers(row.box, x, y)
+            ]
+            if at_anchor != [_task(layout.expected[ordinal - 1])]:
+                errors.append(f"read {read_number} row {ordinal}: task not uniquely grounded at reference ({x}, {y})")
+    return tuple(errors)
+
+
+class _BenchmarkAdapter(OllamaVisionAdapter):
+    def __init__(self) -> None:
+        super().__init__(os.environ)
+        self.reads: list[Transcription] = []
+
+    def _transcribe(
+        self, page: SanitizedPage, identity: OllamaIdentity, instructions: str, context: str,
+    ) -> Transcription:
+        result = super()._transcribe(page, identity, instructions, context)
+        self.reads.append(result)
+        return result
+
+
 def comparison_benchmark() -> None:
-    adapter = OllamaVisionAdapter(os.environ)
+    adapter = _BenchmarkAdapter()
     identity = adapter.identity()
     print(f"Ollama {identity.version}; model {identity.model}; digest {identity.digest}", flush=True)
     provider = ModelProvider(adapter)
     scope = extraction_scope("DE-BB", "taxonomy/v0.1")
     failures = 0
+    total_retained = total_expected = total_false = 0
     for layout in _LAYOUTS:
+        adapter.reads.clear()
         image = _render(layout)
+        digest = sha256(image).hexdigest()
         try:
             extracted = provider.vision_extractor(
-                SanitizedPage("image/png", image), received_sha256=sha256(image).hexdigest(), scope=scope,
+                SanitizedPage("image/png", image), received_sha256=digest, scope=scope,
             )
         except (MalformedExtraction, UnsupportedFixture) as error:
             draft = None
@@ -142,12 +239,25 @@ def comparison_benchmark() -> None:
         else:
             draft = extracted
             outcome = f"coverage={extracted.coverage}; rows={len(extracted.items)}"
-        errors = score(layout, draft)
+        errors = (*score(layout, draft), *score_locations(layout, adapter.reads, scope))
         failures += bool(errors)
+        expected = _supported(layout.expected)
+        supported = _supported(tuple(_observations(draft).values()))
+        retained = (expected & supported).total()
+        false = (supported - expected).total()
+        total_retained += retained
+        total_expected += expected.total()
+        total_false += false
         details = "; ".join(errors) if errors else "matches row/coverage reference"
-        print(f"{layout.name}: {outcome}; {details}", flush=True)
+        print(
+            f"{layout.name}: image sha256={digest}; {outcome}; retained usable {retained}/{expected.total()}; "
+            f"false supports {false}; {details}", flush=True,
+        )
     if adapter.identity() != identity:
         raise RuntimeError("The Ollama installation changed during worksheet comparison.")
-    print(f"#152 holdout: {len(_LAYOUTS) - failures}/{len(_LAYOUTS)} layouts passed", flush=True)
+    print(
+        f"#152 holdout: {len(_LAYOUTS) - failures}/{len(_LAYOUTS)} layouts passed; "
+        f"retained usable {total_retained}/{total_expected}; false supports {total_false}", flush=True,
+    )
     if failures:
         raise RuntimeError("Comparison holdout differs from the reference; see row mismatches above.")
