@@ -73,6 +73,10 @@ _LAYOUTS = (
         (45, 200, "Nachbartausender"),
         (45, 270, "5000   |   5674   |   6000"),
     ), (_SUM, ("neighbouring_multiples", (5674, 1000), "5000|6000", "unmarked", "", True))),
+    Layout("neighboring-hundreds-exact-target", (
+        (60, 55, "Nachbarhunderter"),
+        (60, 133, "8.100        8.000        7.900"),
+    ), (("neighbouring_multiples", (8000, 100), "8100|7900", "unmarked", "", True),)),
     Layout("signed-only", (
         (45, 45, "Vergleiche."),
         (45, 130, "-6 < -1"),
@@ -227,7 +231,7 @@ def comparison_benchmark() -> None:
     if adapter.identity() != identity:
         raise RuntimeError("The Ollama installation changed during worksheet comparison.")
     print(
-        f"#152 holdout: {len(_LAYOUTS) - failures}/{len(_LAYOUTS)} layouts passed; "
+        f"Comparison and neighbour holdout: {len(_LAYOUTS) - failures}/{len(_LAYOUTS)} layouts passed; "
         f"retained usable {total_retained}/{total_expected}; false supports {total_false}", flush=True,
     )
     if failures:
