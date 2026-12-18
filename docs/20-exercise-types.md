@@ -4,7 +4,8 @@
 exercise contracts and separate grade profiles. For the first comparison
 release, see the approved [curriculum scope](decisions/DEC-I152-comparison-scope.md),
 [review policy](decisions/DEC-I152-mixed-page-review.md), its
-[partial-row update](decisions/DEC-I152-partial-row-confirmation.md) and the latest
+[partial-row update](decisions/DEC-I152-partial-row-confirmation.md),
+[ordered reading decision](decisions/DEC-I152-revert-row-localization.md),
 [coverage decision](decisions/DEC-I152-confirm-readable-partial-pages.md),
 [attempt policy](decisions/DEC-I152-comparison-attempts.md), and
 [client rollout](decisions/DEC-I152-client-rollout.md). The other exercise

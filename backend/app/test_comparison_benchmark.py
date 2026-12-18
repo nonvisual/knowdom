@@ -8,7 +8,6 @@ from app.comparison_benchmark import (
     _observations,
     _supported,
     score,
-    score_locations,
 )
 from app.services.extraction import extraction_scope
 from app.services.llm.schemas import VisionExtraction
@@ -109,34 +108,6 @@ def test_f002_repeated_control_counts_occurrences_and_detects_a_copied_answer() 
     observed = _supported(tuple(_observations(copied).values()))
     assert (expected & observed).total() == 2
     assert (observed - expected).total() == 1
-
-
-@mark.parametrize("bad_read", [0, 1])
-@mark.parametrize(("first_location", "bad_ordinals"), [
-    (None, (1,)),
-    ([55, 55, 387, 135], (1,)),
-    ([55, 448, 387, 491], (1, 2)),
-    ([55, 752, 387, 805], (1, 3)),
-])
-def test_f002_repeated_control_checks_both_boxes_against_the_labeled_occurrence(
-    bad_read: int, first_location: list[int] | None, bad_ordinals: tuple[int, ...],
-) -> None:
-    row = {**_SIGN, "left": "6203", "right": "6023", "observed_sign": "<"}
-    rows = [
-        {**row, "box": [58, 181, 286, 234]},
-        {**row, "observed_sign": ">", "box": [58, 442, 286, 496]},
-        {**row, "box": [58, 752, 286, 805]},
-    ]
-    good = _read(rows)
-    assert score_locations(_REPEATED, [good, good], _SCOPE) == ()
-    assert score_locations(_REPEATED, [good], _SCOPE) == ("missing localization evidence from both reads",)
-    bad = _read([{**rows[0], "box": first_location}, *rows[1:]])
-    assert score(_REPEATED, bad.draft(_SCOPE)) == ()
-    reads = [good, good]
-    reads[bad_read] = bad
-    assert tuple(error.split(":")[0] for error in score_locations(_REPEATED, reads, _SCOPE)) == tuple(
-        f"read {bad_read + 1} row {ordinal}" for ordinal in bad_ordinals
-    )
 
 
 def test_f002_fresh_arithmetic_control_scores_the_written_answer_not_the_computed_answer() -> None:

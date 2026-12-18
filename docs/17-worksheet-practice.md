@@ -9,8 +9,10 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
    written answers and visible marks. It must not solve the problems or fill
    in a missing comparison sign.
 2. Compare the rows with the paper. Exclude anything misread. The app skips
-   unsupported or unreadable work. For new reads, the task and answer must
-   agree at an unambiguous location in the photo. Clipped tasks are skipped.
+   unsupported or unreadable work and compares the two reads in task order.
+   The printed task and written answer must agree. If the reads omit different
+   rows with identical printed tasks, they can mistake one row for another.
+   See [the decision to restore ordered reading](decisions/DEC-I152-revert-row-localization.md).
    If the app warns that some work may be missing, you can either take a new
    photo or confirm only the usable rows. Skipped rows never supply practice.
    There is no manual problem entry. A page needs at least one usable, included

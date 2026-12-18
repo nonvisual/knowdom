@@ -39,15 +39,14 @@ addition 390 340 730 unmarked
 def transcript() -> list[Row]:
     page = [Row(
         kind="arithmetic", layout="inline", printed_operator=":", operands=(17, 4), answer="4R1", mark="correct",
-        box=(100, 80, 300, 100),
     )]
     operators = {"addition": "+", "subtraction": "-", "multiplication": "×", "division": ":"}
-    for i, line in enumerate(_EXPECTED.strip().splitlines(), 1):
+    for line in _EXPECTED.strip().splitlines():
         operation, left, right, answer, mark = line.split()
         page.append(Row.model_validate({
             "kind": "arithmetic", "layout": "inline", "printed_operator": operators[operation],
             "operands": (int(left), int(right)),
-            "answer": answer, "mark": mark, "box": (100, 80 + i * 30, 300, 100 + i * 30),
+            "answer": answer, "mark": mark,
         }))
     return page
 
@@ -110,7 +109,7 @@ def test_f027_benchmark_reports_wrong_observations_and_unmatched_rows(
     transcript[1] = transcript[1].model_copy(update={"answer": "301", "mark": "correct"})
     transcript[9] = transcript[9].model_copy(update={"mark": "unmarked"})
     transcript.pop(3)
-    transcript.append(transcript[-1].model_copy(update={"box": (100, 650, 300, 670)}))
+    transcript.append(transcript[-1])
     simulate_ollama(Transcription(rows=tuple(transcript), issues=()).model_dump_json())
     assert main() == 1
     result = capsys.readouterr()

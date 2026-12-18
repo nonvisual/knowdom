@@ -8,16 +8,14 @@ from typing import Literal
 from PIL import Image, ImageDraw, ImageFont
 
 from app.services.extraction import extraction_scope
-from app.services.llm.ollama import OllamaIdentity, OllamaVisionAdapter
+from app.services.llm.ollama import OllamaVisionAdapter
 from app.services.llm.provider import (
-    ExtractionScope,
     MalformedExtraction,
     ModelProvider,
     SanitizedPage,
     UnsupportedFixture,
 )
 from app.services.llm.schemas import ExcludedRow, ExtractedComparison, VisionExtraction
-from app.services.llm.worksheet_rows import Box, Transcription
 from app.services.worksheet_review import preview_items
 
 Signature = tuple[str, tuple[int, ...], str | None, str, str, bool]
@@ -35,7 +33,6 @@ class Layout:
     coverage: Literal["complete", "crop", "no_usable"] = "complete"
     teacher_tick: tuple[int, int] | None = None
     answer_bar: tuple[int, int, int] | None = None
-    anchors: tuple[tuple[int, int], ...] = ()
 
 
 _LAYOUTS = (
@@ -82,7 +79,7 @@ _LAYOUTS = (
         (45, 45, "Rechne."),
         (45, 120, "42 + 36 = 78"),
         (727, 225, "543 + 227 = 770"),
-    ), (_SUM,), coverage="crop", anchors=((157, 251),)),
+    ), (_SUM,), coverage="crop"),
     Layout("no-usable-clipped-only", (
         (45, 45, "Rechne."),
         (727, 225, "543 + 227 = 770"),
@@ -96,7 +93,7 @@ _LAYOUTS = (
         ("compare_natural", (6203, 6023), "<", "unmarked", "visible", True),
         ("compare_natural", (6203, 6023), ">", "unmarked", "visible", True),
         ("compare_natural", (6203, 6023), "<", "unmarked", "visible", True),
-    ), anchors=((170, 208), (170, 469), (170, 779))),
+    )),
     Layout("fresh-arithmetic", (
         (45, 28, "Rechne."),
         (55, 96, "27 + 45 = 73"),
@@ -112,7 +109,7 @@ _LAYOUTS = (
         ("multiplication", (6, 8), "46", "unmarked", "inline", True),
         ("division", (20, 4), "5", "unmarked", "inline", True),
         ("addition", (123, 256), "378", "unmarked", "column", True),
-    ), answer_bar=(525, 193, 635), anchors=((169, 208), (163, 338), (145, 469), (139, 600), (665, 350))),
+    ), answer_bar=(525, 193, 635)),
 )
 
 
@@ -181,44 +178,8 @@ def score(layout: Layout, draft: VisionExtraction | None) -> tuple[str, ...]:
     return tuple(errors)
 
 
-def _covers(box: Box | None, x: int, y: int) -> bool:
-    return box is not None and box[0] < x < box[2] and box[1] < y < box[3]
-
-
-def score_locations(
-    layout: Layout, reads: list[Transcription], scope: ExtractionScope,
-) -> tuple[str, ...]:
-    if not layout.anchors:
-        return ()
-    if len(reads) < 2:
-        return ("missing localization evidence from both reads",)
-    errors = []
-    for read_number, read in enumerate(reads[-2:], 1):
-        signatures = _observations(read.draft(scope))
-        for ordinal, (x, y) in enumerate(layout.anchors, 1):
-            at_anchor = [
-                _task(signatures[index]) for index, row in enumerate(read.rows, 1) if _covers(row.box, x, y)
-            ]
-            if at_anchor != [_task(layout.expected[ordinal - 1])]:
-                errors.append(f"read {read_number} row {ordinal}: task not uniquely grounded at reference ({x}, {y})")
-    return tuple(errors)
-
-
-class _BenchmarkAdapter(OllamaVisionAdapter):
-    def __init__(self) -> None:
-        super().__init__(os.environ)
-        self.reads: list[Transcription] = []
-
-    def _transcribe(
-        self, page: SanitizedPage, identity: OllamaIdentity, instructions: str, context: str,
-    ) -> Transcription:
-        result = super()._transcribe(page, identity, instructions, context)
-        self.reads.append(result)
-        return result
-
-
 def comparison_benchmark() -> None:
-    adapter = _BenchmarkAdapter()
+    adapter = OllamaVisionAdapter(os.environ)
     identity = adapter.identity()
     print(f"Ollama {identity.version}; model {identity.model}; digest {identity.digest}", flush=True)
     provider = ModelProvider(adapter)
@@ -226,7 +187,6 @@ def comparison_benchmark() -> None:
     failures = 0
     total_retained = total_expected = total_false = 0
     for layout in _LAYOUTS:
-        adapter.reads.clear()
         image = _render(layout)
         digest = sha256(image).hexdigest()
         try:
@@ -239,7 +199,7 @@ def comparison_benchmark() -> None:
         else:
             draft = extracted
             outcome = f"coverage={extracted.coverage}; rows={len(extracted.items)}"
-        errors = (*score(layout, draft), *score_locations(layout, adapter.reads, scope))
+        errors = score(layout, draft)
         failures += bool(errors)
         expected = _supported(layout.expected)
         supported = _supported(tuple(_observations(draft).values()))

@@ -1,5 +1,4 @@
 import json
-from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
@@ -168,9 +167,9 @@ def test_f002_legacy_review_admissibility_and_observed_answer(
 
 
 def _read_pair(
-    monkeypatch: pytest.MonkeyPatch, first: Sequence[object], second: Sequence[object], *, issue: str = "",
+    monkeypatch: pytest.MonkeyPatch, first: list[object], second: list[object], *, issue: str = "",
 ) -> VisionExtraction:
-    def completion(rows: Sequence[object], issues: list[str]) -> bytes:
+    def completion(rows: list[object], issues: list[str]) -> bytes:
         return json.dumps({
             "model": _MODEL, "done": True, "done_reason": "stop",
             "message": {"role": "assistant", "content": json.dumps({"rows": rows, "issues": issues})},
@@ -223,43 +222,22 @@ def test_f002_saved_v3_coverage_warning_with_twelve_usable_comparisons() -> None
     }
 
 
-def _at(row: Mapping[str, object], slot: int) -> dict[str, object]:
-    return {**row, "box": [100, 100 + slot * 60, 300, 140 + slot * 60]}
-
-
 @pytest.mark.parametrize(("first", "second"), [
+    pytest.param([_COMPARISON, _SUM, _REVERSED_SIGN], [_REVERSED_SIGN, _SUM, _COMPARISON], id="swapped-signs"),
     pytest.param(
-        [_at({**_SUM, "operands": [11, 12]}, 0), _at(_COMPARISON, 1), _at(_SUM, 4)],
-        [_at(_COMPARISON, 2), _at(_ANOTHER_SUM, 3), _at(_SUM, 4)],
-        id="complementary-omissions",
-    ),
-    pytest.param(
-        [_at(_ANOTHER_SUM, 2), _at(_SUM, 4)], [_at(_ANOTHER_SUM, 1), _at(_SUM, 4)],
-        id="complementary-sums-identical-task-order",
-    ),
-    pytest.param(
-        [_at(_COMPARISON, 0), _at(_SUM, 1), _at(_REVERSED_SIGN, 2)],
-        [_at(_REVERSED_SIGN, 0), _at(_SUM, 1), _at(_COMPARISON, 2)],
-        id="swapped-signs",
-    ),
-    pytest.param(
-        [_at(_ANOTHER_SUM, 0), _at(_SUM, 1), _at({**_ANOTHER_SUM, "answer": "66"}, 2)],
-        [_at({**_ANOTHER_SUM, "answer": "66"}, 0), _at(_SUM, 1), _at(_ANOTHER_SUM, 2)],
+        [_ANOTHER_SUM, _SUM, {**_ANOTHER_SUM, "answer": "66"}],
+        [{**_ANOTHER_SUM, "answer": "66"}, _SUM, _ANOTHER_SUM],
         id="swapped-sums",
     ),
+    pytest.param([_COMPARISON, _SUM, _REVERSED_SIGN], [_SUM, _COMPARISON], id="shifted-duplicate"),
     pytest.param(
-        [_at(_COMPARISON, 0), _at(_SUM, 1), _at(_REVERSED_SIGN, 2)],
-        [_at(_SUM, 1), _at(_COMPARISON, 2)],
-        id="shifted-duplicate",
-    ),
-    pytest.param(
-        [_at(_COMPARISON, 0), _at(_COMPARISON, 1), _at(_ANOTHER_SUM, 2), _at(_ANOTHER_SUM, 3), _at(_SUM, 4)],
-        [_at(_ANOTHER_SUM, 0), _at(_ANOTHER_SUM, 1), _at(_COMPARISON, 2), _at(_COMPARISON, 3), _at(_SUM, 4)],
+        [_COMPARISON, _COMPARISON, _ANOTHER_SUM, _ANOTHER_SUM, _SUM],
+        [_ANOTHER_SUM, _ANOTHER_SUM, _COMPARISON, _COMPARISON, _SUM],
         id="crossed-repeats",
     ),
-    pytest.param([_at(_COMPARISON, 0), _at(_SUM, 1)], [_at(_SUM, 1)], id="omission"),
+    pytest.param([_COMPARISON, _SUM], [_SUM], id="omission"),
 ])
-def test_f002_ocr_only_positionally_agreed_rows_reach_receipt_and_practice(
+def test_f002_ocr_only_order_matched_rows_reach_receipt_and_practice(
     monkeypatch: pytest.MonkeyPatch, first: list[object], second: list[object],
 ) -> None:
     draft = _read_pair(monkeypatch, first, second)
@@ -276,11 +254,10 @@ def test_f002_ocr_only_positionally_agreed_rows_reach_receipt_and_practice(
     assert {row.reference for row in practice} == {item.draft}
 
 
-def test_f002_ocr_keeps_later_duplicate_when_its_position_and_sign_agree(monkeypatch: pytest.MonkeyPatch) -> None:
-    later = _at(_REVERSED_SIGN, 2)
+def test_f002_ocr_keeps_later_duplicate_when_its_order_and_sign_agree(monkeypatch: pytest.MonkeyPatch) -> None:
     draft = _read_pair(
-        monkeypatch, [_at(_COMPARISON, 0), _at(_SUM, 1), later],
-        [_at(_SUM, 1), {**later, "box": [110, 222, 290, 258], "mark": "incorrect"}],
+        monkeypatch, [_COMPARISON, _SUM, _REVERSED_SIGN],
+        [_SUM, {**_REVERSED_SIGN, "mark": "incorrect"}],
     )
     assert draft.issues == ("unsupported_layout",)
     assert [(item.draft.topic_id, item.answer) for item in _confirmed_items(_review(draft))] == [
@@ -301,7 +278,7 @@ def test_f002_intact_three_operand_row_does_not_block_agreed_sibling(
         **_SUM, "printed_operator": operator, "answer": answer,
         "operands": [12, 13, 14] if operator == "+" else [2, 3, 4],
     }
-    rows = [_at(arithmetic, 0), _at(_COMPARISON, 1)]
+    rows = [arithmetic, _COMPARISON]
     draft = _read_pair(monkeypatch, rows, rows, issue=issue)
     if operator == "+":
         assert isinstance(draft.items[0], ExtractedItem)
