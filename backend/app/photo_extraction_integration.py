@@ -22,6 +22,7 @@ from app.services.llm.provider import (
     SanitizedPage,
     TransientProviderError,
 )
+from app.services.llm.schemas import ExtractedItem
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
 from app.services.photo_sanitization import sanitize_photo
@@ -95,7 +96,9 @@ def verify_photo_extraction_postgres(engine: Engine, env: dict[str, str]) -> Non
         wait_for("the retention sweep", lambda: notices(expired.document_id) == ["photo_expired"])
     assert counts(expired) == (0, 0)
     draft = worker.read_draft(family, live.photo_id)
-    assert draft is not None and draft.items[0].topic_id == "A4"
+    assert draft is not None
+    item = draft.items[0]
+    assert isinstance(item, ExtractedItem) and item.topic_id == "A4"
     assert notices(live.document_id) == ["photo_ready"]
     assert worker.read_draft(uuid4(), live.photo_id) is None
 

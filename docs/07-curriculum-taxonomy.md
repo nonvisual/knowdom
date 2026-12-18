@@ -75,6 +75,11 @@ that a child used a specific method. The mixed verifier supplies exact
 answer constraints for topics without M1 constraints. The catalog does
 not authorize exercises for publication.
 
+The [first comparison profile](decisions/DEC-I152-comparison-scope.md) binds
+`compare_natural.v1` to A9 for the pilot Grade 4 release, with both operands
+in 0–10,000. It is an explicit profile alongside the frozen M1 catalog; the
+legacy `taxonomy/v0.1` arithmetic data is unchanged.
+
 ## Authoring process (v0.1, Phase 0)
 
 1. Bootstrap: LLM drafts the topic set from the KMK Bildungsstandards for grade 4 plus

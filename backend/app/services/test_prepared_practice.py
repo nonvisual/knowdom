@@ -10,11 +10,11 @@ from app.core.practice import DailyReview, MissionType, Pool
 from app.repositories.first_mission import MissionSource, SourcePage
 from app.services.adaptive_practice import adaptive_block
 from app.services.generation.arithmetic import ArithmeticDraft
-from app.services.practice_plan import plan_block
+from app.services.practice_plan import arithmetic_plan, plan_block
 from app.services.prepared_practice import PreparedBatch, _binding, encode, reverify
 from app.services.teacher_evidence import build_evidence
 from app.services.test_practice_objectives import MIXED
-from app.services.worksheet_review import receipt_items
+from app.services.worksheet_review import ConfirmedItem, receipt_items
 from app.teacher_benchmark import DAY, KID, SOURCE
 from app.teacher_test_adapter import TITLE, FixtureTeacher
 
@@ -86,12 +86,14 @@ def test_f020_legacy_receipt_and_prepared_publication(
 ) -> None:
     raw = _OBJECT if operation == "addition" else _LIST
     item, = receipt_items(raw)
+    assert isinstance(item, ConfirmedItem)
     assert (item.operation, item.answer, item.verdict) == (
         operation, "64" if operation == "addition" else "8R1", "incorrect",
     )
     source = MissionSource("DE-BB", "taxonomy/v0.1", (SourcePage(_RECEIPT, raw, used),))
     day = date(2026, 12, 17)
     baseline = plan_block(source, UUID(int=1), day, 1, mission_type=recipe)
+    assert arithmetic_plan(baseline)
     assert {(slot.receipt, slot.pool, slot.verified.draft.operation) for slot in baseline} == {
         (_RECEIPT, pool, operation),
     }

@@ -9,7 +9,7 @@ from app.core.arithmetic import Operation
 from app.services.extraction import extraction_scope
 from app.services.llm.ollama import OllamaVisionAdapter
 from app.services.llm.provider import ModelProvider, SanitizedPage
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import ExtractedItem, VisionExtraction
 from app.services.photo_sanitization import sanitize_photo
 
 _FIXTURE = Path("docs/fixtures/f027-handwritten-example2")
@@ -52,7 +52,7 @@ def _compare(reference: _Reference, draft: VisionExtraction) -> None:
         expected = reference.rows[str(number)]
         mark = "incorrect" if expected.mark == "x" else "unmarked"
         label = f"Part 6 row {number} ({operation} {operands})"
-        matches = [item for item in draft.items if item.layout == "inline"
+        matches = [item for item in draft.items if isinstance(item, ExtractedItem) and item.layout == "inline"
                    and item.operation == operation and item.operands == operands]
         if len(matches) != 1:
             ordinals = ", ".join(str(item.ordinal) for item in matches)

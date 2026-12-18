@@ -1,5 +1,5 @@
 import { t, type Locale } from "../../shared/i18n/messages";
-import { signs } from "../../shared/mathNotation";
+import { formatComparison, signs } from "../../shared/mathNotation";
 import { PracticeResult } from "./PracticeResult";
 import { useWorksheetReview } from "./useWorksheetReview";
 import { WorksheetProgress } from "./WorksheetProgress";
@@ -14,7 +14,16 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
   const { document, confirmed, items, excluded, toggle, canConfirm, busy, error, confirm, refresh, discard } =
     useWorksheetReview(documentId, token, onUnauthorized, onRetake);
   const heading = items.length > 1 ? `${t(locale, "review.multiple")} (${items.length})` : t(locale, "review.title");
+  const signStatus = {
+    blank: t(locale, "review.signBlank"),
+    ambiguous: t(locale, "review.signAmbiguous"),
+    unreadable: t(locale, "review.signUnreadable"),
+  };
   function calculation(item: typeof items[number]) {
+    if (item.kind === "excluded") return t(locale, "review.unsupported");
+    if (item.kind === "compare_natural") {
+      return formatComparison(item.left, item.right, item.observed_sign ?? undefined);
+    }
     return `${item.operands.join(` ${signs[item.operation]} `)} = ${item.observed_answer ?? "?"}`;
   }
   const marks = {
@@ -23,6 +32,16 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
     uncertain: t(locale, "review.mark.uncertain"),
     unmarked: t(locale, "review.mark.unmarked"),
   };
+  function coverageWarning() {
+    const draft = document?.draft;
+    if (!document || draft?.coverage !== "incomplete") return null;
+    if (!document.coverage_allows_confirmation) return t(locale, "review.coverageUncertain");
+    if (draft.schema_version !== "vision-extraction.v3") return t(locale, "review.partial");
+    if (draft.issues.includes("missing_item")) return t(locale, "review.coverageAdvisory");
+    if (draft.issues.every((issue) => issue === "uncertain_mark")) return t(locale, "review.markAdvisory");
+    return t(locale, "review.rowsSkipped");
+  }
+  const warning = coverageWarning();
 
   if (confirmed) {
     return (
@@ -48,11 +67,13 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
         <>
           <strong className="worksheet-ready" role="status">{t(locale, "photo.ready")}</strong>
           <h2>{heading}</h2>
-          {document.draft.coverage === "incomplete" && <p role="alert">{t(locale, "review.partial")}</p>}
+          {warning && <p role="alert">{warning}</p>}
           <ol className="worksheet-rows">
             {items.map((item, index) => <li key={index}>
               <strong>{calculation(item)}</strong>
-              <span>{marks[item.observed_mark]}</span>
+              {item.kind === "compare_natural" && item.sign_status !== "visible"
+                && <span>{signStatus[item.sign_status]}</span>}
+              {item.kind !== "excluded" && <span>{marks[item.observed_mark]}</span>}
               {document.conflicts.includes(item.ordinal) && <span>{t(locale, "review.conflict")}</span>}
               {document.usable.includes(item.ordinal) ? <label>
                 <input type="checkbox" checked={excluded.includes(item.ordinal)} disabled={busy}
@@ -61,7 +82,8 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
               </label> : <span>{t(locale, "review.skipped")}</span>}
             </li>)}
           </ol>
-          <p>{canConfirm ? t(locale, "review.check") : t(locale, "review.incomplete")}</p>
+          {document.coverage_allows_confirmation &&
+            <p>{canConfirm ? t(locale, "review.check") : t(locale, "review.incomplete")}</p>}
         </>
       ) : (
         !error && <WorksheetProgress worksheet={document} locale={locale} />

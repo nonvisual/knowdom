@@ -18,7 +18,7 @@ from app.test_cli import COMMAND, serves, service, wait_for
 def onboarding_browser(
     *, worker_env: Mapping[str, str] | None = None, m1: bool = False, second_family: bool = False,
     progress_cache: Path | None = None, api_env: Mapping[str, str] | None = None,
-    teacher_choices: tuple[str, ...] = (),
+    teacher_choices: tuple[str, ...] = (), comparison_history: bool = False,
 ) -> Iterator[tuple[dict[str, str], Callable[[], None], Callable[[], bool]]]:
     with isolated_stack() as env:
         subprocess.run([*COMMAND, "db", "start"], env=env, check=True, timeout=90)
@@ -29,6 +29,15 @@ def onboarding_browser(
         family = provision_local_parent(url, email, password)
         if second_family:
             provision_local_parent(url, "another@example.test", password)
+        history_env = {}
+        if comparison_history:
+            from app.comparison_practice_integration import comparison_history_fixture
+
+            history_email, history_password = comparison_history_fixture(url)
+            history_env = {
+                "KNOWDOM_TEST_HISTORY_EMAIL": history_email,
+                "KNOWDOM_TEST_HISTORY_PASSWORD": history_password,
+            }
         env.update(KNOWDOM_PARENT_AUTH_KEY=token_hex(32), KNOWDOM_SYNTHETIC_ONBOARDING="1")
         if api_env and api_env.get("KNOWDOM_AI_TEACHER") == "1":
             env["KNOWDOM_TEACHER_SYNTHETIC_FAMILY"] = str(family)
@@ -64,6 +73,7 @@ def onboarding_browser(
                 "KNOWDOM_TEST_PARENT_EMAIL": email,
                 "KNOWDOM_TEST_PARENT_PASSWORD": password,
                 "VITE_KNOWDOM_SYNTHETIC_ONBOARDING": "1",
+                **history_env,
             }, restart, lambda: _pool_ready(url)
             if teacher_choices:
                 _prove_model_origin(url, len(teacher_choices))

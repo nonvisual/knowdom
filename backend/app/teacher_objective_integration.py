@@ -24,7 +24,7 @@ from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm import ollama, teacher
 from app.services.llm.provider import ModelProvider
 from app.services.parent_auth import provision_local_parent
-from app.services.practice_plan import plan_block
+from app.services.practice_plan import arithmetic_plan, plan_block
 from app.services.teacher_evidence import Focus, Skill, skill
 from app.services.test_practice_objectives import MIXED, _trial
 from app.services.verification.arithmetic import verify
@@ -169,6 +169,7 @@ def _seed_history(
         catalog = load_taxonomy(source.curriculum_id, source.taxonomy_version)
         focus_drafts = tuple(ArithmeticDraft.model_validate_json(trial.parameters) for trial in trials)
         baseline = plan_block(source, kid, day, 1, mission_type="fresh")
+        assert arithmetic_plan(baseline)
         fillers = [item.verified.draft for item in baseline if item.verified.draft.identity not in
                    {draft.identity for draft in focus_drafts}]
         given = (*fillers[:12 - len(trials)], *reversed(focus_drafts))

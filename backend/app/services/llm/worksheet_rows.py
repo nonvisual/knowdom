@@ -1,16 +1,24 @@
-from typing import Annotated, Literal
+import re
+from collections import Counter, defaultdict
+from typing import Annotated, Literal, NamedTuple, Self
 
-from pydantic import Field
+from pydantic import Field, StringConstraints, model_validator
 
 from app.core.arithmetic import Operation, topic_for
 from app.services.llm.provider import ExtractionScope
 from app.services.llm.schemas import (
     Answer,
+    ComparisonSign,
+    ExcludedRow,
+    Exclusion,
+    ExtractedComparison,
     ExtractedItem,
     ExtractionModel,
     Issue,
+    Mark,
     Operand,
     VisionExtraction,
+    WorksheetRow,
 )
 
 Operator = Literal["+", "-", "−", "×", "·", "*", "÷", ":", "/"]
@@ -22,50 +30,157 @@ _OPERATIONS: dict[Operator, Operation] = {
 
 
 class Row(ExtractionModel):
+    kind: Literal["arithmetic"]
     layout: Literal["column", "inline"] = Field(
         description="column: vertically stacked operands, often above a horizontal answer bar; inline: side by side",
     )
     printed_operator: Operator
     operands: Annotated[tuple[Operand, ...], Field(min_length=2, max_length=3)]
     answer: Answer | None
-    mark: Literal["correct", "incorrect", "unmarked", "uncertain"]
+    mark: Mark
+
+    @model_validator(mode="after")
+    def check_answer_notation(self) -> Self:
+        if _OPERATIONS[self.printed_operator] != "division" and "R" in (self.answer or ""):
+            raise ValueError("Only division can have a remainder.")
+        return self
+
+
+PrintedOperand = Annotated[str, StringConstraints(pattern=r"^[0-9+−., -]{1,12}$")]
+_PRINTED_NATURAL = re.compile(r"(?:[0-9]{1,5}|[1-9][0-9]?\.[0-9]{3})")
+
+
+class ComparisonRow(ComparisonSign):
+    left: PrintedOperand
+    right: PrintedOperand
+    mark: Mark
+
+
+class UnsupportedRow(ExtractionModel):
+    kind: Literal["excluded"]
+    reason: Exclusion
+
+
+ObservedRow = Annotated[Row | ComparisonRow | UnsupportedRow, Field(discriminator="kind")]
 
 
 class Transcription(ExtractionModel):
-    rows: Annotated[tuple[Row, ...], Field(max_length=64)]
+    rows: Annotated[tuple[ObservedRow, ...], Field(max_length=64)]
     issues: Annotated[tuple[Issue, ...], Field(max_length=5)]
+
+    def reconcile(self, reread: "Transcription") -> "Transcription":
+        first = tuple(map(_evidence, self.rows))
+        second = tuple(map(_evidence, reread.rows))
+        retained: list[ObservedRow] = []
+        for i, j, ambiguous_mark in _ordered_positions(first, second):
+            if first[i].answer != second[j].answer:
+                continue
+            row = self.rows[i]
+            if not isinstance(row, UnsupportedRow) and (ambiguous_mark or first[i].mark != second[j].mark):
+                row = row.model_copy(update={"mark": "uncertain"})
+            retained.append(row)
+        issues = dict.fromkeys((*self.issues, *reread.issues))
+        if len(retained) != len(first) or len(retained) != len(second):
+            issues["unsupported_layout"] = None
+        return Transcription(rows=tuple(retained), issues=tuple(issues))
 
     def draft(self, scope: ExtractionScope) -> VisionExtraction:
         issues = list(self.issues)
         if not self.rows:
             issues.append("missing_item")
-        items: list[ExtractedItem] = []
-        for row in self.rows:
-            operation = _OPERATIONS[row.printed_operator]
-            if ((operation != "addition" and len(row.operands) != 2)
-                    or (operation == "division" and not row.operands[1])
-                    or (operation != "division" and "R" in (row.answer or ""))):
-                issues.append("unsupported_layout")
+        items: list[WorksheetRow] = []
+        for ordinal, row in enumerate(self.rows, 1):
+            if isinstance(row, UnsupportedRow):
+                items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason=row.reason))
                 continue
-            if row.answer is None:
-                issues.append("illegible_item")
-            if row.mark == "uncertain":
-                issues.append("uncertain_mark")
+            if isinstance(row, ComparisonRow):
+                if not (_PRINTED_NATURAL.fullmatch(row.left) and _PRINTED_NATURAL.fullmatch(row.right)):
+                    items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason="unsupported_layout"))
+                    continue
+                left, right = int(row.left.replace(".", "")), int(row.right.replace(".", ""))
+                eligible = scope.permits_comparison(left, right)
+                items.append(ExtractedComparison(
+                    kind="compare_natural", page=1, ordinal=ordinal, left=left, right=right,
+                    observed_sign=row.observed_sign, sign_status=row.sign_status, observed_mark=row.mark,
+                    topic_id="A9" if eligible else None,
+                ))
+                continue
+            operation = _OPERATIONS[row.printed_operator]
+            if (operation != "addition" and len(row.operands) != 2) or (
+                operation == "division" and not row.operands[1]
+            ):
+                items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason="unmapped_item"))
+                continue
             unsupported = (operation == "subtraction" and row.operands[0] < row.operands[1]) or (
                 operation == "multiplication" and row.operands[0] * row.operands[1] > 100_000
             ) or (operation == "addition" and sum(row.operands) > 100_000)
-            if unsupported:
-                issues.append("unmapped_item")
             items.append(ExtractedItem(
-                ordinal=len(items) + 1, page=1, operation=operation, layout=row.layout,
+                ordinal=ordinal, page=1, operation=operation, layout=row.layout,
                 operands=row.operands, observed_answer=row.answer, observed_mark=row.mark,
                 topic_id=None if unsupported else topic_for(operation, row.layout),
                 legibility="clear" if row.answer is not None else "uncertain",
             ))
-        if self.rows and not items:
-            raise ValueError("No valid arithmetic rows.")
         return VisionExtraction(
-            schema_version="vision-extraction.v2", curriculum_id=scope.curriculum_id,
+            schema_version="vision-extraction.v3", curriculum_id=scope.curriculum_id,
             taxonomy_version=scope.taxonomy_version, items=tuple(items),
             coverage="incomplete" if issues else "complete", issues=tuple(dict.fromkeys(issues)),
         )
+
+
+class _Evidence(NamedTuple):
+    task: str
+    answer: tuple[str | None, ...]
+    mark: Mark | None
+
+
+def _evidence(row: ObservedRow) -> _Evidence:
+    if isinstance(row, UnsupportedRow):
+        return _Evidence(row.reason, (), None)
+    if isinstance(row, ComparisonRow):
+        task = row.model_dump_json(include={"kind", "left", "right"})
+        return _Evidence(task, (row.sign_status, row.observed_sign), row.mark)
+    task = row.model_dump_json(include={"kind", "layout", "printed_operator", "operands"})
+    return _Evidence(task, (row.answer,), row.mark)
+
+
+def _position_groups(
+    tasks: tuple[str, ...], anchors: tuple[str, ...],
+) -> dict[tuple[str, tuple[bool, ...]], list[int]]:
+    positions = [tasks.index(anchor) for anchor in anchors]
+    groups: dict[tuple[str, tuple[bool, ...]], list[int]] = defaultdict(list)
+    for index, task in enumerate(tasks):
+        groups[task, tuple(index < position for position in positions)].append(index)
+    return groups
+
+
+def _ordered_positions(
+    first: tuple[_Evidence, ...], second: tuple[_Evidence, ...],
+) -> list[tuple[int, int, bool]]:
+    """Pair printed tasks before comparing answers, using unique shared tasks to anchor shifts."""
+    tasks = tuple(row.task for row in first)
+    other_tasks = tuple(row.task for row in second)
+    if tasks == other_tasks:
+        return [(index, index, False) for index in range(len(tasks))]
+
+    counts, other_counts = Counter(tasks), Counter(other_tasks)
+    anchors = tuple(
+        row.task for row in first if row.mark is not None and counts[row.task] == other_counts[row.task] == 1
+    )
+    groups = _position_groups(tasks, anchors)
+    other_groups = _position_groups(other_tasks, anchors)
+    candidates: list[tuple[int, int, bool]] = []
+    for group, left in groups.items():
+        right = other_groups.get(group, [])
+        if not right:
+            continue
+        evidence = [*(first[index] for index in left), *(second[index] for index in right)]
+        if max(len(left), len(right)) > 1 and len({row.answer for row in evidence}) != 1:
+            continue
+        ambiguous_mark = len(left) != len(right) and len({row.mark for row in evidence}) != 1
+        candidates.extend((i, j, ambiguous_mark) for i, j in zip(left, right, strict=False))
+
+    return [
+        (i, j, ambiguous_mark)
+        for i, j, ambiguous_mark in sorted(candidates)
+        if all((i < other_i) == (j < other_j) for other_i, other_j, _ in candidates)
+    ]

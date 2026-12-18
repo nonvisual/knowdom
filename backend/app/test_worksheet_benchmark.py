@@ -38,13 +38,14 @@ addition 390 340 730 unmarked
 @pytest.fixture
 def transcript() -> list[Row]:
     page = [Row(
-        layout="inline", printed_operator=":", operands=(17, 4), answer="4R1", mark="correct",
+        kind="arithmetic", layout="inline", printed_operator=":", operands=(17, 4), answer="4R1", mark="correct",
     )]
     operators = {"addition": "+", "subtraction": "-", "multiplication": "×", "division": ":"}
     for line in _EXPECTED.strip().splitlines():
         operation, left, right, answer, mark = line.split()
         page.append(Row.model_validate({
-            "layout": "inline", "printed_operator": operators[operation], "operands": (int(left), int(right)),
+            "kind": "arithmetic", "layout": "inline", "printed_operator": operators[operation],
+            "operands": (int(left), int(right)),
             "answer": answer, "mark": mark,
         }))
     return page

@@ -20,7 +20,7 @@ from app.services.adaptive_practice import (
 )
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.teacher import LocalTeacher
-from app.services.practice_plan import Pattern, plan_block
+from app.services.practice_plan import Pattern, arithmetic_plan, plan_block
 from app.services.teacher_evidence import build_evidence
 from app.teacher_benchmark import DAY, KID, SOURCE
 
@@ -90,6 +90,7 @@ def test_f020_adaptive_publication_and_fail_closed(
         return
     assert run.roles == ["teacher", "generator", *(["reviewer"] * 5)]
     assert len({item.verified.draft.identity for item in result}) == 12
+    assert arithmetic_plan(result)
     for item in result:
         assert item.verified.template_version == run.provenance
         dividend, divisor = item.verified.draft.operands
@@ -132,6 +133,7 @@ def test_f020_reinforcement_options_never_consume_pending_work() -> None:
 def test_f020_recipe_fills_each_pool_when_teacher_repeats_one_preference() -> None:
     baseline = plan_block(SOURCE, KID, DAY, 1, mission_type="fresh")
     evidence = build_evidence(SOURCE, DAY, (), (), (), baseline)
+    assert arithmetic_plan(baseline)
     repaired = _fit_recipe(evidence, Plan(slots=[0] * 12), baseline)
     slots = approved_slots(evidence, repaired)
     assert Counter(slot.pool for slot in slots) == evidence.quotas

@@ -294,9 +294,12 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert client.get(f"{unrelated_path}/result", headers=owner).json() == {"status": "pending"}
             mixed_path, mixed_photo = upload(synthetic_photo((7, 42, 31)))
             mixed = Transcription.model_validate_json("""{"rows":[
-                {"layout":"inline","printed_operator":":","operands":[13,3],"answer":"4R1","mark":"incorrect"},
-                {"layout":"inline","printed_operator":"+","operands":[3,4],"answer":"9","mark":"unmarked"},
-                {"layout":"inline","printed_operator":"×","operands":[4,5],"answer":null,"mark":"unmarked"}
+                {"kind":"arithmetic","layout":"inline","printed_operator":":","operands":[13,3],
+                 "answer":"4R1","mark":"incorrect"},
+                {"kind":"arithmetic","layout":"inline","printed_operator":"+","operands":[3,4],
+                 "answer":"9","mark":"unmarked"},
+                {"kind":"arithmetic","layout":"inline","printed_operator":"×","operands":[4,5],
+                 "answer":null,"mark":"unmarked"}
             ],"issues":[]}""").draft(extraction_scope("DE-BB", "taxonomy/v0.1"))
             extraction.process(family, mixed_photo, ModelProvider(ScriptedAdapter(
                 lambda: mixed.model_dump_json().encode(),

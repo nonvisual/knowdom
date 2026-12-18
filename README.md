@@ -217,6 +217,10 @@ marks, not arithmetic correctness. It prints exact-match totals and exits
 nonzero on invalid extraction, missing or duplicate matches, or differences.
 This live benchmark is opt-in and does not run in CI.
 
+Run `KNOWDOM_OLLAMA_PORT=11435 uv run --locked knowdom compare-worksheet --suite comparisons`
+for the synthetic comparison holdout. It reports missed and falsely supported
+rows even when coverage was marked incomplete.
+
 ### Local progress summaries (F-003)
 
 The worker defaults to `KNOWDOM_SUMMARY_PROVIDER=ollama` for parent progress,

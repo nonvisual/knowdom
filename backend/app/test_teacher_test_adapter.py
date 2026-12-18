@@ -122,7 +122,7 @@ class Wire:
             return json.dumps({
                 "model": ollama.DEFAULT_MODEL, "done": True, "done_reason": "stop",
                 "message": {"role": "assistant", "content": json.dumps({"rows": [{
-                    "layout": "column", "printed_operator": "+", "operands": [47, 28],
+                    "kind": "arithmetic", "layout": "column", "printed_operator": "+", "operands": [47, 28],
                     "answer": "65", "mark": "incorrect",
                 }], "issues": []})},
             }).encode()

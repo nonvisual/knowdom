@@ -1,10 +1,14 @@
 import type { Session } from "../../api/parentHistory";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatMathNumber, signs } from "../../shared/mathNotation";
+import { formatComparison, formatMathNumber, signs } from "../../shared/mathNotation";
 import { activeMinutes } from "./PracticeCalendar";
 
 type Exercise = Session["exercises"][number];
 type Props = { session: Session; locale: Locale };
+
+function exerciseGroup({ parameters }: Exercise) {
+  return parameters.kind === "compare_natural" ? "comparison" : parameters.operation;
+}
 
 function counts(items: Exercise[]) {
   const result = { first: 0, retry: 0, revealed: 0 };
@@ -44,7 +48,9 @@ function Answers({ items, locale }: { items: Exercise[]; locale: Locale }) {
     {items.map(({ parameters, outcome, answers, solution }, index) => (
       <li key={index}>
         <div className="parent-row">
-          <strong>{parameters.operands.map(formatMathNumber).join(` ${signs[parameters.operation]} `)}</strong>
+          <strong>{parameters.kind === "compare_natural"
+            ? formatComparison(parameters.left, parameters.right)
+            : parameters.operands.map(formatMathNumber).join(` ${signs[parameters.operation]} `)}</strong>
           <span>{outcomes[outcome]}</span>
         </div>
         <div>{t(locale, "parent.attempts")} {answers.map((answer) => answer.replace("R", " R ")).join(" → ")}</div>
@@ -58,6 +64,7 @@ export function SessionResult({ session, locale, hideSummary }: Props & { hideSu
   const operations = {
     addition: t(locale, "parent.addition"), subtraction: t(locale, "parent.subtraction"),
     multiplication: t(locale, "parent.multiplication"), division: t(locale, "parent.division"),
+    comparison: t(locale, "parent.comparison"),
   };
   const items = session.exercises;
   const totals = counts(items);
@@ -72,8 +79,8 @@ export function SessionResult({ session, locale, hideSummary }: Props & { hideSu
     <dl className="parent-stats">
       {outcomes.map((key) => <div key={key}><dt>{labels[key]}</dt><dd>{totals[key]}</dd></div>)}
     </dl>
-    {[...new Set(items.map((e) => e.parameters.operation))].map((operation) => {
-      const byOperation = counts(items.filter((e) => e.parameters.operation === operation));
+    {[...new Set(items.map(exerciseGroup))].map((operation) => {
+      const byOperation = counts(items.filter((e) => exerciseGroup(e) === operation));
       const results = outcomes.filter((key) => byOperation[key]);
       return results.length > 0 && <div className="parent-row" key={operation}>
         <strong>{operations[operation]}</strong>

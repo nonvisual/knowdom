@@ -5,15 +5,34 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
 ## Parent
 
 1. Choose or photograph one identifier-free test page. Check the preview and
-   approve it. The local worker reads attempted calculations, written answers
-   and visible marks. It must not solve the problems or infer marks.
-2. Compare the rows with the paper. Exclude anything misread. The app warns
-   about missing work and skips unreadable or unsupported rows. There is no
-   manual problem entry. A page needs at least one usable, included row.
+   approve it. The local worker reads attempted calculations and comparisons,
+   written answers and visible marks. It must not solve the problems or fill
+   in a missing comparison sign.
+2. Compare the rows with the paper. Exclude anything misread. The app skips
+   unsupported or unreadable work and compares the two reads in task order.
+   The printed task and written answer must agree. If the reads omit different
+   rows with identical printed tasks, they can mistake one row for another.
+   See [the decision to restore ordered reading](decisions/DEC-I152-revert-row-localization.md).
+   If the app warns that some work may be missing, you can either take a new
+   photo or confirm only the usable rows. Skipped rows never supply practice.
+   There is no manual problem entry. A page needs at least one usable, included
+   row. See [the readable-page confirmation decision](decisions/DEC-I152-confirm-readable-partial-pages.md).
+
+   For Grade 4 A9 comparisons on German worksheets, operands can be plain
+   digits (`8764`) or use one thousands dot before exactly three digits
+   (`8.764`, `10.000`), with no leading zero in the first group. The range is still
+   0 to 10,000. Signed numbers, decimal commas, and malformed or ambiguous
+   grouping such as `0.876`, `8.76` or `8 764` are not usable. Check the printed
+   operands as well as the written sign.
 3. Check mark conflicts. If `13 ÷ 3 = 4 R 1` is crossed out, the arithmetic
    is still right. If `47 + 28 = 65` is unmarked, it still counts as a mistake.
-   The mark is evidence, not the verdict. A model can misread a plausible
-   answer, so the parent must check the actual digits before confirming.
+   The mark is evidence, not the verdict. Missing or unclear marks do not
+   prevent practice when both reads agree on the task and written answer.
+   If the reads disagree on the mark alone, the app shows that it is unclear
+   instead of picking a mark. If the child wrote `8764 < 8647`,
+   review shows the written `<` even if the teacher marked it correct. A
+   model can misread a plausible answer or miss a mark, so check the digits,
+   sign and visible mark against the paper before confirming.
 4. Confirm once for this page. The photo and temporary draft are deleted.
    Upload another page if needed. Pages confirmed before the child starts
    are eligible for the next mission, even that day. The receipt's
@@ -30,7 +49,9 @@ kingdom to choose again.
 Fresh is available while confirmed pages are unpracticed. Reinforcement becomes
 available once a worksheet has been used. Each set contains 12 different,
 verified problems with new numbers and similar difficulty. Division keeps
-exact division separate from division with a remainder.
+exact division separate from division with a remainder. Grade 4 A9 practice
+asks children to compare whole numbers from 0 to 10,000 using `<`, `=`, or
+`>`. Signed comparisons are a separate future level.
 
 | Mission | New mistakes | New correct work | Used mistakes | Used correct work | Due review |
 | --- | ---: | ---: | ---: | ---: | ---: |

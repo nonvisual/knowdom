@@ -8,8 +8,9 @@ from uuid import UUID
 from app.core.arithmetic import answer_for
 from app.core.practice import DailyReview, Pool
 from app.repositories.first_mission import MissionSource, Trial
+from app.services.exercise_contracts import read_draft
 from app.services.generation.arithmetic import ArithmeticDraft
-from app.services.practice_plan import Pattern, PlannedExercise
+from app.services.practice_plan import Pattern, PracticeExercise, arithmetic_plan
 from app.services.worksheet_review import receipt_items
 
 Skill = Literal["addition", "subtraction", "multiplication", "exact", "remainder"]
@@ -70,8 +71,10 @@ def _observation(draft: ArithmeticDraft, answer: str, verdict: str) -> Observati
 def build_evidence(
     source: MissionSource, day: date, history: tuple[DailyReview, ...],
     previous: tuple[tuple[UUID, str], ...], attempts: tuple[Trial, ...],
-    baseline: tuple[PlannedExercise, ...],
+    baseline: tuple[PracticeExercise, ...],
 ) -> Evidence:
+    if not arithmetic_plan(baseline):
+        raise ValueError("Arithmetic teacher cannot interpret a mixed plan.")
     used = {item.receipt for item in baseline}
     new = frozenset(page.receipt_id for page in source.pages if not page.used and page.receipt_id in used)
     eligible = {page.receipt_id for page in source.pages if page.used or page.receipt_id in new}
@@ -80,15 +83,14 @@ def build_evidence(
     seen: set[tuple[str, tuple[int, ...]]] = set()
     # Stable ties favor direct attempts, then repository order within each source.
     timeline = [
-        (attempt.submitted_at, ArithmeticDraft.model_validate_json(attempt.parameters), attempt.answer, attempt.verdict)
+        (attempt.submitted_at, draft, attempt.answer, attempt.verdict)
         for attempt in attempts
+        if isinstance(draft := read_draft(attempt.parameters), ArithmeticDraft)
     ]
     for page in source.pages:
         for item in receipt_items(page.item):
-            draft = ArithmeticDraft(
-                operation=item.operation, operands=item.operands, layout=item.layout, topic_id=item.topic_id,
-            )
-            if page.receipt_id not in eligible:
+            draft = item.draft
+            if page.receipt_id not in eligible or not isinstance(draft, ArithmeticDraft):
                 continue
             seen.add(draft.identity)
             timeline.append((page.confirmed_at or _UNKNOWN_TIME, draft, item.answer, item.verdict))
@@ -104,7 +106,7 @@ def build_evidence(
             observations[draft.identity] = _observation(draft, answer, verdict)
             if len(observations) == 32:
                 break
-    practiced = tuple(ArithmeticDraft.model_validate_json(raw) for _, raw in previous)
+    practiced = tuple(draft for _, raw in previous if isinstance(draft := read_draft(raw), ArithmeticDraft))
     recent = practiced[:24]
     seen.update(draft.identity for draft in practiced)
     required: set[int] = set()

@@ -59,3 +59,21 @@ def test_f028_replay_from_original_exercise_snapshot(
     })
     attempt = ReportableAttempt(answer, "incorrect", snapshot, None)
     assert replay(attempt, "answer") == ("eligible_for_remediation" if eligible else "maintainer_review")
+
+
+@pytest.mark.parametrize(("version", "answer", "disposition"), [
+    ("compare_natural.v1", ">", "eligible_for_remediation"),
+    ("compare_natural.v1", "<", "maintainer_review"),
+    ("compare_natural.v2", ">", "maintainer_review"),
+])
+def test_f028_replays_frozen_comparison(
+    version: str, answer: str, disposition: str,
+) -> None:
+    snapshot = dumps({
+        "parameters": {"kind": "compare_natural", "left": 8764, "right": 8647},
+        "answer_key": ">", "rule_version": version, "acceptance": {
+            "zahlraum": 10000, "term_operands": {"min": 2, "max": 2}, "digits": {"min": 1, "max": 5},
+            "acceptance_mode": "exact_form", "units": [],
+        },
+    })
+    assert replay(ReportableAttempt(answer, "incorrect", snapshot, None), "answer") == disposition

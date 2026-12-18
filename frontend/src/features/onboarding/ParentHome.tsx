@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { LanguageSwitch } from "../../shared/i18n/LanguageSwitch";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { signs } from "../../shared/mathNotation";
+import { formatComparison, signs } from "../../shared/mathNotation";
 import { SessionResult, SessionSummary } from "./SessionResult";
 import { PracticeCalendar } from "./PracticeCalendar";
 import { ProgressArchive } from "./ProgressArchive";
@@ -25,10 +25,11 @@ function PreviousPage({ parent, id }: { parent: Parent; id: string }) {
   </>;
   const marks = {
     correct: t(locale, "review.mark.correct"), incorrect: t(locale, "review.mark.incorrect"),
-    unmarked: t(locale, "review.mark.unmarked"),
+    unmarked: t(locale, "review.mark.unmarked"), uncertain: t(locale, "review.mark.uncertain"),
   };
   return <ol>{query.data.receipt.confirmed_items.map((item, index) => (
-    <li key={index}>{[item.operands.join(` ${signs[item.operation]} `), item.answer].join(" = ")}
+    <li key={index}>{item.draft ? formatComparison(item.draft.left, item.draft.right, item.answer)
+      : [item.operands.join(` ${signs[item.operation]} `), item.answer].join(" = ")}
       <div>{marks[item.observed_mark]}</div>
     </li>
   ))}</ol>;

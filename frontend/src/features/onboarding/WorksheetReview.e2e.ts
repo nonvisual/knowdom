@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 
@@ -72,4 +74,130 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   await page.getByRole("button", { name: "Previous confirmed worksheets" }).click();
   await page.getByRole("button", { name: /Worksheet 1 ·/ }).click();
   await expect(page.getByRole("listitem")).toContainText(" + ");
+  await checkMixedReview(page, testInfo);
+});
+
+async function checkMixedReview(page: Page, testInfo: TestInfo) {
+  const documentId = randomUUID();
+  const parentPath = `/api/v1/documents/${documentId}`;
+  let issues = ["missing_item", "unsupported_layout"];
+  let usable = [1, 3];
+  const rows = [
+    { ordinal: 1, kind: "compare_natural", left: 8764, right: 8647,
+      observed_sign: "<", sign_status: "visible", topic_id: "A9", observed_mark: "correct" },
+    { ordinal: 2, kind: "excluded", reason: "unsupported_layout" },
+    { ordinal: 3, operation: "addition", operands: [42, 36], observed_answer: "78",
+      observed_mark: "uncertain", topic_id: "A2", legibility: "clear" },
+    { ordinal: 4, kind: "compare_natural", left: 5000, right: 5000,
+      observed_sign: null, sign_status: "blank", topic_id: "A9", observed_mark: "unmarked" },
+  ];
+  await page.route("**/api/v1/kids/*/documents", (route) => route.fulfill({
+    status: 202, json: { document_id: documentId, photo_id: randomUUID(), status: "extraction_queued" },
+  }));
+  await page.route(`**${parentPath}`, (route) => route.fulfill({ json: {
+    document_id: documentId, status: "awaiting_review", photo_status: "awaiting_parent_review",
+    elapsed_seconds: 4, estimated_seconds: 5, draft_revision: 1, receipt: null,
+    draft: {
+      schema_version: "vision-extraction.v3", coverage: "incomplete",
+      issues, items: rows,
+    },
+    coverage_allows_confirmation: true, usable, conflicts: usable.includes(1) ? [1] : [],
+  } }));
+  await page.route(`**${parentPath}/confirm`, (route) => {
+    expect(route.request().postDataJSON()).toEqual({ draft_revision: 1, excluded: [3] });
+    return route.fulfill({ json: {
+      kid_id: randomUUID(), receipt_id: randomUUID(), next_practice_date: "2026-12-17",
+      confirmed_items: [{
+        draft: { kind: "compare_natural", version: 1, profile: "DE-BB-grade4.v1", topic_id: "A9",
+          left: 8764, right: 8647 },
+        answer: "<", observed_mark: "correct",
+      }],
+    } });
+  });
+  await page.route(`**${parentPath}/result`, (route) => route.fulfill({ json: { status: "pending" } }));
+  await page.getByRole("button", { name: "Upload another worksheet" }).click();
+  await page.getByLabel("Take or choose a worksheet photo").setInputFiles({
+    name: "mixed-fixture.png", mimeType: "image/png", buffer: await readFile(worksheet),
+  });
+  await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
+  await page.getByRole("button", { name: "Approve and upload" }).click();
+  const confirm = page.getByRole("button", { name: "Confirm worksheet" });
+  await expect(page.getByText("8.764 < 8.647")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Some work may be missing.");
+  await expect(page.getByRole("button", { name: "Discard and take a new photo" })).toBeVisible();
+  await expect(confirm).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("worksheet-coverage-advisory.png"), fullPage: true });
+
+  usable = [];
+  await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await expect(page.getByRole("alert")).toContainText("Some work may be missing.");
+  await expect(confirm).toHaveCount(0);
+
+  usable = [1, 3];
+  issues = ["uncertain_mark"];
+  await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await expect(page.getByRole("alert")).toContainText("Some worksheet marks are unclear.");
+  await expect(confirm).toBeVisible();
+
+  issues = ["unsupported_layout"];
+  await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await expect(page.getByRole("alert")).toContainText("are skipped and won’t be used for practice");
+  await expect(confirm).toBeVisible();
+  const comparison = page.getByRole("listitem").filter({ hasText: "8.764 < 8.647" });
+  await expect(comparison).toContainText("Marked correct on the worksheet.");
+  await expect(comparison).toContainText("The mark disagrees with the math.");
+  await expect(page.getByText("Unsupported task")).toBeVisible();
+  await expect(page.getByText("No comparison sign written")).toBeVisible();
+  await expect(page.getByText("The worksheet mark is unclear.")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Exclude from practice" })).toHaveCount(2);
+  await page.screenshot({ path: testInfo.outputPath("worksheet-mixed-review.png"), fullPage: true });
+
+  issues = ["missing_item", "unsupported_layout"];
+  await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await expect(page.getByRole("alert")).toContainText("Some work may be missing.");
+  await page.getByRole("listitem").filter({ hasText: "42 + 36 = 78" }).getByRole("checkbox").check();
+  await confirm.click();
+  await expect(page.getByRole("status")).toHaveText("Worksheet confirmed.");
+}
+
+test("a parent reopens a saved mixed worksheet and completed mixed session after reload @F-002", async ({
+  page,
+}, testInfo) => {
+  const { KNOWDOM_TEST_HISTORY_EMAIL: email, KNOWDOM_TEST_HISTORY_PASSWORD: password } = process.env;
+  if (!email || !password) throw new Error("Missing persisted synthetic history fixture");
+  await page.goto("/?lang=en");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.reload();
+
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await page.getByRole("button", { name: "Previous confirmed worksheets" }).click();
+  await page.getByRole("button", { name: /Worksheet 1 ·/ }).click();
+  const comparison = page.getByRole("listitem").filter({ hasText: "8.764 < 8.647" });
+  await expect(comparison).toContainText("Marked correct on the worksheet.");
+  const arithmetic = page.getByRole("listitem").filter({ hasText: "8 + 7 = 15" });
+  await expect(arithmetic).toContainText("The worksheet mark is unclear.");
+  await page.screenshot({ path: testInfo.outputPath("worksheet-saved-mixed.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "Practice history", exact: true }).click();
+  await page.getByRole("button", { name: /Complete.*12/ }).click();
+  await expect(page.getByText("Comparing numbers", { exact: true })).toBeVisible();
+  await expect(page.getByText("Addition", { exact: true })).toBeVisible();
+  const revealed = page.getByRole("listitem").filter({ hasText: "Answer revealed" });
+  await expect(revealed).toContainText(/\d\s+□\s+\d/);
+  await expect(revealed).toContainText("Submitted: ? → ?");
+  await expect(revealed).toContainText(/Correct answer: [<=>]/);
+  await page.getByText("Show first-try answers (11)", { exact: true }).click();
+  const arithmeticAttempts = page.getByRole("listitem").filter({ hasText: /\d \+ \d/ });
+  await expect(arithmeticAttempts.first()).toContainText(/Submitted: \d+/);
+  await expect(arithmeticAttempts.first()).toContainText(/Correct answer: \d+/);
+  await page.screenshot({ path: testInfo.outputPath("worksheet-saved-mixed-session.png"), fullPage: true });
+  await arithmeticAttempts.first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("worksheet-saved-mixed-session-arithmetic.png"), fullPage: true });
 });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { operands, operation } from "./arithmetic";
+import { comparison } from "./comparison";
 import type { paths } from "./generated";
 import { request } from "./onboarding";
 
@@ -11,7 +12,7 @@ const confirmed = "/api/v1/documents/confirmed";
 type Kid = paths[typeof history]["get"]["parameters"]["query"]["kid_id"];
 const exercise = z.object({
   active_ms: duration,
-  parameters: z.object({ operation, operands }),
+  parameters: z.union([comparison, z.object({ kind: z.undefined().optional(), operation, operands })]),
   answers: z.array(z.string().min(1)).max(2),
   outcome: z.enum(["first", "retry", "revealed", "pending"]),
   solution: z.string().nullable(),

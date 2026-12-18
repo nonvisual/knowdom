@@ -18,7 +18,12 @@ from app.services.llm.provider import (
     SanitizedPage,
     UnsupportedFixture,
 )
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import (
+    ExcludedRow,
+    ExtractedComparison,
+    ExtractedItem,
+    VisionExtraction,
+)
 from app.services.llm.summary import prioritize
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256
 from app.services.llm.worksheet_rows import Transcription
@@ -26,8 +31,12 @@ from app.services.llm.worksheet_rows import Transcription
 _FIXTURE = Path(__file__).resolve().parents[4] / "docs/fixtures/m1-a4-single-error"
 _MODEL = "local-vision:example"
 _GOLDEN = (_FIXTURE / "extraction.v1.json").read_text()
-_ROWS = """{"rows":[{"layout":"column","printed_operator":"+","operands":[47,28],
+_ROWS = """{"rows":[{"kind":"arithmetic","layout":"column","printed_operator":"+","operands":[47,28],
           "answer":"65","mark":"incorrect"}],"issues":[]}"""
+_COMPARISON = {
+    "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
+    "sign_status": "visible", "mark": "correct",
+}
 
 
 @pytest.fixture
@@ -74,7 +83,8 @@ def _extract(page: SanitizedPage) -> VisionExtraction:
     })
     return provider.vision_extractor(
         page, received_sha256=RECEIVED_SHA256,
-        scope=ExtractionScope("DE-BB", "taxonomy/v0.1", {"A4": "Schriftliche Addition"}),
+        scope=ExtractionScope("DE-BB", "taxonomy/v0.1",
+                              {"A3": "Division", "A4": "Schriftliche Addition"}, (0, 10000)),
     )
 
 
@@ -95,6 +105,9 @@ def test_f027_ollama_worker_uses_the_local_model_and_schema(transport: MagicMock
     assert request["format"] == Transcription.model_json_schema()
     assert b64decode(request["messages"][1]["images"][0]) == image
     assert RECEIVED_SHA256.encode() not in body
+    for call in connection.request.call_args_list[2:]:
+        prompt = json.loads(call.args[2])["messages"][0]["content"]
+        assert "If you cannot tell whether the whole worksheet is visible, add missing_item." in prompt
 
 
 @pytest.mark.parametrize(
@@ -104,7 +117,9 @@ def test_f027_ollama_worker_uses_the_local_model_and_schema(transport: MagicMock
         (_GOLDEN.replace('"A4"', '"A99"'), _MODEL, "stop"),
         (_ROWS, "different:model", "stop"),
         (_ROWS, _MODEL, "length"),
-        (_ROWS.replace('"+"', '":"').replace("47,28", "47,0"), _MODEL, "stop"),
+        (_ROWS.replace('"65"', '"6R5"'), _MODEL, "stop"),
+        (_ROWS.replace("47,28", "47"), _MODEL, "stop"),
+        (_ROWS.replace("47,28", "47,28,2,3"), _MODEL, "stop"),
         (_ROWS.replace('"+"', '"<"'), _MODEL, "stop"),
         (" " * 4097, _MODEL, "stop"),
     ],
@@ -114,8 +129,6 @@ def test_f027_ollama_invalid_output_never_falls_back(
 ) -> None:
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     reads = _bodies(content, model=model, done_reason=reason)
-    if "47,0" in content:
-        reads.append(reads[-1])
     response.read.side_effect = reads * MAX_ATTEMPTS
     with pytest.raises(MalformedExtraction):
         _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
@@ -148,14 +161,14 @@ def test_f027_ollama_empty_transcription_is_terminal_not_a_draft(transport: Magi
     response.read.side_effect = _bodies(json.dumps({"rows": [], "issues": [issue]}))
     image = BytesIO()
     Image.new("RGB", (100, 100), "white").save(image, "PNG")
-    with pytest.raises(UnsupportedFixture, match="No attempted arithmetic"):
+    with pytest.raises(UnsupportedFixture, match="No agreed tasks"):
         _extract(SanitizedPage("image/png", image.getvalue()))
     assert connection.request.call_count == 3
 
 
 def test_f027_ollama_keeps_only_rows_with_a_confirmed_operator_on_reread(transport: MagicMock) -> None:
     first = json.loads(_ROWS)
-    first["rows"].append({"layout": "inline", "printed_operator": "-", "operands": [92, 48],
+    first["rows"].append({"kind": "arithmetic", "layout": "inline", "printed_operator": "-", "operands": [92, 48],
                           "answer": "44", "mark": "unmarked"})
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.read.side_effect = [*_bodies(json.dumps(first)), _bodies(_ROWS)[-1]]
@@ -163,6 +176,25 @@ def test_f027_ollama_keeps_only_rows_with_a_confirmed_operator_on_reread(transpo
     assert draft.items == VisionExtraction.model_validate_json(_GOLDEN).items
     assert draft.coverage == "incomplete"
     assert draft.issues == ("unsupported_layout",)
+    assert draft.coverage_allows_confirmation
+
+
+def test_f027_example_2_pattern_keeps_57_agreed_rows_despite_disagreement(transport: MagicMock) -> None:
+    # Synthetic operands; reproduce Example 2's retained row count and sole issue, not its schoolwork.
+    row = json.loads(_ROWS)["rows"][0]
+    agreed = [{**row, "operands": [20, value], "answer": str(20 + value)} for value in range(10, 67)]
+    disputed = {**row, "operands": [90, 50], "answer": "140"}
+    first = json.dumps({"rows": [*agreed, disputed], "issues": []})
+    second = json.dumps({"rows": [*agreed, {**disputed, "answer": "141"}], "issues": []})
+    transport.return_value.getresponse.return_value.__enter__.return_value.read.side_effect = [
+        *_bodies(first), _bodies(second)[-1],
+    ]
+    draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+    assert draft.coverage == "incomplete" and draft.issues == ("unsupported_layout",)
+    assert draft.coverage_allows_confirmation
+    assert draft.items == Transcription.model_validate_json(
+        json.dumps({"rows": agreed, "issues": []}),
+    ).draft(ExtractionScope("DE-BB", "taxonomy/v0.1", {"A4": "Schriftliche Addition"})).items
 
 
 @pytest.mark.parametrize(("first_count", "second_count", "coverage"), [
@@ -181,7 +213,9 @@ def test_f027_reread_requires_one_occurrence_per_printed_row(
     assert len(draft.items) == min(first_count, second_count)
 
 
-@pytest.mark.parametrize("difference", [{}, {"layout": "inline"}, {"answer": "75"}, {"mark": "correct"}])
+@pytest.mark.parametrize("difference", [
+    {}, {"layout": "inline"}, {"answer": "75"}, {"operands": [48, 28]}, {"printed_operator": "-"},
+])
 def test_f027_reread_rejects_unconfirmed_solitary_evidence(
     transport: MagicMock, difference: dict[str, str],
 ) -> None:
@@ -189,5 +223,131 @@ def test_f027_reread_rejects_unconfirmed_solitary_evidence(
     second = json.dumps({"rows": [{**row, **difference}] if difference else [], "issues": []})
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.read.side_effect = [*_bodies(_ROWS), _bodies(second)[-1]]
-    with pytest.raises(UnsupportedFixture, match="No attempted arithmetic"):
+    with pytest.raises(UnsupportedFixture, match="No agreed tasks"):
         _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+
+
+@pytest.mark.parametrize(("first_marks", "second_marks", "expected"), [
+    (["unmarked"], ["unmarked"], ["unmarked"]),
+    (["correct"], ["correct"], ["correct"]),
+    (["incorrect"], ["uncertain"], ["uncertain"]),
+    (["unmarked"], ["correct"], ["uncertain"]),
+    (["correct"], ["incorrect"], ["uncertain"]),
+    (["correct", "incorrect"], ["incorrect", "correct"], ["uncertain", "uncertain"]),
+    (["correct", "incorrect"], ["correct"], ["uncertain"]),
+    (["unmarked"], ["unmarked", "unmarked"], ["unmarked"]),
+])
+def test_f027_teacher_marks_do_not_determine_row_agreement(
+    transport: MagicMock, first_marks: list[str], second_marks: list[str], expected: list[str],
+) -> None:
+    rows = [json.loads(_ROWS)["rows"][0], {
+        "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
+        "sign_status": "visible", "mark": "correct",
+    }]
+    first = json.dumps({"rows": [{**row, "mark": mark} for row in rows for mark in first_marks], "issues": []})
+    second = json.dumps({"rows": [{**row, "mark": mark} for row in rows for mark in second_marks], "issues": []})
+    transport.return_value.getresponse.return_value.__enter__.return_value.read.side_effect = [
+        *_bodies(first), _bodies(second)[-1],
+    ]
+    draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+    assert draft.issues == (("unsupported_layout",) if len(first_marks) != len(second_marks) else ())
+    assert [row.observed_mark for row in draft.items if isinstance(row, ExtractedItem)] == expected
+    assert [row.observed_mark for row in draft.items if isinstance(row, ExtractedComparison)] == expected
+
+
+@pytest.mark.parametrize("difference", [
+    {}, {"observed_sign": ">"}, {"sign_status": "blank", "observed_sign": None},
+    {"left": "8647"}, {"right": "-8647"}, {"right": "86,47"},
+])
+def test_f002_ocr_keeps_mixed_evidence_only_when_both_reads_agree(
+    transport: MagicMock, difference: dict[str, object],
+) -> None:
+    arithmetic = json.loads(_ROWS)["rows"][0]
+    comparison = _COMPARISON
+    excluded = {"kind": "excluded", "reason": "unsupported_layout"}
+    first = json.dumps({"rows": [comparison, excluded, arithmetic], "issues": []})
+    second = json.dumps({"rows": [{**comparison, **difference}, excluded, arithmetic], "issues": []})
+    response = transport.return_value.getresponse.return_value.__enter__.return_value
+    response.read.side_effect = [*_bodies(first), _bodies(second)[-1]]
+    draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+    assert draft.schema_version == "vision-extraction.v3"
+    assert draft.coverage_allows_confirmation
+    if difference:
+        assert draft.issues == ("unsupported_layout",)
+        assert not any(isinstance(item, ExtractedComparison) for item in draft.items)
+    else:
+        observed = draft.items[0]
+        assert isinstance(observed, ExtractedComparison)
+        assert (observed.observed_sign, observed.observed_mark, observed.topic_id) == ("<", "correct", "A9")
+        assert isinstance(draft.items[1], ExcludedRow)
+
+
+@pytest.mark.parametrize("operator", ["÷", ":", "/"])
+@pytest.mark.parametrize("variation", [
+    "agreed", "first-coverage", "second-coverage", "second-illegible", "missing", "disagreed", "nonzero",
+])
+def test_f002_zero_divisor_is_excluded_only_after_agreement(
+    transport: MagicMock, operator: str, variation: str,
+) -> None:
+    arithmetic = json.loads(_ROWS)["rows"][0]
+    comparison = _COMPARISON
+    division = {
+        "kind": "arithmetic", "layout": "inline", "printed_operator": operator,
+        "operands": [42, 7 if variation == "nonzero" else 0],
+        "answer": "6R0" if variation == "nonzero" else "0R0", "mark": "unmarked",
+    }
+    first = json.dumps({
+        "rows": [comparison, division, arithmetic],
+        "issues": ["missing_item"] if variation == "first-coverage" else [],
+    })
+    second_rows = [] if variation in ("missing", "second-coverage") else [
+        {**division, "operands": [41, 0]} if variation == "disagreed" else division,
+    ]
+    second = json.dumps({
+        "rows": [comparison, *second_rows, arithmetic],
+        "issues": {"second-coverage": ["missing_item"], "second-illegible": ["illegible_item"]}.get(variation, []),
+    })
+    transport.return_value.getresponse.return_value.__enter__.return_value.read.side_effect = [
+        *_bodies(first), _bodies(second)[-1],
+    ]
+    draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+    assert draft.coverage_allows_confirmation
+    assert ("missing_item" in draft.issues) == (variation in ("first-coverage", "second-coverage"))
+    assert isinstance(draft.items[0], ExtractedComparison) and draft.items[0].observed_sign == "<"
+    arithmetic_item = draft.items[-1]
+    assert isinstance(arithmetic_item, ExtractedItem) and arithmetic_item.observed_answer == "65"
+    if variation in ("missing", "second-coverage", "disagreed"):
+        assert len(draft.items) == 2
+    elif variation == "nonzero":
+        assert isinstance(draft.items[1], ExtractedItem)
+        assert draft.items[1].operands == (42, 7) and draft.items[1].observed_answer == "6R0"
+    else:
+        assert draft.items[1] == ExcludedRow(kind="excluded", page=1, ordinal=2, reason="unmapped_item")
+
+
+def _read_pair(transport: MagicMock, first: list[object], second: list[object], *, issue: str = "") -> VisionExtraction:
+    initial = json.dumps({"rows": first, "issues": []})
+    reread = json.dumps({"rows": second, "issues": [issue] if issue else []})
+    transport.return_value.getresponse.return_value.__enter__.return_value.read.side_effect = [
+        *_bodies(initial), _bodies(reread)[-1],
+    ] * MAX_ATTEMPTS
+    return _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
+
+
+def test_f002_comparison_only_disagreement_has_task_neutral_error(transport: MagicMock) -> None:
+    with pytest.raises(UnsupportedFixture, match="No agreed tasks"):
+        _read_pair(transport, [_COMPARISON], [{**_COMPARISON, "observed_sign": ">"}])
+
+
+@pytest.mark.parametrize("broken", [
+    {"operands": [2]}, {"operands": [2, 3, 4, 5]}, {"answer": "24R0"}, {"printed_operator": "?"},
+])
+def test_f002_malformed_reread_rejected_even_with_an_agreed_sibling(
+    transport: MagicMock, broken: dict[str, object],
+) -> None:
+    triple = {
+        "kind": "arithmetic", "layout": "inline", "printed_operator": "×",
+        "operands": [2, 3, 4], "answer": "24", "mark": "unmarked",
+    }
+    with pytest.raises(MalformedExtraction):
+        _read_pair(transport, [triple, _COMPARISON], [{**triple, **broken}, _COMPARISON])

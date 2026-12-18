@@ -4,7 +4,12 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
-from app.services.llm.schemas import VisionExtraction
+from app.services.llm.schemas import (
+    ExcludedRow,
+    ExtractedComparison,
+    VisionExtraction,
+    WorksheetRow,
+)
 
 MAX_ATTEMPTS = 3
 MAX_RESPONSE_BYTES = 4096
@@ -21,6 +26,20 @@ class ExtractionScope:
     curriculum_id: str
     taxonomy_version: str
     topics: Mapping[str, str]
+    comparison_bounds: tuple[int, int] | None = None
+
+    def permits_comparison(self, left: int, right: int) -> bool:
+        if self.comparison_bounds is None:
+            return False
+        minimum, maximum = self.comparison_bounds
+        return minimum <= left <= maximum and minimum <= right <= maximum
+
+    def permits_row(self, item: WorksheetRow) -> bool:
+        if isinstance(item, ExcludedRow) or item.topic_id is None:
+            return True
+        if isinstance(item, ExtractedComparison):
+            return self.permits_comparison(item.left, item.right)
+        return item.topic_id in self.topics
 
 
 class ExtractionError(RuntimeError):
@@ -88,10 +107,9 @@ class ModelProvider:
             else:
                 if (
                     result.curriculum_id == scope.curriculum_id
-                    and (len(raw) <= MAX_RESPONSE_BYTES or result.schema_version == "vision-extraction.v2")
+                    and (len(raw) <= MAX_RESPONSE_BYTES or result.schema_version != "vision-extraction.v1")
                     and result.taxonomy_version == scope.taxonomy_version
-                    and all(item.topic_id is None or item.topic_id in scope.topics
-                            for item in result.items)
+                    and all(scope.permits_row(item) for item in result.items)
                 ):
                     return result
         raise MalformedExtraction("Vision provider returned an invalid extraction.")

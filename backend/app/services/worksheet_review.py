@@ -4,10 +4,12 @@ from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 from sqlalchemy import Connection
 
 from app.core.arithmetic import Layout, Operation, topic_for
+from app.core.comparison import Relation
+from app.core.numeric_grading import grade_relation
 from app.core.progress import Language, Progress, ProgressArchive
 from app.determinism import Clock
 from app.repositories import (
@@ -19,10 +21,18 @@ from app.repositories import (
 from app.repositories.database import make_engine
 from app.repositories.economy import BERLIN
 from app.repositories.worksheet_review import StoredReceipt, Worksheet
+from app.services.exercise_contracts import verify
 from app.services.generation.arithmetic import ArithmeticDraft
-from app.services.llm.schemas import ExtractedItem, VisionExtraction
+from app.services.generation.comparison import ComparisonDraft
+from app.services.llm.schemas import (
+    ExtractedComparison,
+    ExtractedItem,
+    Mark,
+    VisionExtraction,
+)
 from app.services.parent_auth import Principal
 from app.services.verification.arithmetic import LEGACY_ARITHMETIC
+from app.taxonomy.catalog import Taxonomy, load_taxonomy
 
 ReviewFailure = Literal[
     "not_found", "idempotency_conflict", "draft_not_confirmable", "stale_draft",
@@ -37,6 +47,8 @@ class ReviewRejected(Exception):
 
 
 class ConfirmedItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     ordinal: int = 1
     page: Literal[1] = 1
     topic_id: str = "A4"
@@ -44,14 +56,32 @@ class ConfirmedItem(BaseModel):
     operation: Operation = "addition"
     operands: tuple[int, ...]
     answer: str
-    observed_mark: Literal["correct", "incorrect", "unmarked"]
+    observed_mark: Mark
+    verdict: Literal["correct", "incorrect"]
+
+    @property
+    def draft(self) -> ArithmeticDraft:
+        return ArithmeticDraft(
+            topic_id=self.topic_id, layout=self.layout, operation=self.operation, operands=self.operands,
+        )
+
+
+class ConfirmedComparison(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ordinal: int
+    page: Literal[1] = 1
+    draft: ComparisonDraft
+    answer: Relation
+    observed_mark: Mark
     verdict: Literal["correct", "incorrect"]
 
 
-_items = TypeAdapter(tuple[ConfirmedItem, ...])
+ConfirmedRow = ConfirmedItem | ConfirmedComparison
+_items = TypeAdapter(tuple[ConfirmedRow, ...])
 
 
-def receipt_items(raw: str) -> tuple[ConfirmedItem, ...]:
+def receipt_items(raw: str) -> tuple[ConfirmedRow, ...]:
     if raw.lstrip().startswith("{"):
         return (ConfirmedItem.model_validate_json(raw),)
     return _items.validate_json(raw)
@@ -167,10 +197,10 @@ class WorksheetReview:
                 worksheet_review.dispose(connection, family, document, worksheet.photo_id, "discarded", now)
 
 
-def reviewed_item(item: ExtractedItem) -> ConfirmedItem | None:
+def reviewed_item(item: ExtractedItem, *, allow_uncertain_mark: bool = False) -> ConfirmedItem | None:
     topic = topic_for(item.operation, item.layout)
     if (item.topic_id != topic or item.observed_answer is None
-            or item.observed_mark == "uncertain" or item.legibility != "clear"):
+            or (item.observed_mark == "uncertain" and not allow_uncertain_mark) or item.legibility != "clear"):
         return None
     draft = ArithmeticDraft(topic_id=topic, layout=item.layout, operation=item.operation, operands=item.operands)
     review = LEGACY_ARITHMETIC.review(draft, item.observed_answer)
@@ -183,19 +213,46 @@ def reviewed_item(item: ExtractedItem) -> ConfirmedItem | None:
     )
 
 
-def _confirmed_items(worksheet: Worksheet, excluded: tuple[int, ...] = ()) -> tuple[ConfirmedItem, ...]:
+def _reviewed_comparison(item: ExtractedComparison, catalog: Taxonomy) -> ConfirmedComparison | None:
+    if item.topic_id is None or item.observed_sign is None:
+        return None
+    draft = ComparisonDraft.pair(item.left, item.right)
+    try:
+        key = str(verify(draft, catalog).answer)
+    except ValueError:
+        return None
+    return ConfirmedComparison(
+        ordinal=item.ordinal, draft=draft, answer=item.observed_sign, observed_mark=item.observed_mark,
+        verdict=grade_relation(item.observed_sign, key),
+    )
+
+
+def preview_items(draft: VisionExtraction) -> Iterator[ConfirmedRow]:
+    catalog = None
+    for item in draft.items:
+        reviewed: ConfirmedRow | None
+        if isinstance(item, ExtractedItem):
+            reviewed = reviewed_item(item, allow_uncertain_mark=draft.schema_version == "vision-extraction.v3")
+        elif isinstance(item, ExtractedComparison):
+            if catalog is None:
+                catalog = load_taxonomy(draft.curriculum_id, draft.taxonomy_version)
+            reviewed = _reviewed_comparison(item, catalog)
+        else:
+            continue
+        if reviewed is not None:
+            yield reviewed
+
+
+def _confirmed_items(worksheet: Worksheet, excluded: tuple[int, ...] = ()) -> tuple[ConfirmedRow, ...]:
     if worksheet.draft is None:
         raise ReviewRejected("draft_not_confirmable")
     draft = VisionExtraction.model_validate_json(worksheet.draft)
-    if ((draft.schema_version == "vision-extraction.v1" and draft.coverage != "complete")
+    if (not draft.coverage_allows_confirmation
             or draft.curriculum_id != worksheet.curriculum_id
             or draft.taxonomy_version != worksheet.taxonomy_version
             or not set(excluded).issubset(item.ordinal for item in draft.items)):
         raise ReviewRejected("draft_not_confirmable")
-    included = tuple(
-        checked for item in draft.items if item.ordinal not in excluded
-        and (checked := reviewed_item(item)) is not None
-    )
+    included = tuple(item for item in preview_items(draft) if item.ordinal not in excluded)
     if not included:
         raise ReviewRejected("draft_not_confirmable")
     return included

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { numericResult, operands, operation } from "./arithmetic";
+import { comparison, relation } from "./comparison";
 import type { paths } from "./generated";
 import { request } from "./onboarding";
 
@@ -9,23 +10,38 @@ type ConfirmRoute = paths["/api/v1/documents/{document_id}/confirm"]["post"];
 type ResultRoute = paths["/api/v1/documents/{document_id}/result"]["get"];
 
 const mark = z.enum(["correct", "incorrect", "unmarked", "uncertain"]);
+const ordinal = z.int().min(1).max(64);
+const signStatus = z.enum(["visible", "blank", "ambiguous", "unreadable"]);
+const row = z.union([
+  z.object({
+    kind: z.undefined().optional(), operation, operands, ordinal,
+    observed_answer: numericResult.nullable(), observed_mark: mark,
+    topic_id: z.string().nullable(), legibility: z.enum(["clear", "uncertain"]),
+  }),
+  z.object({
+    kind: z.literal("compare_natural"), ordinal, left: z.int().min(0).max(99999),
+    right: z.int().min(0).max(99999), observed_sign: relation.nullable(),
+    sign_status: signStatus, observed_mark: mark, topic_id: z.literal("A9").nullable(),
+  }).refine((item) => (item.observed_sign !== null) === (item.sign_status === "visible")),
+  z.object({
+    kind: z.literal("excluded"), ordinal, reason: z.enum(["unsupported_layout", "unmapped_item"]),
+  }),
+]);
 const draft = z.object({
+  schema_version: z.enum(["vision-extraction.v1", "vision-extraction.v2", "vision-extraction.v3"]),
   coverage: z.enum(["complete", "incomplete"]),
-  items: z.array(z.object({
-    operation, operands, ordinal: z.int().min(1).max(64),
-    observed_answer: numericResult.nullable(),
-    observed_mark: mark,
-    topic_id: z.string().nullable(),
-    legibility: z.enum(["clear", "uncertain"]),
-  })).max(64),
+  issues: z.array(z.enum(["missing_item", "illegible_item", "uncertain_mark", "unmapped_item", "unsupported_layout"])),
+  items: z.array(row).max(64),
 });
 const receipt = z.object({
   kid_id: z.uuid(),
   receipt_id: z.uuid(),
   next_practice_date: z.iso.date(),
-  confirmed_items: z.array(z.object({
-    operation, operands, answer: z.string(), observed_mark: z.enum(["correct", "incorrect", "unmarked"]),
-  })),
+  confirmed_items: z.array(z.union([
+    z.object({ draft: comparison, answer: relation, observed_mark: mark }),
+    z.object({ draft: z.undefined().optional(), operation, operands, answer: numericResult,
+      observed_mark: mark }),
+  ])),
 });
 const worksheet = z.object({
   document_id: z.uuid(),
@@ -35,6 +51,7 @@ const worksheet = z.object({
   estimated_seconds: z.int().positive(),
   draft_revision: z.int().positive().nullable(),
   draft: draft.nullable(),
+  coverage_allows_confirmation: z.boolean(),
   usable: z.array(z.int()),
   conflicts: z.array(z.int()),
   receipt: receipt.nullable(),
