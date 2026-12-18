@@ -67,6 +67,9 @@ exactly match a route backed by independently reviewed evidence in the adapter.
 The reviewed route list is empty; hosted route verification is deferred.
 Setting environment variables alone cannot enable image egress.
 
+For the separate offline-first hosted synthetic worksheet smoke, see the
+[F-027 runbook](docs/21-hosted-vision-smoke.md). This is not a worker provider.
+
 ### Try the local AI teacher
 
 Use the [synthetic worksheet and pairing flow](docs/17-worksheet-practice.md).
