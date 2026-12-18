@@ -28,14 +28,15 @@ to your account (for example `chmod 600 .env.nebius.local`).
 
 ```sh
 KNOWDOM_SMOKE_VISION_ENDPOINT=https://api.tokenfactory.nebius.com/v1/chat/completions
-KNOWDOM_SMOKE_VISION_MODEL=Qwen/Qwen3.8-27B
+KNOWDOM_SMOKE_VISION_MODEL=zai-org/GLM-5.3-Flash
 KNOWDOM_SMOKE_VISION_SECRET_REF=NEBIUS_API_KEY
 NEBIUS_API_KEY=
 ```
 
 The maintainer approved only this exact public route (currently cataloged in
 the US) and the pinned fixture, with a one-time **$0.50 USD** cap on inference usage under
-[DEC-I173-nebius-smoke-budget](decisions/DEC-I173-nebius-smoke-budget.md).
+[DEC-I173-nebius-smoke-budget](decisions/DEC-I173-nebius-smoke-budget.md) and
+[DEC-I173-nebius-glm-smoke](decisions/DEC-I173-nebius-glm-smoke.md).
 The [smoke route list](../backend/app/services/llm/hosted_vision_smoke.py) is
 shipped empty: environment settings by themselves cannot allow egress.
 Before enabling it, record the exact account/project behind the credential
@@ -84,19 +85,19 @@ fallback.
 ## Still pending: billing bound, model qualification and live proof
 
 [Nebius's API introduction](https://docs.tokenfactory.nebius.com/api-reference/introduction)
-documents the compatible wire protocol. Its [Qwen/Qwen3.8-27B model page](https://nebius.com/models/Qwen/Qwen3.8-27B)
+documents the compatible wire protocol. Its [GLM-5.3-Flash model page](https://nebius.com/models/zai-org/GLM-5.3-Flash)
 advertises image input and structured output, and its
 [public catalog API](https://tokenfactory.nebius.com/api/public/models_info)
-listed the model as `image2text` in `us-central1` with `max_model_len=1000000`
+listed the model as `image2text` in `us-north1` with `max_model_len=1048576`
 at the time of this offline check. This does not prove that the model accepts
 an inline PNG and Knowdom's strict extraction schema together.
 
-The model page advertises a 1M-token context window, uncached input at
-$0.45/M and output at $3/M. Using 1,000,000 input tokens and the
+The model page advertises uncached input at $0.15/M and output at $0.50/M.
+Using the catalog's maximum of 1,048,576 input tokens and the
 [API's completion limit](https://api.tokenfactory.nebius.com/openapi.json)
 of 1,024 *as set by this client*, inclusive of reasoning, gives an estimated
-maximum of **$0.453072**, rounded up to a **$0.46** reservation. Two such
-reservations exceed the cap. The exact Nebius request sets `service_tier: default`
+maximum of **$0.1577984**, rounded up to a **$0.16** reservation. The approval
+allows one dispatch. The exact Nebius request sets `service_tier: default`
 to avoid the API's automatic OverLimit tier, and requests one completion.
 Public pricing and the generic API parameter are not yet a verified billing
 bound for this route/project: confirm the applicable rates, image and

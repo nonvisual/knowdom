@@ -232,7 +232,7 @@ def test_f027_public_nebius_remains_inactive_without_project_and_price_evidence(
 ) -> None:
     route = hosted_vision_smoke._NEBIUS_ROUTE
     policy = hosted_vision_smoke._SPEND_POLICIES[route]
-    assert (policy.cap_cents, policy.attempt_cents) == (50, 46)
+    assert (policy.cap_cents, policy.attempt_cents) == (50, 16)
     error = "exact reviewed route"
     if project_reviewed:
         monkeypatch.setitem(hosted_vision_smoke._REVIEWED_SMOKE_ROUTES, route, "mock project review")
@@ -262,7 +262,7 @@ def test_f027_nebius_wire_pins_standard_pricing_and_one_completion(
     assert (method, path) == ("POST", "/v1/chat/completions")
     assert headers["Authorization"] == f"Bearer {_KEY}"
     payload = json.loads(body)
-    assert payload["model"] == "Qwen/Qwen3.8-27B"
+    assert payload["model"] == "zai-org/GLM-5.3-Flash"
     assert payload["service_tier"] == "default"
     assert payload["max_completion_tokens"] == 1024
     assert payload["store"] is False

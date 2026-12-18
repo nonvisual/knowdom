@@ -46,13 +46,13 @@ class _SpendPolicy:
 
 _NEBIUS_ROUTE = _Route(
     "https://api.tokenfactory.nebius.com/v1/chat/completions",
-    "Qwen/Qwen3.8-27B",
+    "zai-org/GLM-5.3-Flash",
     "NEBIUS_API_KEY",
     RECEIVED_SHA256,
 )
 _TOKENS_PER_MILLION = 1_000_000
 _NEBIUS_PUBLIC_RATE_ESTIMATE_CENTS = (
-    1_000_000 * 45 + VISION_MAX_COMPLETION_TOKENS * 300 + _TOKENS_PER_MILLION - 1
+    1_048_576 * 15 + VISION_MAX_COMPLETION_TOKENS * 50 + _TOKENS_PER_MILLION - 1
 ) // _TOKENS_PER_MILLION
 _SPEND_POLICIES = {
     _NEBIUS_ROUTE: _SpendPolicy("dec-i173-nebius-once", 50, _NEBIUS_PUBLIC_RATE_ESTIMATE_CENTS),
