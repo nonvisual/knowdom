@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from hypothesis import given, seed, settings
+from hypothesis import example, given, seed, settings
 from hypothesis import strategies as st
 from PIL import Image
 from pytest import MonkeyPatch
@@ -175,24 +175,44 @@ def _verify_pbt_007(
 
     @seed(DEFAULT_PROPERTY_SEED)
     @settings(max_examples=8, deadline=None)
-    @given(st.lists(st.booleans(), min_size=1, max_size=5))
-    def replay_or_duplicate(replay_keys: list[bool]) -> None:
+    @given(st.lists(st.sampled_from(("replay", "fresh", "discard")), min_size=1, max_size=8))
+    @example(["fresh", "discard", "replay", "fresh", "discard", "fresh", "replay"])
+    def replay_or_duplicate(operations: list[str]) -> None:
         nonlocal example_number
         example_number += 1
         content = synthetic_photo((example_number % 256, example_number // 256, 0))
-        key = str(uuid4())
-
         def post(request_key: str) -> Response:
             return client.post(path, headers={**headers, "Idempotency-Key": request_key}, content=content)
 
-        accepted = post(key)
-        assert accepted.status_code == 202
-        photo_id = UUID(accepted.json()["photo_id"])
-        for replay in replay_keys:
-            result = post(key if replay else str(uuid4()))
-            assert result.status_code == (202 if replay else 409)
-            assert result.json()["photo_id"] == str(photo_id)
-        _assert_photo(engine, family, photo_id, content, uploaded_at)
+        history: dict[str, Response] = {}
+        current: Response | None = None
+        identities: set[str] = set()
+        for operation in ["fresh", *operations]:
+            if operation == "replay":
+                for key, original in history.items():
+                    replay = post(key)
+                    assert (replay.status_code, replay.json()) == (original.status_code, original.json())
+            elif operation == "discard":
+                if current is None:
+                    continue
+                document = current.json()["document_id"]
+                result = client.post(f"/api/v1/documents/{document}/discard", headers={
+                    **headers, "Idempotency-Key": str(uuid4()),
+                })
+                assert result.status_code == 200 and result.json()["status"] == "discarded"
+                current = None
+            else:
+                key = str(uuid4())
+                result = post(key)
+                history[key] = result
+                photo_id = result.json()["photo_id"]
+                if current is None:
+                    assert result.status_code == 202 and photo_id not in identities
+                    identities.add(photo_id)
+                    current = result
+                    _assert_photo(engine, family, UUID(photo_id), content, uploaded_at)
+                else:
+                    assert result.status_code == 409 and photo_id == current.json()["photo_id"]
 
     replay_or_duplicate()
 

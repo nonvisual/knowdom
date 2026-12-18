@@ -396,13 +396,15 @@ topics; partial-credit items -> gaps at reduced severity; prereq analysis over D
 -> next mission plan -> photo bytes and raw drafts deleted within 24h (retention job,
 tested)`.
 
-Retake discards the old artifact, creates a new upload and extraction job with
-new image bytes/hash and a new upload-time retention deadline. An identical
-resubmission remains a duplicate and never starts another job. Only bounded
-automatic worker/schema retries reuse the existing artifact and deadline;
-there is no parent-initiated same-image reprocessing. A confirmed receipt
-and its later practice result reference only the new confirmed document,
-never the discarded attempt.
+The family and received-byte hash identify a duplicate while an artifact is
+not discarded, including confirmed artifacts after payload cleanup. Once
+parent discard or the expiry sweep commits, a fresh approved submission can
+reuse the exact bytes with a new document, photo, extraction job and
+upload-time retention deadline. The old attempt stays discarded, and replaying
+any old request key returns the original result. Extraction jobs are scoped
+to their original photo; only bounded automatic worker/schema retries reuse
+an artifact and its deadline. Confirmation and practice reference the new
+document, not the discarded attempt.
 
 Discard unreviewed drafts one hour after upload and notify the parent. Delete
 duplicate bytes immediately and purge discarded bytes and raw drafts within 24

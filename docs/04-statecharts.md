@@ -131,7 +131,7 @@ Invariants:
 stateDiagram-v2
     [*] --> Uploaded : photo received, EXIF stripped, hash recorded
     Uploaded --> ExtractionQueued : dedupe check passed
-    Uploaded --> RejectedDuplicate : hash exists, delete received bytes immediately
+    Uploaded --> RejectedDuplicate : matching hash reserved in family, delete received bytes immediately
     Uploaded --> Discarded : upload+1 hour if enqueue stalls
     RejectedDuplicate --> [*]
     ExtractionQueued --> Extracting : job started
@@ -163,15 +163,15 @@ Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothes
   photographed source. No first mission can start without parent-confirmed
   photographed schoolwork. M1 uploads only identifier-free, unedited shots;
   M2 can locally crop/mask before uploading only the processed version.
-- Re-ingesting the same received content hash creates no second artifact,
-  no second gaps, and never re-grants coins (idempotency under retry and crash
-  at every state). A parent retake discards the incomplete/failed artifact,
-  then starts a **new capture** at `Uploaded` with new image bytes and a new
-  artifact identity. The old artifact never gets a confirmation receipt;
-  the eventual receipt and practice result link to the newly confirmed
-  document. Resending identical bytes is a duplicate, not a fresh extraction.
-  The only same-artifact retries are bounded automatic extraction retries;
-  they do not change its upload-time retention deadline.
+- A received content hash is reserved within the family while its artifact is
+  not `Discarded`, including after confirmation or confirmed payload deletion.
+  Once discard commits (parent discard or expiry sweep), a new approved
+  upload can start a **new capture** at `Uploaded` with the same or different
+  bytes, a new identity, and its own upload-time retention deadline. The old
+  artifact stays discarded; its jobs cannot write to the new attempt.
+  Replaying an upload request returns its original result, without creating
+  another artifact. Derived gaps and grants are idempotent. Bounded automatic
+  extraction retries reuse the same artifact and do not extend its deadline.
 - Delete photo bytes and raw drafts within 24 hours of confirmation or discard.
   Delete rejected duplicates immediately and auto-discard reviews at one hour
   **from upload**. Temporary photos and drafts have the same hard deadline,

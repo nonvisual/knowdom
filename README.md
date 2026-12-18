@@ -40,6 +40,16 @@ A 503 reports `database_unavailable`, `migration_required`, or
 `queue_schema_missing`. The worker exits nonzero if its startup preflight fails.
 Local startup requires no OpenAI or external-mail credentials.
 
+For an existing database, drain requests and stop all old API and worker
+processes before running `uv run --locked knowdom migrate upgrade` from the new
+release. Restart only API and worker versions that match the upgraded schema,
+and verify `/ready` before resuming traffic. Readiness reports schema mismatches
+but does not block other requests. Do not serve mixed versions: after migration
+`0019_discarded_photo_retry`, a discarded upload and its replacement can share a
+hash, which the old API cannot handle. If that retry history exists, downgrade
+is refused. Keep the new schema and recover forward with compatible code; do
+not restart the old release or delete history to force a downgrade.
+
 For F-027 synthetic extraction, start the worker with
 `KNOWDOM_VISION_PROVIDER=fake uv run --locked knowdom worker`. It uses the
 received-byte digest to match the pinned worksheet and stores the validated
@@ -361,8 +371,17 @@ the request body (`Content-Type: image/png` or `image/webp`). `X-Photo-Attestati
 means the parent approved this exact final image as identifier-free, with all
 relevant work and marks legible. The server verifies the image format, limits the
 body to 10 MiB and the decoded image to 16 megapixels, and stores only sanitized
-bytes. A successful response is `202`; the same key and bytes replay the response,
-while another key for an existing photo returns `409 duplicate_photo`.
+bytes.
+
+- A fresh key returns `202` with new document and photo IDs when the family has
+  no reservation for those bytes, including after a manual discard or expiry
+  sweep commits. Reaching the expiry deadline alone does not release the hash.
+- A fresh key for the same bytes returns `409 duplicate_photo` while an upload
+  is active (including before the expiry sweep commits) or confirmed, even after
+  the confirmed upload's temporary payload is deleted.
+- The same key and bytes replay that key's original status and body (`202` or
+  `409 duplicate_photo`), even after discard and replacement. Reusing the key
+  with different valid image bytes returns `409 idempotency_conflict`.
 
 Use the local Compose database's logical backup command:
 

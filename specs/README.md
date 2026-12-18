@@ -24,22 +24,28 @@ archives the results in `tlc-<head SHA>`.
 | [Statechart §2](../docs/04-statecharts.md#2-artifact-pipeline-f-001-f-002-f-020-f-026--tla-specified) | TLC checks |
 | --- | --- |
 | Only a usable or successfully corrected review yields confirmation; no gaps, plan, first mission or reward without it | `ValidTransitions`, `ConfirmationGatesPractice` |
-| Identical content cannot become a new artifact; replays cannot duplicate derived effects | `ReplayIsIdempotent` |
+| Only discarded history releases a hash for a fresh capture; replays cannot duplicate derived effects | `ReplayIsIdempotent`, `ValidTransitions` |
 | Duplicate bytes are removed at intake; photos and raw drafts are gone by the retention deadlines; retry cannot extend the upload deadline | `RetentionDeadlines`, `ValidTransitions` |
 | Older attempts cannot commit; expiry, discard and family erasure cannot be undone by late work | `CurrentDraftTicket`, `BoundedRetries`, `ErasureIsTerminal`, `ValidTransitions` |
 
 The first capture fixes hour zero and the first hash (renaming either changes
 no behavior). A second capture uses the same or different bytes and may arrive
-through hour eight, so replays can land before or after the first capture expires.
+through hour eight, so a fresh request can land before or after the first capture expires.
 The clock runs through the last possible absolute upload deadline. Hash reservation
 and duplicate rejection are atomic at intake; the duplicate slot records only the
-rejection, not another stored artifact. A retake is discard followed by a
-new capture. The two retries share one budget across repair and transient failure.
+rejection, not another stored artifact. After discard, a new capture can reuse
+the hash without changing the prior capture. A slot represents a distinct
+request, so replays cannot allocate a new slot; the runtime tests check the
+exact key-to-result mapping. The two automatic extraction retries share one
+budget across repair and transient failure.
 
 `Confirmed` plus the gap and plan counters represents `GapsComputed` and
 `MissionPlanUpdated`. `PhotoDeleted` is represented independently of those
-outputs so cleanup can run before or after processing. An early purge is possible;
-advancing across a deadline includes the sweep. The model remembers issued
+outputs so cleanup can run before or after processing. An early purge is possible.
+TLC combines clock advance and the expiry sweep in one step. At runtime the
+deadline can stop reads before the sweep commits, while the hash is still
+reserved. The Postgres expiry-retry regression, not this model, verifies the
+intermediate `409 duplicate_photo` for a fresh key. The model remembers issued
 tickets even after family erasure solely to express late delivery. Repeated
 derivation calls use the same markers, and the reward counter represents one
 possible effect of the first mission. Ledger rules, notification delivery, image

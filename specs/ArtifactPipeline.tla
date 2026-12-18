@@ -29,8 +29,9 @@ RawCleared(a) == ~a.photo /\ a.draft = "None" /\ a.draftTicket = 0
 ClearRaw(a) == [a EXCEPT !.photo = FALSE, !.draft = "None", !.draftTicket = 0]
 Disposition(a, phase) == [a EXCEPT !.phase = phase, !.disposed = hour]
 
-WithHash(hash) ==
-    {id \in Captures : artifacts[id].hash = hash /\ artifacts[id].phase # "RejectedDuplicate"}
+ReservesHash(a) == a.phase \in Pending \cup {"Confirmed"}
+ReservedWithHash(hash) ==
+    {id \in Captures : artifacts[id].hash = hash /\ ReservesHash(artifacts[id])}
 
 Update(id, a) ==
     /\ artifacts' = [artifacts EXCEPT ![id] = a]
@@ -41,7 +42,7 @@ Receive(id, hash) ==
     /\ hour <= LastUploadHour
     /\ IF id = 1 THEN hour = 0 /\ hash = 1 ELSE artifacts[1] # Empty
     /\ artifacts[id] = Empty
-    /\ LET duplicate == WithHash(hash) # {}
+    /\ LET duplicate == ReservedWithHash(hash) # {}
        IN Update(id, [Empty EXCEPT !.phase = IF duplicate THEN "RejectedDuplicate" ELSE "Uploaded",
                                     !.hash = hash, !.uploaded = hour, !.photo = ~duplicate])
 
@@ -163,7 +164,7 @@ ConfirmationGatesPractice ==
         /\ (a.grants > 0 => a.started)
 
 ReplayIsIdempotent ==
-    /\ \A hash \in Hashes : Cardinality(WithHash(hash)) <= 1
+    /\ \A hash \in Hashes : Cardinality(ReservedWithHash(hash)) <= 1
     /\ \A id \in Captures :
          LET a == artifacts[id] IN
          /\ a.gaps <= 1
@@ -191,6 +192,9 @@ ValidTransitions ==
             after == artifacts'[id]
         IN /\ ((after.uploaded # NoHour /\ before.uploaded # NoHour) =>
                  after.uploaded = before.uploaded)
+           /\ ((before = Empty /\ after # Empty) =>
+                 after.phase = (IF ReservedWithHash(after.hash) = {}
+                                 THEN "Uploaded" ELSE "RejectedDuplicate"))
            /\ ((after.receipt /\ ~before.receipt) =>
                  before.phase = "AwaitingParentReview" /\ before.draft \in {"Usable", "Correctable"})
            /\ ((after.draftTicket # 0 /\ after.draftTicket # before.draftTicket) =>

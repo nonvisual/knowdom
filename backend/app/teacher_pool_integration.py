@@ -348,6 +348,7 @@ def _roundtrip(engine: Engine, kid: UUID, mission: MissionSummary) -> None:
         assert not inspect(connection).has_table("teacher_pool", schema="public")
         command.upgrade(config, "0018_teacher_pool")
         assert inspect(connection).has_table("teacher_pool", schema="public")
+        command.upgrade(config, "head")
     assert not _prepared(engine, kid)
     assert _frozen(engine, mission, model=False) == frozen
 
