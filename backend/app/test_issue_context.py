@@ -80,13 +80,19 @@ def snapshot(output: str) -> str:
 def references(output: str, cwd: Path) -> set[str]:
     pattern = r"https://github\.com/nonvisual/knowdom/blob/([0-9a-f]+)/([^#?)\s]+)(?:(?:\?plain=1)?#L(\d+)(?:-L(\d+))?)?"
     leads = output.split("## Repository leads (inferred; pinned to HEAD)", 1)[1]
+    head = git(cwd, "rev-parse", "HEAD")
+    tree = git(cwd, "ls-tree", "-r", "--full-tree", head)
+    blobs = {entry.split("\t", 1)[1] for entry in tree.splitlines() if entry.split()[1] == "blob"}
+    line_counts: dict[str, int] = {}
     paths = set()
     for oid, raw, start, end in re.findall(pattern, leads):
-        assert oid == git(cwd, "rev-parse", "HEAD")
+        assert oid == head
         path = unquote(raw)
-        assert git(cwd, "cat-file", "-t", f"{oid}:{path}") == "blob"
+        assert path in blobs
         if start:
-            assert 0 < int(start) <= int(end or start) <= len(git(cwd, "show", f"{oid}:{path}").splitlines())
+            if path not in line_counts:
+                line_counts[path] = len(git(cwd, "show", f"{oid}:{path}").splitlines())
+            assert 0 < int(start) <= int(end or start) <= line_counts[path]
         paths.add(path)
     assert paths
     return paths
