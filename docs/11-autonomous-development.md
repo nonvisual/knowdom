@@ -371,9 +371,13 @@ changed criteria ends authority for that issue; reopening cannot renew it.
 
 1. Reconcile against GitHub before choosing work. Resume an existing branch
    or PR instead of duplicating it. Start new work from current `main`.
-2. Run steps 1–8 above. Watch the current head and apply
-   [bounded feedback](#bounded-feedback). After any push, obtain fresh checks,
-   artifacts and independent review. Resolve findings before proceeding.
+2. Follow [planning](#planning-an-issue) and confirm the work is within the
+   active grant or has the necessary recorded human approval before
+   [implementing](#implementing-an-issue). Then follow the
+   [verification and shipping sequence](#verification-and-shipping-sequence).
+   Watch the current head and apply [bounded feedback](#bounded-feedback).
+   After any push, obtain fresh checks, artifacts and independent review.
+   Resolve findings before proceeding.
 3. If a decision, missing evidence or unavailable enforcement blocks progress,
    save the reason and exact unblock action. Leave the PR open. Skip its
    dependents and work on the next independent issue, one active task at a time.
