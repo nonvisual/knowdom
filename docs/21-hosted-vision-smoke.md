@@ -107,6 +107,15 @@ check failed. The reservation remains in place and no second request was sent.
 The shipped route list stays empty. This result confirms the connection but
 does not qualify GLM-5.3-Flash for worksheet extraction.
 
+The [approved diagnostic retry](decisions/DEC-I173-nebius-diagnostic-retry.md)
+used the same request and returned HTTP 200 with `finish_reason: length`,
+2,275 prompt tokens, 1,024 completion tokens, and zero characters of answer
+content. It reached the completion limit before producing worksheet JSON.
+The first reply was not retained, so this does not establish its exact result.
+Both $0.16 reservations remain in place. Before any further live test, verify
+whether this model supports disabling or reducing reasoning on this route, or
+approve a higher completion limit with a recalculated cost bound.
+
 That smoke would not qualify a production processor. Real worksheet traffic
 remains blocked until the exact EU route passes a separate review of processing
 location, retention and failover, the existing image-sanitization requirements
