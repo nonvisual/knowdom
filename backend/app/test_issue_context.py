@@ -187,8 +187,31 @@ def assert_preserved_body(output: str, mode: str) -> None:
     assert all(line.startswith("    ") for line in lines)
     original = ((FIXTURE / f"{mode}.md").read_text() if mode
                 else json.loads((FIXTURE / "issues.json").read_text())["9158"]["body"])
-    assert "\n".join(line[4:] for line in lines) == original
+    assert "\n".join(json.loads(f'"{line[4:]}"') for line in lines) == original
     assert "Unclassified raw HTML" not in output
+
+
+@pytest.mark.parametrize("in_comment", [False, True])
+def test_context_round_trips_escapes_and_isolates_invalid_links(gh_fixture: Path, in_comment: bool) -> None:
+    source = gh_fixture / ("comments.json" if in_comment else "issues.json")
+    data = json.loads(source.read_text())
+    record = data[0][0] if in_comment else data["9152"]
+    base = "https://github.com/nonvisual/knowdom/blob/main/README.md#L"
+    digits = "9" * 4301
+    text = (
+        '## Requirements\r\nKeep "ä" \u200b and literal \\u200b.\t\x1b[31m\U000e0001\rend\n'
+        f"{base}{digits}\n{base}1-L{digits}\n{base}1\n"
+    )
+    record["body"] = text
+    source.write_text(json.dumps(data))
+    result = invoke(gh_fixture, COMPARISON)
+    assert result.returncode == 0, result.stderr
+    assert "Check the authoritative original issue" in result.stdout
+    assert not any(c in result.stdout for c in "\x1b\u200b\U000e0001")
+    block = result.stdout.split(f"<{record['html_url']}>\n\n", 1)[1].split("\n\n")[0]
+    assert "\n".join(json.loads(f'"{line[4:]}"') for line in block.split("\n")) == text
+    assert "Missing or stale at HEAD: README.md#L" in result.stdout
+    assert "[README.md#L1](" in result.stdout
 
 
 def test_context_tooling_has_visible_gaps(gh_fixture: Path) -> None:

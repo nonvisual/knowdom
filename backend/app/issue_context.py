@@ -84,7 +84,10 @@ def comments(endpoint: str, url: str, expected: object) -> tuple[Source, ...]:
 
 
 def quote(text: str) -> str:
-    safe = "".join(c if c.isprintable() or c in "\n\t" else f"\\u{ord(c):04x}" for c in text)
+    safe = "".join(
+        c if c == "\n" or (c.isprintable() and c not in '"\\') else json.dumps(c)[1:-1]
+        for c in text
+    )
     return "\n".join(f"    {line}" for line in safe.split("\n"))
 
 

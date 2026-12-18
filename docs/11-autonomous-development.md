@@ -91,9 +91,10 @@ gh issue view 152 -R nonvisual/knowdom --json url,title,body,updatedAt,comments
 ```
 
 1. Compare issue URL, title, body and `updatedAt`, and match the briefing's
-   revision to the live PR head. Compare the body blocks in their displayed
-   order, removing the four-space quote prefix. Control characters are
-   displayed as escapes.
+   revision to the live PR head. For title, body and comments, remove the
+   four-space prefix from each quoted line, wrap the remainder in double
+   quotes and decode it as a JSON string. Join decoded lines with LF,
+   retaining empty lines. This preserves literal backslashes, controls and CRLF.
 2. Compare the complete live `comments` array with `Comments in snapshot`.
    Check its size and the full set of IDs (not just the latest comment).
    Match each `id` and `url` to its label and compare its `updatedAt`, author

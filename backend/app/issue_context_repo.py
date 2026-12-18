@@ -106,8 +106,11 @@ def design_ref(revision: Revision, path: str, fragment: str = "") -> str | None:
         match = re.fullmatch(r"L([1-9][0-9]*)(?:-L([1-9][0-9]*))?", fragment)
         if not match:
             return None
+        count = len(revision.lines(path))
+        if max(len(match[1]), len(match[2] or "")) > len(str(count)):
+            return None
         start, end = int(match[1]), int(match[2] or match[1])
-        return revision.link(path, start, end) if start <= end <= len(revision.lines(path)) else None
+        return revision.link(path, start, end) if start <= end <= count else None
     return revision.link(path)
 
 
