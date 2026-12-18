@@ -63,6 +63,7 @@ class SectionLabels:
     lines: list[str]
     labels: list[str]
     hidden: set[int] = field(default_factory=set)
+    gaps: list[str] = field(default_factory=list)
 
     def visible_inline(self, text: str) -> bool:
         if not text.strip():
@@ -113,11 +114,15 @@ class SectionLabels:
                 hidden_end = last + 1 - int(self.visible_inline(suffix))
                 self.hidden.update(range(hidden_start, hidden_end))
 
-    def comment_block(self, node: SyntaxTreeNode, start: int, current: str) -> None:
+    def html_block(self, node: SyntaxTreeNode, start: int, end: int, current: str) -> None:
         if node.content.lstrip().startswith("<!--"):
             before, delimiter, after = node.content.partition("-->")
             if delimiter and self.visible_inline(after.partition("\n")[0]):
                 self.labels[start + before.count("\n")] = current
+            return
+        location = f"line {end}" if start + 1 == end else f"lines {start + 1}–{end}"
+        missed = {"criteria": "acceptance criteria", "proof": "proof"}.get(current, "acceptance criteria or proof")
+        self.gaps.append(f"Unclassified raw HTML at issue body {location}: possibly missed {missed}.")
 
     def walk(self, container: SyntaxTreeNode, inherited: str) -> None:
         headings: list[tuple[int, str]] = []
@@ -136,7 +141,7 @@ class SectionLabels:
             if node.type in EXAMPLES:
                 continue
             if node.type == "html_block":
-                self.comment_block(node, start, current)
+                self.html_block(node, start, end, current)
                 continue
             if node.type in LISTS:
                 for item in node.children:
@@ -164,7 +169,7 @@ class SectionLabels:
             self.labels[start:end] = [current] * (end - start)
 
 
-def sections(text: str) -> list[tuple[str, list[str]]]:
+def sections(text: str) -> tuple[list[tuple[str, list[str]]], list[str]]:
     parser = MarkdownIt("commonmark")
     parser.inline.ruler.at("html_inline", locate_comment)
     lines = text.split("\n")
@@ -178,4 +183,4 @@ def sections(text: str) -> list[tuple[str, list[str]]]:
         if not result or result[-1][0] != kind:
             result.append((kind, []))
         result[-1][1].append(line)
-    return result
+    return result, labels.gaps

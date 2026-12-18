@@ -122,7 +122,9 @@ def issue_context(number: int) -> int:
     ]
     labels = {"other": "Other issue text", "criteria": "Acceptance criteria / checklist", "proof": "Requested verification / proof"}
     seen = set()
-    for kind, lines in sections(body.text):
+    body_sections, markdown_gaps = sections(body.text)
+    gaps.extend(markdown_gaps)
+    for kind, lines in body_sections:
         seen.add(kind)
         output.append(f"{labels[kind]}:\n\n" + quote("\n".join(lines)))
     for key in ("criteria", "proof"):

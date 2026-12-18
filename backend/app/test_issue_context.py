@@ -38,7 +38,7 @@ if comments:
     print(json.dumps(pages))
 else:
     issue = json.loads((Path(__file__).parent / "issues.json").read_text())[number]
-    if mode in {"list-body", "scoped-body", "parser-body", "comment-boundaries"}:
+    if mode in {"list-body", "scoped-body", "parser-body", "comment-boundaries", "html-body"}:
         issue["body"] = (Path(__file__).parent / (mode + ".md")).read_text()
     if mode == "invalid-identity":
         issue["html_url"] = "https://example.test/other/152"
@@ -292,6 +292,37 @@ def test_context_bounds_template_comments_and_retains_visible_suffixes(gh_fixtur
         if [label for label, content in blocks if fragment in content] != [expected_label]
     }
     assert wrong == {}
+
+
+def test_context_reports_unclassified_raw_html_at_issue_body_lines(gh_fixture: Path) -> None:
+    result = invoke(gh_fixture, 9158, mode="html-body")
+    assert result.returncode == 0, result.stderr
+    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
+    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
+    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
+              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
+    source = (FIXTURE / "html-body.md").read_text()
+    assert "\n".join(content for _, content in blocks) == source
+    for label, text in (
+        ("Acceptance criteria / checklist", "Keep the ordinary criteria bullet."),
+        ("Requested verification / proof", "Keep the ordinary proof bullet."),
+        ("Other issue text", "Never delete the original."),
+        ("Other issue text", "Also assert that the original survives a failed retry."),
+        ("Other issue text", "Keep the original when the parent retries."),
+        ("Other issue text", "Hidden criteria note"),
+        ("Other issue text", "Hidden proof note"),
+        ("Other issue text", "Fenced criteria example."),
+        ("Other issue text", "Indented proof example."),
+        ("Other issue text", "Quoted HTML example"),
+    ):
+        assert [kind for kind, content in blocks if text in content] == [label]
+    gaps = result.stdout.split("## Gaps and freshness\n\n")[1].splitlines()
+    assert {line for line in gaps if "Unclassified raw HTML" in line} == {
+        "- Unclassified raw HTML at issue body line 1: possibly missed acceptance criteria or proof.",
+        "- Unclassified raw HTML at issue body line 7: possibly missed acceptance criteria.",
+        "- Unclassified raw HTML at issue body lines 17–19: possibly missed acceptance criteria.",
+        "- Unclassified raw HTML at issue body line 25: possibly missed proof.",
+    }
 
 
 def test_context_tooling_has_visible_gaps(gh_fixture: Path) -> None:
