@@ -3,6 +3,7 @@ import { z } from "zod";
 import { numericResult, operands, operation } from "./arithmetic";
 import { comparison, relation } from "./comparison";
 import type { paths } from "./generated";
+import { neighbourStep, neighbourTask, observedNumber, observedPair } from "./neighbours";
 import { request } from "./onboarding";
 
 type DocumentRoute = paths["/api/v1/documents/{document_id}"]["get"];
@@ -24,6 +25,11 @@ const row = z.union([
     sign_status: signStatus, observed_mark: mark, topic_id: z.literal("A9").nullable(),
   }).refine((item) => (item.observed_sign !== null) === (item.sign_status === "visible")),
   z.object({
+    kind: z.literal("neighbouring_multiples"), ordinal, target: observedNumber,
+    step: neighbourStep.nullable(), observed_left: observedNumber.nullable(),
+    observed_right: observedNumber.nullable(), observed_mark: mark, topic_id: z.literal("A9").nullable(),
+  }).refine(({ topic_id, step, target }) => topic_id === null || (step !== null && target >= 1 && target < 10_000)),
+  z.object({
     kind: z.literal("excluded"), ordinal, reason: z.enum(["unsupported_layout", "unmapped_item"]),
   }),
 ]);
@@ -39,6 +45,7 @@ const receipt = z.object({
   next_practice_date: z.iso.date(),
   confirmed_items: z.array(z.union([
     z.object({ draft: comparison, answer: relation, observed_mark: mark }),
+    z.object({ draft: neighbourTask, answer: observedPair, observed_mark: mark }),
     z.object({ draft: z.undefined().optional(), operation, operands, answer: numericResult,
       observed_mark: mark }),
   ])),

@@ -8,3 +8,18 @@ export const signs = { addition: "+", subtraction: "−", multiplication: "·", 
 export function formatComparison(left: number, right: number, sign = "□"): string {
   return `${formatMathNumber(left)} ${sign} ${formatMathNumber(right)}`;
 }
+
+export function neighbourLabel(locale: Locale, step: 100 | 1000 | null): string {
+  if (step === null) return t(locale, "neighbours.unknownStep");
+  return step === 100 ? t(locale, "neighbours.hundreds") : t(locale, "neighbours.thousands");
+}
+
+export function neighbourPrompt(locale: Locale, target: number, step: 100 | 1000): string {
+  return t(locale, "neighbours.prompt")
+    .replace("{kind}", neighbourLabel(locale, step)).replace("{target}", formatMathNumber(target));
+}
+
+export function formatNeighbourPair(answer: string): string {
+  return answer.split("|").map((part) => formatMathNumber(Number(part))).join(" · ");
+}
+import { t, type Locale } from "./i18n/messages";

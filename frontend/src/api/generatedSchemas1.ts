@@ -218,6 +218,30 @@ export interface Schemas1 {
              */
             verdict: "correct" | "incorrect";
         };
+        /** ConfirmedNeighbour */
+        ConfirmedNeighbour: {
+            /** Ordinal */
+            ordinal: number;
+            /**
+             * Page
+             * @default 1
+             * @constant
+             */
+            page: 1;
+            draft: components["schemas"]["NeighbourDraft"];
+            /** Answer */
+            answer: string;
+            /**
+             * Observed Mark
+             * @enum {string}
+             */
+            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "correct" | "incorrect";
+        };
         /** DiscardedWorksheet */
         DiscardedWorksheet: {
             /**
@@ -443,43 +467,5 @@ export interface Schemas1 {
             committed_at: string;
             /** Balance After */
             balance_after: number;
-        };
-        /** ExportedMission */
-        ExportedMission: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /**
-             * Source Receipt Id
-             * Format: uuid
-             */
-            source_receipt_id: string;
-            /** Source Receipt Ids */
-            source_receipt_ids: string[];
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-            /** Status */
-            status: string;
-            /**
-             * Started At
-             * Format: date-time
-             */
-            started_at: string;
-            /** Completed At */
-            completed_at: string | null;
-            /** Topic Id */
-            topic_id: string;
-            /** Exercises */
-            exercises: components["schemas"]["ExportedExercise"][];
         };
 }

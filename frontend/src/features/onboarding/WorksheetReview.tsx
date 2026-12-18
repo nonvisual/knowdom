@@ -1,5 +1,5 @@
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, signs } from "../../shared/mathNotation";
+import { formatComparison, formatMathNumber, neighbourLabel, signs } from "../../shared/mathNotation";
 import { PracticeResult } from "./PracticeResult";
 import { useWorksheetReview } from "./useWorksheetReview";
 import { WorksheetProgress } from "./WorksheetProgress";
@@ -23,6 +23,11 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
     if (item.kind === "excluded") return t(locale, "review.unsupported");
     if (item.kind === "compare_natural") {
       return formatComparison(item.left, item.right, item.observed_sign ?? undefined);
+    }
+    if (item.kind === "neighbouring_multiples") {
+      const observed = [item.observed_left, item.target, item.observed_right]
+        .map((value) => value === null ? "?" : formatMathNumber(value));
+      return `${neighbourLabel(locale, item.step)}: ${observed.join(" · ")}`;
     }
     return `${item.operands.join(` ${signs[item.operation]} `)} = ${item.observed_answer ?? "?"}`;
   }
@@ -73,6 +78,11 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
               <strong>{calculation(item)}</strong>
               {item.kind === "compare_natural" && item.sign_status !== "visible"
                 && <span>{signStatus[item.sign_status]}</span>}
+              {item.kind === "neighbouring_multiples" && <>
+                {(item.target === 0 || item.target >= 10_000) && <span>{t(locale, "neighbours.outside")}</span>}
+                {(item.observed_left === null || item.observed_right === null)
+                  && <span>{t(locale, "neighbours.incomplete")}</span>}
+              </>}
               {item.kind !== "excluded" && <span>{marks[item.observed_mark]}</span>}
               {document.conflicts.includes(item.ordinal) && <span>{t(locale, "review.conflict")}</span>}
               {document.usable.includes(item.ordinal) ? <label>

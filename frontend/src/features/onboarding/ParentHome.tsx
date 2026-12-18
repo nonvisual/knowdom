@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { LanguageSwitch } from "../../shared/i18n/LanguageSwitch";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, signs } from "../../shared/mathNotation";
+import { formatComparison, formatNeighbourPair, neighbourPrompt, signs } from "../../shared/mathNotation";
 import { SessionResult, SessionSummary } from "./SessionResult";
 import { PracticeCalendar } from "./PracticeCalendar";
 import { ProgressArchive } from "./ProgressArchive";
@@ -27,12 +27,13 @@ function PreviousPage({ parent, id }: { parent: Parent; id: string }) {
     correct: t(locale, "review.mark.correct"), incorrect: t(locale, "review.mark.incorrect"),
     unmarked: t(locale, "review.mark.unmarked"), uncertain: t(locale, "review.mark.uncertain"),
   };
-  return <ol>{query.data.receipt.confirmed_items.map((item, index) => (
-    <li key={index}>{item.draft ? formatComparison(item.draft.left, item.draft.right, item.answer)
-      : [item.operands.join(` ${signs[item.operation]} `), item.answer].join(" = ")}
-      <div>{marks[item.observed_mark]}</div>
-    </li>
-  ))}</ol>;
+  return <ol>{query.data.receipt.confirmed_items.map((item, index) => {
+    const text = item.draft?.kind === "neighbouring_multiples"
+      ? `${neighbourPrompt(locale, item.draft.target, item.draft.step)}: ${formatNeighbourPair(item.answer)}`
+      : item.draft ? formatComparison(item.draft.left, item.draft.right, item.answer)
+        : [item.operands.join(` ${signs[item.operation]} `), item.answer].join(" = ");
+    return <li key={index}>{text}<div>{marks[item.observed_mark]}</div></li>;
+  })}</ol>;
 }
 
 function PreviousWorksheets({ parent }: { parent: Parent }) {

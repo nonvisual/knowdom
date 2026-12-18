@@ -2,6 +2,7 @@ import json
 import sys
 from base64 import b64decode
 from collections.abc import Callable
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -9,12 +10,21 @@ import pytest
 from PIL import Image
 
 from app.cli import main
-from app.services.llm.ollama import OllamaVisionAdapter
+from app.comparison_benchmark import Layout, _render
+from app.services.extraction import extraction_scope
+from app.services.llm.configuration import configured_model_provider
+from app.services.llm.ollama import ANCHORED_VISION_PROMPTS, OllamaVisionAdapter
+from app.services.llm.provider import MalformedExtraction, SanitizedPage
+from app.services.llm.schemas import ExtractedNeighbour, VisionExtraction
+from app.services.llm.test_worksheet_rows import HUNDREDS, THOUSANDS, transcription
 from app.services.llm.worksheet_rows import Row, Transcription
 from app.services.photo_sanitization import sanitize_photo
+from app.services.test_practice_plan import SIGN, SUM
+from app.services.worksheet_review import preview_items
 
 _FIXTURE = Path("docs/fixtures/f027-handwritten-example2/worksheet.png")
 _MODEL = "local-vision:example"
+InstallOllama = Callable[[str | tuple[str, ...]], Mock]
 _EXPECTED = """
 addition 200 100 300 unmarked
 addition 300 200 500 unmarked
@@ -52,22 +62,24 @@ def transcript() -> list[Row]:
 
 
 @pytest.fixture
-def simulate_ollama(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], Mock]:
+def simulate_ollama(monkeypatch: pytest.MonkeyPatch) -> InstallOllama:
     monkeypatch.setattr(sys, "argv", ["knowdom", "compare-worksheet"])
     monkeypatch.setenv("KNOWDOM_OLLAMA_MODEL", _MODEL)
     monkeypatch.setenv("KNOWDOM_OLLAMA_PORT", "11435")
 
-    def install(content: str) -> Mock:
+    def install(content: str | tuple[str, ...]) -> Mock:
         responses = {
             "/api/tags": {"models": [{"name": _MODEL, "digest": "1" * 64}]},
             "/api/version": {"version": "0.40.22"},
-            "/api/chat": {
-                "model": _MODEL, "done": True, "done_reason": "stop",
-                "message": {"role": "assistant", "content": content},
-            },
         }
+        scripted_reads = iter(content) if isinstance(content, tuple) else None
 
         def request(method: str, path: str, body: bytes | None = None, *, timeout: int = 5) -> bytes:
+            if path == "/api/chat":
+                return json.dumps({
+                    "model": _MODEL, "done": True, "done_reason": "stop",
+                    "message": {"role": "assistant", "content": next(scripted_reads) if scripted_reads else content},
+                }).encode()
             return json.dumps(responses[path]).encode()
 
         mock = Mock(side_effect=request)
@@ -78,7 +90,7 @@ def simulate_ollama(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], Mock]:
 
 
 def test_f027_benchmark_scores_part_6_through_production_ocr(
-    simulate_ollama: Callable[[str], Mock], transcript: list[Row], capsys: pytest.CaptureFixture[str],
+    simulate_ollama: InstallOllama, transcript: list[Row], capsys: pytest.CaptureFixture[str],
 ) -> None:
     request = simulate_ollama(
         Transcription(rows=tuple(transcript), issues=("uncertain_mark",)).model_dump_json()
@@ -104,7 +116,7 @@ def test_f027_benchmark_scores_part_6_through_production_ocr(
 
 
 def test_f027_benchmark_reports_wrong_observations_and_unmatched_rows(
-    simulate_ollama: Callable[[str], Mock], transcript: list[Row], capsys: pytest.CaptureFixture[str],
+    simulate_ollama: InstallOllama, transcript: list[Row], capsys: pytest.CaptureFixture[str],
 ) -> None:
     transcript[1] = transcript[1].model_copy(update={"answer": "301", "mark": "correct"})
     transcript[9] = transcript[9].model_copy(update={"mark": "unmarked"})
@@ -124,7 +136,7 @@ def test_f027_benchmark_reports_wrong_observations_and_unmatched_rows(
 
 
 def test_f027_benchmark_fails_on_invalid_provider_output(
-    simulate_ollama: Callable[[str], Mock], capsys: pytest.CaptureFixture[str],
+    simulate_ollama: InstallOllama, capsys: pytest.CaptureFixture[str],
 ) -> None:
     simulate_ollama('{"invalid":"unvalidated model output"}')
     assert main() == 1
@@ -132,3 +144,57 @@ def test_f027_benchmark_fails_on_invalid_provider_output(
     assert "Vision provider returned an invalid extraction" in result.err
     assert "unvalidated model output" not in result.err
     assert "exact matches" not in result.out
+
+
+def _worker_extract(image: bytes) -> VisionExtraction:
+    provider = configured_model_provider("ollama", {"KNOWDOM_OLLAMA_MODEL": _MODEL})
+    return provider.extract_once(
+        SanitizedPage("image/png", image), received_sha256=sha256(image).hexdigest(),
+        scope=extraction_scope("DE-BB", "taxonomy/v0.1"), repair=False,
+    )
+
+
+def test_f002_ollama_worker_uses_both_approved_reads_for_mixed_neighbours(simulate_ollama: InstallOllama) -> None:
+    blank = {**THOUSANDS, "target": "5.000", "observed_left": 4000, "observed_right": None}
+    first = transcription(HUNDREDS, SUM, THOUSANDS, blank, SIGN)
+    second = transcription(HUNDREDS, SUM, {**THOUSANDS, "observed_right": 5000}, blank, SIGN)
+    request = simulate_ollama((first.model_dump_json(), second.model_dump_json()))
+    image = _render(Layout("scripted-worker-mixed", (
+        (45, 28, "Nachbarhunderter: 3500     3.467     3400"),
+        (45, 110, "8 + 7 = 15"),
+        (45, 190, "Nachbartausender: 3000     3.467     4000"),
+        (338, 254, "4000     5.000     ____"),
+        (45, 340, "Vergleiche: 8764 < 8647"),
+    ), ()))
+    draft = _worker_extract(image)
+    initial, reread_prefix = ANCHORED_VISION_PROMPTS
+    assert sha256(json.dumps((initial, reread_prefix)).encode()).hexdigest() == (
+        "ef065be552d5ecc43e63993b33e8782da1e8e58610b78699345aad3e1f1744cc"
+    )
+    assert [call.args[:2] for call in request.call_args_list] == [
+        ("GET", "/api/tags"), ("GET", "/api/version"), ("POST", "/api/chat"), ("POST", "/api/chat"),
+    ]
+    for call, prompt in zip(request.call_args_list[2:], (initial, f"{reread_prefix} {initial}"), strict=True):
+        body = json.loads(call.args[2])
+        assert body["messages"][0] == {"role": "system", "content": prompt}
+        assert b64decode(body["messages"][1]["images"][0]) == image
+    assert draft.coverage == "incomplete" and "unsupported_layout" in draft.issues
+    observed, _, partial, _ = draft.items
+    assert isinstance(observed, ExtractedNeighbour)
+    assert (observed.target, observed.step, observed.observed_left, observed.observed_right) == (3467, 100, 3500, 3400)
+    assert isinstance(partial, ExtractedNeighbour) and partial.target == 5000 and partial.observed_right is None
+    assert [(item.ordinal, item.answer) for item in preview_items(draft)] == [
+        (1, "3500|3400"), (2, "15"), (4, "<"),
+    ]
+
+
+@pytest.mark.parametrize("invalid_read", [1, 2])
+def test_f002_ollama_worker_rejects_neighbour_answer_keys_in_either_read(
+    simulate_ollama: InstallOllama, invalid_read: int,
+) -> None:
+    good = transcription(HUNDREDS, SIGN).model_dump_json()
+    bad = json.dumps({"rows": [{**HUNDREDS, "answer_key": "3400|3500"}, SIGN], "issues": []})
+    request = simulate_ollama((bad,) if invalid_read == 1 else (good, bad))
+    with pytest.raises(MalformedExtraction):
+        _worker_extract(_FIXTURE.read_bytes())
+    assert request.call_count == 2 + invalid_read

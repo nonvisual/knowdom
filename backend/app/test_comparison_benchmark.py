@@ -32,6 +32,7 @@ _NO_USABLE = next(layout for layout in _LAYOUTS if layout.coverage == "no_usable
 _MARKED = next(layout for layout in _LAYOUTS if layout.name == "mixed-conflicting-tick")
 _REPEATED = next(layout for layout in _LAYOUTS if layout.name == "repeated-comparison-tasks")
 _ARITHMETIC = next(layout for layout in _LAYOUTS if layout.name == "fresh-arithmetic")
+_NEIGHBOURS = next(layout for layout in _LAYOUTS if layout.name == "neighboring-thousands")
 _SCOPE = extraction_scope("DE-BB", "taxonomy/v0.1")
 
 
@@ -143,3 +144,15 @@ def test_f002_marked_holdout_scores_written_sign_and_tick_independently(
     draft = _draft([marked, _SUM])
     errors = score(_MARKED, draft)
     assert tuple(error.split(":")[0] for error in errors) == (() if passes else ("row 1",))
+
+
+def test_f002_neighbour_holdout_scores_both_observed_values_and_step() -> None:
+    observed = {"kind": "neighbouring_multiples", "target": "5674", "step": 1000,
+                "observed_left": 5000, "observed_right": 6000, "mark": "unmarked"}
+    assert score(_NEIGHBOURS, _draft([_SUM, observed])) == ()
+    for changed in (
+        {"step": 100}, {"target": "5675"}, {"observed_left": None}, {"observed_right": None},
+        {"observed_left": 6000, "observed_right": 5000},
+    ):
+        errors = score(_NEIGHBOURS, _draft([_SUM, {**observed, **changed}]))
+        assert len(errors) == 1 and errors[0].startswith("row 2:")

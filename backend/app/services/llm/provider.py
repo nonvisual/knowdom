@@ -4,9 +4,11 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
+from app.core.neighbours import MAX_NEIGHBOUR
 from app.services.llm.schemas import (
     ExcludedRow,
     ExtractedComparison,
+    ExtractedNeighbour,
     VisionExtraction,
     WorksheetRow,
 )
@@ -27,6 +29,10 @@ class ExtractionScope:
     taxonomy_version: str
     topics: Mapping[str, str]
     comparison_bounds: tuple[int, int] | None = None
+    neighbouring_multiples: bool = False
+
+    def permits_neighbours(self, target: int) -> bool:
+        return self.neighbouring_multiples and 1 <= target < MAX_NEIGHBOUR
 
     def permits_comparison(self, left: int, right: int) -> bool:
         if self.comparison_bounds is None:
@@ -39,6 +45,8 @@ class ExtractionScope:
             return True
         if isinstance(item, ExtractedComparison):
             return self.permits_comparison(item.left, item.right)
+        if isinstance(item, ExtractedNeighbour):
+            return self.permits_neighbours(item.target)
         return item.topic_id in self.topics
 
 

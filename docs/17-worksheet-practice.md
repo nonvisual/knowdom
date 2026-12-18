@@ -5,9 +5,9 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
 ## Parent
 
 1. Choose or photograph one identifier-free test page. Check the preview and
-   approve it. The local worker reads attempted calculations and comparisons,
-   written answers and visible marks. It must not solve the problems or fill
-   in a missing comparison sign.
+   approve it. The local worker reads attempted calculations, comparisons and
+   neighbouring hundreds or thousands, including written answers and visible
+   marks. It must not solve the problems or fill in a missing sign or neighbour.
 2. Compare the rows with the paper. Exclude anything misread. The app skips
    unsupported or unreadable work and compares the two reads in task order.
    The printed task and written answer must agree. If the reads omit different
@@ -24,6 +24,13 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
    0 to 10,000. Signed numbers, decimal commas, and malformed or ambiguous
    grouping such as `0.876`, `8.76` or `8 764` are not usable. Check the printed
    operands as well as the written sign.
+
+   For neighbouring multiples, check the heading (hundreds or thousands), the
+   printed target and the two written neighbours in their original left/right
+   order. A swapped or otherwise wrong pair may be exactly what was written;
+   exclude the row if the app misread it. An unclear step, a missing or
+   unreadable field, or a target outside 1–9,999 is shown in review but cannot
+   supply practice. You can still confirm the other usable rows.
 3. Check mark conflicts. If `13 ÷ 3 = 4 R 1` is crossed out, the arithmetic
    is still right. If `47 + 28 = 65` is unmarked, it still counts as a mistake.
    The mark is evidence, not the verdict. Missing or unclear marks do not
@@ -53,6 +60,14 @@ exact division separate from division with a remainder. Grade 4 A9 practice
 asks children to compare whole numbers from 0 to 10,000 using `<`, `=`, or
 `>`. Signed comparisons are a separate future level.
 
+Grade 4 A9 neighbour tasks ask for the closest multiple strictly below and
+strictly above the target, with step 100 or 1,000. For example, the neighbouring
+hundreds of 8,000 are 7,900 and 8,100: the target is never its own neighbour.
+Targets are 1–9,999 and solutions are 0–10,000, including the endpoints where
+appropriate. The child can fill either field first and submits both for one
+verdict. A malformed or incomplete pair costs no try; a complete wrong pair
+uses the normal retry and reveal flow.
+
 | Mission | New mistakes | New correct work | Used mistakes | Used correct work | Due review |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Fresh | 5 | 3 | 2 | 0 | 2 |
@@ -79,6 +94,10 @@ completion day; reaching it never stops practice. No model assigns a grade
 or reward. The worksheet shows its latest linked completed result, while
 practice history keeps each session and its own reward.
 
+Neighbour practice retains the requested step in task identity, skill evidence,
+the saved task used for replay, and the parent’s history. Hundreds and thousands
+are shown separately in history but share the existing A9 review bucket.
+
 Under DEC-045, a legacy single-page pool with exercises proves that page
 was used, but a multi-page pool does not prove which pages supplied exercises.
 Ambiguous links do not count as worksheet results. Those pages keep new-page
@@ -104,3 +123,26 @@ assigned dates. If a misplaced rating displaced legitimate work on another
 date, the migration recovers the correct owner from the saved attempts.
 After a repeat-practice start request, extra mission or new-policy grant,
 downgrade refuses to discard repeat-practice history.
+
+## Neighbour rollout and recovery (#155)
+
+Use the [same-version deployment runbook](decisions/DEC-I152-client-rollout.md)
+for the worker, API and web client. Pause upload, confirmation and practice
+writes and drain or stop the old worker. Keep the queue, database and secrets.
+Deploy the new API reader first, then the matching client and worker before
+reopening traffic. Do not mix pre-#155 and #155 binaries.
+
+Neighbour rows extend the existing `vision-extraction.v3` draft format without
+a version bump. Pre-#155 binaries cannot read the new neighbour tags in
+drafts, confirmed receipts or frozen tasks. If a neighbour write may have
+occurred, pause writes and worker processing and fix forward on the same
+database and queue. Keep readers for both old rows and neighbour tags,
+including the versioned grading rule for frozen tasks. Do not purge, downgrade,
+or rewrite persisted data to make older binaries usable.
+
+Rehearse with synthetic data using `knowdom test-postgres` and
+`knowdom e2e --flow F-002`. Reopen older arithmetic and comparison material.
+Then open an unexpired persisted neighbour draft, confirm the included rows,
+resume a frozen neighbour retry after restarting the API, and reopen the saved
+result with both steps and the original submitted pair. Keep normal photo
+retention and draft expiry in effect.

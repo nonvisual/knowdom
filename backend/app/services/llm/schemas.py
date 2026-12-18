@@ -1,9 +1,17 @@
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.core.arithmetic import Layout, Operation, topic_for
 from app.core.comparison import Relation
+from app.core.neighbours import MAX_NEIGHBOUR, NeighbourStep
 
 SinglePageIndex = Annotated[int, Field(ge=1, le=1)]
 Operand = Annotated[int, Field(ge=0, le=99999)]
@@ -57,6 +65,34 @@ class ExtractedComparison(ComparisonSign):
     observed_mark: Mark
 
 
+class NeighbourObservation(ExtractionModel):
+    kind: Literal["neighbouring_multiples"]
+    step: NeighbourStep | None
+    observed_left: Operand | None
+    observed_right: Operand | None
+
+    @field_validator("step", mode="before")
+    @classmethod
+    def integer_step(cls, value: object) -> object:
+        if value is not None and type(value) is not int:
+            raise ValueError("Expected an integer step or an ambiguous heading.")
+        return value
+
+
+class ExtractedNeighbour(NeighbourObservation):
+    target: Operand
+    ordinal: Annotated[int, Field(ge=1, le=64)]
+    page: SinglePageIndex
+    topic_id: Literal["A9"] | None
+    observed_mark: Mark
+
+    @model_validator(mode="after")
+    def check_target(self) -> Self:
+        if self.topic_id is not None and (self.step is None or not 1 <= self.target < MAX_NEIGHBOUR):
+            raise ValueError("Only tasks in the reviewed range with an identified step can be mapped.")
+        return self
+
+
 class ExcludedRow(ExtractionModel):
     kind: Literal["excluded"]
     ordinal: Annotated[int, Field(ge=1, le=64)]
@@ -64,7 +100,7 @@ class ExcludedRow(ExtractionModel):
     reason: Exclusion
 
 
-WorksheetRow = ExtractedItem | ExtractedComparison | ExcludedRow
+WorksheetRow = ExtractedItem | ExtractedComparison | ExtractedNeighbour | ExcludedRow
 
 
 class VisionExtraction(ExtractionModel):

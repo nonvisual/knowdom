@@ -5,6 +5,44 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExportedMission */
+        ExportedMission: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kid Id
+             * Format: uuid
+             */
+            kid_id: string;
+            /**
+             * Source Receipt Id
+             * Format: uuid
+             */
+            source_receipt_id: string;
+            /** Source Receipt Ids */
+            source_receipt_ids: string[];
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Status */
+            status: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Topic Id */
+            topic_id: string;
+            /** Exercises */
+            exercises: components["schemas"]["ExportedExercise"][];
+        };
         /** ExportedNotice */
         ExportedNotice: {
             /** Code */
@@ -136,6 +174,33 @@ export interface Schemas2 {
              */
             legibility: "clear" | "uncertain";
         };
+        /** ExtractedNeighbour */
+        ExtractedNeighbour: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "neighbouring_multiples";
+            /** Step */
+            step: (100 | 1000) | null;
+            /** Observed Left */
+            observed_left: number | null;
+            /** Observed Right */
+            observed_right: number | null;
+            /** Target */
+            target: number;
+            /** Ordinal */
+            ordinal: number;
+            /** Page */
+            page: number;
+            /** Topic Id */
+            topic_id: "A9" | null;
+            /**
+             * Observed Mark
+             * @enum {string}
+             */
+            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
+        };
         /** FamilyExport */
         FamilyExport: {
             /** Progress */
@@ -241,6 +306,36 @@ export interface Schemas2 {
             /** Blocks */
             blocks: components["schemas"]["MissionBlock"][];
         };
+        /** NeighbourDraft */
+        NeighbourDraft: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "neighbouring_multiples";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            /**
+             * Profile
+             * @constant
+             */
+            profile: "DE-BB-grade4.v1";
+            /**
+             * Topic Id
+             * @constant
+             */
+            topic_id: "A9";
+            /** Target */
+            target: number;
+            /**
+             * Step
+             * @enum {integer}
+             */
+            step: 100 | 1000;
+        };
         /** NumericAttemptResponse */
         NumericAttemptResponse: {
             /**
@@ -304,7 +399,7 @@ export interface Schemas2 {
             /** Remaining */
             remaining: number;
             /** Parameters */
-            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonPrompt"];
+            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonPrompt"] | components["schemas"]["NeighbourDraft"];
         };
         /** Observation */
         Observation: {
@@ -354,132 +449,5 @@ export interface Schemas2 {
         PairingRequest: {
             /** Code */
             code: string;
-        };
-        /** ParentResult */
-        ParentResult: {
-            /**
-             * Status
-             * @constant
-             */
-            status: "completed";
-            /**
-             * Result Id
-             * Format: uuid
-             */
-            result_id: string;
-            /**
-             * Mission Id
-             * Format: uuid
-             */
-            mission_id: string;
-            /**
-             * Source Receipt Id
-             * Format: uuid
-             */
-            source_receipt_id: string;
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /** Attempt Ids */
-            attempt_ids: string[];
-            /** Correct Exercise Count */
-            correct_exercise_count: number;
-            committed_reward_summary: components["schemas"]["CommittedRewardSummary"];
-        };
-        /** PendingOnboarding */
-        PendingOnboarding: {
-            /**
-             * Status
-             * @default pending
-             * @constant
-             */
-            status: "pending";
-        };
-        /** PendingResult */
-        PendingResult: {
-            /**
-             * Status
-             * @constant
-             */
-            status: "pending";
-        };
-        /** PinRequest */
-        PinRequest: {
-            /** Pin */
-            pin: string;
-        };
-        /** Practice */
-        Practice: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
-            mission: components["schemas"]["MissionSummary"] | null;
-            /** Available Mission Types */
-            available_mission_types: ("fresh" | "reinforcement")[];
-        };
-        /** PracticeAdvice */
-        PracticeAdvice: {
-            /**
-             * Target Date
-             * Format: date
-             */
-            target_date: string;
-            /** Observed Days */
-            observed_days: number;
-            /** Measured Days */
-            measured_days: number;
-            /** Baseline Minutes */
-            baseline_minutes: number | null;
-            /** Reason */
-            reason: ("sparse" | "zero" | "noTopic") | null;
-            /** Direction */
-            direction?: ("more" | "same" | "less") | null;
-            /** Minutes */
-            minutes?: number | null;
-            /**
-             * Topics
-             * @default []
-             */
-            topics: components["schemas"]["TopicMinutes"][];
-            /** Focus */
-            focus?: ("A2" | "A3" | "A4" | "A5" | "A6") | null;
-            usual_time?: components["schemas"]["UsualTime"] | null;
-        };
-        /** PracticeDay */
-        PracticeDay: {
-            /**
-             * Day
-             * Format: date
-             */
-            day: string;
-            /** Sessions */
-            sessions: number;
-            /** Active Ms */
-            active_ms: number | null;
-        };
-        /** PracticeExercise */
-        PracticeExercise: {
-            /** Active Ms */
-            active_ms: number | null;
-            /** Parameters */
-            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonDraft"];
-            /** Answers */
-            answers: string[];
-            /**
-             * Outcome
-             * @enum {string}
-             */
-            outcome: "first" | "retry" | "revealed" | "pending";
-            /** Solution */
-            solution: string | null;
         };
 }

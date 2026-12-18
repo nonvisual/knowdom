@@ -1,0 +1,15 @@
+import { z } from "zod";
+
+export const neighbourStep = z.union([z.literal(100), z.literal(1000)]);
+export const observedNumber = z.int().min(0).max(99_999);
+export const neighbourTask = z.strictObject({
+  kind: z.literal("neighbouring_multiples"),
+  version: z.literal(1),
+  profile: z.literal("DE-BB-grade4.v1"),
+  topic_id: z.literal("A9"),
+  target: z.int().min(1).max(9999),
+  step: neighbourStep,
+});
+export const observedPair = z.string().regex(/^[0-9]{1,5}\|[0-9]{1,5}$/);
+export const neighbourPair = observedPair.refine((value) =>
+  value.split("|").every((part) => Number(part) <= 10_000));

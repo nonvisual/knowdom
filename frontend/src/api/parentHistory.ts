@@ -3,6 +3,7 @@ import { z } from "zod";
 import { operands, operation } from "./arithmetic";
 import { comparison } from "./comparison";
 import type { paths } from "./generated";
+import { neighbourPair, neighbourTask, observedPair } from "./neighbours";
 import { request } from "./onboarding";
 
 const history = "/api/v1/documents/practice-history";
@@ -12,11 +13,15 @@ const confirmed = "/api/v1/documents/confirmed";
 type Kid = paths[typeof history]["get"]["parameters"]["query"]["kid_id"];
 const exercise = z.object({
   active_ms: duration,
-  parameters: z.union([comparison, z.object({ kind: z.undefined().optional(), operation, operands })]),
+  parameters: z.union([comparison, neighbourTask, z.object({ kind: z.undefined().optional(), operation, operands })]),
   answers: z.array(z.string().min(1)).max(2),
   outcome: z.enum(["first", "retry", "revealed", "pending"]),
   solution: z.string().nullable(),
-}).refine(({ outcome, answers, solution }) => {
+}).refine(({ parameters, outcome, answers, solution }) => {
+  if (parameters.kind === "neighbouring_multiples" && (
+    answers.some((value) => !observedPair.safeParse(value).success) ||
+    (solution !== null && !neighbourPair.safeParse(solution).success)
+  )) return false;
   if (outcome === "pending") return answers.length <= 1 && solution === null;
   return solution !== null && answers.length === (outcome === "first" ? 1 : 2);
 });

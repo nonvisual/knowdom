@@ -11,12 +11,20 @@ from app.repositories.worksheet_review import Worksheet
 from app.services.adaptive_practice import adaptive_block
 from app.services.extraction import extraction_scope
 from app.services.generation.comparison import ComparisonDraft
-from app.services.llm.schemas import ExcludedRow, ExtractedComparison, VisionExtraction
+from app.services.generation.neighbours import NeighbourDraft
+from app.services.llm.schemas import (
+    ExcludedRow,
+    ExtractedComparison,
+    ExtractedNeighbour,
+    VisionExtraction,
+)
+from app.services.llm.test_worksheet_rows import HUNDREDS, THOUSANDS, transcription
 from app.services.llm.worksheet_rows import Transcription
-from app.services.practice_plan import plan_block
+from app.services.practice_plan import PracticePattern, _due_patterns, plan_block
 from app.services.worksheet_review import (
     ConfirmedComparison,
     ConfirmedItem,
+    ConfirmedNeighbour,
     ReviewRejected,
     _confirmed_items,
     receipt_items,
@@ -191,3 +199,54 @@ def test_f012_comparison_due_review_uses_same_topic_but_a_fresh_task() -> None:
     plan = plan_block(source, UUID(int=2), DAY, 1, (review,), mission_type="reinforcement")
     assert plan[0].pool == "due" and plan[0].reference == previous and plan[0].receipt == receipt
     assert all(row.verified.draft != previous for row in plan)
+
+
+def test_f002_neighbour_review_keeps_mixed_observed_work_and_original_sides() -> None:
+    read = transcription(HUNDREDS, SUM, SIGN, THOUSANDS)
+    draft = read.reconcile(read).draft(SCOPE)
+    hundreds, addition, comparison, thousands = _confirmed_items(worksheet(draft))
+    assert isinstance(addition, ConfirmedItem) and isinstance(comparison, ConfirmedComparison)
+    assert isinstance(hundreds, ConfirmedNeighbour) and isinstance(thousands, ConfirmedNeighbour)
+    assert hundreds.draft == NeighbourDraft.task(3467, 100)
+    assert thousands.draft == NeighbourDraft.task(3467, 1000)
+    assert (hundreds.answer, hundreds.verdict) == ("3500|3400", "incorrect")
+    assert (thousands.answer, thousands.verdict) == ("3000|4000", "correct")
+
+
+@pytest.mark.parametrize("changes", [
+    {"step": None}, {"target": "0"}, {"target": "10.000"},
+    {"observed_left": None}, {"observed_right": None}, {"observed_left": None, "observed_right": None},
+])
+def test_f002_neighbour_unusable_row_leaves_sibling_confirmable(changes: dict[str, object]) -> None:
+    read = transcription({**HUNDREDS, **changes}, SUM)
+    draft = read.reconcile(read).draft(SCOPE)
+    assert draft.coverage == "complete"
+    first = draft.items[0]
+    assert isinstance(first, ExtractedNeighbour)
+    assert first.observed_left == changes.get("observed_left", 3500)
+    assert first.observed_right == changes.get("observed_right", 3400)
+    arithmetic, = _confirmed_items(worksheet(draft))
+    assert isinstance(arithmetic, ConfirmedItem)
+
+
+@pytest.mark.parametrize("changes", [
+    {"step": 1000}, {"target": "3.468"}, {"observed_left": 3400}, {"observed_right": 3500},
+    {"observed_left": 3400, "observed_right": 3500},
+])
+def test_f002_neighbour_reread_requires_same_task_and_ordered_values(changes: dict[str, object]) -> None:
+    read = transcription(HUNDREDS, SUM)
+    draft = read.reconcile(transcription({**HUNDREDS, **changes}, SUM)).draft(SCOPE)
+    assert draft.issues == ("unsupported_layout",)
+    arithmetic, = _confirmed_items(worksheet(draft))
+    assert isinstance(arithmetic, ConfirmedItem)
+
+
+def test_f012_due_fallback_requires_the_same_neighbour_step_with_shared_a9_bucket() -> None:
+    page = UUID(int=1)
+    hundreds = NeighbourDraft.task(3467, 100)
+    thousands = NeighbourDraft.task(3467, 1000)
+    both = [PracticePattern(page, hundreds), PracticePattern(page, thousands)]
+    for task, other in ((hundreds, thousands), (thousands, hundreds)):
+        history = (DailyReview("A9", DAY - timedelta(days=7), "again", task.model_dump_json()),)
+        assert _due_patterns(history, DAY, {page}, both) == [PracticePattern(page, task)]
+        assert not _due_patterns(history, DAY, {page}, [PracticePattern(page, other)])

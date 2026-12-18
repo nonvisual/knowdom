@@ -221,6 +221,54 @@ Run `KNOWDOM_OLLAMA_PORT=11435 uv run --locked knowdom compare-worksheet --suite
 for the synthetic comparison holdout. It reports missed and falsely supported
 rows even when coverage was marked incomplete.
 
+For a private photo corpus, run the checked-in evaluator against external
+images and labels using the same offline local Ollama instance:
+
+```sh
+KNOWDOM_OLLAMA_PORT=11435 uv run --locked python -m app.worksheet_corpus \
+  --images "$HOME/Documents/worksheets" \
+  --labels "$HOME/Documents/worksheet-eval-v1/labels.json" \
+  --output "$HOME/Documents/worksheet-eval-v1/run-01" \
+  --split tune --prompt baseline --prompt balanced --prompt literal --prompt anchored
+```
+
+Use identifier-free photos, filenames and labels; remove names and other
+identifiers before evaluation. Keep inputs and reports outside Git in a private,
+local directory. Terminal output uses page numbers and aggregate counts, not
+paths or transcriptions. Reports use owner-only file permissions and include
+the filenames, transcriptions from each read, counts, timing, model identity,
+and image, label and prompt hashes. Do not upload raw reports to a PR, CI or
+shared storage; share only reviewed aggregate results. Use a new private output
+directory for each run. After choosing a prompt on `tune`, use `--split holdout` with that
+prompt and the baseline. See the [five-photo evaluation](docs/worksheet-eval-155.md)
+for the model, prompt versions, and results behind the selected local prompt.
+
+Labels are a JSON object with `version: 1` and `pages` keyed by filenames.
+For example:
+
+```json
+{
+  "version": 1,
+  "pages": {
+    "sample.png": {
+      "split": "tune",
+      "rows": [
+        ["addition", [42, 36], "77", "incorrect"],
+        ["compare", [1000, 1000], "="],
+        ["neighbour", [3467, 100], "3400|3500"],
+        ["neighbour", [3467, 1000], null]
+      ]
+    }
+  }
+}
+```
+
+Record written answers, even when wrong. Use `null` for blank, ambiguous or
+incomplete answers that must not reach practice. Use an empty `rows` list for
+a page with no supported work. The fourth field is optional and defaults to
+`unmarked`. Use distinct printed task identities within each page in this
+corpus format; the synthetic holdout covers repeated tasks separately.
+
 ### Local progress summaries (F-003)
 
 The worker defaults to `KNOWDOM_SUMMARY_PROVIDER=ollama` for parent progress,
