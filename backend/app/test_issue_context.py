@@ -8,6 +8,8 @@ from urllib.parse import unquote
 
 import pytest
 
+from app import cli, issue_context
+
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "backend/fixtures/issue_context"
 COMPARISON = 9152
@@ -38,9 +40,6 @@ if comments:
     print(json.dumps(pages))
 else:
     issue = json.loads((Path(__file__).parent / "issues.json").read_text())[number]
-    if mode in {"list-body", "scoped-body", "parser-body", "quoted-body", "comment-boundaries",
-                "html-body", "html-wrapping", "html-across-blocks", "html-review-body"}:
-        issue["body"] = (Path(__file__).parent / (mode + ".md")).read_text()
     if mode == "invalid-identity":
         issue["html_url"] = "https://example.test/other/152"
     if mode == "edited":
@@ -129,6 +128,26 @@ def test_context_multi_feature_snapshot(gh_fixture: Path) -> None:
     assert len(output.encode()) < size // 3
 
 
+@pytest.fixture
+def markdown_output(mode: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> str:
+    issue = json.loads((FIXTURE / "issues.json").read_text())["9158"]
+    if mode:
+        issue["body"] = (FIXTURE / f"{mode}.md").read_text()
+
+    def github(endpoint: str, *options: str) -> object:
+        if endpoint == "repos/nonvisual/knowdom/issues/9158":
+            return issue
+        assert endpoint == "repos/nonvisual/knowdom/issues/9158/comments?per_page=100"
+        assert options == ("--paginate", "--slurp")
+        return [[]]
+
+    monkeypatch.setattr(issue_context, "github", github)
+    monkeypatch.setattr(sys, "argv", ["knowdom", "context", "--issue", "9158"])
+    monkeypatch.chdir(ROOT)
+    assert cli.main() == 0
+    return capsys.readouterr().out
+
+
 @pytest.mark.parametrize(
     ("mode", "criteria", "proof"),
     [
@@ -139,26 +158,22 @@ def test_context_multi_feature_snapshot(gh_fixture: Path) -> None:
     ],
 )
 def test_context_points_to_markdown_headings_and_checklists(
-    gh_fixture: Path, mode: str, criteria: str, proof: str,
+    markdown_output: str, mode: str, criteria: str, proof: str,
 ) -> None:
-    result = invoke(gh_fixture, 9158, mode=mode)
-    assert result.returncode == 0, result.stderr
-    assert_preserved_body(result.stdout, mode)
-    nav = result.stdout.partition("## Markdown navigation\n\n")[2].split("\n\n")[0]
+    assert_preserved_body(markdown_output, mode)
+    nav = markdown_output.partition("## Markdown navigation\n\n")[2].split("\n\n")[0]
     assert nav.splitlines() == [f"- {label}: body {location}" for label, location in (
         ("Acceptance criteria / checklist", criteria), ("Requested verification / proof", proof),
     ) if location]
-    assert ("No requested verification / proof" in result.stdout) == (not proof)
+    assert ("No requested verification / proof" in markdown_output) == (not proof)
 
 
 @pytest.mark.parametrize("mode", [
     "scoped-body", "comment-boundaries",
     "html-body", "html-wrapping", "html-across-blocks", "html-review-body",
 ])
-def test_context_preserves_full_issue_body_with_authoritative_notice(gh_fixture: Path, mode: str) -> None:
-    result = invoke(gh_fixture, 9158, mode=mode)
-    assert result.returncode == 0, result.stderr
-    assert_preserved_body(result.stdout, mode)
+def test_context_preserves_full_issue_body_with_authoritative_notice(markdown_output: str, mode: str) -> None:
+    assert_preserved_body(markdown_output, mode)
 
 
 def assert_preserved_body(output: str, mode: str) -> None:
