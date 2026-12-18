@@ -123,7 +123,7 @@ class Wire:
                 "model": ollama.DEFAULT_MODEL, "done": True, "done_reason": "stop",
                 "message": {"role": "assistant", "content": json.dumps({"rows": [{
                     "kind": "arithmetic", "layout": "column", "printed_operator": "+", "operands": [47, 28],
-                    "answer": "65", "mark": "incorrect",
+                    "answer": "65", "mark": "incorrect", "box": [100, 100, 300, 150],
                 }], "issues": []})},
             }).encode()
         schema: type[BaseModel] = _SCHEMAS[request["format"]["title"]]

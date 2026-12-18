@@ -176,15 +176,21 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
             assert _pair(tablet, _code(parent, owner)) == 204 and _unlock(tablet, pin) == 200
 
             def extracted_page(issue: Issue | None = None, *, arithmetic_only: bool = False) -> str:
+                missing = issue == "missing_item"
                 photo = parent.post(f"/api/v1/kids/{kid}/documents", content=synthetic_photo(
-                    (19, 20, 3 if arithmetic_only else 1 if issue == "missing_item" else 2),
+                    (19, 20, 3 if arithmetic_only else 1 if missing else 2),
                 ), headers={
                     **owner, **_key(), "Content-Type": "image/png", "X-Photo-Attestation": "1",
                 })
                 assert photo.status_code == 202
-                transcript = Transcription.model_validate_json(json.dumps({
-                    "rows": unmarked if arithmetic_only else rows, "issues": [issue] if issue else [],
-                }))
+                observations = unmarked if arithmetic_only else rows
+                issues = [issue] if issue else []
+                if missing:
+                    observations = [GRID] * 46 + [
+                        {**SIGN, "left": str(8700 + n), "mark": "unmarked"} for n in range(12)
+                    ]
+                    issues.append("unsupported_layout")
+                transcript = Transcription.model_validate_json(json.dumps({"rows": observations, "issues": issues}))
                 extraction.process(family, UUID(photo.json()["photo_id"]), ModelProvider(ScriptedAdapter(
                     lambda: transcript.draft(scope).model_dump_json().encode(),
                 )))
@@ -194,8 +200,8 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
                 uncertain = extracted_page("missing_item")
                 uncertain_draft = parent.get(uncertain, headers=owner).json()["draft"]
                 assert uncertain_draft["coverage"] == "incomplete"
-                rejected = parent.post(f"{uncertain}/confirm", headers={**owner, **_key()}, json={"draft_revision": 1})
-                assert rejected.status_code == 409 and rejected.json()["code"] == "draft_not_confirmable"
+                assert uncertain_draft["issues"] == ["missing_item", "unsupported_layout"]
+                assert len(uncertain_draft["items"]) == 58
                 arithmetic = extracted_page("unsupported_layout", arithmetic_only=True)
                 arithmetic_draft = parent.get(arithmetic, headers=owner).json()["draft"]
                 assert arithmetic_draft["schema_version"] == "vision-extraction.v3"
@@ -252,7 +258,15 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
                 recovered_owner = bearer(login(recovered, email, password).access_token)
                 reopened = recovered.get(uncertain, headers=recovered_owner)
                 assert reopened.status_code == 200 and reopened.json()["draft"] == uncertain_draft
-                assert not reopened.json()["coverage_allows_confirmation"]
+                assert reopened.json()["coverage_allows_confirmation"]
+                assert reopened.json()["usable"] == list(range(47, 59))
+                if not browser:
+                    partial_receipt = recovered.post(
+                        f"{uncertain}/confirm", headers={**recovered_owner, **_key()}, json={"draft_revision": 1},
+                    )
+                    assert partial_receipt.status_code == 200
+                    assert [item["ordinal"] for item in partial_receipt.json()["confirmed_items"]] == list(range(47, 59))
+                    assert recovered.get(uncertain, headers=recovered_owner).json()["receipt"] == partial_receipt.json()
                 reopened = recovered.get(arithmetic, headers=recovered_owner)
                 assert reopened.status_code == 200 and reopened.json()["draft"] == arithmetic_draft
                 assert reopened.json()["coverage_allows_confirmation"]

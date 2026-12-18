@@ -1,6 +1,5 @@
 import re
-from collections import Counter, defaultdict
-from typing import Annotated, Literal, NamedTuple, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
@@ -29,7 +28,23 @@ _OPERATIONS: dict[Operator, Operation] = {
 }
 
 
-class Row(ExtractionModel):
+Coordinate = Annotated[int, Field(ge=0, le=1000)]
+Box = tuple[Coordinate, Coordinate, Coordinate, Coordinate]
+
+
+class LocatedRow(ExtractionModel):
+    box: Box | None = Field(default=None, description="Tight task bounds [left, top, right, bottom] on the image")
+
+    @model_validator(mode="after")
+    def check_box(self) -> Self:
+        if self.box is not None:
+            left, top, right, bottom = self.box
+            if left >= right or top >= bottom:
+                raise ValueError("A task box must have positive width and height.")
+        return self
+
+
+class Row(LocatedRow):
     kind: Literal["arithmetic"]
     layout: Literal["column", "inline"] = Field(
         description="column: vertically stacked operands, often above a horizontal answer bar; inline: side by side",
@@ -50,13 +65,13 @@ PrintedOperand = Annotated[str, StringConstraints(pattern=r"^[0-9+−., -]{1,12}
 _PRINTED_NATURAL = re.compile(r"(?:[0-9]{1,5}|[1-9][0-9]?\.[0-9]{3})")
 
 
-class ComparisonRow(ComparisonSign):
+class ComparisonRow(ComparisonSign, LocatedRow):
     left: PrintedOperand
     right: PrintedOperand
     mark: Mark
 
 
-class UnsupportedRow(ExtractionModel):
+class UnsupportedRow(LocatedRow):
     kind: Literal["excluded"]
     reason: Exclusion
 
@@ -69,18 +84,18 @@ class Transcription(ExtractionModel):
     issues: Annotated[tuple[Issue, ...], Field(max_length=5)]
 
     def reconcile(self, reread: "Transcription") -> "Transcription":
-        first = tuple(map(_evidence, self.rows))
-        second = tuple(map(_evidence, reread.rows))
         retained: list[ObservedRow] = []
-        for i, j, ambiguous_mark in _ordered_positions(first, second):
-            if first[i].answer != second[j].answer:
+        for i, j in _physical_matches(self.rows, reread.rows):
+            row, other = self.rows[i], reread.rows[j]
+            if _answer_evidence(row) != _answer_evidence(other):
                 continue
-            row = self.rows[i]
-            if not isinstance(row, UnsupportedRow) and (ambiguous_mark or first[i].mark != second[j].mark):
+            if not isinstance(row, UnsupportedRow) and not isinstance(other, UnsupportedRow) and row.mark != other.mark:
                 row = row.model_copy(update={"mark": "uncertain"})
             retained.append(row)
         issues = dict.fromkeys((*self.issues, *reread.issues))
-        if len(retained) != len(first) or len(retained) != len(second):
+        if any(row.box is not None and _touches_edge(row.box) for row in (*self.rows, *reread.rows)):
+            issues["missing_item"] = None
+        if len(retained) != len(self.rows) or len(retained) != len(reread.rows):
             issues["unsupported_layout"] = None
         return Transcription(rows=tuple(retained), issues=tuple(issues))
 
@@ -127,60 +142,49 @@ class Transcription(ExtractionModel):
         )
 
 
-class _Evidence(NamedTuple):
-    task: str
-    answer: tuple[str | None, ...]
-    mark: Mark | None
-
-
-def _evidence(row: ObservedRow) -> _Evidence:
+def _answer_evidence(row: ObservedRow) -> tuple[object, ...]:
     if isinstance(row, UnsupportedRow):
-        return _Evidence(row.reason, (), None)
+        return (row.kind, row.reason)
     if isinstance(row, ComparisonRow):
-        task = row.model_dump_json(include={"kind", "left", "right"})
-        return _Evidence(task, (row.sign_status, row.observed_sign), row.mark)
-    task = row.model_dump_json(include={"kind", "layout", "printed_operator", "operands"})
-    return _Evidence(task, (row.answer,), row.mark)
+        return (row.kind, row.left, row.right, row.sign_status, row.observed_sign)
+    return (row.kind, row.layout, row.printed_operator, row.operands, row.answer)
 
 
-def _position_groups(
-    tasks: tuple[str, ...], anchors: tuple[str, ...],
-) -> dict[tuple[str, tuple[bool, ...]], list[int]]:
-    positions = [tasks.index(anchor) for anchor in anchors]
-    groups: dict[tuple[str, tuple[bool, ...]], list[int]] = defaultdict(list)
-    for index, task in enumerate(tasks):
-        groups[task, tuple(index < position for position in positions)].append(index)
-    return groups
+def _touches_edge(box: Box) -> bool:
+    return box[0] == 0 or box[1] == 0 or box[2] == 1000 or box[3] == 1000
 
 
-def _ordered_positions(
-    first: tuple[_Evidence, ...], second: tuple[_Evidence, ...],
-) -> list[tuple[int, int, bool]]:
-    """Pair printed tasks before comparing answers, using unique shared tasks to anchor shifts."""
-    tasks = tuple(row.task for row in first)
-    other_tasks = tuple(row.task for row in second)
-    if tasks == other_tasks:
-        return [(index, index, False) for index in range(len(tasks))]
+def _overlaps(a: Box, b: Box) -> bool:
+    return max(a[0], b[0]) < min(a[2], b[2]) and max(a[1], b[1]) < min(a[3], b[3])
 
-    counts, other_counts = Counter(tasks), Counter(other_tasks)
-    anchors = tuple(
-        row.task for row in first if row.mark is not None and counts[row.task] == other_counts[row.task] == 1
+
+def _contains_center(a: Box, b: Box) -> bool:
+    x, y = b[0] + b[2], b[1] + b[3]
+    return 2 * a[0] < x < 2 * a[2] and 2 * a[1] < y < 2 * a[3]
+
+
+def _isolated(boxes: dict[int, Box], index: int) -> bool:
+    box = boxes[index]
+    return not _touches_edge(box) and not any(
+        _overlaps(box, alternate) for other, alternate in boxes.items() if other != index
     )
-    groups = _position_groups(tasks, anchors)
-    other_groups = _position_groups(other_tasks, anchors)
-    candidates: list[tuple[int, int, bool]] = []
-    for group, left in groups.items():
-        right = other_groups.get(group, [])
-        if not right:
-            continue
-        evidence = [*(first[index] for index in left), *(second[index] for index in right)]
-        if max(len(left), len(right)) > 1 and len({row.answer for row in evidence}) != 1:
-            continue
-        ambiguous_mark = len(left) != len(right) and len({row.mark for row in evidence}) != 1
-        candidates.extend((i, j, ambiguous_mark) for i, j in zip(left, right, strict=False))
 
-    return [
-        (i, j, ambiguous_mark)
-        for i, j, ambiguous_mark in sorted(candidates)
-        if all((i < other_i) == (j < other_j) for other_i, other_j, _ in candidates)
-    ]
+
+def _physical_matches(first: tuple[ObservedRow, ...], second: tuple[ObservedRow, ...]) -> list[tuple[int, int]]:
+    """Require mutual, unique spatial agreement before using task, answer or mark evidence."""
+    left = {i: row.box for i, row in enumerate(first) if row.box is not None}
+    right = {j: row.box for j, row in enumerate(second) if row.box is not None}
+    matches = []
+    for i, a in left.items():
+        candidates = [j for j, b in right.items() if _overlaps(a, b)]
+        if len(candidates) != 1:
+            continue
+        j, = candidates
+        b = right[j]
+        if (
+            _contains_center(a, b) and _contains_center(b, a)
+            and _isolated(left, i) and _isolated(right, j)
+            and not any(_overlaps(other, b) for k, other in left.items() if k != i)
+        ):
+            matches.append((i, j))
+    return matches

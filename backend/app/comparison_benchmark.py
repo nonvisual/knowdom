@@ -100,8 +100,8 @@ def score(layout: Layout, draft: VisionExtraction | None) -> tuple[str, ...]:
     usable = {item.ordinal for item in preview_items(draft)}
     if layout.complete and draft.coverage != "complete":
         errors.append("unexpected incomplete coverage")
-    if not layout.complete and draft.coverage_allows_confirmation:
-        errors.append("false completeness: cropped page permits confirmation")
+    if not layout.complete and (draft.coverage != "incomplete" or "missing_item" not in draft.issues):
+        errors.append("false completeness: cropped page has no missing-content warning")
     observed: dict[int, Signature] = {}
     for item in draft.items:
         supported = item.ordinal in usable
@@ -114,8 +114,7 @@ def score(layout: Layout, draft: VisionExtraction | None) -> tuple[str, ...]:
         else:
             signature = (item.operation, item.operands, item.observed_answer,
                          item.observed_mark, item.layout, supported)
-        if layout.complete or supported:
-            observed[item.ordinal] = signature
+        observed[item.ordinal] = signature
     expected = dict(enumerate(layout.expected, 1))
     for ordinal in sorted(observed.keys() | (expected.keys() if layout.complete else set())):
         actual, reference = observed.get(ordinal), expected.get(ordinal)

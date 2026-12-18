@@ -1,5 +1,6 @@
 import json
 from base64 import b64decode
+from collections.abc import Mapping
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -32,11 +33,15 @@ _FIXTURE = Path(__file__).resolve().parents[4] / "docs/fixtures/m1-a4-single-err
 _MODEL = "local-vision:example"
 _GOLDEN = (_FIXTURE / "extraction.v1.json").read_text()
 _ROWS = """{"rows":[{"kind":"arithmetic","layout":"column","printed_operator":"+","operands":[47,28],
-          "answer":"65","mark":"incorrect"}],"issues":[]}"""
+           "answer":"65","mark":"incorrect","box":[100,100,300,110]}],"issues":[]}"""
 _COMPARISON = {
     "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
     "sign_status": "visible", "mark": "correct",
 }
+
+
+def _at(row: Mapping[str, object], slot: int) -> dict[str, object]:
+    return {**row, "box": [100, 100 + slot * 14, 300, 110 + slot * 14]}
 
 
 @pytest.fixture
@@ -108,6 +113,7 @@ def test_f027_ollama_worker_uses_the_local_model_and_schema(transport: MagicMock
     for call in connection.request.call_args_list[2:]:
         prompt = json.loads(call.args[2])["messages"][0]["content"]
         assert "If you cannot tell whether the whole worksheet is visible, add missing_item." in prompt
+        assert "[left, top, right, bottom]" in prompt
 
 
 @pytest.mark.parametrize(
@@ -169,7 +175,7 @@ def test_f027_ollama_empty_transcription_is_terminal_not_a_draft(transport: Magi
 def test_f027_ollama_keeps_only_rows_with_a_confirmed_operator_on_reread(transport: MagicMock) -> None:
     first = json.loads(_ROWS)
     first["rows"].append({"kind": "arithmetic", "layout": "inline", "printed_operator": "-", "operands": [92, 48],
-                          "answer": "44", "mark": "unmarked"})
+                          "answer": "44", "mark": "unmarked", "box": [100, 114, 300, 124]})
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.read.side_effect = [*_bodies(json.dumps(first)), _bodies(_ROWS)[-1]]
     draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
@@ -182,8 +188,9 @@ def test_f027_ollama_keeps_only_rows_with_a_confirmed_operator_on_reread(transpo
 def test_f027_example_2_pattern_keeps_57_agreed_rows_despite_disagreement(transport: MagicMock) -> None:
     # Synthetic operands; reproduce Example 2's retained row count and sole issue, not its schoolwork.
     row = json.loads(_ROWS)["rows"][0]
-    agreed = [{**row, "operands": [20, value], "answer": str(20 + value)} for value in range(10, 67)]
-    disputed = {**row, "operands": [90, 50], "answer": "140"}
+    agreed = [_at({**row, "operands": [20, value], "answer": str(20 + value)}, value - 10)
+              for value in range(10, 67)]
+    disputed = _at({**row, "operands": [90, 50], "answer": "140"}, 57)
     first = json.dumps({"rows": [*agreed, disputed], "issues": []})
     second = json.dumps({"rows": [*agreed, {**disputed, "answer": "141"}], "issues": []})
     transport.return_value.getresponse.return_value.__enter__.return_value.read.side_effect = [
@@ -204,8 +211,8 @@ def test_f027_reread_requires_one_occurrence_per_printed_row(
     transport: MagicMock, first_count: int, second_count: int, coverage: str,
 ) -> None:
     row = json.loads(_ROWS)["rows"][0]
-    first = json.dumps({"rows": [row] * first_count, "issues": []})
-    second = json.dumps({"rows": [row] * second_count, "issues": []})
+    first = json.dumps({"rows": [_at(row, n) for n in range(first_count)], "issues": []})
+    second = json.dumps({"rows": [_at(row, n) for n in range(second_count)], "issues": []})
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.read.side_effect = [*_bodies(first), _bodies(second)[-1]]
     draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
@@ -234,7 +241,7 @@ def test_f027_reread_rejects_unconfirmed_solitary_evidence(
     (["unmarked"], ["correct"], ["uncertain"]),
     (["correct"], ["incorrect"], ["uncertain"]),
     (["correct", "incorrect"], ["incorrect", "correct"], ["uncertain", "uncertain"]),
-    (["correct", "incorrect"], ["correct"], ["uncertain"]),
+    (["correct", "incorrect"], ["correct"], ["correct"]),
     (["unmarked"], ["unmarked", "unmarked"], ["unmarked"]),
 ])
 def test_f027_teacher_marks_do_not_determine_row_agreement(
@@ -244,8 +251,13 @@ def test_f027_teacher_marks_do_not_determine_row_agreement(
         "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
         "sign_status": "visible", "mark": "correct",
     }]
-    first = json.dumps({"rows": [{**row, "mark": mark} for row in rows for mark in first_marks], "issues": []})
-    second = json.dumps({"rows": [{**row, "mark": mark} for row in rows for mark in second_marks], "issues": []})
+    def marked(marks: list[str]) -> str:
+        return json.dumps({
+            "rows": [_at({**row, "mark": mark}, i * 2 + j)
+                     for i, row in enumerate(rows) for j, mark in enumerate(marks)], "issues": [],
+        })
+
+    first, second = marked(first_marks), marked(second_marks)
     transport.return_value.getresponse.return_value.__enter__.return_value.read.side_effect = [
         *_bodies(first), _bodies(second)[-1],
     ]
@@ -262,12 +274,9 @@ def test_f027_teacher_marks_do_not_determine_row_agreement(
 def test_f002_ocr_keeps_mixed_evidence_only_when_both_reads_agree(
     transport: MagicMock, difference: dict[str, object],
 ) -> None:
-    arithmetic = json.loads(_ROWS)["rows"][0]
-    comparison = {
-        "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
-        "sign_status": "visible", "mark": "correct",
-    }
-    excluded = {"kind": "excluded", "reason": "unsupported_layout"}
+    arithmetic = _at(json.loads(_ROWS)["rows"][0], 2)
+    comparison = _at(_COMPARISON, 0)
+    excluded = _at({"kind": "excluded", "reason": "unsupported_layout"}, 1)
     first = json.dumps({"rows": [comparison, excluded, arithmetic], "issues": []})
     second = json.dumps({"rows": [{**comparison, **difference}, excluded, arithmetic], "issues": []})
     response = transport.return_value.getresponse.return_value.__enter__.return_value
@@ -292,16 +301,13 @@ def test_f002_ocr_keeps_mixed_evidence_only_when_both_reads_agree(
 def test_f002_zero_divisor_is_excluded_only_after_agreement(
     transport: MagicMock, operator: str, variation: str,
 ) -> None:
-    arithmetic = json.loads(_ROWS)["rows"][0]
-    comparison = {
-        "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
-        "sign_status": "visible", "mark": "correct",
-    }
-    division = {
+    arithmetic = _at(json.loads(_ROWS)["rows"][0], 2)
+    comparison = _at(_COMPARISON, 0)
+    division = _at({
         "kind": "arithmetic", "layout": "inline", "printed_operator": operator,
         "operands": [42, 7 if variation == "nonzero" else 0],
         "answer": "6R0" if variation == "nonzero" else "0R0", "mark": "unmarked",
-    }
+    }, 1)
     first = json.dumps({
         "rows": [comparison, division, arithmetic],
         "issues": ["missing_item"] if variation == "first-coverage" else [],
@@ -317,7 +323,8 @@ def test_f002_zero_divisor_is_excluded_only_after_agreement(
         *_bodies(first), _bodies(second)[-1],
     ]
     draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
-    assert draft.coverage_allows_confirmation == (variation not in ("first-coverage", "second-coverage"))
+    assert draft.coverage_allows_confirmation
+    assert ("missing_item" in draft.issues) == (variation in ("first-coverage", "second-coverage"))
     assert isinstance(draft.items[0], ExtractedComparison) and draft.items[0].observed_sign == "<"
     arithmetic_item = draft.items[-1]
     assert isinstance(arithmetic_item, ExtractedItem) and arithmetic_item.observed_answer == "65"
@@ -339,9 +346,67 @@ def _read_pair(transport: MagicMock, first: list[object], second: list[object], 
     return _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
 
 
+@pytest.mark.parametrize(("first_box", "second_box"), [
+    ([100, 160, 300, 180], [400, 160, 600, 180]),
+    ([100, 160, 300, 180], [100, 175, 300, 195]),
+    ([100, 160, 300, 180], None),
+    (None, None),
+])
+def test_f002_ocr_does_not_infer_same_location_from_matching_task_or_ordinal(
+    transport: MagicMock, first_box: list[int] | None, second_box: list[int] | None,
+) -> None:
+    later = json.loads(_ROWS)["rows"][0]
+    draft = _read_pair(
+        transport, [{**_COMPARISON, "box": first_box}, later], [{**_COMPARISON, "box": second_box}, later],
+    )
+    assert draft.items == VisionExtraction.model_validate_json(_GOLDEN).items
+    assert draft.issues == ("unsupported_layout",)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("alternate_box", [[105, 179, 300, 190], [105, 181, 300, 190]])
+def test_f002_ocr_skips_ambiguous_match_even_when_only_one_candidate_has_same_task(
+    transport: MagicMock, reverse: bool, alternate_box: list[int],
+) -> None:
+    later = json.loads(_ROWS)["rows"][0]
+    comparison = {**_COMPARISON, "box": [100, 160, 300, 180]}
+    near_match = {**comparison, "box": [100, 163, 300, 184]}
+    different = {**comparison, "left": "8765", "box": alternate_box}
+    first, second = [comparison, different, later], [near_match, later]
+    if reverse:
+        first, second = second, first
+    draft = _read_pair(transport, first, second)
+    assert draft.items == VisionExtraction.model_validate_json(_GOLDEN).items
+    assert draft.issues == ("unsupported_layout",)
+
+
+@pytest.mark.parametrize("edge", [[0, 155, 300, 180], [100, 0, 300, 180],
+                                  [100, 155, 1000, 180], [100, 155, 300, 1000]])
+@pytest.mark.parametrize("reread_detects", [False, True])
+def test_f002_ocr_never_copies_edge_touching_task_even_if_answers_agree(
+    transport: MagicMock, edge: list[int], reread_detects: bool,
+) -> None:
+    later = {**json.loads(_ROWS)["rows"][0], "box": [500, 400, 700, 420]}
+    clipped = {**_COMPARISON, "box": edge}
+    interior = {**_COMPARISON, "box": [100, 155, 300, 180]}
+    first, second = (interior, clipped) if reread_detects else (clipped, interior)
+    draft = _read_pair(transport, [first, later], [second, later])
+    assert draft.items == VisionExtraction.model_validate_json(_GOLDEN).items
+    assert draft.issues == ("missing_item", "unsupported_layout")
+    assert draft.coverage == "incomplete" and draft.coverage_allows_confirmation
+
+
+@pytest.mark.parametrize("box", [[300, 100, 100, 110], [100, 110, 300, 110], [100, 100, 1001, 110],
+                                 [-1, 100, 300, 110], ["100", 100, 300, 110], [100, 100, 300]])
+def test_f002_ocr_rejects_malformed_task_bounds(transport: MagicMock, box: list[object]) -> None:
+    valid = json.loads(_ROWS)["rows"][0]
+    with pytest.raises(MalformedExtraction):
+        _read_pair(transport, [valid], [{**valid, "box": box}])
+
+
 def test_f002_comparison_only_disagreement_has_task_neutral_error(transport: MagicMock) -> None:
     with pytest.raises(UnsupportedFixture, match="No agreed tasks"):
-        _read_pair(transport, [_COMPARISON], [{**_COMPARISON, "observed_sign": ">"}])
+        _read_pair(transport, [_at(_COMPARISON, 0)], [_at({**_COMPARISON, "observed_sign": ">"}, 0)])
 
 
 @pytest.mark.parametrize("broken", [
@@ -355,4 +420,5 @@ def test_f002_malformed_reread_rejected_even_with_an_agreed_sibling(
         "operands": [2, 3, 4], "answer": "24", "mark": "unmarked",
     }
     with pytest.raises(MalformedExtraction):
-        _read_pair(transport, [triple, _COMPARISON], [{**triple, **broken}, _COMPARISON])
+        _read_pair(transport, [_at(triple, 0), _at(_COMPARISON, 1)],
+                   [_at({**triple, **broken}, 0), _at(_COMPARISON, 1)])

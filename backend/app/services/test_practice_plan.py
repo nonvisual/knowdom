@@ -41,7 +41,7 @@ def worksheet(draft: VisionExtraction) -> Worksheet:
     )
 
 
-def test_f002_accounted_for_grid_can_be_skipped_but_uncertain_coverage_cannot() -> None:
+def test_f002_accounted_for_grid_can_be_skipped_even_with_uncertain_coverage() -> None:
     draft = Transcription.model_validate_json(json.dumps({"rows": [SIGN, GRID, SUM], "issues": []})).draft(SCOPE)
     assert draft.coverage == "complete" and [item.ordinal for item in draft.items] == [1, 2, 3]
     comparison, arithmetic = _confirmed_items(worksheet(draft))
@@ -54,8 +54,7 @@ def test_f002_accounted_for_grid_can_be_skipped_but_uncertain_coverage_cannot() 
     with pytest.raises(ReviewRejected):
         _confirmed_items(worksheet(draft), (1, 3))
     uncertain = draft.model_copy(update={"issues": ("missing_item", "unsupported_layout"), "coverage": "incomplete"})
-    with pytest.raises(ReviewRejected):
-        _confirmed_items(worksheet(uncertain))
+    assert _confirmed_items(worksheet(uncertain)) == (comparison, arithmetic)
 
 
 @pytest.mark.parametrize("issues", [[], ["unsupported_layout"]])
@@ -84,12 +83,13 @@ def test_f002_recognized_unusable_rows_do_not_supply_practice(changes: dict[str,
 
 
 @pytest.mark.parametrize("rows", [
+    [],
     [GRID], [{**SUM, "answer": None}], [{**SIGN, "mark": "uncertain", "observed_sign": None, "sign_status": "blank"}],
     [{**SUM, "printed_operator": "−", "operands": [7, 8]}],
 ])
 def test_f002_partial_draft_without_a_usable_row_cannot_create_receipt(rows: list[dict[str, object]]) -> None:
     draft = Transcription.model_validate_json(json.dumps({
-        "rows": rows, "issues": ["unsupported_layout"],
+        "rows": rows, "issues": ["missing_item", "unsupported_layout"],
     })).draft(SCOPE)
     assert draft.coverage_allows_confirmation
     with pytest.raises(ReviewRejected, match="draft_not_confirmable"):

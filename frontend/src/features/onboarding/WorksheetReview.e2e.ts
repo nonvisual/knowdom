@@ -61,7 +61,8 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
 async function checkMixedReview(page: Page, testInfo: TestInfo) {
   const documentId = randomUUID();
   const parentPath = `/api/v1/documents/${documentId}`;
-  let issue = "missing_item";
+  let issues = ["missing_item", "unsupported_layout"];
+  let usable = [1, 3];
   const rows = [
     { ordinal: 1, kind: "compare_natural", left: 8764, right: 8647,
       observed_sign: "<", sign_status: "visible", topic_id: "A9", observed_mark: "correct" },
@@ -79,9 +80,9 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
     elapsed_seconds: 4, estimated_seconds: 5, draft_revision: 1, receipt: null,
     draft: {
       schema_version: "vision-extraction.v3", coverage: "incomplete",
-      issues: [issue], items: rows,
+      issues, items: rows,
     },
-    coverage_allows_confirmation: issue !== "missing_item", usable: [1, 3], conflicts: [1],
+    coverage_allows_confirmation: true, usable, conflicts: usable.includes(1) ? [1] : [],
   } }));
   await page.route(`**${parentPath}/confirm`, (route) => {
     expect(route.request().postDataJSON()).toEqual({ draft_revision: 1, excluded: [3] });
@@ -103,16 +104,25 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await page.getByRole("button", { name: "Approve and upload" }).click();
   const confirm = page.getByRole("button", { name: "Confirm worksheet" });
   await expect(page.getByText("8.764 < 8.647")).toBeVisible();
-  await expect(page.getByRole("alert")).toContainText("Take a new photo of the whole worksheet");
+  await expect(page.getByRole("alert")).toContainText("Some work may be missing.");
+  await expect(page.getByRole("button", { name: "Discard and take a new photo" })).toBeVisible();
+  await expect(confirm).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("worksheet-coverage-advisory.png"), fullPage: true });
+
+  usable = [];
+  await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await expect(page.getByRole("alert")).toContainText("Some work may be missing.");
   await expect(confirm).toHaveCount(0);
 
-  issue = "uncertain_mark";
+  usable = [1, 3];
+  issues = ["uncertain_mark"];
   await page.reload();
   await page.getByRole("button", { name: "Worksheets" }).click();
   await expect(page.getByRole("alert")).toContainText("Some worksheet marks are unclear.");
   await expect(confirm).toBeVisible();
 
-  issue = "unsupported_layout";
+  issues = ["unsupported_layout"];
   await page.reload();
   await page.getByRole("button", { name: "Worksheets" }).click();
   await expect(page.getByRole("alert")).toContainText("are skipped and won’t be used for practice");
@@ -125,6 +135,11 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await expect(page.getByText("The worksheet mark is unclear.")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Exclude from practice" })).toHaveCount(2);
   await page.screenshot({ path: testInfo.outputPath("worksheet-mixed-review.png"), fullPage: true });
+
+  issues = ["missing_item", "unsupported_layout"];
+  await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await expect(page.getByRole("alert")).toContainText("Some work may be missing.");
   await page.getByRole("listitem").filter({ hasText: "42 + 36 = 78" }).getByRole("checkbox").check();
   await confirm.click();
   await expect(page.getByRole("status")).toHaveText("Worksheet confirmed.");

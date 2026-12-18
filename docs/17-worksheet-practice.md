@@ -9,14 +9,12 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
    written answers and visible marks. It must not solve the problems or fill
    in a missing comparison sign.
 2. Compare the rows with the paper. Exclude anything misread. The app skips
-   rows the two reads disagree on about the task or answer, as well as
-   unsupported or unreadable work.
-   If some rows were skipped, you can still confirm the usable rows the reads
-   agreed on. Skipped rows never supply practice. If either read reports a
-   crop or cannot tell whether the entire page is visible, take a new photo
-   before confirming. There is no manual problem entry. A page needs at least
-   one usable, included row.
-   See [the partial-row confirmation decision](decisions/DEC-I152-partial-row-confirmation.md).
+   unsupported or unreadable work. For new reads, the task and answer must
+   agree at an unambiguous location in the photo. Clipped tasks are skipped.
+   If the app warns that some work may be missing, you can either take a new
+   photo or confirm only the usable rows. Skipped rows never supply practice.
+   There is no manual problem entry. A page needs at least one usable, included
+   row. See [the readable-page confirmation decision](decisions/DEC-I152-confirm-readable-partial-pages.md).
 
    For Grade 4 A9 comparisons on German worksheets, operands can be plain
    digits (`8764`) or use one thousands dot before exactly three digits

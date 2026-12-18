@@ -1,4 +1,5 @@
 import json
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
@@ -95,7 +96,7 @@ def test_f002_persisted_draft_issue_policy(version: str, issue: str) -> None:
         UUID(int=1), UUID(int=2), "DE-BB", "taxonomy/v0.1", "awaiting_review",
         "awaiting_parent_review", datetime(2026, 12, 14, tzinfo=UTC), 1, draft.model_dump_json(), None,
     )
-    expected = version == "vision-extraction.v2" or (version == "vision-extraction.v3" and issue != "missing_item")
+    expected = version != "vision-extraction.v1"
     assert draft.coverage_allows_confirmation == expected
     if expected:
         row, = _confirmed_items(worksheet)
@@ -167,9 +168,9 @@ def test_f002_legacy_review_admissibility_and_observed_answer(
 
 
 def _read_pair(
-    monkeypatch: pytest.MonkeyPatch, first: list[object], second: list[object], *, issue: str = "",
+    monkeypatch: pytest.MonkeyPatch, first: Sequence[object], second: Sequence[object], *, issue: str = "",
 ) -> VisionExtraction:
-    def completion(rows: list[object], issues: list[str]) -> bytes:
+    def completion(rows: Sequence[object], issues: list[str]) -> bytes:
         return json.dumps({
             "model": _MODEL, "done": True, "done_reason": "stop",
             "message": {"role": "assistant", "content": json.dumps({"rows": rows, "issues": issues})},
@@ -195,20 +196,68 @@ def _review(draft: VisionExtraction) -> Worksheet:
     )
 
 
+def test_f002_saved_v3_coverage_warning_with_twelve_usable_comparisons() -> None:
+    # Synthetic saved JSON with the same counts and issue combination as the reported draft.
+    raw = json.dumps({
+        "schema_version": "vision-extraction.v3", "curriculum_id": "DE-BB",
+        "taxonomy_version": "taxonomy/v0.1", "coverage": "incomplete",
+        "issues": ["missing_item", "unsupported_layout"],
+        "items": [
+            {"kind": "excluded", "page": 1, "ordinal": n, "reason": "unsupported_layout"}
+            for n in range(1, 47)
+        ] + [
+            {"kind": "compare_natural", "page": 1, "ordinal": n, "topic_id": "A9",
+             "left": 8700 + n, "right": 8647, "observed_sign": "<", "sign_status": "visible",
+             "observed_mark": "unmarked"} for n in range(47, 59)
+        ],
+    })
+    worksheet = Worksheet(
+        UUID(int=1), UUID(int=2), _SCOPE.curriculum_id, _SCOPE.taxonomy_version, "awaiting_review",
+        "awaiting_parent_review", datetime(2026, 12, 17, tzinfo=UTC), 1, raw, None,
+    )
+    confirmed = _confirmed_items(worksheet)
+    restored = receipt_items(json.dumps([row.model_dump(mode="json") for row in confirmed]))
+    assert [row.ordinal for row in restored] == list(range(47, 59))
+    assert {(row.draft.topic_id, row.verdict, row.observed_mark) for row in restored} == {
+        ("A9", "incorrect", "unmarked"),
+    }
+
+
+def _at(row: Mapping[str, object], slot: int) -> dict[str, object]:
+    return {**row, "box": [100, 100 + slot * 60, 300, 140 + slot * 60]}
+
+
 @pytest.mark.parametrize(("first", "second"), [
-    pytest.param([_COMPARISON, _SUM, _REVERSED_SIGN], [_REVERSED_SIGN, _SUM, _COMPARISON], id="swapped-signs"),
     pytest.param(
-        [_ANOTHER_SUM, _SUM, {**_ANOTHER_SUM, "answer": "66"}],
-        [{**_ANOTHER_SUM, "answer": "66"}, _SUM, _ANOTHER_SUM],
+        [_at({**_SUM, "operands": [11, 12]}, 0), _at(_COMPARISON, 1), _at(_SUM, 4)],
+        [_at(_COMPARISON, 2), _at(_ANOTHER_SUM, 3), _at(_SUM, 4)],
+        id="complementary-omissions",
+    ),
+    pytest.param(
+        [_at(_ANOTHER_SUM, 2), _at(_SUM, 4)], [_at(_ANOTHER_SUM, 1), _at(_SUM, 4)],
+        id="complementary-sums-identical-task-order",
+    ),
+    pytest.param(
+        [_at(_COMPARISON, 0), _at(_SUM, 1), _at(_REVERSED_SIGN, 2)],
+        [_at(_REVERSED_SIGN, 0), _at(_SUM, 1), _at(_COMPARISON, 2)],
+        id="swapped-signs",
+    ),
+    pytest.param(
+        [_at(_ANOTHER_SUM, 0), _at(_SUM, 1), _at({**_ANOTHER_SUM, "answer": "66"}, 2)],
+        [_at({**_ANOTHER_SUM, "answer": "66"}, 0), _at(_SUM, 1), _at(_ANOTHER_SUM, 2)],
         id="swapped-sums",
     ),
-    pytest.param([_COMPARISON, _SUM, _REVERSED_SIGN], [_SUM, _COMPARISON], id="shifted-duplicate"),
     pytest.param(
-        [_COMPARISON, _COMPARISON, _ANOTHER_SUM, _ANOTHER_SUM, _SUM],
-        [_ANOTHER_SUM, _ANOTHER_SUM, _COMPARISON, _COMPARISON, _SUM],
+        [_at(_COMPARISON, 0), _at(_SUM, 1), _at(_REVERSED_SIGN, 2)],
+        [_at(_SUM, 1), _at(_COMPARISON, 2)],
+        id="shifted-duplicate",
+    ),
+    pytest.param(
+        [_at(_COMPARISON, 0), _at(_COMPARISON, 1), _at(_ANOTHER_SUM, 2), _at(_ANOTHER_SUM, 3), _at(_SUM, 4)],
+        [_at(_ANOTHER_SUM, 0), _at(_ANOTHER_SUM, 1), _at(_COMPARISON, 2), _at(_COMPARISON, 3), _at(_SUM, 4)],
         id="crossed-repeats",
     ),
-    pytest.param([_COMPARISON, _SUM], [_SUM], id="omission"),
+    pytest.param([_at(_COMPARISON, 0), _at(_SUM, 1)], [_at(_SUM, 1)], id="omission"),
 ])
 def test_f002_ocr_only_positionally_agreed_rows_reach_receipt_and_practice(
     monkeypatch: pytest.MonkeyPatch, first: list[object], second: list[object],
@@ -228,11 +277,16 @@ def test_f002_ocr_only_positionally_agreed_rows_reach_receipt_and_practice(
 
 
 def test_f002_ocr_keeps_later_duplicate_when_its_position_and_sign_agree(monkeypatch: pytest.MonkeyPatch) -> None:
-    draft = _read_pair(monkeypatch, [_COMPARISON, _SUM, _REVERSED_SIGN], [_SUM, _REVERSED_SIGN])
+    later = _at(_REVERSED_SIGN, 2)
+    draft = _read_pair(
+        monkeypatch, [_at(_COMPARISON, 0), _at(_SUM, 1), later],
+        [_at(_SUM, 1), {**later, "box": [110, 222, 290, 258], "mark": "incorrect"}],
+    )
     assert draft.issues == ("unsupported_layout",)
     assert [(item.draft.topic_id, item.answer) for item in _confirmed_items(_review(draft))] == [
         ("A4", "65"), ("A9", ">"),
     ]
+    assert _confirmed_items(_review(draft))[1].observed_mark == "uncertain"
 
 
 @pytest.mark.parametrize(("operator", "answer"), [
@@ -247,16 +301,13 @@ def test_f002_intact_three_operand_row_does_not_block_agreed_sibling(
         **_SUM, "printed_operator": operator, "answer": answer,
         "operands": [12, 13, 14] if operator == "+" else [2, 3, 4],
     }
-    rows = [arithmetic, _COMPARISON]
+    rows = [_at(arithmetic, 0), _at(_COMPARISON, 1)]
     draft = _read_pair(monkeypatch, rows, rows, issue=issue)
     if operator == "+":
         assert isinstance(draft.items[0], ExtractedItem)
         assert draft.items[0].operands == (12, 13, 14)
     else:
         assert draft.items[0] == ExcludedRow(kind="excluded", page=1, ordinal=1, reason="unmapped_item")
-    if issue:
-        with pytest.raises(ReviewRejected, match="draft_not_confirmable"):
-            _confirmed_items(_review(draft))
-    else:
-        expected = ["A4", "A9"] if operator == "+" else ["A9"]
-        assert [row.draft.topic_id for row in _confirmed_items(_review(draft))] == expected
+    expected = ["A4", "A9"] if operator == "+" else ["A9"]
+    assert [row.draft.topic_id for row in _confirmed_items(_review(draft))] == expected
+    assert ("missing_item" in draft.issues) == bool(issue)

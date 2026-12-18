@@ -37,6 +37,7 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
     if (!document || draft?.coverage !== "incomplete") return null;
     if (!document.coverage_allows_confirmation) return t(locale, "review.coverageUncertain");
     if (draft.schema_version !== "vision-extraction.v3") return t(locale, "review.partial");
+    if (draft.issues.includes("missing_item")) return t(locale, "review.coverageAdvisory");
     if (draft.issues.every((issue) => issue === "uncertain_mark")) return t(locale, "review.markAdvisory");
     return t(locale, "review.rowsSkipped");
   }

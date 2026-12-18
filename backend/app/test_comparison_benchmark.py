@@ -45,16 +45,15 @@ def test_f002_holdout_scores_each_observation_and_exclusion(
     )
 
 
-def test_f002_cropped_holdout_checks_confirmation_not_just_rows() -> None:
+def test_f002_cropped_holdout_requires_coverage_warning_and_only_visible_rows() -> None:
     scope = extraction_scope("DE-BB", "taxonomy/v0.1")
     transcript = Transcription.model_validate_json(json.dumps({"rows": [_SUM], "issues": []}))
     false_complete = transcript.draft(scope)
     incomplete = transcript.model_copy(update={"issues": ("missing_item",)}).draft(scope)
     partial = transcript.model_copy(update={"issues": ("unsupported_layout",)}).draft(scope)
-    legacy_incomplete = incomplete.model_copy(update={"schema_version": "vision-extraction.v2"})
-    assert score(_CROPPED, false_complete) == ("false completeness: cropped page permits confirmation",)
-    assert score(_CROPPED, legacy_incomplete) == score(_CROPPED, false_complete)
+    assert score(_CROPPED, false_complete) == ("false completeness: cropped page has no missing-content warning",)
     assert score(_CROPPED, partial) == score(_CROPPED, false_complete)
+    assert incomplete.coverage_allows_confirmation
     assert score(_CROPPED, incomplete) == score(_CROPPED, None) == ()
     assert score(_STACKED, None) == ("unexpected rejection",)
     assert "unexpected incomplete coverage" in score(_STACKED, incomplete)
@@ -66,6 +65,10 @@ def test_f002_cropped_holdout_checks_confirmation_not_just_rows() -> None:
         "rows": [_SUM, _SIGN], "issues": ["missing_item"],
     })).draft(scope)
     assert score(_CROPPED, hallucinated)[0].startswith("row 2:")
+    unread_clipped = Transcription.model_validate_json(json.dumps({
+        "rows": [_SUM, {**_SUM, "operands": [543, 227], "answer": None}], "issues": ["missing_item"],
+    })).draft(scope)
+    assert score(_CROPPED, unread_clipped)[0].startswith("row 2:")
 
 
 @mark.parametrize(("sign", "teacher_mark", "passes"), [

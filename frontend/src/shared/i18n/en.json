@@ -164,6 +164,7 @@
   "review.rowsSkipped": "Rows we couldn’t read reliably or don’t support are skipped and won’t be used for practice. Check the remaining rows before confirming.",
   "review.markAdvisory": "Some worksheet marks are unclear. Practice uses the observed answers, not the marks.",
   "review.coverageUncertain": "Some work may be missing. Take a new photo of the whole worksheet to confirm it.",
+  "review.coverageAdvisory": "Some work may be missing. You can take a new photo of the whole worksheet or confirm only the readable tasks below.",
   "review.unsupported": "Unsupported task",
   "review.signBlank": "No comparison sign written",
   "review.signAmbiguous": "Comparison sign is ambiguous",

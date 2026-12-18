@@ -15,7 +15,6 @@ TaxonomyVersion = Annotated[
 Issue = Literal[
     "missing_item", "illegible_item", "uncertain_mark", "unmapped_item", "unsupported_layout"
 ]
-_ROW_ISSUES: frozenset[Issue] = frozenset({"illegible_item", "uncertain_mark", "unmapped_item", "unsupported_layout"})
 Mark = Literal["correct", "incorrect", "unmarked", "uncertain"]
 SignStatus = Literal["visible", "blank", "ambiguous", "unreadable"]
 Exclusion = Literal["unsupported_layout", "unmapped_item"]
@@ -78,11 +77,7 @@ class VisionExtraction(ExtractionModel):
 
     @property
     def coverage_allows_confirmation(self) -> bool:
-        return (
-            self.coverage == "complete"
-            or self.schema_version == "vision-extraction.v2"
-            or (self.schema_version == "vision-extraction.v3" and _ROW_ISSUES.issuperset(self.issues))
-        )
+        return self.coverage == "complete" or self.schema_version in ("vision-extraction.v2", "vision-extraction.v3")
 
     @model_validator(mode="after")
     def check_coverage(self) -> Self:

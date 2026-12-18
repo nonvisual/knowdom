@@ -164,6 +164,7 @@
   "review.rowsSkipped": "Nicht zuverlässig erkannte oder nicht unterstützte Aufgaben werden übersprungen und nicht zum Üben verwendet. Prüfe die übrigen Aufgaben vor dem Bestätigen.",
   "review.markAdvisory": "Manche Markierungen auf dem Arbeitsblatt sind unklar. Für die Übungen zählen die erkannten Antworten, nicht die Markierungen.",
   "review.coverageUncertain": "Manche Aufgaben fehlen möglicherweise. Fotografiere das ganze Arbeitsblatt erneut, um es zu bestätigen.",
+  "review.coverageAdvisory": "Manche Aufgaben fehlen möglicherweise. Du kannst das ganze Arbeitsblatt erneut fotografieren oder nur die lesbaren Aufgaben unten bestätigen.",
   "review.unsupported": "Nicht unterstützte Aufgabe",
   "review.signBlank": "Kein Vergleichszeichen eingetragen",
   "review.signAmbiguous": "Vergleichszeichen ist nicht eindeutig",
