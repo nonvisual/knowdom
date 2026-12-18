@@ -3,7 +3,7 @@ import { z } from "zod";
 import { operands, operation } from "./arithmetic";
 import { comparison } from "./comparison";
 import type { paths } from "./generated";
-import { neighbourPair, neighbourTask } from "./neighbours";
+import { neighbourPair, neighbourTask, observedPair } from "./neighbours";
 import { request } from "./onboarding";
 
 const history = "/api/v1/documents/practice-history";
@@ -18,8 +18,10 @@ const exercise = z.object({
   outcome: z.enum(["first", "retry", "revealed", "pending"]),
   solution: z.string().nullable(),
 }).refine(({ parameters, outcome, answers, solution }) => {
-  if (parameters.kind === "neighbouring_multiples" && [...answers, ...(solution === null ? [] : [solution])]
-    .some((value) => !neighbourPair.safeParse(value).success)) return false;
+  if (parameters.kind === "neighbouring_multiples" && (
+    answers.some((value) => !observedPair.safeParse(value).success) ||
+    (solution !== null && !neighbourPair.safeParse(solution).success)
+  )) return false;
   if (outcome === "pending") return answers.length <= 1 && solution === null;
   return solution !== null && answers.length === (outcome === "first" ? 1 : 2);
 });

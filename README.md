@@ -232,10 +232,14 @@ KNOWDOM_OLLAMA_PORT=11435 uv run --locked python -m app.worksheet_corpus \
   --split tune --prompt baseline --prompt balanced --prompt literal --prompt anchored
 ```
 
-Keep photos, labels and reports outside Git. Reports include private worksheet
-transcriptions from each read, final recognition and usability counts, timing,
-model identity, and image, label and prompt hashes. Use a new output directory
-for each run. After choosing a prompt on `tune`, use `--split holdout` with that
+Use identifier-free photos, filenames and labels; remove names and other
+identifiers before evaluation. Keep inputs and reports outside Git in a private,
+local directory. Terminal output uses page numbers and aggregate counts, not
+paths or transcriptions. Reports use owner-only file permissions and include
+the filenames, transcriptions from each read, counts, timing, model identity,
+and image, label and prompt hashes. Do not upload raw reports to a PR, CI or
+shared storage; share only reviewed aggregate results. Use a new private output
+directory for each run. After choosing a prompt on `tune`, use `--split holdout` with that
 prompt and the baseline. See the [five-photo evaluation](docs/worksheet-eval-155.md)
 for the model, prompt versions, and results behind the selected local prompt.
 

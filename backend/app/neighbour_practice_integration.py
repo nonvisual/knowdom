@@ -36,8 +36,8 @@ from app.services.test_practice_plan import SIGN, SUM
 from app.test_api import bearer, login
 
 
-def _synthetic_worksheet() -> bytes:
-    image = Image.new("RGB", (580, 280), "white")
+def _synthetic_worksheet(*, offset: int) -> bytes:
+    image = Image.new("RGB", (580, 320), "white")
     draw = ImageDraw.Draw(image)
     for i, line in enumerate((
         "Nachbarhunderter         links      Zahl      rechts",
@@ -46,17 +46,21 @@ def _synthetic_worksheet() -> bytes:
         "Nachbartausender         links      Zahl      rechts",
         "                         3000      3.467     4000",
         "                         4000      5.000     ____",
+        "Nachbarn                 3400      3.500     3600",
         "Vergleiche: 8764 < 8647",
         "8 + 7 = 15",
     )):
-        draw.text((20, 20 + i * 30), line, fill="black", font_size=16)
+        draw.text((20 + offset, 20 + i * 30), line, fill="black", font_size=16)
     buffer = BytesIO()
     image.save(buffer, "PNG")
     return buffer.getvalue()
 
 
-def _review(parent: TestClient, engine: Engine, now: datetime, family: UUID, kid: str, owner: dict[str, str]) -> str:
-    upload = parent.post(f"/api/v1/kids/{kid}/documents", content=_synthetic_worksheet(), headers={
+def _pending(
+    parent: TestClient, engine: Engine, now: datetime, family: UUID, kid: str, owner: dict[str, str],
+    *, offset: int = 0,
+) -> str:
+    upload = parent.post(f"/api/v1/kids/{kid}/documents", content=_synthetic_worksheet(offset=offset), headers={
         **owner, **_key(), "Content-Type": "image/png", "X-Photo-Attestation": "1",
     })
     assert upload.status_code == 202
@@ -64,18 +68,29 @@ def _review(parent: TestClient, engine: Engine, now: datetime, family: UUID, kid
     scope = extraction_scope("DE-BB", "taxonomy/v0.1")
     endpoint = {**HUNDREDS, "target": "0", "observed_left": None, "observed_right": 100}
     unfinished = {**THOUSANDS, "target": "5.000", "observed_left": 4000, "observed_right": None}
-    observations = transcription(HUNDREDS, endpoint, THOUSANDS, unfinished, SIGN, SUM)
+    unclear_step = {**HUNDREDS, "target": "3.500", "step": None, "observed_left": 3400, "observed_right": 3600}
+    observations = transcription(HUNDREDS, endpoint, THOUSANDS, unfinished, unclear_step, SIGN, SUM)
     PhotoExtraction(engine, lambda: now).process(family, UUID(data["photo_id"]), ModelProvider(ScriptedAdapter(
         lambda: observations.reconcile(observations).draft(scope).model_dump_json().encode(),
     )))
-    path = f"/api/v1/documents/{data['document_id']}"
+    return str(data["document_id"])
+
+
+def _confirm(parent: TestClient, path: str, owner: dict[str, str], *, exclude: bool = False) -> None:
     draft = parent.get(path, headers=owner).json()
-    assert draft["usable"] == [1, 3, 5, 6]
+    assert draft["status"] == "awaiting_review" and draft["receipt"] is None
+    assert draft["usable"] == [1, 3, 6, 7]
     assert draft["draft"]["items"][3]["observed_right"] is None
-    receipt = parent.post(f"{path}/confirm", headers={**owner, **_key()}, json={"draft_revision": 1})
+    assert draft["draft"]["items"][4]["step"] is None
+    receipt = parent.post(
+        f"{path}/confirm", headers={**owner, **_key()},
+        json={"draft_revision": 1, "excluded": [1] if exclude else []},
+    )
     assert receipt.status_code == 200 and parent.get(path, headers=owner).json()["receipt"] == receipt.json()
-    assert [item["answer"] for item in receipt.json()["confirmed_items"]] == ["3500|3400", "3000|4000", "<", "15"]
-    return path
+    expected = [(3, "3000|4000"), (6, "<"), (7, "15")]
+    assert [(item["ordinal"], item["answer"]) for item in receipt.json()["confirmed_items"]] == (
+        expected if exclude else [(1, "3500|3400"), *expected]
+    )
 
 
 def _retry(
@@ -97,15 +112,15 @@ def _retry(
         return dict(response.json())
 
     low, high = map(int, answer.split("|"))
-    swapped = f"{high}|{low}"
-    wrong = submit(tablet, first_key, 1, swapped, 201)
+    out_of_range = f"{low}|10001"
+    wrong = submit(tablet, first_key, 1, out_of_range, 201)
     assert wrong["verdict"] == "incorrect" and wrong["reveal_answer"] is None
     assert wrong["rule_version"] == "neighbouring_multiples.v1"
     restarted.cookies.update(tablet.cookies)
     resume = restarted.get(progress).json()
     assert resume == wrong["progress"] and resume["prompt"] == {**initial["prompt"], "phase": 2}
-    assert submit(restarted, first_key, 1, swapped, 200) == wrong
-    assert submit(restarted, _key(), 1, swapped, 200) == wrong
+    assert submit(restarted, first_key, 1, out_of_range, 200) == wrong
+    assert submit(restarted, _key(), 1, out_of_range, 200) == wrong
     second_key = _key()
     farther = f"{low - draft.step}|{high}" if low else f"{low}|{high + draft.step}"
     revealed = submit(restarted, second_key, 2, farther, 201)
@@ -161,7 +176,7 @@ def _finish(engine: Engine, tablet: TestClient, restarted: TestClient, mission: 
     assert {family for family, _ in seen} >= {"compare_natural.v1", "neighbouring_multiples.v1"}
 
 
-def _verify(engine: Engine, *, browser: bool) -> tuple[str, str]:
+def _verify(engine: Engine, *, browser: bool) -> tuple[str, str, str, str]:
     url = engine.url.render_as_string(hide_password=False)
     now = datetime.now(UTC)
     email, password = "neighbours@example.test", token_urlsafe()
@@ -183,7 +198,9 @@ def _verify(engine: Engine, *, browser: bool) -> tuple[str, str]:
             pin = f"{uuid4().int % 10_000:04d}"
             assert parent.put("/api/v1/parent/kid-pin", headers=owner, json={"pin": pin}).status_code == 204
             assert _pair(tablet, _code(parent, owner)) == 204 and _unlock(tablet, pin) == 200
-            page = _review(parent, engine, now, family, kid, owner)
+            document = _pending(parent, engine, now, family, kid, owner)
+            page = f"/api/v1/documents/{document}"
+            _confirm(parent, page, owner)
             response = tablet.post(MISSIONS, headers={**GUARD, **_key()}, json={"mission_type": "fresh"})
             assert response.status_code == 201
             mission = response.json()
@@ -200,19 +217,26 @@ def _verify(engine: Engine, *, browser: bool) -> tuple[str, str]:
             session, = sessions.json()
             assert {item["parameters"].get("step") for item in session["exercises"]} == {None, 100, 1000}
             missed, = [item for item in session["exercises"] if item["outcome"] == "revealed"]
-            assert missed["parameters"]["kind"] == "neighbouring_multiples" and len(missed["answers"]) == 2
+            parameters = NeighbourDraft.model_validate(missed["parameters"])
+            low = (parameters.target - 1) // parameters.step * parameters.step
+            high = (parameters.target // parameters.step + 1) * parameters.step
+            assert missed["answers"][0] == f"{low}|10001"
+            assert missed["solution"] == f"{low}|{high}"
+            pending = _pending(parent, engine, now, family, kid, owner, offset=10)
+            if not browser:
+                _confirm(parent, f"/api/v1/documents/{pending}", owner, exclude=True)
     if not browser:
         with engine.begin() as connection:
             family_data.erase(connection, family)
-    return email, password
+    return email, password, kid, pending
 
 
 def verify_neighbour_practice(engine: Engine) -> None:
     _verify(engine, browser=False)
-    print("PASS: #155 observed mixed review, both steps in one history, one A9 review bucket, frozen pair replay")
+    print("PASS: #155 mixed review exclusion, original wrong pair and both steps in history, one A9 bucket, frozen replay")
 
 
-def neighbour_history_fixture(url: str) -> tuple[str, str]:
+def neighbour_history_fixture(url: str) -> tuple[str, str, str, str]:
     engine = make_engine(url)
     try:
         return _verify(engine, browser=True)

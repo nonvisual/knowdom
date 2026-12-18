@@ -58,8 +58,22 @@ ranked. `anchored` was selected before running the holdout: it reduced extra
 rows from eight to six while losing one exact answer versus `balanced`. No
 holdout results were used to edit the prompt.
 
+## Synthetic mixed-layout regression
+
+The same model and runtime ran the production anchored prompt on the 12
+checked-in synthetic layouts. This is separate from the five-photo evaluation.
+It recovered **17/18 usable rows**, with **zero false supports**. Both neighbour
+layouts passed, including the addition alongside the thousands row that the
+original #155 prompt missed. The exact layout benchmark reported **9/12**
+and exited nonzero: the model missed an intact addition on a cropped page,
+omitted a blank neighbour row on a side-by-side page, and rejected the
+number-word-only page instead of returning an explicit exclusion. The latter
+two layouts lost no confirmable work.
+
 ## Reproduce locally
 
 Use the [external corpus evaluator](../README.md#real-local-worksheet-extraction-opt-in)
 with `--prompt baseline --prompt anchored`, the matching `--split`, and a fresh
 output directory. Image bytes, labels, and per-read reports remain outside Git.
+Run `uv run --locked knowdom compare-worksheet --suite comparisons` against
+the same offline local model to reproduce the synthetic benchmark.

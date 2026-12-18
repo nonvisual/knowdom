@@ -35,12 +35,14 @@ def onboarding_browser(
             from app.neighbour_practice_integration import neighbour_history_fixture
 
             history_email, history_password = comparison_history_fixture(url)
-            neighbour_email, neighbour_password = neighbour_history_fixture(url)
+            neighbour_email, neighbour_password, neighbour_kid, neighbour_pending = neighbour_history_fixture(url)
             history_env = {
                 "KNOWDOM_TEST_HISTORY_EMAIL": history_email,
                 "KNOWDOM_TEST_HISTORY_PASSWORD": history_password,
                 "KNOWDOM_TEST_NEIGHBOUR_EMAIL": neighbour_email,
                 "KNOWDOM_TEST_NEIGHBOUR_PASSWORD": neighbour_password,
+                "KNOWDOM_TEST_NEIGHBOUR_KID": neighbour_kid,
+                "KNOWDOM_TEST_NEIGHBOUR_PENDING": neighbour_pending,
             }
         env.update(KNOWDOM_PARENT_AUTH_KEY=token_hex(32), KNOWDOM_SYNTHETIC_ONBOARDING="1")
         if api_env and api_env.get("KNOWDOM_AI_TEACHER") == "1":

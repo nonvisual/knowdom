@@ -1,9 +1,16 @@
+import json
+import sys
+from pathlib import Path
+from stat import S_IMODE
+
 import pytest
+from PIL import Image
 
 from app.services.extraction import extraction_scope
+from app.services.llm.ollama import OllamaVisionAdapter
 from app.services.llm.test_worksheet_rows import THOUSANDS, transcription
 from app.services.test_practice_plan import SUM
-from app.worksheet_corpus import PageLabels, _score
+from app.worksheet_corpus import PageLabels, _score, main
 
 
 def test_f002_corpus_distinguishes_wrong_usable_and_unsafe_ambiguous_rows() -> None:
@@ -31,3 +38,66 @@ def test_f002_corpus_rejects_duplicate_label_keys_instead_of_overwriting() -> No
     }''')
     with pytest.raises(ValueError, match="Repeated printed task identities"):
         labels.expected()
+
+
+@pytest.mark.parametrize("case", ["success", "model_output", "missing", "corrupt", "labels", "report_exists", "args"])
+def test_f002_corpus_cli_never_prints_private_paths_or_model_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], case: str,
+) -> None:
+    identifier = "synthetic-child-noah-jones"
+    images = tmp_path / identifier
+    images.mkdir()
+    photo = images / f"{identifier}.png"
+    if case == "corrupt":
+        photo.write_text("not an image")
+    elif case != "missing":
+        Image.new("RGB", (40, 40), "white").save(photo, "PNG")
+    labels = tmp_path / f"{identifier}-labels.json"
+    labels.write_text(json.dumps({
+        "version": 1, "pages": {photo.name: {
+            "split": identifier if case == "labels" else "holdout",
+            "rows": [["addition", [8, 7], "15"]],
+        }},
+    }))
+    output = tmp_path / f"{identifier}-reports"
+    target = output / "holdout-anchored.json"
+    if case == "report_exists":
+        output.mkdir()
+        target.write_text("preserve this report")
+    args = [
+        "worksheet_corpus", "--images", str(images), "--labels", str(labels), "--output", str(output),
+        "--split", "holdout", "--prompt", "anchored",
+    ]
+    monkeypatch.setattr(sys, "argv", args + ([str(photo)] if case == "args" else []))
+    model = "vision:synthetic"
+    monkeypatch.setenv("KNOWDOM_OLLAMA_MODEL", model)
+
+    def request(
+        _adapter: OllamaVisionAdapter, method: str, path: str, body: bytes | None = None, *, timeout: float = 5,
+    ) -> bytes:
+        content = identifier if case == "model_output" else transcription(SUM).model_dump_json()
+        return json.dumps({
+            "/api/tags": {"models": [{"name": model, "digest": "1" * 64}]},
+            "/api/version": {"version": "0.40.22"},
+            "/api/chat": {"model": model, "done": True, "done_reason": "stop",
+                          "message": {"role": "assistant", "content": content}},
+        }[path]).encode()
+
+    monkeypatch.setattr(OllamaVisionAdapter, "_request", request)
+    if case in {"success", "model_output"}:
+        main()
+    else:
+        with pytest.raises(SystemExit) as failure:
+            main()
+        assert failure.value.code == (2 if case == "args" else 1)
+
+    captured = capsys.readouterr()
+    assert identifier not in captured.out + captured.err
+    if case in {"success", "model_output"}:
+        assert "anchored: page 1:" in captured.out and "private report written" in captured.out
+        assert captured.err == ""
+        report = json.loads(target.read_text())["pages"][photo.name]
+        assert S_IMODE(target.stat().st_mode) == 0o600
+        assert report["error"] == ("MalformedExtraction" if case == "model_output" else None)
+    elif case == "report_exists":
+        assert target.read_text() == "preserve this report"

@@ -89,7 +89,8 @@ for (const copy of [
     expect(phase()).toBe(1);
     await lower.fill(String(8000 + copy.step));
     await expect(upper).toHaveValue(String(8000 - copy.step));
-    await page.screenshot({ path: testInfo.outputPath("neighbour-pair.png"), fullPage: true });
+    const artifact = copy.flow === "F-012" ? "mission" : "runner";
+    await page.screenshot({ path: testInfo.outputPath(`${artifact}-neighbour-pair.png`), fullPage: true });
 
     await submit.click();
     const next = page.getByRole("button", { name: copy.next, exact: true });
@@ -102,7 +103,7 @@ for (const copy of [
     await lower.fill(String(8000 - 2 * copy.step));
     await submit.click();
     await expect(page.getByRole("status").filter({ hasText: copy.answer })).toBeFocused();
-    await page.screenshot({ path: testInfo.outputPath("neighbour-reveal.png"), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath(`${artifact}-neighbour-reveal.png`), fullPage: true });
     await next.click();
     await expect(page.getByRole("img", { name: "27 + 38" })).toBeFocused();
     await expect(page.getByRole("progressbar")).toHaveAttribute("value", "1");

@@ -3,12 +3,13 @@
 import argparse
 import json
 import os
+import sys
 from collections import Counter
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from time import monotonic
-from typing import Literal
+from typing import Literal, Never
 
 from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict
@@ -205,11 +206,11 @@ def evaluate(images: Path, labels_path: Path, output: Path, split: Split, prompt
         identity = adapter.identity()
         totals: Counter[str] = Counter()
         reports = {}
-        for filename, path, expected in inputs:
+        for ordinal, (filename, path, expected) in enumerate(inputs, 1):
             counts, report = _run_page(adapter, path, expected)
             totals.update(counts)
             reports[filename] = report
-            print(f"{name}: {filename}: {dict(counts)}; {report['error'] or report['coverage']}", flush=True)
+            print(f"{name}: page {ordinal}: {dict(counts)}; {report['error'] or report['coverage']}", flush=True)
         if adapter.identity() != identity:
             raise RuntimeError("The Ollama installation changed during worksheet evaluation.")
         result = {"runtime": identity.version, "model": identity.model, "model_digest": identity.digest,
@@ -219,22 +220,31 @@ def evaluate(images: Path, labels_path: Path, output: Path, split: Split, prompt
         with open(target, "x", encoding="utf-8", opener=_private_file) as report_file:
             json.dump(result, report_file, indent=2, ensure_ascii=False)
             report_file.write("\n")
-        print(f"{name}: {dict(totals)}; private report: {target}", flush=True)
+        print(f"{name}: {dict(totals)}; private report written", flush=True)
 
 
 def _private_file(path: str, flags: int) -> int:
     return os.open(path, flags, 0o600)
 
 
+class _PrivateArguments(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        self.print_usage(sys.stderr)
+        self.exit(2, "Invalid worksheet evaluator arguments. See --help.\n")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _PrivateArguments(prog="python -m app.worksheet_corpus", description=__doc__)
     parser.add_argument("--images", required=True, type=Path)
     parser.add_argument("--labels", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--split", required=True, choices=("tune", "holdout"))
     parser.add_argument("--prompt", required=True, action="append", choices=tuple(_PROMPTS))
     args = parser.parse_args()
-    evaluate(args.images, args.labels, args.output, args.split, args.prompt)
+    try:
+        evaluate(args.images, args.labels, args.output, args.split, args.prompt)
+    except (OSError, ValueError, RuntimeError, Image.DecompressionBombError):
+        parser.exit(1, "Worksheet evaluation failed. Check the inputs, local model, and fresh private output directory.\n")
 
 
 if __name__ == "__main__":
