@@ -49,7 +49,7 @@ _VISIBLE_OPERATORS = (
     '{"kind":"excluded","reason":"unsupported_layout"}. '
     "Do not copy text from the worksheet or invent rows."
 )
-_INSTRUCTIONS = (
+_BASE_INSTRUCTIONS = (
     "Return JSON with rows and issues. First check whether the entire worksheet is visible. "
     "Inspect all four image edges for cut-off text, operators, numbers or answer spaces. "
     "If part of any task is cut off, add missing_item. This applies even when other tasks are readable or "
@@ -72,6 +72,22 @@ _INSTRUCTIONS = (
     "Otherwise issues is []. "
     "For a non-worksheet return no rows and missing_item. "
     + _VISIBLE_OPERATORS
+)
+_BALANCED_INSTRUCTIONS = (
+    "Inventory the printed task sections first. Read columns from top to bottom. "
+    "Stop once every visible task was recorded once; do not pad the list. "
+    "A place-value table is one excluded row per printed task, never an arithmetic exercise. "
+    "For overwritten or crossed-out values that are not clearly legible, return null. "
+    + _BASE_INSTRUCTIONS
+)
+BASELINE_VISION_PROMPTS = (_BASE_INSTRUCTIONS, _VISIBLE_OPERATORS)
+ANCHORED_VISION_PROMPTS = (
+    _BALANCED_INSTRUCTIONS
+    + " Before including an arithmetic row, confirm the operator and both operands are printed on that task. "
+    "Worksheet grid bars, handwriting and digits in a place-value table are not printed operators or operands. "
+    "For a neighbour row, the printed target must be between two answer positions under the matching heading. "
+    "Never use a number copied from handwritten scratch work or from either answer position as a printed target.",
+    "Independently re-read the page. A row is usable only if the printed task and actual handwriting are both visible.",
 )
 
 
@@ -191,6 +207,8 @@ class LocalOllama:
 
 
 class OllamaVisionAdapter(LocalOllama):
+    _vision_prompts = ANCHORED_VISION_PROMPTS
+
     def __init__(self, env: Mapping[str, str]) -> None:
         super().__init__(env)
         self._teacher_ports = (
@@ -217,7 +235,8 @@ class OllamaVisionAdapter(LocalOllama):
             raise UnsupportedFixture("Expected a sanitized worksheet image.") from error
         instance = self._vision_instance() if self._teacher_ports else None
         identity = self.identity()
-        instructions = _INSTRUCTIONS
+        initial, reread_prefix = self._vision_prompts
+        instructions = initial
         if repair:
             instructions += " Recheck every field against the extraction schema and scope."
         try:
@@ -226,7 +245,7 @@ class OllamaVisionAdapter(LocalOllama):
                 if instance is not None and self._vision_instance() != instance:
                     raise OllamaIdentityChanged("The vision listener changed before the reread.")
                 reread = self._transcribe(
-                    page, identity, f"{_VISIBLE_OPERATORS} {_INSTRUCTIONS}",
+                    page, identity, f"{reread_prefix} {initial}",
                     "Independently account for the visible tasks, signs and marks in order.",
                 )
                 rows = rows.reconcile(reread)

@@ -73,28 +73,14 @@ _LITERAL = (
     "When the printed text is clipped or the page cannot be accounted for, include missing_item. "
     + _TYPES
 )
-_PRODUCTION = (ollama._INSTRUCTIONS, ollama._VISIBLE_OPERATORS)
-_BALANCED = (
-    "Inventory the printed task sections first. Read columns from top to bottom. "
-    "Stop once every visible task was recorded once; do not pad the list. "
-    "A place-value table is one excluded row per printed task, never an arithmetic exercise. "
-    "For overwritten or crossed-out values that are not clearly legible, return null. "
-    + _PRODUCTION[0]
-)
 _PROMPTS = {
-    "baseline": _PRODUCTION,
-    "sections": (_SCAN + _PRODUCTION[0], _PRODUCTION[1]),
+    "baseline": ollama.BASELINE_VISION_PROMPTS,
+    "sections": (_SCAN + ollama.BASELINE_VISION_PROMPTS[0], ollama.BASELINE_VISION_PROMPTS[1]),
     "compact": (_COMPACT + _TYPES, _TYPES),
-    "balanced": (_BALANCED, "Read the whole page independently. Do not duplicate rows or fill the array to its limit."),
+    "balanced": (ollama._BALANCED_INSTRUCTIONS,
+                 "Read the whole page independently. Do not duplicate rows or fill the array to its limit."),
     "literal": (_LITERAL, "Read independently from the image. Stop at the last printed exercise."),
-    "anchored": (
-        _BALANCED
-        + " Before including an arithmetic row, confirm the operator and both operands are printed on that task. "
-        "Worksheet grid bars, handwriting and digits in a place-value table are not printed operators or operands. "
-        "For a neighbour row, the printed target must be between two answer positions under the matching heading. "
-        "Never use a number copied from handwritten scratch work or from either answer position as a printed target.",
-        "Independently re-read the page. A row is usable only if the printed task and actual handwriting are both visible.",
-    ),
+    "anchored": ollama.ANCHORED_VISION_PROMPTS,
 }
 
 
@@ -125,8 +111,9 @@ class CorpusLabels(BaseModel):
 
 
 class RecordingAdapter(ollama.OllamaVisionAdapter):
-    def __init__(self) -> None:
+    def __init__(self, prompts: tuple[str, str]) -> None:
         super().__init__(os.environ)
+        self._vision_prompts = prompts
         self.reads: list[Transcription] = []
 
     def _transcribe(
@@ -213,30 +200,26 @@ def evaluate(images: Path, labels_path: Path, output: Path, split: Split, prompt
     if any(not path.is_relative_to(images.resolve()) for _, path, _ in inputs):
         raise ValueError("All worksheet images must be inside --images.")
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        for name in prompts:
-            ollama._INSTRUCTIONS, ollama._VISIBLE_OPERATORS = _PROMPTS[name]
-            adapter = RecordingAdapter()
-            identity = adapter.identity()
-            totals: Counter[str] = Counter()
-            reports = {}
-            for filename, path, expected in inputs:
-                counts, report = _run_page(adapter, path, expected)
-                totals.update(counts)
-                reports[filename] = report
-                print(f"{name}: {filename}: {dict(counts)}; {report['error'] or report['coverage']}", flush=True)
-            if adapter.identity() != identity:
-                raise RuntimeError("The Ollama installation changed during worksheet evaluation.")
-            result = {"runtime": identity.version, "model": identity.model, "model_digest": identity.digest,
-                      "prompt_sha256": sha256(json.dumps(_PROMPTS[name]).encode()).hexdigest(),
-                      "labels_sha256": sha256(raw_labels).hexdigest(), "totals": totals, "pages": reports}
-            target = output / f"{split}-{name}.json"
-            with open(target, "x", encoding="utf-8", opener=_private_file) as report_file:
-                json.dump(result, report_file, indent=2, ensure_ascii=False)
-                report_file.write("\n")
-            print(f"{name}: {dict(totals)}; private report: {target}", flush=True)
-    finally:
-        ollama._INSTRUCTIONS, ollama._VISIBLE_OPERATORS = _PRODUCTION
+    for name in prompts:
+        adapter = RecordingAdapter(_PROMPTS[name])
+        identity = adapter.identity()
+        totals: Counter[str] = Counter()
+        reports = {}
+        for filename, path, expected in inputs:
+            counts, report = _run_page(adapter, path, expected)
+            totals.update(counts)
+            reports[filename] = report
+            print(f"{name}: {filename}: {dict(counts)}; {report['error'] or report['coverage']}", flush=True)
+        if adapter.identity() != identity:
+            raise RuntimeError("The Ollama installation changed during worksheet evaluation.")
+        result = {"runtime": identity.version, "model": identity.model, "model_digest": identity.digest,
+                  "prompt_sha256": sha256(json.dumps(_PROMPTS[name]).encode()).hexdigest(),
+                  "labels_sha256": sha256(raw_labels).hexdigest(), "totals": totals, "pages": reports}
+        target = output / f"{split}-{name}.json"
+        with open(target, "x", encoding="utf-8", opener=_private_file) as report_file:
+            json.dump(result, report_file, indent=2, ensure_ascii=False)
+            report_file.write("\n")
+        print(f"{name}: {dict(totals)}; private report: {target}", flush=True)
 
 
 def _private_file(path: str, flags: int) -> int:

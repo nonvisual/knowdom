@@ -236,7 +236,8 @@ Keep photos, labels and reports outside Git. Reports include private worksheet
 transcriptions from each read, final recognition and usability counts, timing,
 model identity, and image, label and prompt hashes. Use a new output directory
 for each run. After choosing a prompt on `tune`, use `--split holdout` with that
-prompt and the baseline.
+prompt and the baseline. See the [five-photo evaluation](docs/worksheet-eval-155.md)
+for the model, prompt versions, and results behind the selected local prompt.
 
 Labels are a JSON object with `version: 1` and `pages` keyed by filenames.
 For example:
