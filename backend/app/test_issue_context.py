@@ -314,6 +314,10 @@ def test_context_reports_unclassified_raw_html_at_issue_body_lines(gh_fixture: P
         ("Other issue text", "Fenced criteria example."),
         ("Other issue text", "Indented proof example."),
         ("Other issue text", "Quoted HTML example"),
+        ("Other issue text", "Never delete the original worksheet."),
+        ("Other issue text", "Preserve the retry history."),
+        ("Acceptance criteria / checklist", "Keep this visible requirement."),
+        ("Requested verification / proof", "Check this visible proof."),
     ):
         assert [kind for kind, content in blocks if text in content] == [label]
     gaps = result.stdout.split("## Gaps and freshness\n\n")[1].splitlines()
@@ -322,6 +326,8 @@ def test_context_reports_unclassified_raw_html_at_issue_body_lines(gh_fixture: P
         "- Unclassified raw HTML at issue body line 7: possibly missed acceptance criteria.",
         "- Unclassified raw HTML at issue body lines 17–19: possibly missed acceptance criteria.",
         "- Unclassified raw HTML at issue body line 25: possibly missed proof.",
+        "- Unclassified raw HTML at issue body line 37: possibly missed acceptance criteria or proof.",
+        "- Unclassified raw HTML at issue body line 40: possibly missed acceptance criteria or proof.",
     }
 
 

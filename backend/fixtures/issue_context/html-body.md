@@ -31,3 +31,20 @@
     <p>Indented proof example.</p>
 
 > <p>Quoted HTML example, not proof.</p>
+
+## Problem
+
+<!-- template note --><p>Never delete the original worksheet.</p>
+
+<!-- template
+note --><p>Preserve the retry history.</p>
+
+<!-- hidden only --> <!-- still hidden -->
+
+## Requirements
+
+<!-- template note --><p>Keep this visible requirement.</p>
+
+## Proof
+
+<!-- template note --><p>Check this visible proof.</p>

@@ -117,9 +117,13 @@ class SectionLabels:
     def html_block(self, node: SyntaxTreeNode, start: int, end: int, current: str) -> None:
         if node.content.lstrip().startswith("<!--"):
             before, delimiter, after = node.content.partition("-->")
-            if delimiter and self.visible_inline(after.partition("\n")[0]):
-                self.labels[start + before.count("\n")] = current
-            return
+            if not delimiter or not self.visible_inline(after.partition("\n")[0]):
+                return
+            start += before.count("\n")
+            if current != "other":
+                self.labels[start] = current
+                return
+            end = start + 1
         location = f"line {end}" if start + 1 == end else f"lines {start + 1}–{end}"
         missed = {"criteria": "acceptance criteria", "proof": "proof"}.get(current, "acceptance criteria or proof")
         self.gaps.append(f"Unclassified raw HTML at issue body {location}: possibly missed {missed}.")
