@@ -135,13 +135,19 @@ but does not document strict enforcement for this image request.
 The [approved verification run](decisions/DEC-I173-nebius-nemotron-schema-retry.md)
 returned HTTP 200 with `finish_reason: length`, 2,372 prompt tokens, and
 1,024 completion tokens. It returned no string answer, so worksheet
-validation did not run. The updated request therefore remains unqualified
-live. The estimated charge at published rates is $0.0016332; four reservations
-totaling $0.96 remain in place. The API counts reasoning against the completion
-limit. For any separately authorized test, 4,096 completion tokens would
-still round up to a $0.32 reservation at the same rates and input ceiling.
+validation did not run. The estimated charge at published rates is $0.0016332.
 
-That smoke would not qualify a production processor. Real worksheet traffic
+The [next approved run](decisions/DEC-I173-nebius-nemotron-completion-retry.md)
+used the same pinned fixture, schema and prompt with a one-time increase to
+4,096 completion tokens. At the same rates and input ceiling that still
+requires a $0.32 reservation. Nebius returned HTTP 200 and
+`finish_reason: stop`, with 2,372 prompt tokens, 1,445 completion tokens, and
+450 answer characters. The reply passed validation and matched the pinned
+reference exactly. The estimated charge is $0.0020121; all five reservations
+totaling $1.28 remain in place. This qualifies Nemotron for this synthetic
+fixture with the tested request settings.
+
+This smoke does not qualify a production processor. Real worksheet traffic
 remains blocked until the exact EU route passes a separate review of processing
 location, retention and failover, the existing image-sanitization requirements
 are met, and application activation is separately approved.
