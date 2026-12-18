@@ -3,25 +3,14 @@
 import json
 import re
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from hashlib import sha256
 
+from app.issue_context_markdown import sections
 from app.issue_context_repo import REPO, WEB, Revision, repository_leads
 
-FIELD_HEADERS = {
-    "criteria": {"acceptance criteria", "acceptance", "requirements"},
-    "proof": {"proof", "verification", "required verification", "test plan"},
-}
-HEADER_KIND = {name: key for key, group in FIELD_HEADERS.items() for name in group}
-CHECKLIST = re.compile(r"^\[[ xX]\](?: |$)")
-LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?= |$)")
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-BLOCK_QUOTE = re.compile(r"^(?: {0,3}> ?)+")
-COMMENT_TOKEN = re.compile(r"\\.|`+|<!--")
-THEMATIC_BREAK = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 FEATURE = re.compile(r"\bF-[0-9]{3}\b")
 LEVEL = re.compile(r"\bA[1-9][0-9]*\b")
-HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*#*\s*$")
 
 
 def github(endpoint: str, *options: str) -> object:
@@ -92,172 +81,6 @@ def comments(endpoint: str, url: str, expected: object) -> tuple[Source, ...]:
             or len({source.node_id for source in sources}) != expected):
         raise ValueError("Comment count differs from the issue snapshot; retry before relying on this briefing.")
     return sources
-
-
-def heading_name(text: str) -> str:
-    name = text.strip().rstrip(":").strip()
-    for marker in ("**", "__"):
-        if name.startswith(marker) and name.endswith(marker):
-            name = name[len(marker):-len(marker)].rstrip(":").strip()
-            break
-    return name.lower()
-
-
-@dataclass(frozen=True)
-class ListItem:
-    content_column: int
-    checklist: bool
-    headings: list[tuple[int, str]] = field(default_factory=list)
-
-
-def opens_comment(text: str) -> bool:
-    span = ""
-    comment_end = 0
-    for token in COMMENT_TOKEN.finditer(text):
-        if token.start() < comment_end:
-            continue
-        symbol = token[0]
-        if symbol.startswith("`") and span in ("", symbol):
-            span = "" if span else symbol
-        elif symbol == "<!--" and not span:
-            close = text.find("-->", token.end())
-            if close == -1:
-                return True
-            comment_end = close + 3
-    return False
-
-
-@dataclass
-class MarkdownBlocks:
-    items: list[ListItem]
-    fence: tuple[int, str] | None = None
-    indented_code: bool = False
-    paragraph: bool = False
-    comment_column: int | None = None
-    quote_lazy: bool = False
-    quote_end: str = ""
-
-    def content_column(self) -> int:
-        return self.items[-1].content_column if self.items else 0
-
-    def quoted(self, view: str) -> None:
-        marker = FENCE.match(view)
-        if self.quote_end == "-->":
-            if "-->" in view:
-                self.quote_end = ""
-        elif self.quote_end:
-            if marker and marker[1].startswith(self.quote_end) and not marker[2].strip():
-                self.quote_end = ""
-        elif marker:
-            self.quote_end = marker[1]
-        elif opens_comment(view):
-            self.quote_end = "-->"
-        else:
-            self.quote_lazy = bool(view.strip()) and not starts_block(view)
-            return
-        self.quote_lazy = False
-
-    def line(self, original: str) -> tuple[str, bool]:
-        line = original.expandtabs(4)
-        indent = len(line) - len(line.lstrip(" "))
-        blank = not line.strip()
-        if self.fence:
-            column, fence = self.fence
-            if blank or indent >= column:
-                marker = FENCE.match(line[column:])
-                if marker and marker[1].startswith(fence) and not marker[2].strip():
-                    self.fence = None
-                return "", True
-            self.fence = None
-        if self.comment_column is not None:
-            if blank or indent >= self.comment_column:
-                if "-->" in line:
-                    self.comment_column = None
-                return "", True
-            self.comment_column = None
-        if self.quote_lazy and not blank and not starts_block(line.lstrip(" ")):
-            return "", True
-        self.quote_lazy = False
-        if blank:
-            self.quote_end = ""
-            self.paragraph = False
-            return "", self.indented_code
-
-        while self.items and indent < self.content_column():
-            if self.paragraph and not starts_block(line.lstrip(" ")):
-                return line.lstrip(" "), False
-            self.items.pop()
-            self.paragraph = self.indented_code = False
-
-        column = self.content_column()
-        view = line[column:]
-        opened_item = False
-        while (item := LIST_ITEM.match(view)) and not THEMATIC_BREAK.match(view):
-            rest = view[item.end():]
-            padding = len(rest) - len(rest.lstrip(" "))
-            column += item.end() + (padding if 1 <= padding <= 4 and rest.strip() else 1)
-            view = line[column:]
-            self.items.append(ListItem(column, bool(CHECKLIST.match(view))))
-            self.paragraph = self.indented_code = False
-            opened_item = True
-
-        if quote_marker := BLOCK_QUOTE.match(view):
-            self.quoted(view[quote_marker.end():])
-            self.paragraph = self.indented_code = False
-            return "", True
-        self.quote_end = ""
-        if (marker := FENCE.match(view)) and (marker[1][0] != "`" or "`" not in marker[2]):
-            self.fence = (column, marker[1])
-            self.paragraph = self.indented_code = False
-            return "", True
-        if view.startswith("    "):
-            self.indented_code = not self.paragraph
-            return view, self.indented_code
-        self.indented_code = False
-        if opens_comment(view):
-            self.comment_column = column
-        if view.lstrip(" ").startswith("<!--"):
-            self.paragraph = False
-            return "", True
-        self.paragraph = bool(view.strip()) and (opened_item or not starts_block(view))
-        return view, False
-
-
-def starts_block(text: str) -> bool:
-    return bool(LIST_ITEM.match(text) or FENCE.match(text) or HEADING.match(text)
-                or THEMATIC_BREAK.match(text) or BLOCK_QUOTE.match(text)
-                or text.lstrip(" ").startswith("<!--")
-                or heading_name(text) in HEADER_KIND)
-
-
-def sections(text: str) -> list[tuple[str, list[str]]]:
-    result: list[tuple[str, list[str]]] = []
-    stack: list[tuple[int, str]] = []
-    blocks = MarkdownBlocks([])
-    lines = text.split("\n")
-    for i, line in enumerate(lines):
-        view, excluded = blocks.line(line)
-        if not excluded:
-            scope = blocks.items[-1].headings if blocks.items else stack
-            column = blocks.content_column()
-            following = lines[i + 1].expandtabs(4) if i + 1 < len(lines) else ""
-            name = heading_name(view)
-            heading = HEADING.fullmatch(view)
-            setext = (bool(view.strip()) and not view.startswith("    ") and following.startswith(" " * column)
-                      and re.fullmatch(r" {0,3}(=+|-+)\s*", following[column:]))
-            if heading or setext or (name in HEADER_KIND and not view.startswith("    ")):
-                depth = len(heading[1]) if heading else 1 if setext and "=" in following else 2
-                scope[:] = [(level, key) for level, key in scope if level < depth]
-                name = heading_name(heading[2]) if heading else name
-                if name in HEADER_KIND:
-                    scope.append((depth, HEADER_KIND[name]))
-        active = next((item.headings for item in reversed(blocks.items) if item.headings), stack)
-        kind = ("other" if excluded else active[-1][1] if active
-                else "criteria" if any(item.checklist for item in blocks.items) else "other")
-        if not result or result[-1][0] != kind:
-            result.append((kind, []))
-        result[-1][1].append(line)
-    return result
 
 
 def quote(text: str) -> str:

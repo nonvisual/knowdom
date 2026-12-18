@@ -38,7 +38,7 @@ if comments:
     print(json.dumps(pages))
 else:
     issue = json.loads((Path(__file__).parent / "issues.json").read_text())[number]
-    if mode in {"list-body", "scoped-body"}:
+    if mode in {"list-body", "scoped-body", "parser-body"}:
         issue["body"] = (Path(__file__).parent / (mode + ".md")).read_text()
     if mode == "invalid-identity":
         issue["html_url"] = "https://example.test/other/152"
@@ -209,6 +209,38 @@ def test_context_scopes_list_headings_and_keeps_examples_unclassified(gh_fixture
             "Hidden task after an inline opener.", "Hidden task in a quote.", "Hidden task after a list marker.",
             "Quoted task in an explicit proof section.", "Single-line template comment.",
             "Indented example in an explicit proof section.",
+        ),
+    }
+    wrong = {
+        fragment: [label for label, content in blocks if fragment in content]
+        for expected_label, fragments in expected.items() for fragment in fragments
+        if [label for label, content in blocks if fragment in content] != [expected_label]
+    }
+    assert wrong == {}
+
+
+def test_context_uses_markdown_structure_for_comments_and_lazy_quotes(gh_fixture: Path) -> None:
+    result = invoke(gh_fixture, 9158, mode="parser-body")
+    assert result.returncode == 0, result.stderr
+    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
+    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
+    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
+              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
+    assert "\n".join(content for _, content in blocks) == (FIXTURE / "parser-body.md").read_text()
+    expected = {
+        "Acceptance criteria / checklist": (
+            "Keep the criteria after the multiline span", "Keep the real task outside the quote",
+            "Continue the real requirement outside the quote", "Keep the second real continuation",
+            "A real introduction", "qualifier.", "Satisfy the local requirements",
+        ),
+        "Requested verification / proof": (
+            "Run proof after the multiline span", "Provide local verification", "Keep the final visible proof",
+        ),
+        "Other issue text": (
+            "literal <!-- marker", "Quoted sample item", "Lazily continued quoted sample",
+            "Ordered quoted example", "Lazily continued nested quote",
+            "hidden heading in the inline HTML comment", "Do not promote the template example",
+            "A sibling stays outside local proof",
         ),
     }
     wrong = {
