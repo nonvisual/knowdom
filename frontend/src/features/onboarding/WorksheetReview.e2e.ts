@@ -90,6 +90,12 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
       observed_mark: "uncertain", topic_id: "A2", legibility: "clear" },
     { ordinal: 4, kind: "compare_natural", left: 5000, right: 5000,
       observed_sign: null, sign_status: "blank", topic_id: "A9", observed_mark: "unmarked" },
+    { ordinal: 5, kind: "neighbouring_multiples", target: 5000, step: 1000, observed_left: 4000,
+      observed_right: null, topic_id: "A9", observed_mark: "unmarked" },
+    { ordinal: 6, kind: "neighbouring_multiples", target: 10_000, step: 100, observed_left: 9900,
+      observed_right: null, topic_id: null, observed_mark: "unmarked" },
+    { ordinal: 7, kind: "neighbouring_multiples", target: 3500, step: null, observed_left: 3400,
+      observed_right: 3600, topic_id: null, observed_mark: "unmarked" },
   ];
   await page.route("**/api/v1/kids/*/documents", (route) => route.fulfill({
     status: 202, json: { document_id: documentId, photo_id: randomUUID(), status: "extraction_queued" },
@@ -151,6 +157,9 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await expect(comparison).toContainText("The mark disagrees with the math.");
   await expect(page.getByText("Unsupported task")).toBeVisible();
   await expect(page.getByText("No comparison sign written")).toBeVisible();
+  await expect(page.getByText("Neighbouring thousands: 4.000 · 5.000 · ?")).toBeVisible();
+  await expect(page.getByText("This number is outside the task range.")).toBeVisible();
+  await expect(page.getByText("Step size unclear: 3.400 · 3.500 · 3.600")).toBeVisible();
   await expect(page.getByText("The worksheet mark is unclear.")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Exclude from practice" })).toHaveCount(2);
   await page.screenshot({ path: testInfo.outputPath("worksheet-mixed-review.png"), fullPage: true });
@@ -200,4 +209,31 @@ test("a parent reopens a saved mixed worksheet and completed mixed session after
   await page.screenshot({ path: testInfo.outputPath("worksheet-saved-mixed-session.png"), fullPage: true });
   await arithmeticAttempts.first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("worksheet-saved-mixed-session-arithmetic.png"), fullPage: true });
+});
+
+test("a parent reopens observed neighbour pairs and sees both steps in saved results @F-002", async ({
+  page,
+}, testInfo) => {
+  const { KNOWDOM_TEST_NEIGHBOUR_EMAIL: email, KNOWDOM_TEST_NEIGHBOUR_PASSWORD: password } = process.env;
+  if (!email || !password) throw new Error("Missing persisted neighbour history fixture");
+  await page.goto("/?lang=en");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await page.getByRole("button", { name: "Previous confirmed worksheets" }).click();
+  await page.getByRole("button", { name: /Worksheet 1 ·/ }).click();
+  await expect(page.getByText("Neighbouring hundreds of 3.467: 3.500 · 3.400")).toBeVisible();
+  await expect(page.getByText("Neighbouring thousands of 3.467: 3.000 · 4.000")).toBeVisible();
+  await expect(page.getByText("8 + 7 = 15")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("worksheet-neighbours-saved.png"), fullPage: true });
+  await page.getByRole("button", { name: "Practice history", exact: true }).click();
+  await page.getByRole("button", { name: /Complete.*12/ }).click();
+  await expect(page.getByText("Neighbouring hundreds", { exact: true })).toBeVisible();
+  await expect(page.getByText("Neighbouring thousands", { exact: true })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Answer revealed" }))
+    .toContainText(/Correct answer: [\d.]+ · [\d.]+/);
+  await page.screenshot({ path: testInfo.outputPath("worksheet-neighbours-result.png"), fullPage: true });
 });

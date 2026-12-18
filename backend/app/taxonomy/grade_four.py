@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from typing import Final
 
+NEIGHBOUR_PROFILE: Final = ("DE-BB", "taxonomy/v0.1", 4, "DE-BB-grade4.v1", "A9")
+
 
 @dataclass(frozen=True, slots=True)
 class ComparisonProfile:

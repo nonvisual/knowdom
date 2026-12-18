@@ -15,6 +15,7 @@ from app.legacy_review_migration_integration import (
     verify_legacy_review_settled_collision,
     verify_legacy_review_upgrade,
 )
+from app.neighbour_practice_integration import verify_neighbour_practice
 from app.onboarding_integration import verify_onboarding_postgres
 from app.photo_extraction_integration import (
     verify_photo_extraction_postgres,
@@ -71,6 +72,7 @@ def run_postgres_smoke() -> None:
         verify_family_data_postgres(first)
         verify_worksheet_review_postgres(first)
         verify_comparison_practice(first)
+        verify_neighbour_practice(first)
         verify_repeat_practice(first)
         verify_teacher_start_fences(first)
         verify_teacher_pool_postgres(first)

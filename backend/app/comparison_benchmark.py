@@ -15,7 +15,12 @@ from app.services.llm.provider import (
     SanitizedPage,
     UnsupportedFixture,
 )
-from app.services.llm.schemas import ExcludedRow, ExtractedComparison, VisionExtraction
+from app.services.llm.schemas import (
+    ExcludedRow,
+    ExtractedComparison,
+    ExtractedNeighbour,
+    VisionExtraction,
+)
 from app.services.worksheet_review import preview_items
 
 Signature = tuple[str, tuple[int, ...], str | None, str, str, bool]
@@ -57,7 +62,8 @@ _LAYOUTS = (
         (45, 120, "1000 = 1000"), (430, 120, "[  ]  4250  [  ]"),
         (45, 208, "0 < 10000"),
     ), (("compare_natural", (1000, 1000), "=", "unmarked", "visible", True),
-        ("compare_natural", (0, 10000), "<", "unmarked", "visible", True), _EXCLUDED)),
+        ("compare_natural", (0, 10000), "<", "unmarked", "visible", True),
+        ("neighbouring_multiples", (4250, 100), "?|?", "unmarked", "", False))),
     Layout("number-word-only", (
         (45, 45, "Schreibe als Zahl."),
         (45, 120, "Zweitausendsechs  =  2006"),
@@ -66,7 +72,7 @@ _LAYOUTS = (
         (45, 45, "Rechne: 42 + 36 = 78"),
         (45, 200, "Nachbartausender"),
         (45, 270, "5000   |   5674   |   6000"),
-    ), (_SUM, _EXCLUDED)),
+    ), (_SUM, ("neighbouring_multiples", (5674, 1000), "5000|6000", "unmarked", "", True))),
     Layout("signed-only", (
         (45, 45, "Vergleiche."),
         (45, 130, "-6 < -1"),
@@ -143,6 +149,11 @@ def _observations(draft: VisionExtraction | None) -> dict[int, Signature]:
         elif isinstance(item, ExtractedComparison):
             signature = ("compare_natural", (item.left, item.right), item.observed_sign,
                          item.observed_mark, item.sign_status, supported)
+        elif isinstance(item, ExtractedNeighbour):
+            left = "?" if item.observed_left is None else str(item.observed_left)
+            right = "?" if item.observed_right is None else str(item.observed_right)
+            operands = (item.target,) if item.step is None else (item.target, item.step)
+            signature = (item.kind, operands, f"{left}|{right}", item.observed_mark, "", supported)
         else:
             signature = (item.operation, item.operands, item.observed_answer,
                          item.observed_mark, item.layout, supported)

@@ -20,6 +20,7 @@ from app.repositories import family_data
 from app.repositories.database import make_engine
 from app.repositories.verdict_disputes import exercise_feedback
 from app.services.extraction import extraction_scope
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.provider import ModelProvider
 from app.services.llm.schemas import Issue
 from app.services.llm.worksheet_rows import Transcription
@@ -114,6 +115,7 @@ def _finish(
                 dispute = _retry(tablet, restarted, mission, prompt.exercise_id, answer)
                 continue
         else:
+            assert isinstance(draft, ArithmeticDraft)
             answer = answer_for(draft.operation, draft.operands)
         endpoint = f"{MISSIONS}/{mission}/exercises/{prompt.exercise_id}/attempts"
         body = {"phase": 1, "answer": answer}

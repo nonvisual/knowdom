@@ -13,6 +13,7 @@ from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
 from app.services.exercise_contracts import read_draft
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
+from app.services.generation.neighbours import NeighbourDraft
 from app.services.numeric_attempts import AttemptRejected, NumericAttempts, Progress
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import ReportRejected
@@ -39,7 +40,7 @@ class NumericPrompt(BaseModel):
     exercise_id: UUID
     phase: int
     remaining: int
-    parameters: ArithmeticDraft | ComparisonPrompt
+    parameters: ArithmeticDraft | ComparisonPrompt | NeighbourDraft
 
 
 class CommittedReward(BaseModel):

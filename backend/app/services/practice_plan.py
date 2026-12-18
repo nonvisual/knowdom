@@ -24,6 +24,7 @@ from app.services.exercise_contracts import (
 )
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
+from app.services.generation.neighbours import NeighbourDraft
 from app.services.spaced_review import due_reviews
 from app.services.verification.arithmetic import VerifiedArithmetic
 from app.services.worksheet_review import receipt_items
@@ -53,7 +54,7 @@ PracticeExercise = Planned[VerifiedExercise, ExerciseDraft]
 
 def arithmetic_plan(plan: tuple[PracticeExercise, ...]) -> TypeGuard[tuple[PlannedExercise, ...]]:
     return all(isinstance(item.verified, VerifiedArithmetic)
-               and not isinstance(item.reference, ComparisonDraft) for item in plan)
+               and (item.reference is None or isinstance(item.reference, ArithmeticDraft)) for item in plan)
 
 
 def _prioritize_new_pages(
@@ -99,7 +100,9 @@ def _include_new_pages(
     return choices
 
 
-def _skill(draft: ExerciseDraft) -> tuple[str, str, bool]:
+def _skill(draft: ExerciseDraft) -> tuple[str, str, bool | int]:
+    if isinstance(draft, NeighbourDraft):
+        return draft.topic_id, draft.kind, draft.step
     if isinstance(draft, ComparisonDraft):
         return draft.topic_id, draft.kind, False
     return draft.topic_id, draft.operation, draft.operation == "division" and bool(draft.operands[0] % draft.operands[1])

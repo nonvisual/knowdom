@@ -3,6 +3,7 @@ import { z } from "zod";
 import { numericResult, operands, operation } from "./arithmetic";
 import { comparisonPrompt, relation } from "./comparison";
 import type { components, paths } from "./generated";
+import { neighbourPair, neighbourTask } from "./neighbours";
 import { request, requestResponse } from "./onboarding";
 
 type Submit = paths["/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/attempts"]["post"];
@@ -21,6 +22,7 @@ const prompt = z.object({
   phase,
   parameters: z.union([
     comparisonPrompt,
+    neighbourTask,
     z.object({
       kind: z.undefined().optional(), layout: z.enum(["column", "inline"]), operation, operands,
     }).refine((row) => row.operation === "addition" || (row.operands.length === 2
@@ -37,7 +39,7 @@ const verdict = z.object({
   exercise_id: z.uuid(),
   ordinal: phase,
   verdict: z.enum(["correct", "incorrect"]),
-  reveal_answer: z.union([numericResult, relation]).nullable(),
+  reveal_answer: z.union([numericResult, relation, neighbourPair]).nullable(),
   progress,
 }).refine(({ verdict, ordinal, reveal_answer }) =>
   (verdict === "incorrect" && ordinal === 2) === (reveal_answer !== null));
@@ -71,7 +73,8 @@ export async function submitNumericAnswer(
   if (result.exercise_id !== exercise.exercise_id || result.ordinal !== exercise.phase) {
     throw new Error("Verdict does not match the submitted exercise and phase.");
   }
-  const reveal = exercise.parameters.kind === "compare_natural" ? relation : numericResult;
+  const reveal = exercise.parameters.kind === "compare_natural" ? relation
+    : exercise.parameters.kind === "neighbouring_multiples" ? neighbourPair : numericResult;
   if (result.reveal_answer !== null) reveal.parse(result.reveal_answer);
   return { ...result, created: response.status === 201 };
 }

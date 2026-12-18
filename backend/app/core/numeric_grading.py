@@ -5,6 +5,7 @@ from fractions import Fraction
 from typing import Final, Literal
 
 from app.core.comparison import COMPARISON_RULE, RELATIONS, canonical_relation
+from app.core.neighbours import NEIGHBOUR_RULE, pair_answer
 
 NUMERIC_INTEGER_RULE: Final = "numeric-integer.v1"
 DIVISION_RULE: Final = "quotient-remainder.v1"
@@ -47,7 +48,7 @@ def grade_integer(answer: Fraction, key: str) -> Verdict:
 
 @dataclass(frozen=True, slots=True)
 class FrozenNumericRule:
-    version: Literal["numeric-integer.v1", "quotient-remainder.v1", "compare_natural.v1"]
+    version: Literal["numeric-integer.v1", "quotient-remainder.v1", "compare_natural.v1", "neighbouring_multiples.v1"]
     acceptance_mode: Literal["value_equivalent", "exact_form"]
     normalize_submission: Callable[[str], str]
     grade_canonical: Callable[[str, str], Verdict]
@@ -81,6 +82,22 @@ COMPARISON_ANSWER: Final = FrozenNumericRule(
 )
 
 
+def canonical_neighbours(answer: str) -> str:
+    match = re.fullmatch(r"([0-9]{1,5})\|([0-9]{1,5})", answer)
+    if match is None:
+        raise InvalidAnswer
+    return pair_answer(int(match[1]), int(match[2]))
+
+
+def grade_neighbours(answer: str, key: str) -> Verdict:
+    return "correct" if answer == key and canonical_neighbours(answer) == answer else "incorrect"
+
+
+NEIGHBOUR_ANSWER: Final = FrozenNumericRule(
+    NEIGHBOUR_RULE, "exact_form", canonical_neighbours, grade_neighbours,
+)
+
+
 def frozen_numeric_rule(version: str) -> FrozenNumericRule | None:
     if version == INTEGER_ANSWER.version:
         return INTEGER_ANSWER
@@ -88,6 +105,8 @@ def frozen_numeric_rule(version: str) -> FrozenNumericRule | None:
         return DIVISION_ANSWER
     if version == COMPARISON_ANSWER.version:
         return COMPARISON_ANSWER
+    if version == NEIGHBOUR_ANSWER.version:
+        return NEIGHBOUR_ANSWER
     return None
 
 

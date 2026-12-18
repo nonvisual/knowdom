@@ -4,7 +4,7 @@ import type { SnapshotFrom } from "xstate";
 
 import type { NumericPrompt } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, formatMathNumber, signs } from "../../shared/mathNotation";
+import { formatComparison, formatMathNumber, formatNeighbourPair, neighbourPrompt, signs } from "../../shared/mathNotation";
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { useActiveTime } from "./activeTime";
 import { MissionCompletion } from "./MissionCompletion";
@@ -25,7 +25,8 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
     VerdictCorrect: t(locale, "runner.correct"),
     VerdictIncorrect: t(locale, "runner.incorrect"),
     Reveal: t(locale, "runner.reveal"),
-    InvalidAnswer: t(locale, "runner.invalid"),
+    InvalidAnswer: state.context.pending?.prompt.parameters.kind === "neighbouring_multiples"
+      ? t(locale, "neighbours.invalid") : t(locale, "runner.invalid"),
   };
   switch (state.value) {
     case "VerdictCorrect":
@@ -38,8 +39,7 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
         <p role={state.value === "InvalidAnswer" ? "alert" : "status"} tabIndex={-1} ref={focusScreen}>
           {feedbackMessages[state.value]}
           {state.value === "Reveal" && revealed && <> <strong>
-            {state.context.pending?.prompt.parameters.kind === "compare_natural" ? revealed
-              : revealed.split("R").map((part) => formatMathNumber(Number(part))).join(" R ")}
+            {formatReveal(revealed, state.context.pending?.prompt.parameters.kind)}
           </strong></>}
         </p>
         <button className="kd-button" onClick={onContinue}>{t(locale, "runner.continue")}</button>
@@ -50,6 +50,12 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
     default:
       return null;
   }
+}
+
+function formatReveal(answer: string, kind: NumericPrompt["parameters"]["kind"]) {
+  if (kind === "compare_natural") return answer;
+  if (kind === "neighbouring_multiples") return formatNeighbourPair(answer);
+  return answer.split("R").map((part) => formatMathNumber(Number(part))).join(" R ");
 }
 
 function RunnerStatus({ state, locale, onHome, onUnauthorized }: {
@@ -120,6 +126,10 @@ function Calculation({ prompt, canAnswer, locale }: { prompt: NumericPrompt; can
       </div>
     </div>;
   }
+  if (prompt.parameters.kind === "neighbouring_multiples") {
+    const text = neighbourPrompt(locale, prompt.parameters.target, prompt.parameters.step);
+    return <p className="numeric-calculation" tabIndex={-1} ref={canAnswer ? focusScreen : undefined}>{text}</p>;
+  }
   const { operation, layout } = prompt.parameters;
   const sign = signs[operation];
   const operands = prompt.parameters.operands.map(formatMathNumber);
@@ -143,25 +153,42 @@ function AnswerControls({ prompt, locale, attach, onAnswer }: {
     choices={parameters.interaction.choices} label={t(locale, "runner.chooseSign")}
     labels={{ "<": t(locale, "runner.less"), "=": t(locale, "runner.equal"), ">": t(locale, "runner.greater") }}
     onChoose={onAnswer} attach={attach} />;
-  const division = parameters.operation === "division";
+  const neighbours = parameters.kind === "neighbouring_multiples";
+  const division = !neighbours && parameters.operation === "division";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const answer = data.get("answer");
     if (typeof answer === "string" && answer.trim()) {
-      onAnswer(division ? `${answer}R${data.get("remainder")}` : answer);
+      onAnswer(neighbours ? `${answer}|${data.get("upper")}` : division ? `${answer}R${data.get("remainder")}` : answer);
     }
   }
 
   return <form ref={attach} className="kd-form-stack" onSubmit={submit}>
-    <AnswerFields division={division} locale={locale} />
+    {neighbours ? <NeighbourFields locale={locale} /> : <AnswerFields division={division} locale={locale} />}
     <button className="kd-button">{t(locale, "runner.submit")}</button>
   </form>;
 }
 
+function NeighbourFields({ locale }: { locale: Locale }) {
+  return <>
+    <label className="kd-field kd-field-label">
+      {t(locale, "neighbours.lower")}
+      <input className="kd-text-input" name="answer" required pattern="[0-9]{1,5}"
+        autoComplete="off" inputMode="numeric" />
+    </label>
+    <label className="kd-field kd-field-label">
+      {t(locale, "neighbours.upper")}
+      <input className="kd-text-input" name="upper" required pattern="[0-9]{1,5}"
+        autoComplete="off" inputMode="numeric" />
+    </label>
+  </>;
+}
+
 function retryHint(parameters: NumericPrompt["parameters"], locale: Locale) {
   if (parameters.kind === "compare_natural") return t(locale, "runner.compareHint");
+  if (parameters.kind === "neighbouring_multiples") return t(locale, "neighbours.hint");
   return {
     addition: t(locale, "runner.hint"), subtraction: t(locale, "runner.subtract"),
     multiplication: t(locale, "runner.multiply"), division: t(locale, "runner.divide"),

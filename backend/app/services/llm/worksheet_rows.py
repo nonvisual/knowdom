@@ -13,9 +13,11 @@ from app.services.llm.schemas import (
     Exclusion,
     ExtractedComparison,
     ExtractedItem,
+    ExtractedNeighbour,
     ExtractionModel,
     Issue,
     Mark,
+    NeighbourObservation,
     Operand,
     VisionExtraction,
     WorksheetRow,
@@ -56,12 +58,17 @@ class ComparisonRow(ComparisonSign):
     mark: Mark
 
 
+class NeighbourRow(NeighbourObservation):
+    target: PrintedOperand
+    mark: Mark
+
+
 class UnsupportedRow(ExtractionModel):
     kind: Literal["excluded"]
     reason: Exclusion
 
 
-ObservedRow = Annotated[Row | ComparisonRow | UnsupportedRow, Field(discriminator="kind")]
+ObservedRow = Annotated[Row | ComparisonRow | NeighbourRow | UnsupportedRow, Field(discriminator="kind")]
 
 
 class Transcription(ExtractionModel):
@@ -105,6 +112,17 @@ class Transcription(ExtractionModel):
                     topic_id="A9" if eligible else None,
                 ))
                 continue
+            if isinstance(row, NeighbourRow):
+                if not _PRINTED_NATURAL.fullmatch(row.target):
+                    items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason="unsupported_layout"))
+                    continue
+                target = int(row.target.replace(".", ""))
+                items.append(ExtractedNeighbour(
+                    kind="neighbouring_multiples", page=1, ordinal=ordinal, target=target, step=row.step,
+                    observed_left=row.observed_left, observed_right=row.observed_right, observed_mark=row.mark,
+                    topic_id="A9" if row.step is not None and scope.permits_neighbours(target) else None,
+                ))
+                continue
             operation = _OPERATIONS[row.printed_operator]
             if (operation != "addition" and len(row.operands) != 2) or (
                 operation == "division" and not row.operands[1]
@@ -129,7 +147,7 @@ class Transcription(ExtractionModel):
 
 class _Evidence(NamedTuple):
     task: str
-    answer: tuple[str | None, ...]
+    answer: tuple[str | int | None, ...]
     mark: Mark | None
 
 
@@ -139,6 +157,9 @@ def _evidence(row: ObservedRow) -> _Evidence:
     if isinstance(row, ComparisonRow):
         task = row.model_dump_json(include={"kind", "left", "right"})
         return _Evidence(task, (row.sign_status, row.observed_sign), row.mark)
+    if isinstance(row, NeighbourRow):
+        task = row.model_dump_json(include={"kind", "target", "step"})
+        return _Evidence(task, (row.observed_left, row.observed_right), row.mark)
     task = row.model_dump_json(include={"kind", "layout", "printed_operator", "operands"})
     return _Evidence(task, (row.answer,), row.mark)
 

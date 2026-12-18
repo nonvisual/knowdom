@@ -1,13 +1,20 @@
 import type { Session } from "../../api/parentHistory";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, formatMathNumber, signs } from "../../shared/mathNotation";
+import { formatComparison, formatMathNumber, formatNeighbourPair, neighbourLabel, neighbourPrompt, signs } from "../../shared/mathNotation";
 import { activeMinutes } from "./PracticeCalendar";
 
 type Exercise = Session["exercises"][number];
 type Props = { session: Session; locale: Locale };
 
 function exerciseGroup({ parameters }: Exercise) {
+  if (parameters.kind === "neighbouring_multiples") return parameters.step;
   return parameters.kind === "compare_natural" ? "comparison" : parameters.operation;
+}
+
+function exerciseTask({ parameters }: Exercise, locale: Locale) {
+  if (parameters.kind === "neighbouring_multiples") return neighbourPrompt(locale, parameters.target, parameters.step);
+  if (parameters.kind === "compare_natural") return formatComparison(parameters.left, parameters.right);
+  return parameters.operands.map(formatMathNumber).join(` ${signs[parameters.operation]} `);
 }
 
 function counts(items: Exercise[]) {
@@ -45,18 +52,21 @@ function Answers({ items, locale }: { items: Exercise[]; locale: Locale }) {
     revealed: t(locale, "parent.revealed"), pending: t(locale, "parent.unresolved"),
   };
   return <ol className="parent-answers">
-    {items.map(({ parameters, outcome, answers, solution }, index) => (
+    {items.map((exercise, index) => {
+      const { parameters, outcome, answers, solution } = exercise;
+      const format = parameters.kind === "neighbouring_multiples" ? formatNeighbourPair
+        : (answer: string) => answer.replace("R", " R ");
+      return (
       <li key={index}>
         <div className="parent-row">
-          <strong>{parameters.kind === "compare_natural"
-            ? formatComparison(parameters.left, parameters.right)
-            : parameters.operands.map(formatMathNumber).join(` ${signs[parameters.operation]} `)}</strong>
+          <strong>{exerciseTask(exercise, locale)}</strong>
           <span>{outcomes[outcome]}</span>
         </div>
-        <div>{t(locale, "parent.attempts")} {answers.map((answer) => answer.replace("R", " R ")).join(" → ")}</div>
-        {solution !== null && <div>{t(locale, "parent.solution")} <strong>{solution.replace("R", " R ")}</strong></div>}
+        <div>{t(locale, "parent.attempts")} {answers.map(format).join(" → ")}</div>
+        {solution !== null && <div>{t(locale, "parent.solution")} <strong>{format(solution)}</strong></div>}
       </li>
-    ))}
+      );
+    })}
   </ol>;
 }
 
@@ -83,7 +93,7 @@ export function SessionResult({ session, locale, hideSummary }: Props & { hideSu
       const byOperation = counts(items.filter((e) => exerciseGroup(e) === operation));
       const results = outcomes.filter((key) => byOperation[key]);
       return results.length > 0 && <div className="parent-row" key={operation}>
-        <strong>{operations[operation]}</strong>
+        <strong>{typeof operation === "number" ? neighbourLabel(locale, operation) : operations[operation]}</strong>
         <span>{results.map((key) => `${byOperation[key]} ${labels[key]}`).join(" · ")}</span>
       </div>;
     })}

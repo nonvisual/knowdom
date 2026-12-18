@@ -9,7 +9,8 @@ from sqlalchemy import Connection
 
 from app.core.arithmetic import Layout, Operation, topic_for
 from app.core.comparison import Relation
-from app.core.numeric_grading import grade_relation
+from app.core.neighbours import pair_answer
+from app.core.numeric_grading import grade_neighbours, grade_relation
 from app.core.progress import Language, Progress, ProgressArchive
 from app.determinism import Clock
 from app.repositories import (
@@ -24,9 +25,11 @@ from app.repositories.worksheet_review import StoredReceipt, Worksheet
 from app.services.exercise_contracts import verify
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
+from app.services.generation.neighbours import NeighbourDraft
 from app.services.llm.schemas import (
     ExtractedComparison,
     ExtractedItem,
+    ExtractedNeighbour,
     Mark,
     VisionExtraction,
 )
@@ -77,7 +80,18 @@ class ConfirmedComparison(BaseModel):
     verdict: Literal["correct", "incorrect"]
 
 
-ConfirmedRow = ConfirmedItem | ConfirmedComparison
+class ConfirmedNeighbour(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ordinal: int
+    page: Literal[1] = 1
+    draft: NeighbourDraft
+    answer: str
+    observed_mark: Mark
+    verdict: Literal["correct", "incorrect"]
+
+
+ConfirmedRow = ConfirmedItem | ConfirmedComparison | ConfirmedNeighbour
 _items = TypeAdapter(tuple[ConfirmedRow, ...])
 
 
@@ -227,16 +241,33 @@ def _reviewed_comparison(item: ExtractedComparison, catalog: Taxonomy) -> Confir
     )
 
 
+def _reviewed_neighbour(item: ExtractedNeighbour, catalog: Taxonomy) -> ConfirmedNeighbour | None:
+    if (item.topic_id is None or item.step is None
+            or item.observed_left is None or item.observed_right is None):
+        return None
+    draft = NeighbourDraft.task(item.target, item.step)
+    try:
+        key = str(verify(draft, catalog).answer)
+    except ValueError:
+        return None
+    answer = pair_answer(item.observed_left, item.observed_right)
+    return ConfirmedNeighbour(
+        ordinal=item.ordinal, draft=draft, answer=answer, observed_mark=item.observed_mark,
+        verdict=grade_neighbours(answer, key),
+    )
+
+
 def preview_items(draft: VisionExtraction) -> Iterator[ConfirmedRow]:
     catalog = None
     for item in draft.items:
         reviewed: ConfirmedRow | None
         if isinstance(item, ExtractedItem):
             reviewed = reviewed_item(item, allow_uncertain_mark=draft.schema_version == "vision-extraction.v3")
-        elif isinstance(item, ExtractedComparison):
+        elif isinstance(item, (ExtractedComparison, ExtractedNeighbour)):
             if catalog is None:
                 catalog = load_taxonomy(draft.curriculum_id, draft.taxonomy_version)
-            reviewed = _reviewed_comparison(item, catalog)
+            reviewed = (_reviewed_comparison(item, catalog) if isinstance(item, ExtractedComparison)
+                        else _reviewed_neighbour(item, catalog))
         else:
             continue
         if reviewed is not None:

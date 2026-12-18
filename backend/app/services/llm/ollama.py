@@ -37,8 +37,15 @@ _VISIBLE_OPERATORS = (
     '{"kind":"compare_natural","left":"-6","right":"2,7","observed_sign":"<","sign_status":"visible","mark":"unmarked"}. '
     "If the sign was not clearly written, set observed_sign to null and sign_status to blank, ambiguous or unreadable. "
     "Do not infer a sign, use a correction as the answer, or treat a calculation with = as a comparison. "
-    "For each identified task of another type (e.g. a place-value grid, writing a number word as digits, "
-    "or filling neighboring hundreds or thousands), record one row "
+    "Use neighbouring_multiples when a row asks for Nachbarhunderter or Nachbartausender around a printed target. "
+    "Read the heading or column labels to identify step 100 or 1000; use null if the step is unclear. "
+    "Copy the target as printed, including punctuation. Read the actual written whole numbers in the logical "
+    "left and right answer positions, even if wrong or swapped; use null separately for each blank or unclear value. "
+    "Do not turn signed or decimal notation into a whole-number answer. "
+    "Never calculate either value or move it to the opposite position. Example of incomplete written work: "
+    '{"kind":"neighbouring_multiples","target":"3.467","step":100,"observed_left":3200,'
+    '"observed_right":null,"mark":"unmarked"}. '
+    "For each identified task of another type (e.g. a place-value grid or writing a number word as digits), record one row "
     '{"kind":"excluded","reason":"unsupported_layout"}. '
     "Do not copy text from the worksheet or invent rows."
 )

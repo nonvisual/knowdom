@@ -8,8 +8,9 @@ release, see the approved [curriculum scope](decisions/DEC-I152-comparison-scope
 [ordered reading decision](decisions/DEC-I152-revert-row-localization.md),
 [coverage decision](decisions/DEC-I152-confirm-readable-partial-pages.md),
 [attempt policy](decisions/DEC-I152-comparison-attempts.md), and
-[client rollout](decisions/DEC-I152-client-rollout.md). The other exercise
-families and their grading conventions below are proposals.
+[client rollout](decisions/DEC-I152-client-rollout.md). Neighbouring multiples
+use the approved [strict-neighbour convention](decisions/DEC-I155-neighbouring-multiples.md).
+The other exercise families and their grading conventions below are proposals.
 
 Example 1 contains number words and a place-value table, comparisons, and
 neighboring hundreds and thousands. The worksheet parser tried to fit them
@@ -84,6 +85,14 @@ switching the UI language does not. A submitted `<` is a wrong answer.
 An unrecognized choice in a decoded answer submission also counts as wrong;
 an undecodable request does not submit an answer. No worksheet answer,
 private key or future feedback belongs in the practice prompt.
+
+`neighbouring_multiples.v1` keeps the printed target and step (100 or 1000)
+in its task, source, and history. Worksheet evidence keeps each written value
+in its original position, including blanks and swaps. Practice sends both
+whole numbers together, lower first on the wire regardless of edit order.
+The frozen key and canonical submission use `lower|upper`; malformed or
+incomplete pairs never consume an attempt. Both step sizes use the existing
+A9 review bucket without treating their practice evidence as interchangeable.
 
 **Capabilities are explicit.** Distinguish extraction, template practice,
 model drafting and historical replay. A missing model adapter means use the
