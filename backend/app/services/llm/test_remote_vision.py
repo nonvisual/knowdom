@@ -33,10 +33,11 @@ def test_f027_worker_switches_provider_and_model_by_configuration(
 ) -> None:
     transport = MagicMock()
     monkeypatch.setattr(remote_vision, "HTTPSConnection", transport)
-    with pytest.raises(ProviderUnavailable, match="reviewed EU deployment"):
+    monkeypatch.delenv("KNOWDOM_REMOTE_VISION_EU_EVIDENCE", raising=False)
+    with pytest.raises(ProviderUnavailable, match="EU review reference"):
         configured_model_provider("remote", os.environ)
     transport.assert_not_called()
-    monkeypatch.setitem(remote_vision._REVIEWED_EU_DEPLOYMENTS, (_ENDPOINT, _REF), "mock approval")
+    monkeypatch.setenv("KNOWDOM_REMOTE_VISION_EU_EVIDENCE", "mock approval")
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.status = 200
     response.length = 0
@@ -54,7 +55,8 @@ def test_f027_worker_switches_provider_and_model_by_configuration(
         }}],
     }).encode()
     scope = ExtractionScope("DE-BB", "taxonomy/v0.1", {"A4": "Column addition"})
-    for model in ("vendor/first", "vendor/second"):
+    for endpoint, model in ((_ENDPOINT, "vendor/first"), ("https://another-eu.example/chat/completions", "vendor/second")):
+        monkeypatch.setenv("KNOWDOM_REMOTE_VISION_ENDPOINT", endpoint)
         monkeypatch.setenv("KNOWDOM_REMOTE_VISION_MODEL", model)
         provider = configured_model_provider(os.environ["KNOWDOM_VISION_PROVIDER"], os.environ)
         result = provider.extract_once(
@@ -65,6 +67,7 @@ def test_f027_worker_switches_provider_and_model_by_configuration(
         body = json.loads(transport.return_value.request.call_args.args[2])
         assert body["model"] == model
         assert body["store"] is False
+        assert transport.call_args.args[0] == endpoint.split("/")[2]
     assert transport.call_count == 2
 
     monkeypatch.setenv("KNOWDOM_VISION_PROVIDER", "local")

@@ -67,7 +67,9 @@ exactly match a route backed by independently reviewed evidence in the adapter.
 The reviewed route list is empty; hosted route verification is deferred.
 Setting environment variables alone cannot enable image egress.
 
-To switch the worksheet worker, edit a Git-ignored environment file and restart:
+The worksheet worker uses the same provider configuration in development and
+deployment. Set the environment variables for the worker and restart it. For
+local development, put them in a Git-ignored environment file:
 
 ```dotenv
 KNOWDOM_VISION_PROVIDER=local
@@ -82,10 +84,12 @@ For remote inference, set `KNOWDOM_VISION_PROVIDER=remote` and set
 `KNOWDOM_REMOTE_VISION_ENDPOINT`, `KNOWDOM_REMOTE_VISION_MODEL`, and
 `KNOWDOM_REMOTE_VISION_SECRET_REF`. Put the project key in the environment
 variable named by the secret reference. Once the endpoint and project credential
-are reviewed for EU processing, retention and failover, you can switch models
-within that approved deployment by editing the model setting and restarting.
-No remote deployment is currently approved. The public Nebius synthetic smoke
-is separate; see the [F-027 runbook](docs/21-hosted-vision-smoke.md).
+are reviewed for EU processing, retention and failover, set
+`KNOWDOM_REMOTE_VISION_EU_EVIDENCE` to the operator's review reference. The
+operator verifies the route; the worker cannot determine where an HTTPS
+endpoint processes images. To switch providers, endpoints or models, change
+the deployment settings and restart the worker. The public Nebius synthetic
+smoke is separate; see the [F-027 runbook](docs/21-hosted-vision-smoke.md).
 
 ### Try the local AI teacher
 
