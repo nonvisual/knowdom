@@ -82,7 +82,7 @@ Continue local worksheet inference with `KNOWDOM_VISION_PROVIDER=ollama` on the
 worker (or `fake` for the pinned synthetic workflow). There is no automatic
 fallback.
 
-## Still pending: billing bound, model qualification and live proof
+## Live result and model qualification
 
 [Nebius's API introduction](https://docs.tokenfactory.nebius.com/api-reference/introduction)
 documents the compatible wire protocol. Its [GLM-5.3-Flash model page](https://nebius.com/models/zai-org/GLM-5.3-Flash)
@@ -99,13 +99,13 @@ of 1,024 *as set by this client*, inclusive of reasoning, gives an estimated
 maximum of **$0.1577984**, rounded up to a **$0.16** reservation. The approval
 allows one dispatch. The exact Nebius request sets `service_tier: default`
 to avoid the API's automatic OverLimit tier, and requests one completion.
-Public pricing and the generic API parameter are not yet a verified billing
-bound for this route/project: confirm the applicable rates, image and
-reasoning token accounting, enforced token limits, and any additional charges
-or rounding that could affect the cap. Until verified, the command stays
-locked even if the route review is recorded. No hosted calls were made for
-this slice. After activation, verify the exact image/schema combination and
-record only route evidence and a redacted pass/fail outcome.
+On 2026-12-18, the [maintainer authorized one local dispatch](decisions/DEC-I173-nebius-live-dispatch.md)
+using the supplied project key at standard public rates. Nebius returned
+HTTP 200, but the response failed Knowdom's extraction validation. The
+response body was not retained, so this run does not identify which contract
+check failed. The reservation remains in place and no second request was sent.
+The shipped route list stays empty. This result confirms the connection but
+does not qualify GLM-5.3-Flash for worksheet extraction.
 
 That smoke would not qualify a production processor. Real worksheet traffic
 remains blocked until the exact EU route passes a separate review of processing
