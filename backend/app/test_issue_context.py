@@ -38,8 +38,8 @@ if comments:
     print(json.dumps(pages))
 else:
     issue = json.loads((Path(__file__).parent / "issues.json").read_text())[number]
-    if mode in {"list-body", "scoped-body", "parser-body", "comment-boundaries", "html-body", "html-wrapping",
-                "html-across-blocks"}:
+    if mode in {"list-body", "scoped-body", "parser-body", "quoted-body", "comment-boundaries",
+                "html-body", "html-wrapping", "html-across-blocks", "html-review-body"}:
         issue["body"] = (Path(__file__).parent / (mode + ".md")).read_text()
     if mode == "invalid-identity":
         issue["html_url"] = "https://example.test/other/152"
@@ -129,250 +129,46 @@ def test_context_multi_feature_snapshot(gh_fixture: Path) -> None:
     assert len(output.encode()) < size // 3
 
 
-def test_context_preserves_body_structure_without_promoting_fences(gh_fixture: Path) -> None:
-    result = invoke(gh_fixture, 9158)
+@pytest.mark.parametrize(
+    ("mode", "criteria", "proof"),
+    [
+        ("", "lines 7, 21", "line 17"),
+        ("list-body", "lines 39, 41, 48, 58, 61, 65, 69", ""),
+        ("parser-body", "lines 4, 14, 33", "lines 8, 37, 48"),
+        ("quoted-body", "lines 1, 12", "line 19"),
+    ],
+)
+def test_context_points_to_markdown_headings_and_checklists(
+    gh_fixture: Path, mode: str, criteria: str, proof: str,
+) -> None:
+    result = invoke(gh_fixture, 9158, mode=mode)
     assert result.returncode == 0, result.stderr
-    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
-    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
-    criteria = "".join(body for label, body in zip(pieces[1::2], pieces[2::2], strict=True)
-                       if label == "Acceptance criteria / checklist")
-    assert "Keep ordinary bullets in criteria." in criteria
-    assert "Resume the real criteria after the fence." in criteria
-    assert "Unindented continuation belongs to the item." in criteria
-    assert "Indented continuation also belongs to the item." in criteria
-    assert "This paragraph is not a checklist continuation." not in criteria
-    assert "Keep proof separate." not in criteria
-    assert "Do not promote" not in criteria
-    rebuilt = "\n".join("\n".join(line[4:] for line in body.split("\n")) for body in pieces[2::2])
-    original = json.loads((FIXTURE / "issues.json").read_text())["9158"]["body"]
-    assert rebuilt == original
+    nav = result.stdout.partition("## Markdown navigation\n\n")[2].split("\n\n")[0]
+    assert nav.splitlines() == [f"- {label}: body {location}" for label, location in (
+        ("Acceptance criteria / checklist", criteria), ("Requested verification / proof", proof),
+    ) if location]
+    assert ("No requested verification / proof" in result.stdout) == (not proof)
 
 
-def test_context_classifies_list_paragraphs_and_code_relative_to_the_item(gh_fixture: Path) -> None:
-    result = invoke(gh_fixture, 9158, mode="list-body")
+@pytest.mark.parametrize("mode", [
+    "", "list-body", "scoped-body", "parser-body", "comment-boundaries",
+    "html-body", "html-wrapping", "html-across-blocks", "html-review-body",
+])
+def test_context_preserves_full_issue_body_with_authoritative_notice(gh_fixture: Path, mode: str) -> None:
+    result = invoke(gh_fixture, 9158, mode=mode)
     assert result.returncode == 0, result.stderr
-    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
-    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
-    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
-              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
-    assert "\n".join(body for _, body in blocks) == (FIXTURE / "list-body.md").read_text()
-    criteria = "\n".join(body for label, body in blocks if label == "Acceptance criteria / checklist")
-    noncriteria = (
-        "Unordered code", "Ordered code", "Tab-indented code",
-        "Ordered list fence example", "Still in the ordered list fence",
-        "Fence starts on the bullet line", "Fence starts on the ordered marker line", "Fence two lists deep",
-        "Excess marker padding opens indented code", "Unclosed fence inside the list",
-        "Indented code within the parent item", "This paragraph is outside the list",
-        "Indented code inside the explicit criteria section",
-        "Not part of the preceding acceptance section",
-    )
-    requirements = (
-        "Keep this parent requirement", "Unindented lazy continuation", "second paragraph still belongs to the parent",
-        "A genuine nested checklist item", "nested item has its own paragraph", "Parent requirement resumes",
-        "Genuine nested task under a wide ordered marker", "lazy line belongs to the nested task",
-        "Genuine ordered checklist item", "second paragraph belongs to the ordered item",
-        "A new list item is outside the unclosed fence",
-        "Ordinary criterion from the explicit section", "This nested checklist is not indented code",
-        "This explanation is inside the section",
-    )
-    misclassified = {
-        "promoted": [line for line in noncriteria if line in criteria],
-        "omitted": [line for line in requirements if line not in criteria],
-    }
-    assert misclassified == {"promoted": [], "omitted": []}
-
-
-def test_context_scopes_list_headings_and_keeps_examples_unclassified(gh_fixture: Path) -> None:
-    result = invoke(gh_fixture, 9158, mode="scoped-body")
-    assert result.returncode == 0, result.stderr
-    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
-    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
-    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
-              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
-    assert "\n".join(content for _, content in blocks) == (FIXTURE / "scoped-body.md").read_text()
-    expected = {
-        "Acceptance criteria / checklist": (
-            "Preserve the CLI result.", "This still belongs", "Criteria can start", "parent criteria resume",
-            "Preserve the new operation.", "Preserve the ordered scope.", "Keep the genuine task",
-            "Continue the requirement after quoted code.", "Continue the requirement after the comment.",
-            "Visible requirement with an inline comment.", "Continue the requirement after the inline comment.",
-            "Keep the requirement after the literal.", "Keep the requirement after the quote ends.",
-            "A sibling can end an unclosed item comment.",
-        ),
-        "Requested verification / proof": (
-            "Run the scoped CLI proof.", "Run the nested operation proof.",
-            "Run the new operation proof.", "Run the global proof after the examples.",
-        ),
-        "Other issue text": (
-            "A sibling item is not proof.", "This note is outside", "Hidden root task.",
-            "No proof should be inferred", "Not a requirement in quoted code.", "Nested quote task.",
-            "Lazy continuation of the quote.", "Hidden task in a real checklist item.", "Hidden proof in that item.",
-            "Hidden task after an inline opener.", "Hidden task in a quote.", "Hidden task after a list marker.",
-            "Quoted task in an explicit proof section.", "Single-line template comment.",
-            "Indented example in an explicit proof section.",
-        ),
-    }
-    wrong = {
-        fragment: [label for label, content in blocks if fragment in content]
-        for expected_label, fragments in expected.items() for fragment in fragments
-        if [label for label, content in blocks if fragment in content] != [expected_label]
-    }
-    assert wrong == {}
-
-
-def test_context_uses_markdown_structure_for_comments_and_lazy_quotes(gh_fixture: Path) -> None:
-    result = invoke(gh_fixture, 9158, mode="parser-body")
-    assert result.returncode == 0, result.stderr
-    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
-    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
-    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
-              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
-    assert "\n".join(content for _, content in blocks) == (FIXTURE / "parser-body.md").read_text()
-    expected = {
-        "Acceptance criteria / checklist": (
-            "Keep the criteria after the multiline span", "Keep the real task outside the quote",
-            "Continue the real requirement outside the quote", "Keep the second real continuation",
-            "A real introduction", "qualifier.", "Satisfy the local requirements",
-        ),
-        "Requested verification / proof": (
-            "Run proof after the multiline span", "Provide local verification", "Keep the final visible proof",
-        ),
-        "Other issue text": (
-            "literal <!-- marker", "Quoted sample item", "Lazily continued quoted sample",
-            "Ordered quoted example", "Lazily continued nested quote",
-            "hidden heading in the inline HTML comment", "Do not promote the template example",
-            "A sibling stays outside local proof",
-        ),
-    }
-    wrong = {
-        fragment: [label for label, content in blocks if fragment in content]
-        for expected_label, fragments in expected.items() for fragment in fragments
-        if [label for label, content in blocks if fragment in content] != [expected_label]
-    }
-    assert wrong == {}
-
-
-def test_context_bounds_template_comments_and_retains_visible_suffixes(gh_fixture: Path) -> None:
-    result = invoke(gh_fixture, 9158, mode="comment-boundaries")
-    assert result.returncode == 0, result.stderr
-    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
-    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
-    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
-              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
-    assert "\n".join(content for _, content in blocks) == (FIXTURE / "comment-boundaries.md").read_text()
-    expected = {
-        "Acceptance criteria / checklist": (
-            "Ship the required fix.", "Do not delete the original.", "Keep the recorded result.",
-            "Keep the requirement before indented code.", "Keep this ordinary list requirement.",
-            "This ordinary list suffix is visible.", "Keep the blank-separated task.",
-            "This blank-separated suffix is visible.", "A visible requirement before a genuine inline",
-            "Keep this visible suffix in the parent task.", "Keep the sibling after the template.",
-            "Resume the parent task.", "Keep the inline multiline suffix too.",
-            "Keep the unrelated adjacent task.", "Keep the adjacent task suffix too.",
-            "Keep the unrelated blank-separated nested task.", "Keep its closing-marker example.",
-            "Keep the requirement after the nested quote.",
-            "Keep the differently worded comment suffix.", "Keep this qualifier in criteria, not proof.",
-        ),
-        "Requested verification / proof": (
-            "Run the smoke proof.", "Record the proof result.", "This proof before quoted code is visible.",
-            "Proof remains visible after the quote.",
-            "Keep the separate proof paragraph.",
-        ),
-        "Other issue text": (
-            "The token <!-- is literal here.", "```text\n-->\n```", "Hidden multiline criteria note.",
-            "Hidden-only criterion.", "Second hidden-only criterion.", "Hidden multiline proof note.",
-            "Hidden-only proof note.", "Quoted example closer.", "Indented example closer.",
-            "Hidden adjacent template task.", "and a hidden continuation.",
-            "The nested quote stays an example.",
-            "Hidden task under a differently worded comment.",
-        ),
-    }
-    wrong = {
-        fragment: [label for label, content in blocks if fragment in content]
-        for expected_label, fragments in expected.items() for fragment in fragments
-        if [label for label, content in blocks if fragment in content] != [expected_label]
-    }
-    assert wrong == {}
-
-
-def test_context_reports_unclassified_raw_html_at_issue_body_lines(gh_fixture: Path) -> None:
-    result = invoke(gh_fixture, 9158, mode="html-body")
-    assert result.returncode == 0, result.stderr
-    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
-    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
-    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
-              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
-    source = (FIXTURE / "html-body.md").read_text()
-    assert "\n".join(content for _, content in blocks) == source
-    for label, text in (
-        ("Acceptance criteria / checklist", "Keep the ordinary criteria bullet."),
-        ("Requested verification / proof", "Keep the ordinary proof bullet."),
-        ("Other issue text", "Never delete the original."),
-        ("Other issue text", "Also assert that the original survives a failed retry."),
-        ("Other issue text", "Keep the original when the parent retries."),
-        ("Other issue text", "Hidden criteria note"),
-        ("Other issue text", "Hidden proof note"),
-        ("Other issue text", "Fenced criteria example."),
-        ("Other issue text", "Indented proof example."),
-        ("Other issue text", "Quoted HTML example"),
-        ("Other issue text", "Never delete the original worksheet."),
-        ("Other issue text", "Preserve the retry history."),
-        ("Acceptance criteria / checklist", "Keep this visible requirement."),
-        ("Requested verification / proof", "Check this visible proof."),
-    ):
-        assert [kind for kind, content in blocks if text in content] == [label]
-    gaps = result.stdout.split("## Gaps and freshness\n\n")[1].splitlines()
-    assert {line for line in gaps if "Unclassified raw HTML" in line} == {
-        "- Unclassified raw HTML at issue body line 1: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body line 7: possibly missed acceptance criteria.",
-        "- Unclassified raw HTML at issue body lines 17–19: possibly missed acceptance criteria.",
-        "- Unclassified raw HTML at issue body line 25: possibly missed proof.",
-        "- Unclassified raw HTML at issue body line 37: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body line 40: possibly missed acceptance criteria or proof.",
-    }
-
-
-def test_context_warns_for_wrapped_raw_html_at_exact_source_ranges(gh_fixture: Path) -> None:
-    result = invoke(gh_fixture, 9158, mode="html-wrapping")
-    assert result.returncode == 0, result.stderr
-    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
-    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
-    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
-              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
-    assert "\n".join(content for _, content in blocks) == (FIXTURE / "html-wrapping.md").read_text()
-    gaps = result.stdout.split("## Gaps and freshness\n\n")[1].splitlines()
-    assert {line for line in gaps if "Unclassified raw HTML" in line} == {
-        "- Unclassified raw HTML at issue body lines 3–4: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body lines 6–8: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body lines 13–14: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body line 17: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body lines 19–20: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body lines 26–27: possibly missed acceptance criteria.",
-        "- Unclassified raw HTML at issue body lines 31–33: possibly missed acceptance criteria.",
-        "- Unclassified raw HTML at issue body lines 41–42: possibly missed proof.",
-        "- Unclassified raw HTML at issue body lines 59–61: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body lines 63–64: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body line 66: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body lines 68–69: possibly missed acceptance criteria or proof.",
-    }
-
-
-def test_context_tracks_html_across_blocks_and_consecutive_comments(gh_fixture: Path) -> None:
-    result = invoke(gh_fixture, 9158, mode="html-across-blocks")
-    assert result.returncode == 0, result.stderr
-    labels = r"\n\n(Other issue text|Acceptance criteria / checklist|Requested verification / proof):\n\n"
-    pieces = re.split(labels, result.stdout.split("\n\nComments in snapshot:")[0])
-    blocks = [(label, "\n".join(line[4:] for line in body.split("\n")))
-              for label, body in zip(pieces[1::2], pieces[2::2], strict=True)]
-    assert "\n".join(content for _, content in blocks) == (FIXTURE / "html-across-blocks.md").read_text()
-    gaps = result.stdout.split("## Gaps and freshness\n\n")[1].splitlines()
-    assert {line for line in gaps if "Unclassified raw HTML" in line} == {
-        "- Unclassified raw HTML at issue body lines 3–7: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body lines 9–10: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body lines 18–22: possibly missed acceptance criteria or proof.",
-        "- Unclassified raw HTML at issue body lines 28–32: possibly missed acceptance criteria.",
-        "- Unclassified raw HTML at issue body lines 42–43: possibly missed proof.",
-    }
+    intro, _, explicit = result.stdout.partition("## Explicit issue text\n\n")
+    notice = "Check the authoritative original issue for all requirements and proof"
+    assert "**" + notice in intro and result.stdout.count(notice) == 1
+    assert "not approval" in intro
+    attributed = explicit.partition("\n\nIssue body: ")[2]
+    quoted = attributed.partition("\n\n")[2].split("\n\nComments in snapshot:")[0]
+    lines = quoted.split("\n")
+    assert all(line.startswith("    ") for line in lines)
+    original = ((FIXTURE / f"{mode}.md").read_text() if mode
+                else json.loads((FIXTURE / "issues.json").read_text())["9158"]["body"])
+    assert "\n".join(line[4:] for line in lines) == original
+    assert "Unclassified raw HTML" not in result.stdout
 
 
 def test_context_tooling_has_visible_gaps(gh_fixture: Path) -> None:

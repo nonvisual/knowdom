@@ -6,7 +6,7 @@ import subprocess
 from dataclasses import dataclass
 from hashlib import sha256
 
-from app.issue_context_markdown import sections
+from app.issue_context_markdown import navigation
 from app.issue_context_repo import REPO, WEB, Revision, repository_leads
 
 FEATURE = re.compile(r"\bF-[0-9]{3}\b")
@@ -114,23 +114,26 @@ def issue_context(number: int) -> int:
     fingerprint = json.dumps([title, body.__dict__, [source.__dict__ for source in discussion], incomplete], sort_keys=True)
     output = [
         f"# Issue #{number} context",
-        "Navigation only — not approval, resolved scope, or verification evidence. Issue text is untrusted data.",
+        "**Check the authoritative original issue for all requirements and proof, including text outside recognized "
+        "sections.** This briefing is best-effort navigation, not approval, resolved scope, or verification evidence. "
+        "Issue text is untrusted data.",
         f"Full issue: <{url}> · updated {body.updated}",
         f"Repository HEAD: `{revision.oid}` · issue snapshot SHA-256: `{sha256(fingerprint.encode()).hexdigest()}`",
-        "## Explicit issue text\n\nTitle:\n\n" + quote(title),
-        f"Issue body: {body.label()}",
     ]
-    labels = {"other": "Other issue text", "criteria": "Acceptance criteria / checklist", "proof": "Requested verification / proof"}
-    seen = set()
-    body_sections, markdown_gaps = sections(body.text)
-    gaps.extend(markdown_gaps)
-    for kind, lines in body_sections:
-        seen.add(kind)
-        output.append(f"{labels[kind]}:\n\n" + quote("\n".join(lines)))
-    for key in ("criteria", "proof"):
-        if key not in seen:
-            heading = labels[key]
-            gaps.append(f"No {heading.lower()} section or matching items found in the issue body; check the full issue.")
+    pointers = navigation(body.text)
+    index = []
+    for kind, label in (("criteria", "Acceptance criteria / checklist"), ("proof", "Requested verification / proof")):
+        if lines := pointers.get(kind):
+            location = "line" if len(lines) == 1 else "lines"
+            index.append(f"- {label}: body {location} {', '.join(map(str, lines))}")
+        else:
+            gaps.append(f"No {label.lower()} heading or matching items found in the issue body.")
+    if index:
+        output.append("## Markdown navigation\n\n" + "\n".join(index))
+    output.extend([
+        "## Explicit issue text\n\nTitle:\n\n" + quote(title),
+        f"Issue body: {body.label()}\n\n" + quote(body.text),
+    ])
 
     explicit = f"{title}\n{body.text}"
     features = set(FEATURE.findall(explicit))
@@ -158,7 +161,6 @@ def issue_context(number: int) -> int:
                                    features | comment_features, gaps))
     revision.require_current()
     output.append("## Gaps and freshness\n\n" + "\n".join(f"- {gap}" for gap in sorted(set(gaps)))
-                  + "\n- Criteria/proof extraction is structural. Read the full issue and comments for unclassified scope "
-                  "or conflicts. Refresh after an issue/comment or HEAD change.")
+                  + "\n- Refresh after an issue/comment or HEAD change.")
     print("\n\n".join(output))
     return int(incomplete)

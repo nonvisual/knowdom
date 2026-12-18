@@ -64,12 +64,11 @@ readable local path to the planner and implementer. For each **manual** review
 or recheck, regenerate it at the exact PR head and supply it alongside the
 review package. This briefing handoff does not apply to the unattended
 controller and its tool-free evidence reviewer.
-The briefing links to the live issue and comments, quotes identified
-criteria and proof requests, and points to committed sources at local `HEAD`.
-Under **Gaps and freshness**, check every unclassified HTML warning against
-the cited lines in the original issue body. Inline markup and HTML blocks
-can contain requirements or proof requests, including text that wraps onto
-later lines. The briefing preserves the source without rendering the markup.
+The briefing preserves the full issue body, links to the live issue and
+comments, and points to committed sources at local `HEAD`. Markdown headings
+and checklists are [best-effort navigation](decisions/DEC-I158-briefing-scope.md).
+Check the original issue for all requirements and proof requests, including
+those outside recognized sections or in HTML.
 It does not read unstaged edits or fetch another revision. For an unpublished
 commit, use `git show <sha>:<path>` locally if a pinned GitHub link isn't reachable.
 
