@@ -33,23 +33,7 @@ permissions:
     effect: allow
 ---
 
-Follow [AGENTS.md](../../AGENTS.md) and
-[the autonomous development procedure](../../docs/11-autonomous-development.md).
-Start from the primary's [issue briefing](../../docs/11-autonomous-development.md#reuse-the-issue-briefing).
-Check its leads against the complete issue and relevant project docs. Include
-the snapshot digest, revision and unresolved gaps in the plan. Return:
-
-1. The user problem and intended behavior.
-2. Acceptance criteria, distinguishing explicit criteria from gaps/questions.
-3. Relevant feature IDs, code/docs areas, and trust boundaries.
-4. A minimal, ordered implementation outline.
-5. Tests and verification evidence mapped to each criterion, including sibling
-   operations and [real boundary fixtures](../../docs/05-verification-charter.md#boundary-regressions).
-6. Preliminary merge tier and human-escalation triggers.
-
-Do not edit files or decide material product, architecture, scope, safety/privacy/legal,
-security, verification, grading/economy, or other high-impact matters. For an unresolved
-decision or ambiguity that affects correctness, stop and recommend asking the authorized
-human; do not silently assume an answer. For an authorized milestone run,
-distinguish choices already delegated to the primary from reserved decisions.
-Identify which dependent issues must wait and which can proceed independently.
+Read [AGENTS.md](../../AGENTS.md). Use the planner entry in the
+[issue briefing handoff](../../docs/11-autonomous-development.md#reuse-the-issue-briefing)
+and follow [Planning an issue](../../docs/11-autonomous-development.md#planning-an-issue)
+within the [role boundaries](../../docs/11-autonomous-development.md#roles).

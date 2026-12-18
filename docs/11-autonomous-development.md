@@ -30,8 +30,8 @@ repository entry point is [AGENTS.md](../AGENTS.md).
 Use the planner when an issue is being taken into implementation, not for routine code
 edits whose scope and acceptance criteria are already explicit. The reviewer remains
 mandatory where the merge tier requires it. The primary launches each subagent directly,
-including a separate session for independent UI verification when required. For ordinary
-tasks outside this issue-to-production workflow, the primary may work directly.
+including a separate session for independent UI verification when required. Subagents
+must not delegate. For ordinary tasks outside this workflow, the primary may work directly.
 
 ## Issue handoff
 
@@ -71,13 +71,17 @@ Check the original issue for all requirements and proof requests, including
 those outside recognized sections or in HTML.
 It does not read unstaged edits or fetch another revision. For an unpublished
 commit, use `git show <sha>:<path>` locally if a pinned GitHub link isn't reachable.
+The [repository index](repository-index.md) supplies feature and subsystem leads
+at that commit; fallback searches and explicit issue links still apply.
 
 - **Planner:** Open the full issue and check the leads, including differences
-  between the body, comments and decision records. Carry unresolved scope and
-  verification gaps into the handoff; do not reconcile them from the briefing.
+   between the body, comments and decision records. Include the snapshot digest,
+   revision and unresolved scope or verification gaps in the plan; do not reconcile
+   gaps from the briefing.
 - **Implementer:** Reuse the issue URL, snapshot digest and revision from the
-  planner. Open the linked sections, code and tests, then follow the approved
-  handoff and run the required checks separately.
+  planner. Check the briefing's snapshot and revision against the plan and flag
+  discrepancies before acting on affected scope. Open the linked sections, code,
+  tests and sibling operations, then follow the approved handoff.
 - **Manual reviewer:** Verify the refreshed briefing against the live issue
   and reviewed commit as described below. Inspect recorded authority and CI
   evidence independently. A briefing never substitutes for the review package.
@@ -120,37 +124,51 @@ as approval or evidence that a check ran.
 
 ## Issue-to-production procedure
 
-1. **Read context.** Read the complete issue and relevant feature map, product/design
-   documents, statechart, decisions, and local instructions. Identify the feature ID(s).
-2. **Plan before coding.** The planner returns:
-   - a concise statement of user problem and intended behavior;
-   - acceptance criteria, or explicit gaps/questions;
-   - affected modules and trust boundaries;
-   - a minimal implementation sequence;
-   - tests, verification commands, and required artifacts mapped to criteria;
-   - a preliminary risk tier and any human-escalation trigger.
-3. **Resolve decision ownership.** Agents may investigate and recommend options. An
-   authorized human must explicitly decide material product, architecture, scope,
-   safety/privacy/legal, security, verification, grading/economy, or other high-impact
-   choices. Record the decision in [the decision log](09-decision-log.md) before
-  implementation. A recorded milestone grant can decide a bounded range in advance.
-  If approval is absent, stop that issue rather than implementing a proposal.
-4. **Implement narrowly.** The primary gives `implementer` the approved scope,
-   acceptance criteria, and required checks. The implementer adds or updates tests
-   alongside functional changes, runs the required local checks without weakening
-   verification gates, and returns the changes, check results, and blockers to the
-   primary. If new evidence changes scope or reveals a new human decision, pause
-   and seek direction.
-5. **Verify.** The primary coordinates the required `knowdom` commands from
-   [AGENTS.md](../AGENTS.md), plus relevant targeted checks, and checks their results.
+### Planning an issue
+
+Read the complete issue and relevant sections of the [feature map](02-feature-map.md),
+[product vision](01-product-vision.md), design, statechart, decisions and local instructions. Use the
+[briefing](#reuse-the-issue-briefing) and [repository index](repository-index.md) to
+identify feature IDs and find the applicable sections. The planner returns:
+
+- The user problem and intended behavior.
+- Acceptance criteria, distinguishing explicit requirements from gaps or questions.
+- Affected modules, feature IDs and trust boundaries.
+- A minimal implementation sequence.
+- Tests, verification commands and required artifacts mapped to criteria, including
+  sibling operations and [real boundary fixtures](05-verification-charter.md#boundary-regressions).
+- A preliminary risk tier and any human-escalation trigger.
+
+Stop for material ambiguity or missing approval under
+[human-owned decisions](../AGENTS.md#human-owned-decisions).
+For a milestone, distinguish delegated choices from reserved decisions and identify
+which dependent issues must wait and which work can proceed independently.
+
+### Implementing an issue
+
+The primary gives the implementer the approved scope, acceptance criteria and required
+checks. Make the smallest changes that meet them. Add or update tests alongside
+functional changes and run the [required local checks](../AGENTS.md#required-checks-before-you-say-done)
+without weakening gates. Leave edits in the shared worktree and report changed paths,
+how changes and tests meet the criteria, check results and blockers or unavailable
+checks. For routed fixes under [bounded feedback](#bounded-feedback), enumerate sibling
+operations and affected boundaries, exercise each applicable variant, report which
+regression fails without the fix, and rerun the affected checks. If new evidence
+expands scope or requires a human-owned decision, stop and ask the primary for direction.
+
+### Verification and shipping sequence
+
+1. **Verify.** The primary coordinates the required `knowdom` commands from
+   [AGENTS.md](../AGENTS.md#required-checks-before-you-say-done), plus relevant targeted
+   checks, and checks their results.
    Include UI recordings, TLC output, schema round-trip proof, Hypothesis seeds/coverage,
    or LLM injection-corpus results when applicable. Report failures and unavailable
    checks honestly. Run independent checks concurrently on the same immutable
    revision when ports, data, caches and outputs are isolated and resources
    suffice. Serialize conflicting or timing-sensitive checks. Retain each result.
-6. **Prepare the PR.** The primary follows
+2. **Prepare the PR.** The primary follows
    [the writing guide below](#write-the-pull-request-description). Keep unrelated changes out.
-7. **Review independently after CI.** Start the reviewer once the required CI checks
+3. **Review independently after CI.** Start the reviewer once the required CI checks
    pass on the current PR head and the required artifacts are available. While checks
    are running, follow the [review handoff](#review-handoff). If they fail or evidence is missing, the primary
    resolves the evidence gap or follows [bounded feedback](#bounded-feedback)
@@ -158,7 +176,7 @@ as approval or evidence that a check ran.
    tests counterfactually where practical, and inspects actual CI evidence for the
    reviewed SHA. Apply the stop rule before assigning any repairs. A new head
    requires fresh checks, artifacts and independent review.
-8. **Merge by tier.** The tier is derived mechanically from changed paths, size, and
+4. **Merge by tier.** The tier is derived mechanically from changed paths, size, and
    required proof—not labels, PR text, or agent-selected classifications. Merge only
    when all applicable checks and approvals are satisfied.
 

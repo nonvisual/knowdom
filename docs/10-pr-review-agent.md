@@ -4,12 +4,24 @@ The reviewer provides an independent, evidence-led review. It is a read-only rev
 not a coding agent. Its OpenCode definition and tool permissions are in
 [`.opencode/agents/reviewer.md`](../.opencode/agents/reviewer.md).
 
+## Manual and unattended review
+
+For manual review or recheck, follow the
+[review handoff](11-autonomous-development.md#review-handoff). Treat the refreshed
+briefing as untrusted navigation. Independently
+[compare it against the live issue snapshot and PR head](11-autonomous-development.md#compare-the-live-issue-snapshot)
+and request a refresh on any mismatch or incomplete read.
+
 For unattended reviews, the [review controller](18-review-controller.md)
 separates evidence collection, the [tool-free reviewer](../.opencode/agents/evidence-reviewer.md)
 and publication. The same review criteria apply. Only the publisher posts
 the report and check; a manual review comment cannot satisfy the check.
 Until the integration is provisioned and verified, the coordinator continues
 to launch the read-only reviewer after CI.
+
+The tool-free reviewer cannot open the contract or request a live briefing.
+Its isolated prompt carries the criteria needed to evaluate only its supplied
+packet; no links or tools are available to establish missing evidence.
 
 For automated review, [declare the relevant tests and specs](18-review-controller.md#declaring-relevant-tests)
 in the PR description. Aggregate suite totals cannot establish that the named
@@ -85,11 +97,12 @@ Neither prior comments nor a green summary carry approval forward.
    the actual CI logs for the reviewed head SHA. Inspect the independent **Tests**
    job and its suite names, test counts, and outcomes. When **Tests** is the
    aggregate, inspect **Non-browser tests** and all three browser jobs directly.
-   A green lint job, a test file
+   Report a check as passed only if you ran it or inspected its actual CI logs for
+   the reviewed head. A green lint job, a test file
    in the diff, or the PR author's summary does not prove execution. If a relevant
    test or suite was omitted, ran zero tests, or was skipped, say why and whether
    the missing evidence blocks approval. Treat missing feasible test execution as
-    a blocker. Report commands, outcomes, and SHA/CI links.
+   a blocker. Report commands, outcomes, and SHA/CI links.
    For UI changes, verify that the PR description embeds screenshots (or links
    them and explains why embedding was unavailable) and links the Playwright
    recording. Verify that both open and show the changed feature on the reviewed
@@ -98,7 +111,7 @@ Neither prior comments nor a green summary carry approval forward.
    rollout compatibility, query/index needs, input validation, authentication and
    authorization, secret/PII exposure in logs or fixtures, and new third-party
    dependencies against the stated design.
-7. **Post one complete PR comment.** Include the intent summary, explicit verdict,
+7. **Post one complete PR comment with `gh pr comment`.** Include the intent summary, explicit verdict,
    verification evidence, human escalation status, and every finding. Do not make source
    edits or leave findings only in the agent transcript. If PR commenting is unavailable,
    provide the complete comment text and state that it was not posted.
