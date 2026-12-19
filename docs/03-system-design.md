@@ -96,6 +96,12 @@ cannot replace that separate live-provider acceptance or authorize
 real-family photos. M1 uses parameterized,
 verified exercise templates rather than LLM exercise drafting.
 
+For the deployed worksheet worker, [DEC-I173](decisions/DEC-I173-deployment-owned-provider.md)
+adds a configuration switch between Ollama and a compatible Chat Completions
+endpoint. The deployment operator records route and spending approval outside
+the app, as described in the [worker setup](../README.md#worksheet-vision-f-027).
+This does not change the named OpenAI adapter's reviewed-route gate.
+
 **Rationale.** LLM output is untrusted input (AGENTS.md rule 1); photographs of
 worksheets are an adversarial surface (a kid can write instructions in the margin — the
 injection corpus tests this). EU residency is a legal requirement, not a preference.

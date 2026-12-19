@@ -157,3 +157,14 @@ class VisionExtraction(ExtractionModel):
         ):
             raise ValueError("Complete extraction requires clear, mapped answers.")
         return self
+
+
+class SmokeAddition(ExtractedItem):
+    ordinal: Literal[1]
+    layout: Literal["column"]
+    operation: Literal["addition"]
+
+
+class SmokeVisionExtraction(VisionExtraction):
+    schema_version: Literal["vision-extraction.v1"]
+    items: Annotated[tuple[SmokeAddition, ...], Field(max_length=1)]

@@ -34,6 +34,7 @@ from app.practice_advice_integration import (
 )
 from app.practice_advice_migration_integration import verify_practice_advice_migration
 from app.progress_integration import verify_progress_upgrade, verify_progress_window
+from app.remote_vision_integration import verify_remote_vision_postgres
 from app.repeat_practice_integration import verify_repeat_practice
 from app.repeat_practice_migration_integration import verify_repeat_practice_roundtrip
 from app.services.test_economy import run_economy_postgres
@@ -79,6 +80,7 @@ def run_postgres_smoke() -> None:
         verify_teacher_paired_histories(first)
         verify_photo_upload_postgres(first)
         verify_photo_extraction_postgres(first, first_env)
+        verify_remote_vision_postgres(first)
         verify_expired_photo_retry(first)
         verify_photo_retention_upgrade(second)
         verify_repeat_practice_roundtrip(second)

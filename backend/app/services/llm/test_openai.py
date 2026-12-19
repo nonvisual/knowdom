@@ -148,6 +148,7 @@ def test_f027_openai_round_trips_the_pinned_extraction(
     assert payload["model"] == _MODEL
     assert payload["store"] is False
     assert payload["max_completion_tokens"] == 1024
+    assert "service_tier" not in payload
     assert payload["response_format"]["json_schema"]["strict"] is True
     parts = payload["messages"][1]["content"]
     assert json.loads(parts[0]["text"])["taxonomy_version"] == "taxonomy/v0.1"

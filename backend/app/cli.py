@@ -79,6 +79,7 @@ def main() -> int:
     commands.add_parser("audit", help="scan Git history and locked dependencies")
     worksheet = commands.add_parser("compare-worksheet", help="compare local vision with synthetic references")
     worksheet.add_argument("--suite", choices=["arithmetic", "comparisons"], default="arithmetic")
+    commands.add_parser("smoke-hosted-vision", help="test a reviewed hosted route with the pinned synthetic worksheet")
     teacher = commands.add_parser("test-ai-teacher", help="evaluate the real local models on synthetic cases")
     teacher.add_argument("--suite", choices=["smoke", "division", "roles", "strategies", "word-draft"], default="smoke")
     commands.add_parser("ai-teacher-servers", help="start three separate local Ollama processes for practice")
@@ -101,7 +102,11 @@ def main() -> int:
         "--negative", nargs="?", const="artifact", choices=["artifact", "ledger", "compensation"],
         help="run one deliberate counterexample (default: artifact)",
     )
-    args = parser.parse_args()
+    args, unknown = parser.parse_known_args()
+    if unknown:
+        if args.command == "smoke-hosted-vision":
+            parser.error("smoke-hosted-vision takes no arguments")
+        parser.error(f"unrecognized arguments: {' '.join(unknown)}")
 
     try:
         match args.command:
@@ -218,6 +223,11 @@ def main() -> int:
                     from app.worksheet_benchmark import compare_worksheet
 
                     compare_worksheet()
+            case "smoke-hosted-vision":
+                from app.hosted_vision_smoke_cli import smoke_hosted_vision
+
+                smoke_hosted_vision(os.environ)
+                print("Hosted vision smoke matched the pinned synthetic reference.")
             case "test-ai-teacher":
                 if args.suite == "roles":
                     from app.teacher_role_eval import role_eval
