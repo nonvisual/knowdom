@@ -54,6 +54,7 @@ PracticeExercise = Planned[VerifiedExercise, ExerciseDraft]
 
 def arithmetic_plan(plan: tuple[PracticeExercise, ...]) -> TypeGuard[tuple[PlannedExercise, ...]]:
     return all(isinstance(item.verified, VerifiedArithmetic)
+               and item.verified.draft.blank_position == "result"
                and (item.reference is None or isinstance(item.reference, ArithmeticDraft)) for item in plan)
 
 
@@ -105,6 +106,8 @@ def _skill(draft: ExerciseDraft) -> tuple[str, str, bool | int]:
         return draft.topic_id, draft.kind, draft.step
     if isinstance(draft, ComparisonDraft):
         return draft.topic_id, draft.kind, False
+    if draft.blank_position != "result":
+        return draft.topic_id, draft.blank_position, False
     return draft.topic_id, draft.operation, draft.operation == "division" and bool(draft.operands[0] % draft.operands[1])
 
 

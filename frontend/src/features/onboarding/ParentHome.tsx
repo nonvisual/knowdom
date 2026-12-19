@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { LanguageSwitch } from "../../shared/i18n/LanguageSwitch";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, formatNeighbourPair, neighbourPrompt, signs } from "../../shared/mathNotation";
+import { formatComparison, formatMissingAddend, formatNeighbourPair, neighbourPrompt, signs } from "../../shared/mathNotation";
 import { SessionResult, SessionSummary } from "./SessionResult";
 import { PracticeCalendar } from "./PracticeCalendar";
 import { ProgressArchive } from "./ProgressArchive";
@@ -31,6 +31,8 @@ function PreviousPage({ parent, id }: { parent: Parent; id: string }) {
     const text = item.draft?.kind === "neighbouring_multiples"
       ? `${neighbourPrompt(locale, item.draft.target, item.draft.step)}: ${formatNeighbourPair(item.answer)}`
       : item.draft ? formatComparison(item.draft.left, item.draft.right, item.answer)
+        : item.blank_position !== "result"
+          ? `${formatMissingAddend(item.operands, item.blank_position)} · ${t(locale, "review.written")} ${item.answer}`
         : [item.operands.join(` ${signs[item.operation]} `), item.answer].join(" = ");
     return <li key={index}>{text}<div>{marks[item.observed_mark]}</div></li>;
   })}</ol>;

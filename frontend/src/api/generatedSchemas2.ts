@@ -5,6 +5,34 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExportedLedgerEntry */
+        ExportedLedgerEntry: {
+            /** Id */
+            id: string;
+            /**
+             * Kid Id
+             * Format: uuid
+             */
+            kid_id: string;
+            /** Cause Type */
+            cause_type: string;
+            /**
+             * Cause Id
+             * Format: uuid
+             */
+            cause_id: string;
+            /** Reward Policy Version */
+            reward_policy_version: number;
+            /** Amount */
+            amount: number;
+            /**
+             * Committed At
+             * Format: date-time
+             */
+            committed_at: string;
+            /** Balance After */
+            balance_after: number;
+        };
         /** ExportedMission */
         ExportedMission: {
             /**
@@ -173,6 +201,12 @@ export interface Schemas2 {
              * @enum {string}
              */
             legibility: "clear" | "uncertain";
+            /**
+             * Blank Position
+             * @default result
+             * @enum {string}
+             */
+            blank_position: "result" | "first_addend" | "second_addend";
         };
         /** ExtractedNeighbour */
         ExtractedNeighbour: {

@@ -48,13 +48,14 @@ addition 390 340 730 unmarked
 @pytest.fixture
 def transcript() -> list[Row]:
     page = [Row(
-        kind="arithmetic", layout="inline", printed_operator=":", operands=(17, 4), answer="4R1", mark="correct",
+        kind="arithmetic", layout="inline", printed_operator=":", blank_position="result",
+        operands=(17, 4), answer="4R1", mark="correct",
     )]
     operators = {"addition": "+", "subtraction": "-", "multiplication": "×", "division": ":"}
     for line in _EXPECTED.strip().splitlines():
         operation, left, right, answer, mark = line.split()
         page.append(Row.model_validate({
-            "kind": "arithmetic", "layout": "inline", "printed_operator": operators[operation],
+            "kind": "arithmetic", "layout": "inline", "printed_operator": operators[operation], "blank_position": "result",
             "operands": (int(left), int(right)),
             "answer": answer, "mark": mark,
         }))
@@ -169,7 +170,7 @@ def test_f002_ollama_worker_uses_both_approved_reads_for_mixed_neighbours(simula
     draft = _worker_extract(image)
     initial, reread_prefix = ANCHORED_VISION_PROMPTS
     assert sha256(json.dumps((initial, reread_prefix)).encode()).hexdigest() == (
-        "ef065be552d5ecc43e63993b33e8782da1e8e58610b78699345aad3e1f1744cc"
+        "b5e85e713ab2fb021190736b674769ebd6a7dbd603066cb788ec0279630ea9d9"
     )
     assert [call.args[:2] for call in request.call_args_list] == [
         ("GET", "/api/tags"), ("GET", "/api/version"), ("POST", "/api/chat"), ("POST", "/api/chat"),

@@ -14,7 +14,7 @@ const prompt: NumericPrompt = {
   exercise_id: "exercise",
   remaining: 12,
   phase: 1,
-  parameters: { layout: "column", operation: "addition", operands: [27, 38] },
+  parameters: { layout: "column", operation: "addition", operands: [27, 38], blank_position: "result" },
 };
 
 test("PBT-016 F-013: numeric feedback, retry, reveal and completion follow the mission chart", async () => {

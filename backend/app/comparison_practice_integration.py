@@ -1,4 +1,5 @@
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from secrets import token_hex, token_urlsafe
@@ -32,9 +33,13 @@ from app.test_api import bearer, login
 
 MISSIONS = "/api/v1/kid/missions"
 ZERO_DIVISOR = {
-    "kind": "arithmetic", "layout": "inline", "printed_operator": ":", "operands": [42, 0],
+    "kind": "arithmetic", "layout": "inline", "printed_operator": ":", "blank_position": "result", "operands": [42, 0],
     "answer": None, "mark": "unmarked",
 }
+MISSING_ADDENDS = (
+    {**SUM, "blank_position": "second_addend", "operands": [34, 50], "answer": "17"},
+    {**SUM, "blank_position": "first_addend", "operands": [16, 50], "answer": "35"},
+)
 
 
 def _key() -> dict[str, str]:
@@ -98,8 +103,10 @@ def _finish(
 ) -> tuple[set[tuple[str, tuple[int, ...]]], RetryEvidence | None]:
     seen: set[tuple[str, tuple[int, ...]]] = set()
     dispute = None
+    retried_addends: set[str] = set()
     for index in range(12):
-        saved = tablet.get(f"{MISSIONS}/{mission}/progress")
+        progress_path = f"{MISSIONS}/{mission}/progress"
+        saved = tablet.get(progress_path)
         prompt = MissionProgress.model_validate_json(saved.content).prompt
         assert prompt is not None and prompt.phase == 1 and prompt.remaining == 12 - index
         draft = prompt.parameters
@@ -116,9 +123,20 @@ def _finish(
                 continue
         else:
             assert isinstance(draft, ArithmeticDraft)
-            answer = answer_for(draft.operation, draft.operands)
+            answer = (str(draft.operands[1] - draft.operands[0]) if draft.blank_position != "result"
+                      else answer_for(draft.operation, draft.operands))
         endpoint = f"{MISSIONS}/{mission}/exercises/{prompt.exercise_id}/attempts"
-        body = {"phase": 1, "answer": answer}
+        phase = 1
+        if (isinstance(draft, ArithmeticDraft) and draft.blank_position != "result"
+                and draft.blank_position not in retried_addends):
+            wrong = tablet.post(endpoint, headers={**GUARD, **_key()}, json={"phase": 1, "answer": str(int(answer) + 1)})
+            assert wrong.status_code == 201 and wrong.json()["verdict"] == "incorrect"
+            restarted.cookies.update(tablet.cookies)
+            frozen = restarted.get(progress_path).json()["prompt"]
+            assert frozen == {**saved.json()["prompt"], "phase": 2}
+            retried_addends.add(draft.blank_position)
+            phase = 2
+        body = {"phase": phase, "answer": answer}
         key = _key()
         response = tablet.post(endpoint, headers={**GUARD, **key}, json=body)
         assert response.status_code == 201 and response.json()["verdict"] == "correct"
@@ -157,7 +175,12 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
     extraction = PhotoExtraction(engine, lambda: now)
     scope = extraction_scope("DE-BB", "taxonomy/v0.1")
     grouped_sign = {**SIGN, "left": "8.764", "right": "8.647"}
-    rows = [grouped_sign, GRID, ZERO_DIVISOR, {**SUM, "mark": "uncertain"}] if mixed else [grouped_sign]
+    rows: list[Mapping[str, object]] = (
+        [grouped_sign, GRID, ZERO_DIVISOR, {**SUM, "mark": "uncertain"}] if mixed else [grouped_sign]
+    )
+    if browser:
+        rows.extend(MISSING_ADDENDS)
+    usable = [1, 4, 5, 6] if browser else [1, 4] if mixed else [1]
     unmarked = [{**SUM, "operands": [8, n], "answer": str(8 + n)} for n in range(7, 43)]
     with MonkeyPatch.context() as settings:
         settings.setenv("KNOWDOM_DATABASE_URL", url)
@@ -185,7 +208,7 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
                     **owner, **_key(), "Content-Type": "image/png", "X-Photo-Attestation": "1",
                 })
                 assert photo.status_code == 202
-                observations = unmarked if arithmetic_only else rows
+                observations: Sequence[Mapping[str, object]] = unmarked if arithmetic_only else rows
                 issues = [issue] if issue else []
                 if missing:
                     observations = [GRID] * 46 + [
@@ -212,7 +235,7 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
             page = extracted_page("unsupported_layout" if mixed else None)
             draft = parent.get(page, headers=owner).json()
             assert draft["coverage_allows_confirmation"] and draft["conflicts"] == [1]
-            assert draft["usable"] == ([1, 4] if mixed else [1])
+            assert draft["usable"] == usable
             assert draft["draft"]["items"][0]["observed_sign"] == "<"
             assert draft["draft"]["items"][0]["observed_mark"] == "correct"
             if mixed:
@@ -224,7 +247,7 @@ def _verify(engine: Engine, mixed: bool, *, browser: bool = False) -> tuple[str,
             receipt = parent.post(f"{page}/confirm", headers={**owner, **_key()}, json={"draft_revision": 1})
             assert receipt.status_code == 200
             assert parent.get(page, headers=owner).json()["receipt"] == receipt.json()
-            assert [item["ordinal"] for item in receipt.json()["confirmed_items"]] == ([1, 4] if mixed else [1])
+            assert [item["ordinal"] for item in receipt.json()["confirmed_items"]] == usable
             if mixed:
                 assert receipt.json()["confirmed_items"][1]["observed_mark"] == "uncertain"
 

@@ -30,7 +30,7 @@ _MODEL = "local-vision:example"
 _SCOPE = extraction_scope("DE-BB", "taxonomy/v0.1")
 _DAY = date(2026, 12, 17)
 _SUM = {
-    "kind": "arithmetic", "layout": "column", "printed_operator": "+", "operands": [47, 28],
+    "kind": "arithmetic", "layout": "column", "printed_operator": "+", "blank_position": "result", "operands": [47, 28],
     "answer": "65", "mark": "incorrect",
 }
 _COMPARISON = {

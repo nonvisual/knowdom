@@ -26,7 +26,7 @@ from app.services.test_photo_sanitization import synthetic_photo
 from app.worker import run_worker
 
 _ADDITION = {
-    "kind": "arithmetic", "layout": "column", "printed_operator": "+", "operands": [47, 28],
+    "kind": "arithmetic", "layout": "column", "printed_operator": "+", "blank_position": "result", "operands": [47, 28],
     "answer": "65", "mark": "incorrect",
 }
 _COMPARISON = {

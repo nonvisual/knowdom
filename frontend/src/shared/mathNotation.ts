@@ -1,9 +1,19 @@
+import { t, type Locale } from "./i18n/messages";
+
 const germanNumber = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 20 });
 
 export function formatMathNumber(value: number): string {
   return germanNumber.format(value);
 }
 export const signs = { addition: "+", subtraction: "−", multiplication: "·", division: ":" };
+
+export function formatMissingAddend(
+  [visible, total]: readonly number[], position: "first_addend" | "second_addend",
+): string {
+  const addend = formatMathNumber(visible);
+  const sum = position === "first_addend" ? `□ + ${addend}` : `${addend} + □`;
+  return `${sum} = ${formatMathNumber(total)}`;
+}
 
 export function formatComparison(left: number, right: number, sign = "□"): string {
   return `${formatMathNumber(left)} ${sign} ${formatMathNumber(right)}`;
@@ -22,4 +32,3 @@ export function neighbourPrompt(locale: Locale, target: number, step: 100 | 1000
 export function formatNeighbourPair(answer: string): string {
   return answer.split("|").map((part) => formatMathNumber(Number(part))).join(" · ");
 }
-import { t, type Locale } from "./i18n/messages";

@@ -10,6 +10,7 @@ from app.repositories.first_mission import MissionSource, SourcePage
 from app.repositories.worksheet_review import Worksheet
 from app.services.adaptive_practice import adaptive_block
 from app.services.extraction import extraction_scope
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
 from app.services.generation.neighbours import NeighbourDraft
 from app.services.llm.schemas import (
@@ -37,7 +38,7 @@ SIGN = {
     "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
     "sign_status": "visible", "mark": "correct",
 }
-SUM = {"kind": "arithmetic", "layout": "inline", "printed_operator": "+", "operands": [8, 7],
+SUM = {"kind": "arithmetic", "layout": "inline", "printed_operator": "+", "blank_position": "result", "operands": [8, 7],
        "answer": "15", "mark": "unmarked"}
 GRID = {"kind": "excluded", "reason": "unsupported_layout"}
 
@@ -47,6 +48,37 @@ def worksheet(draft: VisionExtraction) -> Worksheet:
         UUID(int=1), UUID(int=2), SCOPE.curriculum_id, SCOPE.taxonomy_version, "awaiting_review",
         "awaiting_parent_review", datetime(2026, 12, 17, tzinfo=UTC), 1, draft.model_dump_json(), None,
     )
+
+
+def test_f002_confirmed_missing_addends_round_trip_into_distinct_verified_practice() -> None:
+    rows = [
+        {**SUM, "operands": [34, 16], "answer": None},
+        {**SUM, "blank_position": "second_addend", "operands": [34, 50], "answer": "17"},
+        {**SUM, "blank_position": "first_addend", "operands": [34, 50], "answer": "15"},
+        GRID,  # Blank position could not be separated from handwritten work.
+    ]
+    draft = Transcription.model_validate_json(json.dumps({"rows": rows, "issues": []})).draft(SCOPE)
+    rows_confirmed = _confirmed_items(worksheet(draft))
+    assert [(row.ordinal, row.answer, row.verdict) for row in rows_confirmed] == [
+        (2, "17", "incorrect"), (3, "15", "incorrect"),
+    ]
+    payload = "[" + ",".join(row.model_dump_json() for row in rows_confirmed) + "]"
+    assert receipt_items(payload) == rows_confirmed
+    originals = {row.draft.identity for row in rows_confirmed}
+    assert len(originals) == 2
+    page = SourcePage(UUID(int=3), payload, False)
+    source = MissionSource(SCOPE.curriculum_id, SCOPE.taxonomy_version, (page,))
+    plan = plan_block(source, UUID(int=4), DAY, 1, mission_type="fresh")
+    assert len({item.verified.draft.identity for item in plan}) == 12
+    positions = set()
+    for item in plan:
+        variant = item.verified.draft
+        assert isinstance(variant, ArithmeticDraft)
+        positions.add(variant.blank_position)
+        assert variant.identity not in originals
+        visible, total = variant.operands
+        assert item.verified.answer == total - visible
+    assert positions == {"first_addend", "second_addend"}
 
 
 def test_f002_accounted_for_grid_can_be_skipped_even_with_uncertain_coverage() -> None:

@@ -31,7 +31,7 @@ from app.services.llm.worksheet_rows import Transcription
 _FIXTURE = Path(__file__).resolve().parents[4] / "docs/fixtures/m1-a4-single-error"
 _MODEL = "local-vision:example"
 _GOLDEN = (_FIXTURE / "extraction.v1.json").read_text()
-_ROWS = """{"rows":[{"kind":"arithmetic","layout":"column","printed_operator":"+","operands":[47,28],
+_ROWS = """{"rows":[{"kind":"arithmetic","layout":"column","printed_operator":"+","blank_position":"result","operands":[47,28],
           "answer":"65","mark":"incorrect"}],"issues":[]}"""
 _COMPARISON = {
     "kind": "compare_natural", "left": "8764", "right": "8647", "observed_sign": "<",
@@ -84,7 +84,7 @@ def _extract(page: SanitizedPage) -> VisionExtraction:
     return provider.vision_extractor(
         page, received_sha256=RECEIVED_SHA256,
         scope=ExtractionScope("DE-BB", "taxonomy/v0.1",
-                              {"A3": "Division", "A4": "Schriftliche Addition"}, (0, 10000)),
+                              {"A2": "Kopfrechnen", "A3": "Division", "A4": "Schriftliche Addition"}, (0, 10000)),
     )
 
 
@@ -169,7 +169,7 @@ def test_f027_ollama_empty_transcription_is_terminal_not_a_draft(transport: Magi
 def test_f027_ollama_keeps_only_rows_with_a_confirmed_operator_on_reread(transport: MagicMock) -> None:
     first = json.loads(_ROWS)
     first["rows"].append({"kind": "arithmetic", "layout": "inline", "printed_operator": "-", "operands": [92, 48],
-                          "answer": "44", "mark": "unmarked"})
+                          "blank_position": "result", "answer": "44", "mark": "unmarked"})
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.read.side_effect = [*_bodies(json.dumps(first)), _bodies(_ROWS)[-1]]
     draft = _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
@@ -292,7 +292,7 @@ def test_f002_zero_divisor_is_excluded_only_after_agreement(
     arithmetic = json.loads(_ROWS)["rows"][0]
     comparison = _COMPARISON
     division = {
-        "kind": "arithmetic", "layout": "inline", "printed_operator": operator,
+        "kind": "arithmetic", "layout": "inline", "printed_operator": operator, "blank_position": "result",
         "operands": [42, 7 if variation == "nonzero" else 0],
         "answer": "6R0" if variation == "nonzero" else "0R0", "mark": "unmarked",
     }
@@ -334,6 +334,41 @@ def _read_pair(transport: MagicMock, first: list[object], second: list[object], 
     return _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
 
 
+@pytest.mark.parametrize(("position", "reread_position"), [
+    ("second_addend", "second_addend"), ("first_addend", "first_addend"),
+    ("second_addend", "result"), ("first_addend", "result"),
+    ("first_addend", "second_addend"), ("second_addend", "excluded"),
+])
+def test_f027_blank_position_is_part_of_printed_evidence(
+    transport: MagicMock, position: str, reread_position: str,
+) -> None:
+    # Synthetic transcription for #175. Both arithmetic reads can copy the same
+    # numbers and still disagree on where the answer was written.
+    result = {
+        "kind": "arithmetic", "layout": "inline", "printed_operator": "+", "blank_position": "result",
+        "operands": [34, 16], "answer": None, "mark": "unmarked",
+    }
+    missing = {**result, "blank_position": position, "operands": [34, 50], "answer": "17"}
+    excluded = {"kind": "excluded", "reason": "unsupported_layout"}
+    second = excluded if reread_position == "excluded" else {**missing, "blank_position": reread_position}
+    draft = _read_pair(transport, [result, missing, _COMPARISON], [result, second, _COMPARISON])
+    assert draft.coverage_allows_confirmation
+    first, *rest = draft.items
+    assert isinstance(first, ExtractedItem)
+    assert (first.blank_position, first.operands, first.observed_answer) == ("result", (34, 16), None)
+    assert isinstance(rest[-1], ExtractedComparison)
+    if reread_position == position:
+        row = rest[0]
+        assert isinstance(row, ExtractedItem)
+        assert (row.blank_position, row.operands, row.observed_answer) == (position, (34, 50), "17")
+    else:
+        assert draft.issues == ("unsupported_layout",)
+        if reread_position != "excluded":
+            assert rest[0] == ExcludedRow(kind="excluded", page=1, ordinal=2, reason="unsupported_layout")
+        else:
+            assert len(rest) == 1
+
+
 def test_f002_comparison_only_disagreement_has_task_neutral_error(transport: MagicMock) -> None:
     with pytest.raises(UnsupportedFixture, match="No agreed tasks"):
         _read_pair(transport, [_COMPARISON], [{**_COMPARISON, "observed_sign": ">"}])
@@ -346,7 +381,7 @@ def test_f002_malformed_reread_rejected_even_with_an_agreed_sibling(
     transport: MagicMock, broken: dict[str, object],
 ) -> None:
     triple = {
-        "kind": "arithmetic", "layout": "inline", "printed_operator": "×",
+        "kind": "arithmetic", "layout": "inline", "printed_operator": "×", "blank_position": "result",
         "operands": [2, 3, 4], "answer": "24", "mark": "unmarked",
     }
     with pytest.raises(MalformedExtraction):

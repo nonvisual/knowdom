@@ -169,7 +169,7 @@ def _generator(teacher: _Teacher) -> dict[str, object]:
     }), Drafts)
     envelope_valid = len(batch.operands) == len(expected)
     diagnostic = 0
-    verified_identities: set[tuple[Operation, tuple[int, ...]]] = set()
+    verified_identities: set[tuple[str, tuple[int, ...]]] = set()
     for objective, operands in zip(expected, batch.operands, strict=False):
         try:
             draft = _candidate(objective.slot.draft, operands)

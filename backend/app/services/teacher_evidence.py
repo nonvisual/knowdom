@@ -86,6 +86,7 @@ def build_evidence(
         (attempt.submitted_at, draft, attempt.answer, attempt.verdict)
         for attempt in attempts
         if isinstance(draft := read_draft(attempt.parameters), ArithmeticDraft)
+        and draft.blank_position == "result"
     ]
     for page in source.pages:
         for item in receipt_items(page.item):
@@ -93,6 +94,8 @@ def build_evidence(
             if page.receipt_id not in eligible or not isinstance(draft, ArithmeticDraft):
                 continue
             seen.add(draft.identity)
+            if draft.blank_position != "result":
+                continue
             timeline.append((page.confirmed_at or _UNKNOWN_TIME, draft, item.answer, item.verdict))
             wrong = item.verdict == "incorrect"
             pool: Pool = ("used_mistakes" if wrong else "used_correct") if page.used else (

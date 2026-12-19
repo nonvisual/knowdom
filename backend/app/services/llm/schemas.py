@@ -9,7 +9,13 @@ from pydantic import (
     model_validator,
 )
 
-from app.core.arithmetic import Layout, Operation, topic_for
+from app.core.arithmetic import (
+    BlankPosition,
+    Layout,
+    Operation,
+    topic_for,
+    valid_missing_addend,
+)
 from app.core.comparison import Relation
 from app.core.neighbours import MAX_NEIGHBOUR, NeighbourStep
 
@@ -42,6 +48,7 @@ class ExtractedItem(ExtractionModel):
     observed_mark: Literal["correct", "incorrect", "unmarked", "uncertain"]
     topic_id: TopicId | None
     legibility: Literal["clear", "uncertain"]
+    blank_position: BlankPosition = Field(default="result", exclude_if=lambda value: value == "result")
 
 
 class ComparisonSign(ExtractionModel):
@@ -130,6 +137,10 @@ class VisionExtraction(ExtractionModel):
                 continue
             if legacy and (item.operation != "addition" or item.layout != "column" or min(item.operands) < 10):
                 raise ValueError("Invalid v1 worksheet.")
+            if item.blank_position != "result" and (
+                not mixed or not valid_missing_addend(item.operation, item.layout, item.operands)
+            ):
+                raise ValueError("Invalid missing-addend row.")
             if item.operation != "addition" and len(item.operands) != 2:
                 raise ValueError("Invalid worksheet row.")
             if item.operation == "division" and not item.operands[1]:

@@ -15,7 +15,9 @@ from app.repositories.worksheet_review import StoredReceipt
 from app.services.exercise_contracts import ExerciseDraft, read_draft
 from app.services.llm.schemas import VisionExtraction
 from app.services.parent_auth import Principal
+from app.services.verification.arithmetic import missing_addend
 from app.services.worksheet_review import (
+    ConfirmedItem,
     ConfirmedRow,
     ReviewRejected,
     WorksheetReview,
@@ -79,6 +81,12 @@ class WorksheetReceipt(BaseModel):
     confirmed_items: tuple[ConfirmedRow, ...]
 
 
+class ArithmeticCheck(BaseModel):
+    ordinal: int
+    expected_answer: int
+    verdict: Literal["correct", "incorrect"]
+
+
 class WorksheetResponse(BaseModel):
     document_id: UUID
     kid_id: UUID
@@ -91,6 +99,7 @@ class WorksheetResponse(BaseModel):
     coverage_allows_confirmation: bool
     usable: tuple[int, ...]
     conflicts: tuple[int, ...]
+    arithmetic_checks: tuple[ArithmeticCheck, ...] = ()
     receipt: WorksheetReceipt | None
     expires_at: datetime
 
@@ -212,6 +221,10 @@ def worksheet_review_router(
             usable=tuple(row.ordinal for row in usable),
             conflicts=tuple(row.ordinal for row in usable
                              if row.observed_mark in ("correct", "incorrect") and row.observed_mark != row.verdict),
+            arithmetic_checks=tuple(
+                ArithmeticCheck(ordinal=row.ordinal, expected_answer=int(missing_addend(row.draft)), verdict=row.verdict)
+                for row in usable if isinstance(row, ConfirmedItem) and row.blank_position != "result"
+            ),
             document_id=document_id, kid_id=worksheet.kid_id,
             status=worksheet.status, photo_status=worksheet.photo_status,
             elapsed_seconds=worksheet.elapsed_seconds,

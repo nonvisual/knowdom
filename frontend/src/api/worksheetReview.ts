@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { numericResult, operands, operation } from "./arithmetic";
+import { blankPosition, numericResult, operands, operation } from "./arithmetic";
 import { comparison, relation } from "./comparison";
 import type { paths } from "./generated";
 import { neighbourStep, neighbourTask, observedNumber, observedPair } from "./neighbours";
@@ -15,7 +15,7 @@ const ordinal = z.int().min(1).max(64);
 const signStatus = z.enum(["visible", "blank", "ambiguous", "unreadable"]);
 const row = z.union([
   z.object({
-    kind: z.undefined().optional(), operation, operands, ordinal,
+    kind: z.undefined().optional(), operation, operands, ordinal, blank_position: blankPosition,
     observed_answer: numericResult.nullable(), observed_mark: mark,
     topic_id: z.string().nullable(), legibility: z.enum(["clear", "uncertain"]),
   }),
@@ -47,7 +47,7 @@ const receipt = z.object({
     z.object({ draft: comparison, answer: relation, observed_mark: mark }),
     z.object({ draft: neighbourTask, answer: observedPair, observed_mark: mark }),
     z.object({ draft: z.undefined().optional(), operation, operands, answer: numericResult,
-      observed_mark: mark }),
+      blank_position: blankPosition, observed_mark: mark }),
   ])),
 });
 const worksheet = z.object({
@@ -61,6 +61,9 @@ const worksheet = z.object({
   coverage_allows_confirmation: z.boolean(),
   usable: z.array(z.int()),
   conflicts: z.array(z.int()),
+  arithmetic_checks: z.array(z.object({
+    ordinal, expected_answer: z.int().min(0).max(99999), verdict: z.enum(["correct", "incorrect"]),
+  })).default([]),
   receipt: receipt.nullable(),
 });
 const practiceResult = z.discriminatedUnion("status", [
