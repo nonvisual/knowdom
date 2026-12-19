@@ -1,6 +1,6 @@
 import type { Session } from "../../api/parentHistory";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, formatMathNumber, formatNeighbourPair, formatSecondAddend, neighbourLabel, neighbourPrompt, signs } from "../../shared/mathNotation";
+import { formatComparison, formatMathNumber, formatMissingAddend, formatNeighbourPair, neighbourLabel, neighbourPrompt, signs } from "../../shared/mathNotation";
 import { activeMinutes } from "./PracticeCalendar";
 
 type Exercise = Session["exercises"][number];
@@ -14,7 +14,7 @@ function exerciseGroup({ parameters }: Exercise) {
 function exerciseTask({ parameters }: Exercise, locale: Locale) {
   if (parameters.kind === "neighbouring_multiples") return neighbourPrompt(locale, parameters.target, parameters.step);
   if (parameters.kind === "compare_natural") return formatComparison(parameters.left, parameters.right);
-  if (parameters.blank_position === "second_addend") return formatSecondAddend(parameters.operands);
+  if (parameters.blank_position !== "result") return formatMissingAddend(parameters.operands, parameters.blank_position);
   return parameters.operands.map(formatMathNumber).join(` ${signs[parameters.operation]} `);
 }
 

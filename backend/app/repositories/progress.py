@@ -131,7 +131,8 @@ def exercises(connection: Connection, job: Refresh, now: datetime) -> list[Exerc
                a.verdict = 'correct', coalesce(b.verdict, a.verdict) = 'correct',
                CASE WHEN a.submitted_at > :now - interval '720 hours'
                     THEN a.active_ms + CASE WHEN b.id IS NULL THEN 0 ELSE b.active_ms END END,
-               e.parameters->>'layout', e.parameters->'operands'
+               e.parameters->>'layout', e.parameters->'operands',
+               coalesce(e.parameters->>'blank_position', 'result')
         FROM public.missions target
         JOIN public.missions m ON m.kid_id = target.kid_id
             AND (m.practice_date, m.sequence) <= (target.practice_date, target.sequence)

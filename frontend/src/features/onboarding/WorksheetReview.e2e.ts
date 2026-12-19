@@ -163,7 +163,9 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   const comparison = page.getByRole("listitem").filter({ hasText: "8.764 < 8.647" });
   await expect(comparison).toContainText("Marked correct on the worksheet.");
   await expect(comparison).toContainText("The mark disagrees with the math.");
-  await expect(page.getByText("Unsupported task")).toBeVisible();
+  const skipped = page.getByRole("listitem").filter({ hasText: "Unsupported task" });
+  await expect(skipped).toContainText("Skipped: unclear or unsupported");
+  await expect(skipped.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByText("No comparison sign written")).toBeVisible();
   await expect(page.getByText("Neighbouring thousands: 4.000 · 5.000 · ?")).toBeVisible();
   await expect(page.getByText("This number is outside the task range.")).toBeVisible();
@@ -208,6 +210,9 @@ test("a parent reopens a saved mixed worksheet and completed mixed session after
   await expect(comparison).toContainText("Marked correct on the worksheet.");
   const arithmetic = page.getByRole("listitem").filter({ hasText: "8 + 7 = 15" });
   await expect(arithmetic).toContainText("The worksheet mark is unclear.");
+  const receiptRows = page.getByRole("listitem");
+  await expect(receiptRows.filter({ hasText: "34 + □ = 50" })).toContainText("34 + □ = 50 · Written answer: 17");
+  await expect(receiptRows.filter({ hasText: "□ + 16 = 50" })).toContainText("□ + 16 = 50 · Written answer: 35");
   await page.screenshot({ path: testInfo.outputPath("worksheet-saved-mixed.png"), fullPage: true });
 
   await page.getByRole("button", { name: "Practice history", exact: true }).click();
@@ -218,7 +223,18 @@ test("a parent reopens a saved mixed worksheet and completed mixed session after
   await expect(revealed).toContainText(/\d\s+□\s+\d/);
   await expect(revealed).toContainText("Submitted: ? → ?");
   await expect(revealed).toContainText(/Correct answer: [<=>]/);
-  await page.getByText("Show first-try answers (11)", { exact: true }).click();
+  const retried = page.getByRole("listitem").filter({ hasText: /Submitted: \d+ → \d+/ });
+  for (const equation of [/^(\d+) \+ □ = (\d+)$/, /^□ \+ (\d+) = (\d+)$/]) {
+    const addendAttempt = retried.filter({ has: page.getByText(equation) });
+    const task = addendAttempt.getByText(equation);
+    await expect(task).toBeVisible();
+    const operands = (await task.innerText()).match(equation);
+    if (!operands) throw new Error("Missing printed operands in the saved task");
+    const solution = Number(operands[2]) - Number(operands[1]);
+    await expect(addendAttempt.getByText(`Submitted: ${solution + 1} → ${solution}`, { exact: true })).toBeVisible();
+    await expect(addendAttempt).toContainText(new RegExp(`Correct answer: ${solution}$`));
+  }
+  await page.getByText("Show first-try answers (9)", { exact: true }).click();
   const arithmeticAttempts = page.getByRole("listitem").filter({ hasText: /\d \+ \d/ });
   await expect(arithmeticAttempts.first()).toContainText(/Submitted: \d+/);
   await expect(arithmeticAttempts.first()).toContainText(/Correct answer: \d+/);

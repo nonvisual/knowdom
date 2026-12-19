@@ -5,8 +5,10 @@ import { expect, test } from "../../shared/browserProof";
 
 const balance = 1_234_567_890_123;
 
-async function practiceFixture(page: Page, amount: number | null, attemptStatus = 201, secondAddend = false) {
-  const topic = secondAddend ? "A2" : "A4";
+async function practiceFixture(
+  page: Page, amount: number | null, attemptStatus = 201, blank?: "first_addend" | "second_addend",
+) {
+  const topic = blank ? "A2" : "A4";
   const mission = {
     mission_id: randomUUID(), source_receipt_id: randomUUID(), practice_date: "2026-12-15",
     status: "started", sequence: 1,
@@ -14,8 +16,8 @@ async function practiceFixture(page: Page, amount: number | null, attemptStatus 
   };
   const prompt = {
     exercise_id: mission.blocks[0]!.exercise_ids[11], remaining: 1, phase: 1,
-    parameters: secondAddend
-      ? { layout: "inline", operation: "addition", operands: [27, 43], blank_position: "second_addend" }
+    parameters: blank
+      ? { layout: "inline", operation: "addition", operands: [27, 43], blank_position: blank }
       : { layout: "column", operation: "addition", operands: [27, 38] },
   };
   const started = { status: "started", prompt, reward: null };
@@ -59,7 +61,7 @@ async function practiceFixture(page: Page, amount: number | null, attemptStatus 
   }));
   await page.route("**/api/v1/kid/missions/*/exercises/*/attempts", (route) => {
     const phase = prompt.phase;
-    if (secondAddend && phase === 1) {
+    if (blank && phase === 1) {
       expect(route.request().postDataJSON()).toMatchObject({ answer: "17", phase });
       prompt.phase = 2;
       return route.fulfill({ status: 201, json: {
@@ -67,7 +69,7 @@ async function practiceFixture(page: Page, amount: number | null, attemptStatus 
         reveal_answer: null, progress: started,
       } });
     }
-    expect(route.request().postDataJSON()).toMatchObject({ answer: secondAddend ? "16" : "65", phase });
+    expect(route.request().postDataJSON()).toMatchObject({ answer: blank ? "16" : "65", phase });
     status = "completed";
     return route.fulfill({ status: attemptStatus, json: {
       attempt_id: randomUUID(), exercise_id: prompt.exercise_id, ordinal: phase, verdict: "correct",
@@ -77,11 +79,12 @@ async function practiceFixture(page: Page, amount: number | null, attemptStatus 
   return { writes, treasuryReads: () => treasuryReads, reportStarted: () => { reportStarted = true; } };
 }
 
-test("missing-addend practice uses the same number input through retry @F-013", async ({ page }, testInfo) => {
-  await practiceFixture(page, 10, 201, true);
+for (const [position, equation] of [["second_addend", "27 + □ = 43"], ["first_addend", "□ + 27 = 43"]] as const) {
+test(`${position} practice uses the same number input through retry @F-013`, async ({ page }, testInfo) => {
+  await practiceFixture(page, 10, 201, position);
   await page.goto("/kid?lang=en");
   await page.getByRole("button", { name: "Fresh work" }).click();
-  const task = page.getByRole("img", { name: "27 + □ = 43" });
+  const task = page.getByRole("img", { name: equation });
   await expect(task).toBeFocused();
   const answer = page.getByRole("textbox", { name: "Your answer" });
   const check = page.getByRole("button", { name: "Check answer" });
@@ -90,12 +93,13 @@ test("missing-addend practice uses the same number input through retry @F-013", 
   await expect(page.getByRole("status")).toContainText("Not quite");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(task).toBeVisible();
-  await expect(page.getByText("What do you need to add to the first number to reach the total?")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("runner-missing-addend-retry.png"), fullPage: true });
+  await expect(page.getByText("What do you need to add to the number you can see to reach the total?")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath(`runner-${position}-retry.png`), fullPage: true });
   await answer.fill("16");
   await check.click();
   await expect(page.getByRole("status")).toContainText("Correct!");
 });
+}
 
 const proofs = [
   {

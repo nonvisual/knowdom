@@ -334,30 +334,39 @@ def _read_pair(transport: MagicMock, first: list[object], second: list[object], 
     return _extract(SanitizedPage("image/png", (_FIXTURE / "worksheet.png").read_bytes()))
 
 
-@pytest.mark.parametrize("reread_position", ["second_addend", "result", "excluded"])
-def test_f027_blank_position_is_part_of_printed_evidence(transport: MagicMock, reread_position: str) -> None:
+@pytest.mark.parametrize(("position", "reread_position"), [
+    ("second_addend", "second_addend"), ("first_addend", "first_addend"),
+    ("second_addend", "result"), ("first_addend", "result"),
+    ("first_addend", "second_addend"), ("second_addend", "excluded"),
+])
+def test_f027_blank_position_is_part_of_printed_evidence(
+    transport: MagicMock, position: str, reread_position: str,
+) -> None:
     # Synthetic transcription for #175. Both arithmetic reads can copy the same
     # numbers and still disagree on where the answer was written.
     result = {
         "kind": "arithmetic", "layout": "inline", "printed_operator": "+", "blank_position": "result",
         "operands": [34, 16], "answer": None, "mark": "unmarked",
     }
-    missing = {**result, "blank_position": "second_addend", "operands": [34, 50], "answer": "17"}
+    missing = {**result, "blank_position": position, "operands": [34, 50], "answer": "17"}
     excluded = {"kind": "excluded", "reason": "unsupported_layout"}
     second = excluded if reread_position == "excluded" else {**missing, "blank_position": reread_position}
-    draft = _read_pair(transport, [result, missing, excluded], [result, second, excluded])
+    draft = _read_pair(transport, [result, missing, _COMPARISON], [result, second, _COMPARISON])
     assert draft.coverage_allows_confirmation
     first, *rest = draft.items
     assert isinstance(first, ExtractedItem)
     assert (first.blank_position, first.operands, first.observed_answer) == ("result", (34, 16), None)
-    assert isinstance(rest[-1], ExcludedRow)
-    if reread_position == "second_addend":
+    assert isinstance(rest[-1], ExtractedComparison)
+    if reread_position == position:
         row = rest[0]
         assert isinstance(row, ExtractedItem)
-        assert (row.blank_position, row.operands, row.observed_answer) == ("second_addend", (34, 50), "17")
+        assert (row.blank_position, row.operands, row.observed_answer) == (position, (34, 50), "17")
     else:
         assert draft.issues == ("unsupported_layout",)
-        assert len(rest) == 1
+        if reread_position != "excluded":
+            assert rest[0] == ExcludedRow(kind="excluded", page=1, ordinal=2, reason="unsupported_layout")
+        else:
+            assert len(rest) == 1
 
 
 def test_f002_comparison_only_disagreement_has_task_neutral_error(transport: MagicMock) -> None:

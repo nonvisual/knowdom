@@ -9,7 +9,7 @@ from app.core.arithmetic import (
     Operation,
     normalized,
     topic_for,
-    valid_second_addend,
+    valid_missing_addend,
 )
 
 
@@ -26,8 +26,8 @@ class ArithmeticDraft(BaseModel):
     def valid(self) -> Self:
         if self.topic_id != topic_for(self.operation, self.layout):
             raise ValueError("Topic does not match calculation.")
-        if self.blank_position == "second_addend" and not valid_second_addend(self.operation, self.layout, self.operands):
-            raise ValueError("Expected inline addition with a first addend and a total.")
+        if self.blank_position != "result" and not valid_missing_addend(self.operation, self.layout, self.operands):
+            raise ValueError("Expected inline addition with a visible addend and a total.")
         if self.operation != "addition" and len(self.operands) != 2:
             raise ValueError("Expected two operands.")
         if self.operation == "division" and not self.operands[1]:
@@ -40,7 +40,7 @@ class ArithmeticDraft(BaseModel):
 
     @property
     def identity(self) -> tuple[str, tuple[int, ...]]:
-        if self.blank_position == "second_addend":
+        if self.blank_position != "result":
             return self.blank_position, self.operands
         return self.operation, self.normalized_operands
 
@@ -61,7 +61,7 @@ def variant(source: ArithmeticDraft, rng: Random, *, broaden: bool, expand: bool
         return rng.randint(lower, upper)
 
     operands: tuple[int, ...]
-    if source.blank_position == "second_addend":
+    if source.blank_position != "result":
         first = nearby(left, 99998, 0)
         missing = nearby(right - left, 99999 - first, 0)
         operands = (first, first + missing)

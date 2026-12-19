@@ -50,27 +50,35 @@ def worksheet(draft: VisionExtraction) -> Worksheet:
     )
 
 
-def test_f002_confirmed_second_addend_round_trips_into_distinct_verified_practice() -> None:
+def test_f002_confirmed_missing_addends_round_trip_into_distinct_verified_practice() -> None:
     rows = [
         {**SUM, "operands": [34, 16], "answer": None},
         {**SUM, "blank_position": "second_addend", "operands": [34, 50], "answer": "17"},
+        {**SUM, "blank_position": "first_addend", "operands": [34, 50], "answer": "15"},
         GRID,  # Blank position could not be separated from handwritten work.
     ]
     draft = Transcription.model_validate_json(json.dumps({"rows": rows, "issues": []})).draft(SCOPE)
-    row, = _confirmed_items(worksheet(draft))
-    assert isinstance(row, ConfirmedItem) and (row.ordinal, row.answer, row.verdict) == (2, "17", "incorrect")
-    payload = f"[{row.model_dump_json()}]"
-    assert receipt_items(payload) == (row,)
+    rows_confirmed = _confirmed_items(worksheet(draft))
+    assert [(row.ordinal, row.answer, row.verdict) for row in rows_confirmed] == [
+        (2, "17", "incorrect"), (3, "15", "incorrect"),
+    ]
+    payload = "[" + ",".join(row.model_dump_json() for row in rows_confirmed) + "]"
+    assert receipt_items(payload) == rows_confirmed
+    originals = {row.draft.identity for row in rows_confirmed}
+    assert len(originals) == 2
     page = SourcePage(UUID(int=3), payload, False)
     source = MissionSource(SCOPE.curriculum_id, SCOPE.taxonomy_version, (page,))
     plan = plan_block(source, UUID(int=4), DAY, 1, mission_type="fresh")
     assert len({item.verified.draft.identity for item in plan}) == 12
+    positions = set()
     for item in plan:
         variant = item.verified.draft
         assert isinstance(variant, ArithmeticDraft)
-        assert variant.blank_position == "second_addend" and variant.identity != row.draft.identity
-        first, total = variant.operands
-        assert item.verified.answer == total - first
+        positions.add(variant.blank_position)
+        assert variant.identity not in originals
+        visible, total = variant.operands
+        assert item.verified.answer == total - visible
+    assert positions == {"first_addend", "second_addend"}
 
 
 def test_f002_accounted_for_grid_can_be_skipped_even_with_uncertain_coverage() -> None:

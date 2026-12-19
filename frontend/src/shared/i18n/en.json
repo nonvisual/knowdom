@@ -230,7 +230,7 @@
   "runner.progress": "Practice progress",
   "runner.submit": "Check answer",
   "runner.hint": "Start with the ones. Carry any tens to the next column.",
-  "runner.secondAddend": "What do you need to add to the first number to reach the total?",
+  "runner.missingAddend": "What do you need to add to the number you can see to reach the total?",
   "runner.comparePrompt": "Compare {left} and {right}",
   "runner.chooseSign": "Choose a comparison sign",
   "runner.compareHint": "Start with the biggest place value. Look for the first place where the digits differ.",

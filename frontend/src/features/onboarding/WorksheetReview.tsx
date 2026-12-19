@@ -1,5 +1,5 @@
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, formatMathNumber, formatSecondAddend, neighbourLabel, signs } from "../../shared/mathNotation";
+import { formatComparison, formatMathNumber, formatMissingAddend, neighbourLabel, signs } from "../../shared/mathNotation";
 import { PracticeResult } from "./PracticeResult";
 import { useWorksheetReview } from "./useWorksheetReview";
 import { WorksheetProgress } from "./WorksheetProgress";
@@ -29,7 +29,7 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
         .map((value) => value === null ? "?" : formatMathNumber(value));
       return `${neighbourLabel(locale, item.step)}: ${observed.join(" · ")}`;
     }
-    if (item.blank_position === "second_addend") return formatSecondAddend(item.operands);
+    if (item.blank_position !== "result") return formatMissingAddend(item.operands, item.blank_position);
     return `${item.operands.join(` ${signs[item.operation]} `)} = ${item.observed_answer ?? "□"}`;
   }
   const marks = {
@@ -40,7 +40,7 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
   };
   const checks = new Map(document?.arithmetic_checks.map((check) => [check.ordinal, check]));
   function arithmeticFeedback(item: typeof items[number]) {
-    if (item.kind !== undefined || item.blank_position !== "second_addend") return null;
+    if (item.kind !== undefined || item.blank_position === "result") return null;
     const check = checks.get(item.ordinal);
     return <>
       {item.observed_answer !== null && <span>{t(locale, "review.written")} {item.observed_answer}</span>}

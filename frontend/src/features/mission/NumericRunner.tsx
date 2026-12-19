@@ -4,7 +4,7 @@ import type { SnapshotFrom } from "xstate";
 
 import type { NumericPrompt } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, formatMathNumber, formatNeighbourPair, formatSecondAddend, neighbourPrompt, signs } from "../../shared/mathNotation";
+import { formatComparison, formatMathNumber, formatNeighbourPair, formatMissingAddend, neighbourPrompt, signs } from "../../shared/mathNotation";
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { useActiveTime } from "./activeTime";
 import { MissionCompletion } from "./MissionCompletion";
@@ -133,8 +133,8 @@ function Calculation({ prompt, canAnswer, locale }: { prompt: NumericPrompt; can
   const { operation, layout, blank_position } = prompt.parameters;
   const sign = signs[operation];
   const operands = prompt.parameters.operands.map(formatMathNumber);
-  const text = blank_position === "second_addend"
-    ? formatSecondAddend(prompt.parameters.operands) : operands.join(` ${sign} `);
+  const text = blank_position === "result"
+    ? operands.join(` ${sign} `) : formatMissingAddend(prompt.parameters.operands, blank_position);
   return <div className="numeric-exercise">
     <div className="numeric-calculation" role="img" aria-label={text}
       tabIndex={-1} ref={canAnswer ? focusScreen : undefined}>
@@ -191,7 +191,7 @@ function NeighbourFields({ locale }: { locale: Locale }) {
 function retryHint(parameters: NumericPrompt["parameters"], locale: Locale) {
   if (parameters.kind === "compare_natural") return t(locale, "runner.compareHint");
   if (parameters.kind === "neighbouring_multiples") return t(locale, "neighbours.hint");
-  if (parameters.blank_position === "second_addend") return t(locale, "runner.secondAddend");
+  if (parameters.blank_position !== "result") return t(locale, "runner.missingAddend");
   return {
     addition: t(locale, "runner.hint"), subtraction: t(locale, "runner.subtract"),
     multiplication: t(locale, "runner.multiply"), division: t(locale, "runner.divide"),

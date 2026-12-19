@@ -50,7 +50,7 @@ export interface Schemas1 {
              * @default result
              * @enum {string}
              */
-            blank_position: "result" | "second_addend";
+            blank_position: "result" | "first_addend" | "second_addend";
         };
         /** AuthErrorResponse */
         AuthErrorResponse: {
@@ -240,7 +240,7 @@ export interface Schemas1 {
              * @default result
              * @enum {string}
              */
-            blank_position: "result" | "second_addend";
+            blank_position: "result" | "first_addend" | "second_addend";
         };
         /** ConfirmedNeighbour */
         ConfirmedNeighbour: {

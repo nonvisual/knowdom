@@ -106,7 +106,7 @@ def _skill(draft: ExerciseDraft) -> tuple[str, str, bool | int]:
         return draft.topic_id, draft.kind, draft.step
     if isinstance(draft, ComparisonDraft):
         return draft.topic_id, draft.kind, False
-    if draft.blank_position == "second_addend":
+    if draft.blank_position != "result":
         return draft.topic_id, draft.blank_position, False
     return draft.topic_id, draft.operation, draft.operation == "division" and bool(draft.operands[0] % draft.operands[1])
 

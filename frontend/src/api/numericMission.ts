@@ -27,7 +27,7 @@ const prompt = z.object({
       kind: z.undefined().optional(), layout: z.enum(["column", "inline"]), operation, operands,
       blank_position: blankPosition,
     }).refine((row) => {
-      if (row.blank_position === "second_addend") {
+      if (row.blank_position !== "result") {
         return row.operation === "addition" && row.layout === "inline"
           && row.operands.length === 2 && row.operands[0] <= row.operands[1];
       }

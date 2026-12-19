@@ -2,12 +2,12 @@ from typing import Literal
 
 Operation = Literal["addition", "subtraction", "multiplication", "division"]
 Layout = Literal["inline", "column"]
-BlankPosition = Literal["result", "second_addend"]
+BlankPosition = Literal["result", "first_addend", "second_addend"]
 PracticeTopic = Literal["A2", "A3", "A4", "A5", "A6"]
 
 
-def valid_second_addend(operation: Operation, layout: Layout, operands: tuple[int, ...]) -> bool:
-    # In a second-addend task the visible numbers are the first addend and the total.
+def valid_missing_addend(operation: Operation, layout: Layout, operands: tuple[int, ...]) -> bool:
+    # Either addend blank stores the visible addend followed by the printed total.
     return operation == "addition" and layout == "inline" and len(operands) == 2 and operands[0] <= operands[1]
 
 

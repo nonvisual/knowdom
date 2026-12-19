@@ -2,7 +2,14 @@ from dataclasses import replace
 from datetime import date
 from uuid import UUID
 
-from app.core.arithmetic import Layout, Operation, PracticeTopic, answer_for, topic_for
+from app.core.arithmetic import (
+    BlankPosition,
+    Layout,
+    Operation,
+    PracticeTopic,
+    answer_for,
+    topic_for,
+)
 from app.core.progress import Exercise, observations
 from app.core.progress_band import TaskBand
 
@@ -55,6 +62,20 @@ def test_f003_rates_can_move_opposite_to_counts_and_to_another_topic() -> None:
     assert (improved.previous, improved.previous_total, improved.count, improved.total) == (15, 30, 10, 10)
     assert (declined.topic_id, declined.operation, declined.kind) == ("A2", "addition", "declined")
     assert (declined.previous, declined.previous_total, declined.count, declined.total) == (30, 30, 0, 10)
+
+
+def test_f003_missing_addends_count_but_do_not_create_result_blank_trends() -> None:
+    items = [
+        replace(e, topic="A2", layout="inline") for day in range(1, 7)
+        for e in _session(day, 0 if day <= 3 else 4)
+    ]
+    assert any(o.kind == "improved" for o in observations(items))
+    positions: tuple[BlankPosition, ...] = ("first_addend", "second_addend")
+    for position in positions:
+        mixed = [replace(e, blank_position=position) if e.day.day > 3 else e for e in items]
+        facts = observations(mixed)
+        assert not any(o.previous is not None for o in facts)
+        assert facts[0].count == 12 and facts[0].total == 24
 
 
 def _check_task_band(

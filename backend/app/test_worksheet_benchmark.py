@@ -170,7 +170,7 @@ def test_f002_ollama_worker_uses_both_approved_reads_for_mixed_neighbours(simula
     draft = _worker_extract(image)
     initial, reread_prefix = ANCHORED_VISION_PROMPTS
     assert sha256(json.dumps((initial, reread_prefix)).encode()).hexdigest() == (
-        "5be18e966ff2136f4904404376183a9606f9b8d8d98bb7429fe2d7938cf8d9e6"
+        "b5e85e713ab2fb021190736b674769ebd6a7dbd603066cb788ec0279630ea9d9"
     )
     assert [call.args[:2] for call in request.call_args_list] == [
         ("GET", "/api/tags"), ("GET", "/api/version"), ("POST", "/api/chat"), ("POST", "/api/chat"),

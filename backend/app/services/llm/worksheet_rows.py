@@ -1,10 +1,16 @@
 import re
 from collections import Counter, defaultdict
+from itertools import pairwise
 from typing import Annotated, Literal, NamedTuple, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from app.core.arithmetic import BlankPosition, Operation, topic_for, valid_second_addend
+from app.core.arithmetic import (
+    BlankPosition,
+    Operation,
+    topic_for,
+    valid_missing_addend,
+)
 from app.services.llm.provider import ExtractionScope
 from app.services.llm.schemas import (
     Answer,
@@ -36,11 +42,18 @@ ARITHMETIC_INSTRUCTIONS = (
     "Example: printed 68 + 21 = □ with 88 written in the box: "
     '{"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"result",'
     '"operands":[68,21],"answer":"88","mark":"unmarked"}. '
+    "Locate the answer box or line relative to + and = even when handwriting fills it. "
+    "A handwritten number in a box does not make that box a printed operand. "
     "For inline addition with the answer space between + and =, use blank_position second_addend. "
-    "Copy the printed first addend and printed total, in that order. The handwritten number goes only in answer. "
     "Example: printed 42 + □ = 70 with 29 written in the box: "
     '{"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"second_addend",'
     '"operands":[42,70],"answer":"29","mark":"unmarked"}. '
+    "For inline addition with the answer space before +, use blank_position first_addend. "
+    "Example: printed □ + 23 = 61 with 37 written in the box: "
+    '{"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"first_addend",'
+    '"operands":[23,61],"answer":"37","mark":"unmarked"}. '
+    "For either missing addend copy the visible printed addend and then the printed total. "
+    "The handwritten number goes only in answer. "
     "An empty answer space has answer null. If the blank position or printed versus handwritten digits are unclear, "
     'use {"kind":"excluded","reason":"unsupported_layout"} for that row. Never move a handwritten number into operands. '
 )
@@ -53,7 +66,7 @@ class Row(ExtractionModel):
     )
     printed_operator: Operator
     blank_position: BlankPosition = Field(
-        description="result: answer at the end; second_addend: inline addition with a printed total and a blank after +",
+        description="result: answer at the end; first_addend: blank before +; second_addend: blank between + and =",
     )
     operands: Annotated[tuple[Operand, ...], Field(min_length=2, max_length=3)]
     answer: Answer | None
@@ -96,8 +109,13 @@ class Transcription(ExtractionModel):
     def reconcile(self, reread: "Transcription") -> "Transcription":
         first = tuple(map(_evidence, self.rows))
         second = tuple(map(_evidence, reread.rows))
+        positions = _ordered_positions(first, second)
+        conflicts = _blank_conflicts(first, second, positions)
         retained: list[ObservedRow] = []
-        for i, j, ambiguous_mark in _ordered_positions(first, second):
+        for i, j, ambiguous_mark in sorted(positions + conflicts):
+            if first[i].task != second[j].task:
+                retained.append(UnsupportedRow(kind="excluded", reason="unsupported_layout"))
+                continue
             if first[i].answer != second[j].answer:
                 continue
             row = self.rows[i]
@@ -105,7 +123,7 @@ class Transcription(ExtractionModel):
                 row = row.model_copy(update={"mark": "uncertain"})
             retained.append(row)
         issues = dict.fromkeys((*self.issues, *reread.issues))
-        if len(retained) != len(first) or len(retained) != len(second):
+        if conflicts or len(retained) != len(first) or len(retained) != len(second):
             issues["unsupported_layout"] = None
         return Transcription(rows=tuple(retained), issues=tuple(issues))
 
@@ -142,8 +160,8 @@ class Transcription(ExtractionModel):
                 ))
                 continue
             operation = _OPERATIONS[row.printed_operator]
-            missing_addend = row.blank_position == "second_addend"
-            if missing_addend and not valid_second_addend(operation, row.layout, row.operands):
+            missing_addend = row.blank_position != "result"
+            if missing_addend and not valid_missing_addend(operation, row.layout, row.operands):
                 items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason="unsupported_layout"))
                 continue
             if (operation != "addition" and len(row.operands) != 2) or (
@@ -172,6 +190,7 @@ class _Evidence(NamedTuple):
     task: str
     answer: tuple[str | int | None, ...]
     mark: Mark | None
+    inline_addition_numbers: tuple[int, ...] | None = None
 
 
 def _evidence(row: ObservedRow) -> _Evidence:
@@ -184,7 +203,37 @@ def _evidence(row: ObservedRow) -> _Evidence:
         task = row.model_dump_json(include={"kind", "target", "step"})
         return _Evidence(task, (row.observed_left, row.observed_right), row.mark)
     task = row.model_dump_json(include={"kind", "layout", "printed_operator", "operands", "blank_position"})
-    return _Evidence(task, (row.answer,), row.mark)
+    inline_numbers = row.operands if valid_missing_addend(
+        _OPERATIONS[row.printed_operator], row.layout, row.operands,
+    ) else None
+    return _Evidence(task, (row.answer,), row.mark, inline_numbers)
+
+
+def _blank_conflicts(
+    first: tuple[_Evidence, ...], second: tuple[_Evidence, ...], positions: list[tuple[int, int, bool]],
+) -> list[tuple[int, int, bool]]:
+    """Keep only one-to-one blank conflicts in singleton gaps bounded by unique printed tasks or page edges."""
+    tasks, other_tasks = Counter(row.task for row in first), Counter(row.task for row in second)
+    anchors = [
+        (i, j) for i, j, _ in positions
+        if first[i].mark is not None and tasks[first[i].task] == other_tasks[second[j].task] == 1
+    ]
+    if not anchors:
+        return []
+    counts = Counter(row.inline_addition_numbers for row in first)
+    other_counts = Counter(row.inline_addition_numbers for row in second)
+    conflicts = []
+    for (i, j), (end, other_end) in pairwise([(-1, -1), *anchors, (len(first), len(second))]):
+        if end - i != 2 or other_end - j != 2:
+            continue
+        left, right = first[i + 1], second[j + 1]
+        key = left.inline_addition_numbers
+        if (
+            key is not None and key == right.inline_addition_numbers
+            and left.task != right.task and counts[key] == other_counts[key] == 1
+        ):
+            conflicts.append((i + 1, j + 1, False))
+    return conflicts
 
 
 def _position_groups(

@@ -206,7 +206,7 @@ export interface Schemas2 {
              * @default result
              * @enum {string}
              */
-            blank_position: "result" | "second_addend";
+            blank_position: "result" | "first_addend" | "second_addend";
         };
         /** ExtractedNeighbour */
         ExtractedNeighbour: {

@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -293,28 +294,36 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             }, json=confirmation).status_code == 200
             assert client.get(f"{unrelated_path}/result", headers=owner).json() == {"status": "pending"}
             mixed_path, mixed_photo = upload(synthetic_photo((7, 42, 31)))
-            # Synthetic transcription: the reader classified the last row's blank as unclear.
-            mixed = Transcription.model_validate_json("""{"rows":[
+            # Independent synthetic reads disagree on row 4, between two agreed printed tasks.
+            first_read = Transcription.model_validate_json("""{"rows":[
                  {"kind":"arithmetic","layout":"inline","printed_operator":":","blank_position":"result","operands":[13,3],
                  "answer":"4R1","mark":"incorrect"},
                  {"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"result","operands":[3,4],
                  "answer":"9","mark":"unmarked"},
                  {"kind":"arithmetic","layout":"inline","printed_operator":"×","blank_position":"result","operands":[4,5],
                   "answer":null,"mark":"unmarked"},
+                 {"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"first_addend",
+                  "operands":[62,80],"answer":"18","mark":"unmarked"},
                  {"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"second_addend",
-                  "operands":[34,50],"answer":"17","mark":"unmarked"},
-                 {"kind":"excluded","reason":"unsupported_layout"}
-            ],"issues":[]}""").draft(extraction_scope("DE-BB", "taxonomy/v0.1"))
-            extraction.process(family, mixed_photo, ModelProvider(ScriptedAdapter(
-                lambda: mixed.model_dump_json().encode(),
-            )))
+                  "operands":[34,50],"answer":"17","mark":"unmarked"}
+            ],"issues":[]}""")
+            reread = first_read.model_dump(mode="json")
+            reread["rows"][3].update(blank_position="second_addend", answer="19")
+            second_read = Transcription.model_validate_json(json.dumps(reread))
+            mixed = first_read.reconcile(second_read).draft(extraction_scope("DE-BB", "taxonomy/v0.1"))
+            extraction.process(family, mixed_photo, ModelProvider(ScriptedAdapter(lambda: mixed.model_dump_json().encode())))
             with TestClient(create_app(auth_clock=lambda: now)) as reopened:
                 review = reopened.get(mixed_path, headers=owner).json()
-            assert review["usable"] == [1, 2, 4] and review["conflicts"] == [1]
-            assert review["draft"]["items"][3]["observed_answer"] == "17"
-            skipped = review["draft"]["items"][4]
-            assert (skipped["ordinal"], skipped["kind"], skipped["reason"]) == (5, "excluded", "unsupported_layout")
-            assert review["arithmetic_checks"] == [{"ordinal": 4, "expected_answer": 16, "verdict": "incorrect"}]
+            assert review["usable"] == [1, 2, 5] and review["conflicts"] == [1]
+            assert review["draft"]["issues"] == ["unsupported_layout"] and review["coverage_allows_confirmation"]
+            assert review["draft"]["items"][3] == {
+                "kind": "excluded", "page": 1, "ordinal": 4, "reason": "unsupported_layout",
+            }
+            assert review["draft"]["items"][4]["observed_answer"] == "17"
+            assert review["arithmetic_checks"] == [{"ordinal": 5, "expected_answer": 16, "verdict": "incorrect"}]
+            refused = client.post(f"{mixed_path}/confirm", headers={**owner, "Idempotency-Key": str(uuid4())},
+                                  json={**confirmation, "excluded": review["usable"]})
+            assert refused.status_code == 409 and refused.json() == {"code": "draft_not_confirmable"}
             headers = {**owner, "Idempotency-Key": str(uuid4())}
             response = client.post(f"{mixed_path}/confirm", headers=headers,
                                    json={**confirmation, "excluded": [2]})
@@ -322,7 +331,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             mixed_receipt = response.json()
             selected, missing_addend = mixed_receipt["confirmed_items"]
             assert selected["verdict"] == "correct" and selected["answer"] == "4R1"
-            assert missing_addend["ordinal"] == 4 and missing_addend["blank_position"] == "second_addend"
+            assert missing_addend["ordinal"] == 5 and missing_addend["blank_position"] == "second_addend"
             assert missing_addend["operands"] == [34, 50] and missing_addend["answer"] == "17"
             assert missing_addend["verdict"] == "incorrect"
             assert client.post(f"{mixed_path}/confirm", headers=headers, json=confirmation).status_code == 409
@@ -374,6 +383,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                         retried_addend = (index, wrong, answer, params)
                         continue
                 else:
+                    assert params["topic_id"] != "A2", "Only the confirmed missing-addend row supplies A2 practice"
                     answer = answer_for(params["operation"], tuple(params["operands"]))
                 if params["operation"] == "division":
                     rejected = tablet.post(endpoint, headers={**GUARD, "Idempotency-Key": str(uuid4())},

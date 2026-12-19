@@ -230,7 +230,7 @@
   "runner.progress": "Übungsfortschritt",
   "runner.submit": "Antwort prüfen",
   "runner.hint": "Beginne bei den Einern. Übertrage volle Zehner in die nächste Spalte.",
-  "runner.secondAddend": "Was musst du zur ersten Zahl dazuzählen, um das Ergebnis zu erreichen?",
+  "runner.missingAddend": "Was musst du zur sichtbaren Zahl dazuzählen, um das Ergebnis zu erreichen?",
   "runner.comparePrompt": "Vergleiche {left} und {right}",
   "runner.chooseSign": "Wähle ein Vergleichszeichen",
   "runner.compareHint": "Beginne mit dem größten Stellenwert. Suche die erste Stelle, an der sich die Ziffern unterscheiden.",

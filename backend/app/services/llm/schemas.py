@@ -14,7 +14,7 @@ from app.core.arithmetic import (
     Layout,
     Operation,
     topic_for,
-    valid_second_addend,
+    valid_missing_addend,
 )
 from app.core.comparison import Relation
 from app.core.neighbours import MAX_NEIGHBOUR, NeighbourStep
@@ -137,10 +137,10 @@ class VisionExtraction(ExtractionModel):
                 continue
             if legacy and (item.operation != "addition" or item.layout != "column" or min(item.operands) < 10):
                 raise ValueError("Invalid v1 worksheet.")
-            if item.blank_position == "second_addend" and (
-                not mixed or not valid_second_addend(item.operation, item.layout, item.operands)
+            if item.blank_position != "result" and (
+                not mixed or not valid_missing_addend(item.operation, item.layout, item.operands)
             ):
-                raise ValueError("Invalid second-addend row.")
+                raise ValueError("Invalid missing-addend row.")
             if item.operation != "addition" and len(item.operands) != 2:
                 raise ValueError("Invalid worksheet row.")
             if item.operation == "division" and not item.operands[1]:

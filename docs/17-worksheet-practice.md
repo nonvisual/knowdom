@@ -158,13 +158,16 @@ retention and draft expiry in effect.
 Worksheet drafts (`vision-extraction.v3`), confirmed arithmetic items and frozen
 exercise parameters all default to `blank_position: "result"` when the field is
 absent. For a result blank, `operands` holds the printed inputs in their original
-order: `[34, 16]` means `34 + 16 = □`. For `"second_addend"`, the two operands are
-the **first addend and printed total**, in that order: `[34, 50]` means
-`34 + □ = 50`. The written `17` is stored separately as the observation and then
-as the confirmed answer; exact arithmetic gives `50 − 34 = 16`.
+order: `[34, 16]` means `34 + 16 = □`. For either addend blank, the operands are
+the **visible addend and printed total**, in that order: `[16, 50]` with
+`"first_addend"` means `□ + 16 = 50`; `[34, 50]` with `"second_addend"` means
+`34 + □ = 50`. The written answer is stored separately from both printed
+numbers. In either layout the verifier subtracts the visible addend from the total.
+When independent reads conflict only on the blank position and the row can be
+identified conservatively, review shows it as skipped without a written answer.
 
 The parent worksheet response adds `arithmetic_checks`, an array of review
-checks for usable second-addend rows (empty when none apply). Each check carries
+checks for usable missing-addend rows (empty when none apply). Each check carries
 the row's `ordinal`, integer `expected_answer`, and `verdict`. It is not part of
 the persisted draft or receipt and is not included in the kid's practice prompt.
 
@@ -173,12 +176,15 @@ to #175. Pause upload, confirmation and practice writes and drain or stop the ol
 worker. Keep the queue, database and secrets. Deploy and check the new API reader
 first, then deploy the matching client and worker before reopening traffic. The
 new readers accept older records, but immediate pre-#175 readers reject the extra
-`blank_position` field in new drafts, receipts and frozen parameters.
+`blank_position` field in new drafts, receipts and frozen parameters. Readers that
+know only the result and second-addend positions reject the new first-addend value.
 
 If a new-format write occurred or cannot be ruled out, do not roll back binaries.
 Pause writes and worker processing and fix forward on the same database and
 queue, keeping both reader forms. Do not purge, downgrade or rewrite records to
 make older binaries usable. Before reopening traffic, verify an older result-blank
-receipt still opens, reopen an unexpired second-addend draft and a confirmed
-receipt, resume a frozen second-addend retry after an API restart, and reopen
-the completed result. Normal draft expiry and photo retention still apply.
+receipt still opens, reopen unexpired drafts and confirmed receipts for both addend
+positions, resume frozen missing-addend practice after an API restart, and reopen
+the completed result. Topic totals still count these tasks as mental arithmetic,
+but result-blank carry trends do not compare a printed addend with a printed total.
+Normal draft expiry and photo retention still apply.

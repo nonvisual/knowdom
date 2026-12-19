@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from app.core.arithmetic import Layout, Operation, PracticeTopic
+from app.core.arithmetic import BlankPosition, Layout, Operation, PracticeTopic
 from app.core.practice_advice import PracticeAdvice
 from app.core.progress_band import TaskBand, task_band
 
@@ -32,6 +32,7 @@ class Exercise:
     active_ms: int | None
     layout: Layout | None
     operands: list[int] | None
+    blank_position: BlankPosition = "result"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -129,9 +130,10 @@ def observations(items: list[Exercise]) -> list[Observation]:
     starts: dict[UUID, Exercise] = {}
     for item in items:
         operations[item.operation].append(item)
-        band = task_band(item.operation, item.topic, item.layout, item.operands)
-        if band is not None:
-            bands[item.operation, item.topic, band].append(item)
+        if item.blank_position == "result":
+            band = task_band(item.operation, item.topic, item.layout, item.operands)
+            if band is not None:
+                bands[item.operation, item.topic, band].append(item)
         starts[item.mission] = item
     for operation, group in operations.items():
         first = sum(e.first for e in group)

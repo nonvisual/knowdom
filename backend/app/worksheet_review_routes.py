@@ -15,7 +15,7 @@ from app.repositories.worksheet_review import StoredReceipt
 from app.services.exercise_contracts import ExerciseDraft, read_draft
 from app.services.llm.schemas import VisionExtraction
 from app.services.parent_auth import Principal
-from app.services.verification.arithmetic import second_addend
+from app.services.verification.arithmetic import missing_addend
 from app.services.worksheet_review import (
     ConfirmedItem,
     ConfirmedRow,
@@ -222,8 +222,8 @@ def worksheet_review_router(
             conflicts=tuple(row.ordinal for row in usable
                              if row.observed_mark in ("correct", "incorrect") and row.observed_mark != row.verdict),
             arithmetic_checks=tuple(
-                ArithmeticCheck(ordinal=row.ordinal, expected_answer=int(second_addend(row.draft)), verdict=row.verdict)
-                for row in usable if isinstance(row, ConfirmedItem) and row.blank_position == "second_addend"
+                ArithmeticCheck(ordinal=row.ordinal, expected_answer=int(missing_addend(row.draft)), verdict=row.verdict)
+                for row in usable if isinstance(row, ConfirmedItem) and row.blank_position != "result"
             ),
             document_id=document_id, kid_id=worksheet.kid_id,
             status=worksheet.status, photo_status=worksheet.photo_status,
