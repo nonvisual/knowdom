@@ -18,11 +18,12 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
    There is no manual problem entry. A page needs at least one usable, included
    row. See [the readable-page confirmation decision](decisions/DEC-I152-confirm-readable-partial-pages.md).
 
-   Inline addition can ask for the total (`34 + 16 = □`) or the second addend
-   (`34 + □ = 50`). Review shows the written answer separately for a missing
-   addend and checks it against the printed numbers. If the blank position is
-   unclear, that row cannot supply practice. New practice keeps the same blank
-   position and uses the existing number input.
+    Inline addition can ask for the first addend (`□ + 16 = 50`), the second
+    addend (`34 + □ = 50`), or the total (`34 + 16 = □`). For either missing
+    addend, review shows the written answer separately and checks it against
+    the printed numbers. If the two reads can identify the row but disagree
+    about the blank position, review shows that row as skipped. New practice
+    keeps the same blank position and uses the existing number input.
 
    For Grade 4 A9 comparisons on German worksheets, operands can be plain
    digits (`8764`) or use one thousands dot before exactly three digits

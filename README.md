@@ -212,11 +212,13 @@ For manual testing see the [worksheet-to-practice flow](docs/17-worksheet-practi
 The flow starts an isolated app and worker and signs in as a synthetic parent.
 A blank PNG must produce no review draft. After discarding it, the parent
 uploads the [pinned synthetic worksheet](docs/fixtures/m1-a4-single-error/worksheet.png).
-The review must show `47 + 28 = 65` and the teacher's incorrect mark. A missing
-model, failed extraction, or different transcription fails the test. The local
-Ollama worker accepts custom, identifier-free test pages (up to 64 attempted
-calculations). Only the deterministic fake matches fixture pixels. The fake remains in
-use for the deterministic browser flows.
+The review must show `47 + 28 = 65` and the teacher's incorrect mark. The flow
+then uploads a synthetic sheet with all three inline addition blank positions
+and checks that both handwritten addends appear separately from the printed
+tasks. A missing model, failed extraction, or different transcription fails
+the test. The local Ollama worker accepts custom, identifier-free test pages
+(up to 64 attempted calculations). Only the deterministic fake matches fixture
+pixels. The fake remains in use for the deterministic browser flows.
 
 The local Ollama adapter uses a second read to check a candidate transcription
 for disagreement before confirmation, including on single-row pages. This extra
