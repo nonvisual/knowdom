@@ -16,16 +16,58 @@ repository entry point is [AGENTS.md](../AGENTS.md).
 - Stop for human input when acceptance criteria are materially ambiguous or a
   human-owned decision has not been explicitly made and recorded.
 
+## Product discovery, delivery and repair
+
+The primary owns the conversation ([DEC-I177](decisions/DEC-I177-product-first-delivery.md)).
+Read the current journey, examples and decisions first. Choose depth by uncertainty:
+
+- **Repair:** reproduce the reported failure on the relevant build. Compare the last
+  working behavior, isolate the cause, add a failing regression where practical,
+  fix sibling cases within scope and replay the user's steps. If reproduction fails,
+  report what was tried and ask only for missing discriminating information.
+- **Discovery:** when outcomes differ, walk through a concrete parent or child
+  scenario. Ask 1–3 questions per turn, each with a recommendation and the consequence
+  of choosing differently. Challenge contradictions, unnecessary steps and simpler
+  alternatives. For example, “If the child already finished today, should extra work
+  reopen the mission? I'd offer optional practice to preserve completion.”
+  Stop once remaining choices are routine. Never require a form or repeat a settled
+  question. Surface only material differences in experience, cost, risk or architecture.
+- **Delivery:** use an already clear request directly. Otherwise capture the agreed
+  outcome below. Proceed independently within authority; return to the maintainer
+  if new evidence invalidates an assumption or a reserved decision is needed.
+
+For uncertain feasibility, first run the cheapest useful experiment on a disposable
+branch. State the question, hypothesis, representative examples, success criterion,
+authorized time/spend limit and decision it informs. Report what worked, failed,
+remains unknown and the smallest next step. Respect privacy and inference boundaries.
+No experiment ships without the full delivery process.
+
+### One-screen product brief
+
+Use the issue itself when sufficient. For a feature, keep the brief in plain language:
+
+1. **Problem and journey:** actor, trigger, visible steps, recovery and desired outcome.
+2. **Simplest complete solution:** natural variations, existing parts to reuse, what
+   to remove, exclusions and why. Check the next few likely examples without building
+   speculative infrastructure. An addition blank can occupy either operand or the result.
+3. **Proof:** representative example, observable success, adjacent behavior at risk
+   and demonstration. Note rejected alternatives and unresolved material choices.
+
+Keep variations that share one representation and demonstration together. Split
+independently useful outcomes, unresolved experiments or separate architectural
+decisions. Propose corrections to a narrow ticket **before** coding; the brief
+doesn't grant new authority. Keep technical implementation details in the plan.
+
 ## Roles
 
 | Role | Responsibility | Must not |
 | --- | --- | --- |
 | Issue planner | Clarify intent, acceptance criteria, risk/tier, implementation outline, and proof plan. The configuration is [`.opencode/agents/issue-planner.md`](../.opencode/agents/issue-planner.md). | Edit source, decide human-owned matters, or turn ambiguity into an assumption. |
-| Primary agent (Astra) | Coordinate planning and implementation; own verification, the PR, small corrections, feedback and shipping. | Take over initial implementation or exceed the [small-fix exception](#bounded-feedback). |
+| Primary agent (Astra) | Lead discovery and challenge the design; coordinate implementation, verification, the PR, small corrections, feedback and shipping. | Take over initial implementation or exceed the [small-fix exception](#bounded-feedback). |
 | [Implementer (Sol)](../.opencode/agents/implementer.md) | Own code and tests within the approved scope, including follow-up fixes; run required local checks and hand the changes and results back to the primary. | Delegate, expand scope without approval, act as the independent reviewer, or handle commits, pushes, PRs, or merges. |
 | Deterministic verification | Run repository gates, tests, and applicable exercise/E2E/TLC checks against the PR head. | Be replaced by an agent’s assertion that checks passed. |
-| Independent reviewer | Follow [the review contract](10-pr-review-agent.md); inspect intent, diff, proof, and risks independently; post one complete verdict. | Edit, commit, push, merge, or silently repair the implementation. |
-| UI verification agent | For UI changes, drive the changed flow with synthetic fixtures and record the required evidence described in [the charter](05-verification-charter.md). | Use real child data, credentials, or personal information. |
+| Independent reviewer (Luna) | Follow [the review contract](10-pr-review-agent.md); inspect intent, diff, proof, and risks independently. Use a separate Luna context for isolated evidence review. | Edit, commit, push, merge, or silently repair the implementation. |
+| [Product tester (Luna)](../.opencode/agents/product-tester.md) | Independently try the user journey and perform [UI verification](05-verification-charter.md#product-acceptance). | Edit code, use real child data or act as the code reviewer. |
 
 Use the planner when an issue is being taken into implementation, not for routine code
 edits whose scope and acceptance criteria are already explicit. The reviewer remains
@@ -45,6 +87,8 @@ or in the [run ledger](#progress-ledger), using links instead of transcripts:
 ```text
 Issue / PR / base / head: #123 / <PR> / <base OID> / <head OID>
 Scope and authority: <criteria link> / DEC-I123-review-feedback
+Intent: <brief or request> / <example> / <decision and rejected alternative>
+State: <implemented vs outstanding> / <journey and model evidence or gaps>
 Proof: <run and attempt> / <package location> / <named tests and artifacts>
 Findings: <prior review URL> / <failure class and sibling cases> / <open gaps>
 Rounds: <blocking report links since last human restart> / <pause or restart link>
@@ -166,6 +210,10 @@ expands scope or requires a human-owned decision, stop and ask the primary for d
    checks honestly. Run independent checks concurrently on the same immutable
    revision when ports, data, caches and outputs are isolated and resources
    suffice. Serialize conflicting or timing-sensitive checks. Retain each result.
+   Before PR handoff, launch `product-tester` in a fresh context for user-visible
+   app behavior and collect [product and model evidence](05-verification-charter.md#product-acceptance)
+   as applicable. Route defects to repair, then repeat affected scenarios on the new
+   revision. Report unavailable verification as blocked; don't substitute a self-review.
 2. **Prepare the PR.** The primary follows
    [the writing guide below](#write-the-pull-request-description). Keep unrelated changes out.
 3. **Review independently after CI.** Start the reviewer once the required CI checks
@@ -192,7 +240,8 @@ checkpoint with the live PR before acting on a report, notification or resume.
    rounds already counted across pushes, rebases, session changes and PR
    replacements. If history is unclear, stop and reconcile before acting.
 2. **Pause on the second blocking report.** Record both reports, remaining
-   risks, proposed fix and decision needed on the issue or ledger. Stop automatic
+   risks, proposed fix and decision needed on the issue or ledger. Identify what
+   design, implementation, testing or evidence gap let the finding recur. Stop automatic
    repairs, pushes and review requests for this issue. Leave it open and blocked.
    Only explicit maintainer direction to continue starts a new two-round budget;
    link it and preserve the history. A clean report follows normal tier rules.
@@ -231,6 +280,13 @@ without a report, surface the failure and resume the missing review rather
 than reporting it as running. Link the posted verdict in the handoff.
 
 ### Feedback-loop measurement
+
+For the first ten applicable PRs after #177 lands, append one row per PR to #177
+at closure: PR, intent corrections (target ≤1), reports (mean ≤1.5), repeated
+failure classes (0), applicable journey and model evidence (100%), missed defects
+first reported by users, required reviews completed (100%), reviewer model and
+measured cost versus comparable Sol runs. Use `N/A` for inapplicable evidence and
+`unknown` for missing data. Compare after ten; never cap findings to hit targets.
 
 For the first ten PRs opened after #123 lands, record one row per PR in the
 [tracking ledger](https://github.com/nonvisual/knowdom/issues/123#issuecomment-7747003737)

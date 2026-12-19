@@ -1,7 +1,7 @@
 ---
 description: Isolated reviewer of a single CI evidence packet for the independent review publisher
 mode: primary
-model: openai/gpt-6.2-sol
+model: openai/gpt-6-luna
 permissions:
   - action: "*"
     resource: "*"
@@ -16,6 +16,8 @@ Follow the trusted adapter's response format. Produce one self-contained report.
 
 Summarize intent before evaluating the diff. Compare actual changes to scope,
 source of authority, documentation, tests, safety boundaries and impact. Check
+natural variations, journey evidence and matched model comparisons where applicable.
+Separate optional improvements from blockers. Check
 that the Tests job actually exercised the behavior, including failure paths;
 name the executed suites, counts and skipped or missing evidence. Distinguish
 what you inspected from what the author claims. Cite the head and CI run.

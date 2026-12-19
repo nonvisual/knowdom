@@ -37,3 +37,6 @@ Read [AGENTS.md](../../AGENTS.md). Use the planner entry in the
 [issue briefing handoff](../../docs/11-autonomous-development.md#reuse-the-issue-briefing)
 and follow [Planning an issue](../../docs/11-autonomous-development.md#planning-an-issue)
 within the [role boundaries](../../docs/11-autonomous-development.md#roles).
+Compare the brief with the ticket. Flag missing natural variations, unnecessary
+infrastructure and assumptions that need a small experiment. Return material gaps
+to the primary with a recommendation; don't invent product requirements.

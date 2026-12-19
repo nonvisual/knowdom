@@ -54,6 +54,10 @@ an active milestone grant, its frozen scope or its risk tier.
 ## Review procedure
 
 Complete the entire first pass even if one criterion already blocks approval.
+Compare the proposed journey and natural variations with actual
+[acceptance evidence](05-verification-charter.md#product-acceptance), including
+applicable model comparisons. Distinguish missing required proof or defects from
+optional simplifications and future ideas; keep the latter out of blocking findings.
 For each criterion check success, failure, recovery, sibling operations,
 privacy and authorization, and [boundary proof](05-verification-charter.md#boundary-regressions).
 Report all discoverable blockers together, grouped by failure class. For example:
