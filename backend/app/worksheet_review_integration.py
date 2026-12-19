@@ -293,6 +293,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             }, json=confirmation).status_code == 200
             assert client.get(f"{unrelated_path}/result", headers=owner).json() == {"status": "pending"}
             mixed_path, mixed_photo = upload(synthetic_photo((7, 42, 31)))
+            # Synthetic transcription: the reader classified the last row's blank as unclear.
             mixed = Transcription.model_validate_json("""{"rows":[
                  {"kind":"arithmetic","layout":"inline","printed_operator":":","blank_position":"result","operands":[13,3],
                  "answer":"4R1","mark":"incorrect"},
@@ -307,15 +308,23 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             extraction.process(family, mixed_photo, ModelProvider(ScriptedAdapter(
                 lambda: mixed.model_dump_json().encode(),
             )))
-            review = client.get(mixed_path, headers=owner).json()
+            with TestClient(create_app(auth_clock=lambda: now)) as reopened:
+                review = reopened.get(mixed_path, headers=owner).json()
             assert review["usable"] == [1, 2, 4] and review["conflicts"] == [1]
             assert review["draft"]["items"][3]["observed_answer"] == "17"
+            skipped = review["draft"]["items"][4]
+            assert (skipped["ordinal"], skipped["kind"], skipped["reason"]) == (5, "excluded", "unsupported_layout")
             assert review["arithmetic_checks"] == [{"ordinal": 4, "expected_answer": 16, "verdict": "incorrect"}]
             headers = {**owner, "Idempotency-Key": str(uuid4())}
             response = client.post(f"{mixed_path}/confirm", headers=headers,
-                                   json={**confirmation, "excluded": [2, 4]})
-            selected, = response.json()["confirmed_items"]
+                                   json={**confirmation, "excluded": [2]})
+            assert response.status_code == 200, response.text
+            mixed_receipt = response.json()
+            selected, missing_addend = mixed_receipt["confirmed_items"]
             assert selected["verdict"] == "correct" and selected["answer"] == "4R1"
+            assert missing_addend["ordinal"] == 4 and missing_addend["blank_position"] == "second_addend"
+            assert missing_addend["operands"] == [34, 50] and missing_addend["answer"] == "17"
+            assert missing_addend["verdict"] == "incorrect"
             assert client.post(f"{mixed_path}/confirm", headers=headers, json=confirmation).status_code == 409
             assert tablet.get(practice_path).json()["status"] == "completed"
             with TestClient(create_app(auth_clock=lambda: now)) as restarted:
@@ -335,13 +344,37 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert tablet.get(practice_path).json()["status"] == "completed"
             assert start()[0] == 201
             today = tablet.get(practice_path).json()["mission"]
-            assert {b["topic_id"]: len(b["exercise_ids"]) for b in today["blocks"]} == {"A4": 9, "A3": 3}
+            block_sizes = {b["topic_id"]: len(b["exercise_ids"]) for b in today["blocks"]}
+            assert block_sizes == {"A4": 6, "A2": 3, "A3": 3}, block_sizes
             root = f"{missions_path}/{today['mission_id']}"
+            retried_addend = None
             for index in range(12):
                 prompt = tablet.get(f"{root}/progress").json()["prompt"]
                 params = prompt["parameters"]
-                answer = answer_for(params["operation"], tuple(params["operands"]))
                 endpoint = f"{root}/exercises/{prompt['exercise_id']}/attempts"
+                if params.get("blank_position") == "second_addend":
+                    assert params["operation"] == "addition" and params["layout"] == "inline"
+                    first, total = params["operands"]
+                    assert (first, total) != (34, 50)
+                    answer = str(total - first)
+                    if retried_addend is None:
+                        wrong = str(total - first + 1)
+                        rejected = tablet.post(endpoint, headers={**GUARD, "Idempotency-Key": str(uuid4())},
+                                               json={"phase": 1, "answer": wrong})
+                        assert rejected.status_code == 201
+                        assert rejected.json()["verdict"] == "incorrect" and rejected.json()["reveal_answer"] is None
+                        retry = {**prompt, "phase": 2}
+                        with TestClient(create_app(auth_clock=lambda: now), base_url=COOKIE_ORIGIN,
+                                        cookies=tablet.cookies) as reopened:
+                            assert reopened.get(f"{root}/progress").json()["prompt"] == retry
+                            assert reopened.get(mixed_path, headers=fresh_owner).json()["receipt"] == mixed_receipt
+                            accepted = reopened.post(endpoint, headers={**GUARD, "Idempotency-Key": str(uuid4())},
+                                                     json={"phase": 2, "answer": answer})
+                            assert accepted.status_code == 201 and accepted.json()["verdict"] == "correct"
+                        retried_addend = (index, wrong, answer, params)
+                        continue
+                else:
+                    answer = answer_for(params["operation"], tuple(params["operands"]))
                 if params["operation"] == "division":
                     rejected = tablet.post(endpoint, headers={**GUARD, "Idempotency-Key": str(uuid4())},
                                            json={"phase": 1, "answer": "8R"})
@@ -366,8 +399,15 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                 client.get(f"{page}/result", headers=fresh_owner).json()["source_receipt_id"]
                 for page in (mixed_path, unrelated_path)
             }
-            multi, prior = client.get(history, headers=fresh_owner).json()
+            with TestClient(create_app(auth_clock=lambda: now)) as reopened:
+                multi, prior = reopened.get(history, headers=fresh_owner).json()
             assert prior == session and multi["mission_id"] == today["mission_id"]
+            assert retried_addend is not None, "Confirmed missing addend must produce a frozen second-addend prompt"
+            index, wrong, key_answer, parameters = retried_addend
+            saved_addend = multi["exercises"][index]
+            assert saved_addend["parameters"] == parameters and saved_addend["outcome"] == "retry"
+            assert saved_addend["answers"] == [wrong, key_answer] and saved_addend["solution"] == key_answer
+            print("PASS: #175 skipped ambiguous row, confirmed missing addend, persisted retry and completed history")
             assert multi["exercises"][-1]["solution"] == answer
             assert multi["exercises"][-1]["answers"] == ["0R0", "0R0"]
             assert multi["active_ms"] is None
@@ -377,8 +417,8 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert pending["advice"]["target_date"] < pending["tomorrow"]
             days = client.get(calendar, headers=fresh_owner).json()
             assert sum(day["sessions"] for day in days) == 2 and days[-1]["active_ms"] is None
-            assert [a["review_rating"] for e in latest["exercises"] for a in e["attempts"]
-                    if a["review_rating"]] == ["good", "again"]
+            assert sorted(a["review_rating"] for e in latest["exercises"] for a in e["attempts"]
+                          if a["review_rating"]) == ["again", "good", "hard"]
             new_mission = today["mission_id"]
             assert progress_rows(engine, completed["id"]) == {"de": True, "en": True}
             assert progress_rows(engine, new_mission) == {"en": False}

@@ -152,3 +152,33 @@ Then open an unexpired persisted neighbour draft, confirm the included rows,
 resume a frozen neighbour retry after restarting the API, and reopen the saved
 result with both steps and the original submitted pair. Keep normal photo
 retention and draft expiry in effect.
+
+## Missing-addend stored format and rollout (#175)
+
+Worksheet drafts (`vision-extraction.v3`), confirmed arithmetic items and frozen
+exercise parameters all default to `blank_position: "result"` when the field is
+absent. For a result blank, `operands` holds the printed inputs in their original
+order: `[34, 16]` means `34 + 16 = □`. For `"second_addend"`, the two operands are
+the **first addend and printed total**, in that order: `[34, 50]` means
+`34 + □ = 50`. The written `17` is stored separately as the observation and then
+as the confirmed answer; exact arithmetic gives `50 − 34 = 16`.
+
+The parent worksheet response adds `arithmetic_checks`, an array of review
+checks for usable second-addend rows (empty when none apply). Each check carries
+the row's `ordinal`, integer `expected_answer`, and `verdict`. It is not part of
+the persisted draft or receipt and is not included in the kid's practice prompt.
+
+Apply the existing [same-version deployment and fix-forward runbook](decisions/DEC-I152-client-rollout.md)
+to #175. Pause upload, confirmation and practice writes and drain or stop the old
+worker. Keep the queue, database and secrets. Deploy and check the new API reader
+first, then deploy the matching client and worker before reopening traffic. The
+new readers accept older records, but immediate pre-#175 readers reject the extra
+`blank_position` field in new drafts, receipts and frozen parameters.
+
+If a new-format write occurred or cannot be ruled out, do not roll back binaries.
+Pause writes and worker processing and fix forward on the same database and
+queue, keeping both reader forms. Do not purge, downgrade or rewrite records to
+make older binaries usable. Before reopening traffic, verify an older result-blank
+receipt still opens, reopen an unexpired second-addend draft and a confirmed
+receipt, resume a frozen second-addend retry after an API restart, and reopen
+the completed result. Normal draft expiry and photo retention still apply.

@@ -169,12 +169,16 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await expect(page.getByText("This number is outside the task range.")).toBeVisible();
   await expect(page.getByText("Step size unclear: 3.400 · 3.500 · 3.600")).toBeVisible();
   await expect(page.getByText("The worksheet mark is unclear.")).toBeVisible();
-  await expect(page.getByText("34 + 16 = □", { exact: true })).toBeVisible();
+  const resultBlank = page.getByText("34 + 16 = □", { exact: true });
+  await expect(resultBlank).toBeVisible();
   const missingAddend = page.getByRole("listitem").filter({ hasText: "34 + □ = 50" });
   await expect(missingAddend).toContainText("Written answer: 17");
   await expect(missingAddend).toContainText("The answer is incorrect. Expected answer: 16");
   await expect(page.getByRole("checkbox", { name: "Exclude from practice" })).toHaveCount(3);
-  await page.screenshot({ path: testInfo.outputPath("worksheet-mixed-review.png"), fullPage: true });
+  await missingAddend.scrollIntoViewIfNeeded();
+  await expect(resultBlank).toBeInViewport({ ratio: 1 });
+  await expect(missingAddend).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("worksheet-mixed-review.png") });
 
   issues = ["missing_item", "unsupported_layout"];
   await page.reload();
