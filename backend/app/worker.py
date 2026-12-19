@@ -99,6 +99,7 @@ async def _run_worker(url: str) -> None:
     if readiness is not Readiness.READY:
         raise RuntimeError(f"Worker is not ready: {readiness.value}. Check Postgres and migrations.")
 
+    provider = synthetic_worker_provider()
     app = App(
         connector=PsycopgConnector(
             conninfo=url,
@@ -110,7 +111,6 @@ async def _run_worker(url: str) -> None:
     engine = make_engine(url, hide_parameters=True)
     extraction = PhotoExtraction(engine, _utc_clock)
     missions = FirstMission.local(url, _utc_clock)
-    provider = synthetic_worker_provider()
     queues = ["default"]
     if provider is not None:
         queues.append(EXTRACTION_QUEUE)

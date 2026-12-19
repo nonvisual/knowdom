@@ -5,6 +5,8 @@ from http.client import HTTPSConnection
 from urllib.parse import urlsplit
 
 from pydantic import SecretStr, ValidationError
+from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
+from pydantic_core import core_schema
 
 from app.services.llm.chat_completions import TIMEOUT_SECONDS, post_vision, vision_body
 from app.services.llm.provider import (
@@ -13,6 +15,7 @@ from app.services.llm.provider import (
     ProviderUnavailable,
     SanitizedPage,
     TransientProviderError,
+    UnsupportedFixture,
 )
 from app.services.llm.worksheet_rows import Transcription
 
@@ -26,6 +29,23 @@ _INSTRUCTIONS = (
     "or absent answers. Preserve the printed operator and the full comparison operands, including "
     "punctuation. Use excluded rows for unsupported visible tasks."
 )
+_MAX_TRANSCRIPTION_BYTES = 32 * 1024
+
+
+class _ChatCompletionsSchema(GenerateJsonSchema):
+    class ValidationsMapping(GenerateJsonSchema.ValidationsMapping):
+        numeric: dict[str, str] = {}
+        string: dict[str, str] = {}
+        array: dict[str, str] = {}
+
+    def tagged_union_schema(self, schema: core_schema.TaggedUnionSchema) -> JsonSchemaValue:
+        return {"anyOf": [self.generate_inner(choice) for choice in schema["choices"].values()]}
+
+    def literal_schema(self, schema: core_schema.LiteralSchema) -> JsonSchemaValue:
+        result = super().literal_schema(schema)
+        if "const" in result:
+            result["enum"] = [result.pop("const")]
+        return result
 
 
 class RemoteVisionAdapter:
@@ -64,16 +84,18 @@ class RemoteVisionAdapter:
     def extract(
         self, page: SanitizedPage, *, received_sha256: str, scope: ExtractionScope, repair: bool,
     ) -> bytes:
-        body = vision_body(
-            page, scope, model=self._model, repair=repair, instructions=_INSTRUCTIONS, schema=Transcription,
-            max_completion_tokens=self._completion_limit,
-        )
         try:
-            raw = post_vision(
-                HTTPSConnection(self._host, timeout=TIMEOUT_SECONDS), self._path, body, self._key,
-                provider="Remote", diagnose=True, max_content_bytes=32 * 1024,
-            )
-            return Transcription.model_validate_json(raw).draft(scope).model_dump_json().encode()
+            rows = self._transcribe(page, scope, _INSTRUCTIONS, repair=repair)
+            if rows.rows:
+                reread = self._transcribe(
+                    page, scope,
+                    "Independently account for the visible tasks, signs and marks in order. " + _INSTRUCTIONS,
+                    repair=repair,
+                )
+                rows = rows.reconcile(reread)
+            if not rows.rows:
+                raise UnsupportedFixture("No agreed tasks found on the uploaded page.")
+            return rows.draft(scope).model_dump_json().encode()
         except (MalformedExtraction, ProviderUnavailable, TransientProviderError) as error:
             logger.warning("%s", error)
             raise
@@ -82,4 +104,18 @@ class RemoteVisionAdapter:
                 include_input=False, include_context=False, include_url=False,
             )})
             logger.warning("Remote worksheet transcription failed validation: %s", ", ".join(codes))
-            return b""
+            raise MalformedExtraction("Invalid remote worksheet transcription.") from None
+
+    def _transcribe(
+        self, page: SanitizedPage, scope: ExtractionScope, instructions: str, *, repair: bool,
+    ) -> Transcription:
+        body = vision_body(
+            page, scope, model=self._model, repair=repair, instructions=instructions,
+            schema=Transcription, schema_generator=_ChatCompletionsSchema,
+            max_completion_tokens=self._completion_limit,
+        )
+        raw = post_vision(
+            HTTPSConnection(self._host, timeout=TIMEOUT_SECONDS), self._path, body, self._key,
+            provider="Remote", diagnose=True, max_content_bytes=_MAX_TRANSCRIPTION_BYTES,
+        )
+        return Transcription.model_validate_json(raw)

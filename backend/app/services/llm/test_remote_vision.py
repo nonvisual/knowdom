@@ -88,7 +88,7 @@ def test_f027_worker_switches_provider_and_model_by_configuration(
 
     settings["KNOWDOM_OLLAMA_MODEL"] = "qwen3-vl:8b-instruct"
     configured_model_provider("local", settings)
-    assert transport.call_count == 2
+    assert transport.call_count == 4
 
 
 def test_f027_remote_token_exhaustion_is_bounded_and_redacted(

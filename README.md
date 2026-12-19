@@ -63,12 +63,19 @@ uv run --locked --env-file .env.vision.local knowdom worker
 - `remote`: set `KNOWDOM_REMOTE_VISION_ENDPOINT` to the full HTTPS URL ending
   in `/chat/completions`, `KNOWDOM_REMOTE_VISION_MODEL` to the model ID, and
   `KNOWDOM_REMOTE_VISION_SECRET_REF` to the **name** of the variable holding
-  your API key. `KNOWDOM_REMOTE_VISION_MAX_COMPLETION_TOKENS` defaults to 4096.
+  your API key. `KNOWDOM_REMOTE_VISION_MAX_COMPLETION_TOKENS` defaults to 4096
+  per request. The model must accept inline images and strict JSON Schema
+  responses with nested `anyOf`. The worker rereads the image for corroboration,
+  so a successful extraction normally makes two requests, with at most six
+  across all attempts for an upload.
 
-See [`.env.example`](.env.example). The operator verifies EU processing,
-retention and failover before sending worksheets. To roll back, select `local`
-and restart. The [synthetic smoke command](docs/21-hosted-vision-smoke.md)
-has separate settings and never handles uploads.
+See [`.env.example`](.env.example). Keep deployments on `local` until the
+maintainer approves the hosted endpoint and project for EU processing,
+retention, failover and spend. The operator controls the switch and credentials
+through deployment settings and records the approval there. To roll back,
+select `local`, restart the worker and remove the remote credential from its
+environment. The [synthetic smoke command](docs/21-hosted-vision-smoke.md) has
+separate settings and never handles uploads.
 
 For synthetic extraction, start the worker with
 `KNOWDOM_VISION_PROVIDER=fake uv run --locked knowdom worker`. It uses the

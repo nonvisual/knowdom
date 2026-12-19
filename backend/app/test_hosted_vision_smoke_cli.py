@@ -385,13 +385,12 @@ def test_f027_smoke_malformed_or_refused_response_spends_once_and_is_redacted(
     transport.assert_called_once()
 
 
-@pytest.mark.parametrize("operation", ["getresponse", "close"])
 def test_f027_smoke_transport_failures_spend_once_without_leaking_details(
     reviewed: None, transport: MagicMock, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture,
-    operation: str,
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    getattr(transport.return_value, operation).side_effect = TimeoutError(f"{_KEY} {_PRIVATE}")
+    transport.return_value.getresponse.side_effect = TimeoutError(f"{_KEY} {_PRIVATE}")
+    transport.return_value.close.side_effect = OSError(f"{_KEY} {_PRIVATE}")
     assert main() == 1
     transport.assert_called_once_with("first.example", timeout=15)
     transport.return_value.close.assert_called_once()

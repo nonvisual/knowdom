@@ -1,9 +1,11 @@
 import json
 from base64 import b64encode
+from contextlib import suppress
 from http.client import HTTPException, HTTPSConnection
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
+from pydantic.json_schema import GenerateJsonSchema
 
 from app.services.llm.provider import (
     MAX_RESPONSE_BYTES,
@@ -59,6 +61,7 @@ def vision_body(
     model: str, repair: bool, service_tier: Literal["default"] | None = None,
     instructions: str = ADDITION_INSTRUCTIONS,
     schema: type[BaseModel] = VisionExtraction,
+    schema_generator: type[GenerateJsonSchema] = GenerateJsonSchema,
     max_completion_tokens: int = VISION_MAX_COMPLETION_TOKENS,
 ) -> bytes:
     if page.media_type not in _MEDIA_TYPES or not 0 < len(page.content) <= _MAX_IMAGE_BYTES:
@@ -81,7 +84,11 @@ def vision_body(
         **({"service_tier": service_tier} if service_tier is not None else {}),
         "response_format": {
             "type": "json_schema",
-            "json_schema": {"name": "vision_extraction_v1", "strict": True, "schema": schema.model_json_schema()},
+            "json_schema": {
+                "name": "vision_extraction_v1",
+                "strict": True,
+                "schema": schema.model_json_schema(schema_generator=schema_generator),
+            },
         },
         "messages": [
             {"role": "system", "content": instructions},
@@ -126,7 +133,8 @@ def post_vision(
     except (OSError, HTTPException):
         pass
     finally:
-        connection.close()
+        with suppress(OSError, HTTPException):
+            connection.close()
     raise TransientProviderError(f"{provider} vision transport failed.")
 
 
