@@ -11,6 +11,7 @@ from app.services.llm.ollama import OllamaVisionAdapter
 from app.services.llm.test_worksheet_rows import THOUSANDS, transcription
 from app.services.test_practice_plan import SUM
 from app.worksheet_corpus import PageLabels, _score, main
+from app.worksheet_corpus_compare import main as compare_reports
 
 
 def test_f002_corpus_distinguishes_wrong_usable_and_unsafe_ambiguous_rows() -> None:
@@ -99,5 +100,13 @@ def test_f002_corpus_cli_never_prints_private_paths_or_model_text(
         report = json.loads(target.read_text())["pages"][photo.name]
         assert S_IMODE(target.stat().st_mode) == 0o600
         assert report["error"] == ("MalformedExtraction" if case == "model_output" else None)
+        # Exercise the report file produced by the real evaluator, with synthetic inference.
+        monkeypatch.setattr(sys, "argv", ["worksheet_corpus_compare", "--baseline", str(target), "--candidate", str(target)])
+        compare_reports()
+        compared = capsys.readouterr()
+        assert not compared.err and identifier not in compared.out
+        summary = json.loads(compared.out)
+        assert summary["regressions"] == {}
+        assert summary["metrics"]["failed_pages"]["baseline"] == int(case == "model_output")
     elif case == "report_exists":
         assert target.read_text() == "preserve this report"

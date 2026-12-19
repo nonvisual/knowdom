@@ -1,7 +1,7 @@
 ---
 description: Read-only, evidence-led pull request reviewer; posts one structured review comment
 mode: subagent
-model: openai/gpt-6.2-sol
+model: openai/gpt-6-luna
 steps: 24
 permissions:
   - action: "*"

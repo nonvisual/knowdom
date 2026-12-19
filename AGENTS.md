@@ -6,6 +6,8 @@ You are an AI coding agent working in this repo. Read this file first, every ses
 
 | Task | Read first |
 | --- | --- |
+| What's next? / pick up work / update issue progress | [Backlog and statuses](docs/11-autonomous-development.md#backlog-and-statuses) |
+| Discuss a feature or investigate a regression | [Product discovery, delivery and repair](docs/11-autonomous-development.md#product-discovery-delivery-and-repair) |
 | Plan an issue | [Planning an issue](docs/11-autonomous-development.md#planning-an-issue) · [Issue briefing](docs/11-autonomous-development.md#reuse-the-issue-briefing) |
 | Implement approved scope | [Implementing an issue](docs/11-autonomous-development.md#implementing-an-issue) · [Boundary regressions](docs/05-verification-charter.md#boundary-regressions) |
 | Verify changes | [Required local checks](#required-checks-before-you-say-done) · [PR evidence checklist](docs/05-verification-charter.md#pr-evidence-checklist-artifact-review) |
@@ -15,6 +17,12 @@ You are an AI coding agent working in this repo. Read this file first, every ses
 Use the [feature map](docs/02-feature-map.md) for shared F-IDs and the
 [repository index](docs/repository-index.md) to find relevant design, decisions,
 code and tests. For frontend work, follow [frontend/AGENTS.md](frontend/AGENTS.md).
+
+Start with the user's journey. Challenge missing natural variations and needless
+complexity before coding. When different answers would materially change the outcome,
+ask 1–3 concrete questions with a recommendation. Stop once the outcome is clear;
+resolve routine details independently. For user-facing changes, arrange independent
+[product acceptance](docs/05-verification-charter.md#product-acceptance) before handoff.
 
 ## Prime directive
 

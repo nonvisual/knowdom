@@ -272,6 +272,23 @@ directory for each run. After choosing a prompt on `tune`, use `--split holdout`
 prompt and the baseline. See the [five-photo evaluation](docs/worksheet-eval-155.md)
 for the model, prompt versions, and results behind the selected local prompt.
 
+Compare saved reports locally without rerunning inference:
+
+```sh
+uv run --locked python -m app.worksheet_corpus_compare \
+  --baseline "$HOME/Documents/worksheet-eval-v1/run-01/holdout-baseline.json" \
+  --candidate "$HOME/Documents/worksheet-eval-v1/run-01/holdout-anchored.json"
+```
+
+Use the same labels, split, images, Ollama version, and model tag and digest.
+Prompt hashes can differ. The command checks these inputs and the report counters,
+then prints only aggregate metrics and summed page latency with signed
+candidate-minus-baseline deltas. A worse quality, safety, or extraction outcome
+on any paired page is counted by metric, even when the totals improve. Latency is
+informational, not a gate. Exit status: `0` no flagged regression, `1` regression
+(summary still printed), `2` invalid arguments or incomparable reports. Keep raw
+reports private and review the summary before sharing it.
+
 Labels are a JSON object with `version: 1` and `pages` keyed by filenames.
 For example:
 

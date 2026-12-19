@@ -227,6 +227,8 @@ Reviewing a PR means reviewing evidence, not prose:
 - [ ] Independent Tests job logs show the expected suites executed; review explains
       any missing or skipped coverage.
 - [ ] Applicable boundary fixtures and sibling failure paths map to executed regressions.
+- [ ] Applicable [product acceptance](#product-acceptance) and comparative model evidence
+      match this revision; unresolved failures and verification gaps block shipping.
 - [ ] `knowdom check` duration < 40s, green
 - [ ] UI: PR description shows screenshots of the changed feature and links the
       independent Playwright recording, with flow ID, tested SHA, and outcome
@@ -242,6 +244,31 @@ For the full issue-to-PR workflow, role boundaries, and auto-merge prerequisites
 requires an enforceable required reviewer status check and protected-branch/merge-queue
 configuration; a posted review comment alone is not sufficient. Until those controls are
 configured and verified, eligibility is policy intent, not an active automation.
+
+### Product acceptance
+
+For a user-visible change, the primary supplies the independent product tester with
+the outcome brief, revision, running isolated app, ordinary entry point and synthetic
+data. Withhold implementation notes and click instructions for the first attempt.
+Then provide the applicable scripted flow for [recording](#independent-ui-recording).
+Test the relevant portion and adjacent result, for example parent login → upload →
+review → confirm → child login → choose mission → practice → feedback and results.
+Check discoverability, empty/loading states, error recovery, resume, language and
+tablet layout where relevant. Report each scenario as passed, failed or blocked;
+include expected vs observed results, reproducible steps and sanitized evidence.
+Separate real app/provider observations, fixtures, mocks and untested behavior.
+
+Changes affecting model behavior also require a baseline and candidate comparison
+on the same representative inputs, scoring method, settings and model except for
+the variable under test. Record revisions, dataset version and split, model and
+prompt versions; keep tuning separate from holdout. Use the [worksheet evaluation](worksheet-eval-155.md)
+for extraction. Report applicable recall, precision, invented or unsupported rows,
+answer accuracy, valid generated exercises, usable practice journeys, latency and
+measured cost. Mark unavailable metrics unknown; do not infer end-to-end success
+from row counts. Investigate losses even when aggregate results improve. Material
+regressions require an explicit maintainer decision before shipping. Keep private
+inputs and raw reports local; publish aggregate evidence only. Use synthetic
+comparisons in CI; live paid inference needs separate authorization.
 
 ### Independent UI recording
 
