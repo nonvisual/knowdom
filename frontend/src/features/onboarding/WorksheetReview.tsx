@@ -1,5 +1,5 @@
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, formatMathNumber, neighbourLabel, signs } from "../../shared/mathNotation";
+import { formatComparison, formatMathNumber, formatSecondAddend, neighbourLabel, signs } from "../../shared/mathNotation";
 import { PracticeResult } from "./PracticeResult";
 import { useWorksheetReview } from "./useWorksheetReview";
 import { WorksheetProgress } from "./WorksheetProgress";
@@ -29,7 +29,8 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
         .map((value) => value === null ? "?" : formatMathNumber(value));
       return `${neighbourLabel(locale, item.step)}: ${observed.join(" · ")}`;
     }
-    return `${item.operands.join(` ${signs[item.operation]} `)} = ${item.observed_answer ?? "?"}`;
+    if (item.blank_position === "second_addend") return formatSecondAddend(item.operands);
+    return `${item.operands.join(` ${signs[item.operation]} `)} = ${item.observed_answer ?? "□"}`;
   }
   const marks = {
     correct: t(locale, "review.mark.correct"),
@@ -37,6 +38,16 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
     uncertain: t(locale, "review.mark.uncertain"),
     unmarked: t(locale, "review.mark.unmarked"),
   };
+  const checks = new Map(document?.arithmetic_checks.map((check) => [check.ordinal, check]));
+  function arithmeticFeedback(item: typeof items[number]) {
+    if (item.kind !== undefined || item.blank_position !== "second_addend") return null;
+    const check = checks.get(item.ordinal);
+    return <>
+      {item.observed_answer !== null && <span>{t(locale, "review.written")} {item.observed_answer}</span>}
+      {check && <span>{check.verdict === "incorrect" ? t(locale, "review.mathIncorrect") : t(locale, "review.mathCorrect")}
+        {" "}{t(locale, "review.expected")} {formatMathNumber(check.expected_answer)}</span>}
+    </>;
+  }
   function coverageWarning() {
     const draft = document?.draft;
     if (!document || draft?.coverage !== "incomplete") return null;
@@ -76,6 +87,7 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
           <ol className="worksheet-rows">
             {items.map((item, index) => <li key={index}>
               <strong>{calculation(item)}</strong>
+              {arithmeticFeedback(item)}
               {item.kind === "compare_natural" && item.sign_status !== "visible"
                 && <span>{signStatus[item.sign_status]}</span>}
               {item.kind === "neighbouring_multiples" && <>

@@ -34,6 +34,14 @@ class ReviewedArithmetic:
     verdict: Verdict
 
 
+def second_addend(draft: ArithmeticDraft) -> Integer:
+    first, total = draft.operands
+    result = Add(Integer(total), Integer(-first))
+    if not isinstance(result, Integer):
+        raise ValueError("Expected an integer addend.")
+    return result
+
+
 class LegacyArithmeticV1:
     kind: Final = "arithmetic"
     version: Final = 1
@@ -62,7 +70,12 @@ class LegacyArithmeticV1:
             if Add(product, Integer(remainder)) != Integer(left):
                 raise ValueError("Division identity failed.")
             return VerifiedArithmetic(draft, f"{quotient}R{remainder}", constraints, rule.version)
-        if draft.operation == "multiplication":
+        result: object
+        if draft.blank_position == "second_addend":
+            if right > constraints.zahlraum:
+                raise ValueError("Printed total outside template bounds.")
+            result = second_addend(draft)
+        elif draft.operation == "multiplication":
             result = Mul(Integer(left), Integer(right))
         elif draft.operation == "subtraction":
             result = Add(Integer(left), Integer(-right))
@@ -75,7 +88,8 @@ class LegacyArithmeticV1:
     def review(self, draft: ArithmeticDraft, observed: str) -> ReviewedArithmetic | None:
         rule = self.answer_rule(draft.operation)
         answer = rule.normalize_submission(observed)
-        expected = answer_for(draft.operation, draft.operands)
+        expected = (str(second_addend(draft)) if draft.blank_position == "second_addend"
+                    else answer_for(draft.operation, draft.operands))
         if draft.operation != "division" and not 0 <= int(expected) <= 100000 and draft.topic_id != "A4":
             return None
         return ReviewedArithmetic(answer, rule.grade_canonical(answer, expected))

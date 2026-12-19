@@ -81,7 +81,7 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   const documentId = randomUUID();
   const parentPath = `/api/v1/documents/${documentId}`;
   let issues = ["missing_item", "unsupported_layout"];
-  let usable = [1, 3];
+  let usable = [1, 3, 9];
   const rows = [
     { ordinal: 1, kind: "compare_natural", left: 8764, right: 8647,
       observed_sign: "<", sign_status: "visible", topic_id: "A9", observed_mark: "correct" },
@@ -96,6 +96,10 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
       observed_right: null, topic_id: null, observed_mark: "unmarked" },
     { ordinal: 7, kind: "neighbouring_multiples", target: 3500, step: null, observed_left: 3400,
       observed_right: 3600, topic_id: null, observed_mark: "unmarked" },
+    { ordinal: 8, operation: "addition", blank_position: "result", operands: [34, 16], observed_answer: null,
+      observed_mark: "unmarked", topic_id: "A2", legibility: "uncertain" },
+    { ordinal: 9, operation: "addition", blank_position: "second_addend", operands: [34, 50], observed_answer: "17",
+      observed_mark: "unmarked", topic_id: "A2", legibility: "clear" },
   ];
   await page.route("**/api/v1/kids/*/documents", (route) => route.fulfill({
     status: 202, json: { document_id: documentId, photo_id: randomUUID(), status: "extraction_queued" },
@@ -108,6 +112,7 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
       issues, items: rows,
     },
     coverage_allows_confirmation: true, usable, conflicts: usable.includes(1) ? [1] : [],
+    arithmetic_checks: usable.includes(9) ? [{ ordinal: 9, expected_answer: 16, verdict: "incorrect" }] : [],
   } }));
   await page.route(`**${parentPath}/confirm`, (route) => {
     expect(route.request().postDataJSON()).toEqual({ draft_revision: 1, excluded: [3] });
@@ -117,6 +122,9 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
         draft: { kind: "compare_natural", version: 1, profile: "DE-BB-grade4.v1", topic_id: "A9",
           left: 8764, right: 8647 },
         answer: "<", observed_mark: "correct",
+      }, {
+        operation: "addition", blank_position: "second_addend", operands: [34, 50],
+        answer: "17", observed_mark: "unmarked",
       }],
     } });
   });
@@ -140,7 +148,7 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await expect(page.getByRole("alert")).toContainText("Some work may be missing.");
   await expect(confirm).toHaveCount(0);
 
-  usable = [1, 3];
+  usable = [1, 3, 9];
   issues = ["uncertain_mark"];
   await page.reload();
   await page.getByRole("button", { name: "Worksheets" }).click();
@@ -161,7 +169,11 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await expect(page.getByText("This number is outside the task range.")).toBeVisible();
   await expect(page.getByText("Step size unclear: 3.400 · 3.500 · 3.600")).toBeVisible();
   await expect(page.getByText("The worksheet mark is unclear.")).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Exclude from practice" })).toHaveCount(2);
+  await expect(page.getByText("34 + 16 = □", { exact: true })).toBeVisible();
+  const missingAddend = page.getByRole("listitem").filter({ hasText: "34 + □ = 50" });
+  await expect(missingAddend).toContainText("Written answer: 17");
+  await expect(missingAddend).toContainText("The answer is incorrect. Expected answer: 16");
+  await expect(page.getByRole("checkbox", { name: "Exclude from practice" })).toHaveCount(3);
   await page.screenshot({ path: testInfo.outputPath("worksheet-mixed-review.png"), fullPage: true });
 
   issues = ["missing_item", "unsupported_layout"];

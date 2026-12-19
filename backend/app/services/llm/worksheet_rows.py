@@ -4,7 +4,7 @@ from typing import Annotated, Literal, NamedTuple, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from app.core.arithmetic import Operation, topic_for
+from app.core.arithmetic import BlankPosition, Operation, topic_for, valid_second_addend
 from app.services.llm.provider import ExtractionScope
 from app.services.llm.schemas import (
     Answer,
@@ -30,13 +30,31 @@ _OPERATIONS: dict[Operator, Operation] = {
     "÷": "division", ":": "division", "/": "division",
 }
 
+ARITHMETIC_INSTRUCTIONS = (
+    "Use arithmetic only when there is a clear printed +, minus, multiplication or division operator. "
+    "For an answer space after the equals sign or below a column, use blank_position result and copy the printed operands. "
+    "Example: printed 68 + 21 = □ with 88 written in the box: "
+    '{"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"result",'
+    '"operands":[68,21],"answer":"88","mark":"unmarked"}. '
+    "For inline addition with the answer space between + and =, use blank_position second_addend. "
+    "Copy the printed first addend and printed total, in that order. The handwritten number goes only in answer. "
+    "Example: printed 42 + □ = 70 with 29 written in the box: "
+    '{"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"second_addend",'
+    '"operands":[42,70],"answer":"29","mark":"unmarked"}. '
+    "An empty answer space has answer null. If the blank position or printed versus handwritten digits are unclear, "
+    'use {"kind":"excluded","reason":"unsupported_layout"} for that row. Never move a handwritten number into operands. '
+)
+
 
 class Row(ExtractionModel):
     kind: Literal["arithmetic"]
     layout: Literal["column", "inline"] = Field(
-        description="column: vertically stacked operands, often above a horizontal answer bar; inline: side by side",
+        description="inline: printed calculation on one line; column: the numbers of one calculation stacked vertically",
     )
     printed_operator: Operator
+    blank_position: BlankPosition = Field(
+        description="result: answer at the end; second_addend: inline addition with a printed total and a blank after +",
+    )
     operands: Annotated[tuple[Operand, ...], Field(min_length=2, max_length=3)]
     answer: Answer | None
     mark: Mark
@@ -124,6 +142,10 @@ class Transcription(ExtractionModel):
                 ))
                 continue
             operation = _OPERATIONS[row.printed_operator]
+            missing_addend = row.blank_position == "second_addend"
+            if missing_addend and not valid_second_addend(operation, row.layout, row.operands):
+                items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason="unsupported_layout"))
+                continue
             if (operation != "addition" and len(row.operands) != 2) or (
                 operation == "division" and not row.operands[1]
             ):
@@ -131,12 +153,13 @@ class Transcription(ExtractionModel):
                 continue
             unsupported = (operation == "subtraction" and row.operands[0] < row.operands[1]) or (
                 operation == "multiplication" and row.operands[0] * row.operands[1] > 100_000
-            ) or (operation == "addition" and sum(row.operands) > 100_000)
+            ) or (operation == "addition" and not missing_addend and sum(row.operands) > 100_000)
             items.append(ExtractedItem(
                 ordinal=ordinal, page=1, operation=operation, layout=row.layout,
                 operands=row.operands, observed_answer=row.answer, observed_mark=row.mark,
                 topic_id=None if unsupported else topic_for(operation, row.layout),
                 legibility="clear" if row.answer is not None else "uncertain",
+                blank_position=row.blank_position,
             ))
         return VisionExtraction(
             schema_version="vision-extraction.v3", curriculum_id=scope.curriculum_id,
@@ -160,7 +183,7 @@ def _evidence(row: ObservedRow) -> _Evidence:
     if isinstance(row, NeighbourRow):
         task = row.model_dump_json(include={"kind", "target", "step"})
         return _Evidence(task, (row.observed_left, row.observed_right), row.mark)
-    task = row.model_dump_json(include={"kind", "layout", "printed_operator", "operands"})
+    task = row.model_dump_json(include={"kind", "layout", "printed_operator", "operands", "blank_position"})
     return _Evidence(task, (row.answer,), row.mark)
 
 

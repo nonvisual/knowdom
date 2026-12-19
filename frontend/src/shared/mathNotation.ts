@@ -5,6 +5,10 @@ export function formatMathNumber(value: number): string {
 }
 export const signs = { addition: "+", subtraction: "−", multiplication: "·", division: ":" };
 
+export function formatSecondAddend([first, total]: readonly number[]): string {
+  return `${formatMathNumber(first)} + □ = ${formatMathNumber(total)}`;
+}
+
 export function formatComparison(left: number, right: number, sign = "□"): string {
   return `${formatMathNumber(left)} ${sign} ${formatMathNumber(right)}`;
 }

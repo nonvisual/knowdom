@@ -3,7 +3,14 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.core.arithmetic import Layout, Operation, normalized, topic_for
+from app.core.arithmetic import (
+    BlankPosition,
+    Layout,
+    Operation,
+    normalized,
+    topic_for,
+    valid_second_addend,
+)
 
 
 class ArithmeticDraft(BaseModel):
@@ -13,11 +20,14 @@ class ArithmeticDraft(BaseModel):
     operation: Operation
     operands: Annotated[tuple[Annotated[int, Field(ge=0, le=99999)], ...], Field(min_length=2, max_length=3)]
     topic_id: str = "A4"
+    blank_position: BlankPosition = Field(default="result", exclude_if=lambda value: value == "result")
 
     @model_validator(mode="after")
     def valid(self) -> Self:
         if self.topic_id != topic_for(self.operation, self.layout):
             raise ValueError("Topic does not match calculation.")
+        if self.blank_position == "second_addend" and not valid_second_addend(self.operation, self.layout, self.operands):
+            raise ValueError("Expected inline addition with a first addend and a total.")
         if self.operation != "addition" and len(self.operands) != 2:
             raise ValueError("Expected two operands.")
         if self.operation == "division" and not self.operands[1]:
@@ -29,7 +39,9 @@ class ArithmeticDraft(BaseModel):
         return normalized(self.operation, self.operands)
 
     @property
-    def identity(self) -> tuple[Operation, tuple[int, ...]]:
+    def identity(self) -> tuple[str, tuple[int, ...]]:
+        if self.blank_position == "second_addend":
+            return self.blank_position, self.operands
         return self.operation, self.normalized_operands
 
 
@@ -49,7 +61,11 @@ def variant(source: ArithmeticDraft, rng: Random, *, broaden: bool, expand: bool
         return rng.randint(lower, upper)
 
     operands: tuple[int, ...]
-    if operation == "division":
+    if source.blank_position == "second_addend":
+        first = nearby(left, 99998, 0)
+        missing = nearby(right - left, 99999 - first, 0)
+        operands = (first, first + missing)
+    elif operation == "division":
         divisor = nearby(right, 99, 2)
         quotient = nearby(left // right, min(999, 99999 // divisor - 1))
         remainder = rng.randrange(1, divisor) if left % right else 0
@@ -72,4 +88,5 @@ def variant(source: ArithmeticDraft, rng: Random, *, broaden: bool, expand: bool
         operands = tuple(values)
     return ArithmeticDraft(
         topic_id=source.topic_id, layout=source.layout, operation=operation, operands=operands,
+        blank_position=source.blank_position,
     )

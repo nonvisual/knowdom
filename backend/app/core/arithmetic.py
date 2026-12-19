@@ -2,7 +2,13 @@ from typing import Literal
 
 Operation = Literal["addition", "subtraction", "multiplication", "division"]
 Layout = Literal["inline", "column"]
+BlankPosition = Literal["result", "second_addend"]
 PracticeTopic = Literal["A2", "A3", "A4", "A5", "A6"]
+
+
+def valid_second_addend(operation: Operation, layout: Layout, operands: tuple[int, ...]) -> bool:
+    # In a second-addend task the visible numbers are the first addend and the total.
+    return operation == "addition" and layout == "inline" and len(operands) == 2 and operands[0] <= operands[1]
 
 
 def topic_for(operation: Operation, layout: Layout) -> PracticeTopic:

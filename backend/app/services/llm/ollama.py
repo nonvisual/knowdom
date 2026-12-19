@@ -20,17 +20,15 @@ from app.services.llm.provider import (
     UnsupportedFixture,
 )
 from app.services.llm.trace import parser_metrics
-from app.services.llm.worksheet_rows import Transcription
+from app.services.llm.worksheet_rows import ARITHMETIC_INSTRUCTIONS, Transcription
 
 DEFAULT_MODEL = "qwen3-vl:8b-instruct"
 _MAX_HTTP_BODY_BYTES = 64 * 1024
 PRACTICE_OPTIONS = {"temperature": 0, "num_predict": 2048, "num_ctx": 6144}
 PRACTICE_PORTS = {"teacher": "11435", "generator": "11436", "reviewer": "11437"}
 _VISIBLE_OPERATORS = (
-    "Use arithmetic only when a printed +, minus, multiplication or division operator joins the operands. "
-    "Example for 68 + 21 = 88: "
-    '{"kind":"arithmetic","layout":"inline","printed_operator":"+","operands":[68,21],"answer":"88","mark":"unmarked"}. '
-    "Use compare_natural for a task asking to insert <, = or > between two visible numerals. "
+    ARITHMETIC_INSTRUCTIONS
+    + "Use compare_natural for a task asking to insert <, = or > between two visible numerals. "
     "Copy the entire printed operands as strings, including any leading minus or plus, comma or decimal point. "
     "Never remove punctuation or turn a signed or decimal numeral into a whole numeral. "
     "For example, preserve -6 and 2,7 exactly: "
@@ -56,9 +54,10 @@ _BASE_INSTRUCTIONS = (
     "the visible part looks like a valid task. Do not copy or guess a clipped task. "
     "If you cannot tell whether the whole worksheet is visible, add missing_item. "
     "Read only the tasks visible in the image in reading order. "
-    "Use one row per task, not per line of a grid. Stop at the last task. Column means vertically stacked operands "
-    "in the image, including a plus sign to the left of the second operand and an answer bar below it. "
-    "Use inline only when the operands are on the same line. Copy the actual written answer even if wrong. "
+    "Use one row per task, not per line of a grid. Stop at the last task. "
+    "When the operator and equals sign appear on the same line, the task is inline, even in a column of tasks. "
+    "Use column only when the numbers of a single calculation are stacked vertically above an answer bar. "
+    "Copy the actual written answer even if wrong. "
     "For division write quotientRremainder (e.g. 4R1). Only an explicit handwritten correction "
     "cross or tick on or beside the answer line makes mark incorrect or correct. Check the right end of the line, "
     "not just the written number. With no cross or tick use unmarked, even "
@@ -83,7 +82,7 @@ _BALANCED_INSTRUCTIONS = (
 BASELINE_VISION_PROMPTS = (_BASE_INSTRUCTIONS, _VISIBLE_OPERATORS)
 ANCHORED_VISION_PROMPTS = (
     _BALANCED_INSTRUCTIONS
-    + " Before including an arithmetic row, confirm the operator and both operands are printed on that task. "
+    + " Before including an arithmetic row, confirm the operator, the blank position and the two or three printed numbers. "
     "Worksheet grid bars, handwriting and digits in a place-value table are not printed operators or operands. "
     "For a neighbour row, the printed target must be between two answer positions under the matching heading. "
     "Never use a number copied from handwritten scratch work or from either answer position as a printed target.",

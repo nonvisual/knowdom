@@ -14,6 +14,18 @@ export interface Schemas1 {
              */
             ok: true;
         };
+        /** ArithmeticCheck */
+        ArithmeticCheck: {
+            /** Ordinal */
+            ordinal: number;
+            /** Expected Answer */
+            expected_answer: number;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "correct" | "incorrect";
+        };
         /** ArithmeticDraft */
         ArithmeticDraft: {
             /**
@@ -33,6 +45,12 @@ export interface Schemas1 {
              * @default A4
              */
             topic_id: string;
+            /**
+             * Blank Position
+             * @default result
+             * @enum {string}
+             */
+            blank_position: "result" | "second_addend";
         };
         /** AuthErrorResponse */
         AuthErrorResponse: {
@@ -217,6 +235,12 @@ export interface Schemas1 {
              * @enum {string}
              */
             verdict: "correct" | "incorrect";
+            /**
+             * Blank Position
+             * @default result
+             * @enum {string}
+             */
+            blank_position: "result" | "second_addend";
         };
         /** ConfirmedNeighbour */
         ConfirmedNeighbour: {
@@ -439,33 +463,5 @@ export interface Schemas1 {
             kingdom_name: string;
             /** Consent */
             consent: components["schemas"]["ExportedConsent"][];
-        };
-        /** ExportedLedgerEntry */
-        ExportedLedgerEntry: {
-            /** Id */
-            id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /** Cause Type */
-            cause_type: string;
-            /**
-             * Cause Id
-             * Format: uuid
-             */
-            cause_id: string;
-            /** Reward Policy Version */
-            reward_policy_version: number;
-            /** Amount */
-            amount: number;
-            /**
-             * Committed At
-             * Format: date-time
-             */
-            committed_at: string;
-            /** Balance After */
-            balance_after: number;
         };
 }

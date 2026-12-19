@@ -5,14 +5,18 @@ import { expect, test } from "../../shared/browserProof";
 
 const balance = 1_234_567_890_123;
 
-async function practiceFixture(page: Page, amount: number | null, attemptStatus = 201) {
+async function practiceFixture(page: Page, amount: number | null, attemptStatus = 201, secondAddend = false) {
+  const topic = secondAddend ? "A2" : "A4";
   const mission = {
     mission_id: randomUUID(), source_receipt_id: randomUUID(), practice_date: "2026-12-15",
-    status: "started", sequence: 1, blocks: [{ topic_id: "A4", exercise_ids: Array.from({ length: 12 }, () => randomUUID()) }],
+    status: "started", sequence: 1,
+    blocks: [{ topic_id: topic, exercise_ids: Array.from({ length: 12 }, () => randomUUID()) }],
   };
   const prompt = {
     exercise_id: mission.blocks[0]!.exercise_ids[11], remaining: 1, phase: 1,
-    parameters: { layout: "column", operation: "addition", operands: [27, 38] },
+    parameters: secondAddend
+      ? { layout: "inline", operation: "addition", operands: [27, 43], blank_position: "second_addend" }
+      : { layout: "column", operation: "addition", operands: [27, 38] },
   };
   const started = { status: "started", prompt, reward: null };
   const completed = {
@@ -54,15 +58,44 @@ async function practiceFixture(page: Page, amount: number | null, attemptStatus 
     json: status === "completed" ? completed : started,
   }));
   await page.route("**/api/v1/kid/missions/*/exercises/*/attempts", (route) => {
-    expect(route.request().postDataJSON()).toMatchObject({ answer: "65", phase: 1 });
+    const phase = prompt.phase;
+    if (secondAddend && phase === 1) {
+      expect(route.request().postDataJSON()).toMatchObject({ answer: "17", phase });
+      prompt.phase = 2;
+      return route.fulfill({ status: 201, json: {
+        attempt_id: randomUUID(), exercise_id: prompt.exercise_id, ordinal: phase, verdict: "incorrect",
+        reveal_answer: null, progress: started,
+      } });
+    }
+    expect(route.request().postDataJSON()).toMatchObject({ answer: secondAddend ? "16" : "65", phase });
     status = "completed";
     return route.fulfill({ status: attemptStatus, json: {
-      attempt_id: randomUUID(), exercise_id: prompt.exercise_id, ordinal: 1, verdict: "correct",
+      attempt_id: randomUUID(), exercise_id: prompt.exercise_id, ordinal: phase, verdict: "correct",
       reveal_answer: null, progress: completed,
     } });
   });
   return { writes, treasuryReads: () => treasuryReads, reportStarted: () => { reportStarted = true; } };
 }
+
+test("missing-addend practice uses the same number input through retry @F-013", async ({ page }, testInfo) => {
+  await practiceFixture(page, 10, 201, true);
+  await page.goto("/kid?lang=en");
+  await page.getByRole("button", { name: "Fresh work" }).click();
+  const task = page.getByRole("img", { name: "27 + □ = 43" });
+  await expect(task).toBeFocused();
+  const answer = page.getByRole("textbox", { name: "Your answer" });
+  const check = page.getByRole("button", { name: "Check answer" });
+  await answer.fill("17");
+  await check.click();
+  await expect(page.getByRole("status")).toContainText("Not quite");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(task).toBeVisible();
+  await expect(page.getByText("What do you need to add to the first number to reach the total?")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("runner-missing-addend-retry.png"), fullPage: true });
+  await answer.fill("16");
+  await check.click();
+  await expect(page.getByRole("status")).toContainText("Correct!");
+});
 
 const proofs = [
   {

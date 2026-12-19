@@ -32,7 +32,7 @@ from app.test_api import bearer, login
 
 MISSIONS = "/api/v1/kid/missions"
 ZERO_DIVISOR = {
-    "kind": "arithmetic", "layout": "inline", "printed_operator": ":", "operands": [42, 0],
+    "kind": "arithmetic", "layout": "inline", "printed_operator": ":", "blank_position": "result", "operands": [42, 0],
     "answer": None, "mark": "unmarked",
 }
 

@@ -22,7 +22,7 @@ _BLANK = {
     "observed_sign": None, "sign_status": "blank", "mark": "unmarked",
 }
 _SUM = {
-    "kind": "arithmetic", "layout": "inline", "printed_operator": "+", "operands": [42, 36],
+    "kind": "arithmetic", "layout": "inline", "printed_operator": "+", "blank_position": "result", "operands": [42, 36],
     "answer": "78", "mark": "unmarked",
 }
 _GRID = {"kind": "excluded", "reason": "unsupported_layout"}

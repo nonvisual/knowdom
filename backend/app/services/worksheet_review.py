@@ -4,10 +4,10 @@ from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sqlalchemy import Connection
 
-from app.core.arithmetic import Layout, Operation, topic_for
+from app.core.arithmetic import BlankPosition, Layout, Operation, topic_for
 from app.core.comparison import Relation
 from app.core.neighbours import pair_answer
 from app.core.numeric_grading import grade_neighbours, grade_relation
@@ -61,11 +61,13 @@ class ConfirmedItem(BaseModel):
     answer: str
     observed_mark: Mark
     verdict: Literal["correct", "incorrect"]
+    blank_position: BlankPosition = Field(default="result", exclude_if=lambda value: value == "result")
 
     @property
     def draft(self) -> ArithmeticDraft:
         return ArithmeticDraft(
             topic_id=self.topic_id, layout=self.layout, operation=self.operation, operands=self.operands,
+            blank_position=self.blank_position,
         )
 
 
@@ -216,14 +218,17 @@ def reviewed_item(item: ExtractedItem, *, allow_uncertain_mark: bool = False) ->
     if (item.topic_id != topic or item.observed_answer is None
             or (item.observed_mark == "uncertain" and not allow_uncertain_mark) or item.legibility != "clear"):
         return None
-    draft = ArithmeticDraft(topic_id=topic, layout=item.layout, operation=item.operation, operands=item.operands)
+    draft = ArithmeticDraft(
+        topic_id=topic, layout=item.layout, operation=item.operation, operands=item.operands,
+        blank_position=item.blank_position,
+    )
     review = LEGACY_ARITHMETIC.review(draft, item.observed_answer)
     if review is None:
         return None
     return ConfirmedItem(
         ordinal=item.ordinal, topic_id=topic, layout=item.layout, operation=item.operation,
         operands=item.operands, answer=review.observed_answer, observed_mark=item.observed_mark,
-        verdict=review.verdict,
+        verdict=review.verdict, blank_position=item.blank_position,
     )
 
 

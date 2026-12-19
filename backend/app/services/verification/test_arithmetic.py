@@ -5,10 +5,39 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.core.arithmetic import Operation, answer_for, topic_for
-from app.core.numeric_grading import grade_division
+from app.core.numeric_grading import INTEGER_ANSWER, grade_division
 from app.services.generation.arithmetic import ArithmeticDraft, variant
 from app.services.verification.arithmetic import verify
 from app.taxonomy.catalog import load_taxonomy
+
+
+def test_f020_second_addend_uses_the_existing_integer_rule() -> None:
+    draft = ArithmeticDraft(
+        layout="inline", operation="addition", operands=(27, 43), topic_id="A2", blank_position="second_addend",
+    )
+    exercise = verify(draft, load_taxonomy("DE-BB", "taxonomy/v0.1"))
+    assert exercise.answer == 16 and exercise.rule_version == INTEGER_ANSWER.version
+    assert INTEGER_ANSWER.grade_canonical("16", str(exercise.answer)) == "correct"
+    assert INTEGER_ANSWER.grade_canonical("17", str(exercise.answer)) == "incorrect"
+    legacy = ArithmeticDraft.model_validate(draft.model_dump(exclude={"blank_position"}))
+    assert legacy.blank_position == "result" and legacy.identity != draft.identity
+    assert verify(legacy, load_taxonomy("DE-BB", "taxonomy/v0.1")).answer == 70
+
+
+@given(st.integers(0, 99999), st.integers(0, 99999), st.booleans(), st.integers())
+def test_f020_second_addend_variants_have_exact_nonnegative_keys(
+    left: int, total: int, broaden: bool, seed: int,
+) -> None:
+    source = ArithmeticDraft(
+        layout="inline", operation="addition", operands=(min(left, total), max(left, total)),
+        topic_id="A2", blank_position="second_addend",
+    )
+    candidate = variant(source, Random(seed), broaden=broaden)
+    exercise = verify(candidate, load_taxonomy("DE-BB", "taxonomy/v0.1"))
+    first, printed_total = candidate.operands
+    assert candidate.blank_position == "second_addend"
+    assert isinstance(exercise.answer, int) and exercise.answer >= 0
+    assert first + exercise.answer == printed_total
 
 
 @pytest.mark.parametrize(("operation", "operands", "key", "rule", "mode"), [

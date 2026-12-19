@@ -469,6 +469,11 @@ export interface Schemas3 {
             usable: number[];
             /** Conflicts */
             conflicts: number[];
+            /**
+             * Arithmetic Checks
+             * @default []
+             */
+            arithmetic_checks: components["schemas"]["ArithmeticCheck"][];
             receipt: components["schemas"]["WorksheetReceipt"] | null;
             /**
              * Expires At

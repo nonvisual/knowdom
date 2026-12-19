@@ -12,8 +12,9 @@ from app.services.llm.provider import (
     ProviderUnavailable,
     SanitizedPage,
 )
+from app.services.llm.schemas import ExtractedItem
 
-_SCOPE = ExtractionScope("DE-BB", "taxonomy/v0.1", {"A4": "Column addition"})
+_SCOPE = ExtractionScope("DE-BB", "taxonomy/v0.1", {"A2": "Mental arithmetic", "A4": "Column addition"})
 _PAGE = SanitizedPage("image/png", b"nonfixture image")
 
 
@@ -57,10 +58,10 @@ def test_f027_worker_switches_provider_and_model_by_configuration(
 ) -> None:
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     rows = [
-        {"kind": "arithmetic", "layout": "column", "printed_operator": "+", "operands": [21, 33],
+        {"kind": "arithmetic", "layout": "column", "printed_operator": "+", "blank_position": "result", "operands": [21, 33],
          "answer": "54", "mark": "correct"},
-        {"kind": "arithmetic", "layout": "column", "printed_operator": "+", "operands": [24, 28],
-         "answer": "42", "mark": "incorrect"},
+        {"kind": "arithmetic", "layout": "inline", "printed_operator": "+", "blank_position": "second_addend",
+         "operands": [34, 50], "answer": "17", "mark": "unmarked"},
     ]
     response.read.return_value = json.dumps({
         "object": "chat.completion",
@@ -74,10 +75,16 @@ def test_f027_worker_switches_provider_and_model_by_configuration(
         result = provider.vision_extractor(_PAGE, received_sha256="nonfixture", scope=_SCOPE)
         assert result.schema_version == "vision-extraction.v3"
         assert len(result.items) == 2
+        missing_addend = result.items[1]
+        assert isinstance(missing_addend, ExtractedItem)
+        assert (missing_addend.blank_position, missing_addend.operands, missing_addend.observed_answer) == (
+            "second_addend", (34, 50), "17",
+        )
         body = json.loads(transport.return_value.request.call_args.args[2])
         assert body["model"] == model
         assert body["max_completion_tokens"] == limit
         assert body["store"] is False
+        assert "The handwritten number goes only in answer." in body["messages"][0]["content"]
         assert transport.call_args.args[0] == host
 
     check_request("eu.example", "vendor/first", 4096)

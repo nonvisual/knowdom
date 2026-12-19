@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { numericResult, operands, operation } from "./arithmetic";
+import { blankPosition, numericResult, operands, operation } from "./arithmetic";
 import { comparisonPrompt, relation } from "./comparison";
 import type { components, paths } from "./generated";
 import { neighbourPair, neighbourTask } from "./neighbours";
@@ -25,8 +25,15 @@ const prompt = z.object({
     neighbourTask,
     z.object({
       kind: z.undefined().optional(), layout: z.enum(["column", "inline"]), operation, operands,
-    }).refine((row) => row.operation === "addition" || (row.operands.length === 2
-      && (row.operation !== "division" || row.operands[1] !== 0))),
+      blank_position: blankPosition,
+    }).refine((row) => {
+      if (row.blank_position === "second_addend") {
+        return row.operation === "addition" && row.layout === "inline"
+          && row.operands.length === 2 && row.operands[0] <= row.operands[1];
+      }
+      return row.operation === "addition" || (row.operands.length === 2
+        && (row.operation !== "division" || row.operands[1] !== 0));
+    }),
   ]),
 });
 const progress = z.discriminatedUnion("status", [

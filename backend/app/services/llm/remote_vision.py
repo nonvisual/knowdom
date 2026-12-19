@@ -17,7 +17,7 @@ from app.services.llm.provider import (
     TransientProviderError,
     UnsupportedFixture,
 )
-from app.services.llm.worksheet_rows import Transcription
+from app.services.llm.worksheet_rows import ARITHMETIC_INSTRUCTIONS, Transcription
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,8 @@ _INSTRUCTIONS = (
     "when the page or a task is cut off or coverage is uncertain. Transcribe the written answer "
     "and only explicit grading marks; without a tick or cross use unmarked. Use null for unreadable "
     "or absent answers. Preserve the printed operator and the full comparison operands, including "
-    "punctuation. Use excluded rows for unsupported visible tasks."
+    "punctuation. Use excluded rows for unsupported visible tasks. "
+    + ARITHMETIC_INSTRUCTIONS
 )
 _MAX_TRANSCRIPTION_BYTES = 32 * 1024
 
