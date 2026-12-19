@@ -6,13 +6,6 @@ repository entry point is [AGENTS.md](../AGENTS.md).
 
 ## Operating principles
 
-For “what's next?” read the [family pilot tracker](https://github.com/nonvisual/knowdom/issues/178)
-and [agreed journey](decisions/DEC-I178-family-pilot.md). Reconcile live issues,
-open PRs and blockers first. Recommend one next outcome with evidence. For “pick up
-the next issue”, resume active work or select the first agreed, dependency-ready
-item; use discovery if none is clear. Link progress and the next blocker on the
-tracker. Priority alone grants no implementation or merge authority.
-
 - One issue and one reviewable PR at a time by default. Parallelize only after interfaces
   are stable and tasks are independently implementable and verifiable.
 - The implementer is not the sole judge of correctness. Prefer deterministic checks;
@@ -22,6 +15,32 @@ tracker. Priority alone grants no implementation or merge authority.
   CI results for the reviewed SHA, and required artifacts.
 - Stop for human input when acceptance criteria are materially ambiguous or a
   human-owned decision has not been explicitly made and recorded.
+
+## Backlog and statuses
+
+GitHub Issues is the queue. For “what's next?” read the [family pilot tracker](https://github.com/nonvisual/knowdom/issues/178),
+[current milestone](https://github.com/nonvisual/knowdom/milestone/7) and
+[agreed journey](decisions/DEC-I178-family-pilot.md). Reconcile live issues,
+open PRs and blockers first. Recommend one outcome with evidence. For “pick up
+the next issue”, resume unfinished delivery or select the first `status:ready`
+item in tracker order with satisfied dependencies. The tracker itself is not a
+delivery task. If none qualify, propose discovery. Labels and milestone membership
+grant no implementation or merge authority.
+
+The primary maintains exactly one `type:` (`feature`, `bug`, `engineering` or
+`experiment`) and one `status:` on every open issue. Replace only the label
+that changed; preserve risk labels. Link the PR, evidence and next action on the
+issue and summarize pilot progress on the tracker. Use GitHub closure reasons
+for completed or superseded work; link proof or the replacement. Recheck on reopen.
+
+| Status | When to set it |
+| --- | --- |
+| `status:backlog` | Future idea; a sentence about the desired outcome suffices. |
+| `status:discovery` | Prioritized, but needs a decision, reproduction or scope evidence. |
+| `status:ready` | Clear outcome, examples, proof plan and satisfied prerequisites. Keep the queue small. |
+| `status:active` | Work started or resumed, including repairs; also the current pilot tracker. |
+| `status:review` | PR submitted for checks and independent review. |
+| `status:blocked` | Cannot proceed. Record why, owner and exact unblock action. Restore the appropriate state when resolved. |
 
 ## Product discovery, delivery and repair
 

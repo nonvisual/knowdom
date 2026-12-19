@@ -6,6 +6,7 @@ You are an AI coding agent working in this repo. Read this file first, every ses
 
 | Task | Read first |
 | --- | --- |
+| What's next? / pick up work / update issue progress | [Backlog and statuses](docs/11-autonomous-development.md#backlog-and-statuses) |
 | Discuss a feature or investigate a regression | [Product discovery, delivery and repair](docs/11-autonomous-development.md#product-discovery-delivery-and-repair) |
 | Plan an issue | [Planning an issue](docs/11-autonomous-development.md#planning-an-issue) · [Issue briefing](docs/11-autonomous-development.md#reuse-the-issue-briefing) |
 | Implement approved scope | [Implementing an issue](docs/11-autonomous-development.md#implementing-an-issue) · [Boundary regressions](docs/05-verification-charter.md#boundary-regressions) |
