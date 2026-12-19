@@ -6,6 +6,13 @@ repository entry point is [AGENTS.md](../AGENTS.md).
 
 ## Operating principles
 
+For “what's next?” read the [family pilot tracker](https://github.com/nonvisual/knowdom/issues/178)
+and [agreed journey](decisions/DEC-I178-family-pilot.md). Reconcile live issues,
+open PRs and blockers first. Recommend one next outcome with evidence. For “pick up
+the next issue”, resume active work or select the first agreed, dependency-ready
+item; use discovery if none is clear. Link progress and the next blocker on the
+tracker. Priority alone grants no implementation or merge authority.
+
 - One issue and one reviewable PR at a time by default. Parallelize only after interfaces
   are stable and tasks are independently implementable and verifiable.
 - The implementer is not the sole judge of correctness. Prefer deterministic checks;
