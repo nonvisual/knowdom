@@ -31,6 +31,7 @@ from app.worksheet_corpus_dataset import (
 from app.worksheet_corpus_report import (
     CaseEvidence,
     Preset,
+    Run,
     read_run,
     render_comparison,
     require_compatible,
@@ -93,13 +94,8 @@ def test_f002_f027_scoring_defaults_have_separate_accuracy_and_severity_roles() 
     assert weighted((1, 1, 1, 1, 1), 1, 1, AccuracyConfig()) == Fraction(185, 2)
 
 
-@pytest.fixture(scope="module")
-def generated_cases() -> tuple[Case, ...]:
-    return synthetic_cases()
-
-
-def test_f002_f027_synthetic_recipes_are_repeatable(generated_cases: tuple[Case, ...]) -> None:
-    first, second = generated_cases, synthetic_cases()
+def test_f002_f027_synthetic_recipes_are_repeatable(generated_worksheet_cases: tuple[Case, ...]) -> None:
+    first, second = generated_worksheet_cases, synthetic_cases()
     assert len(first) == 18
     assert [case.identity for case in first] == [case.identity for case in second]
     assert len({case.identity.image_sha256 for case in first}) == 18
@@ -194,9 +190,9 @@ def _replay(
 
 
 def test_f002_f027_real_provider_reconciliation_and_review_replayed(
-    monkeypatch: pytest.MonkeyPatch, generated_cases: tuple[Case, ...],
+    monkeypatch: pytest.MonkeyPatch, generated_worksheet_cases: tuple[Case, ...],
 ) -> None:
-    first = generated_cases[0]
+    first = generated_worksheet_cases[0]
     calls = _replay(monkeypatch, (first,))
     case = evaluate_case(ModelProvider(_EvaluationAdapter(_prompt("adjacent-marks"))), first)
     assert calls == [("adjacent-marks", first.identity.id, False), ("adjacent-marks", first.identity.id, True)]
@@ -209,9 +205,9 @@ def test_f002_f027_real_provider_reconciliation_and_review_replayed(
 
 
 def test_f027_synthetic_corpus_does_not_substitute_a_proxy_or_changed_listener(
-    monkeypatch: pytest.MonkeyPatch, generated_cases: tuple[Case, ...],
+    monkeypatch: pytest.MonkeyPatch, generated_worksheet_cases: tuple[Case, ...],
 ) -> None:
-    first = generated_cases[0]
+    first = generated_worksheet_cases[0]
     calls = _replay(monkeypatch, (first,))
     adapter = _EvaluationAdapter(_prompt("production"))
     monkeypatch.setattr(ollama, "local_instances", lambda ports, timeout, allow_missing: (43,))
@@ -231,30 +227,42 @@ def test_f027_synthetic_corpus_does_not_substitute_a_proxy_or_changed_listener(
     assert not calls
 
 
+@pytest.fixture(scope="module")
+def saved_production_baseline(
+    tmp_path_factory: pytest.TempPathFactory, generated_worksheet_cases: tuple[Case, ...],
+) -> tuple[Path, Run, str]:
+    output = tmp_path_factory.mktemp("worksheet-baseline") / "baseline.json"
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        calls = _replay(monkeypatch, generated_worksheet_cases)
+        monkeypatch.setattr("sys.argv", ["knowdom", "worksheet-corpus", "--v2", "--output", str(output),
+                                       "--rationale", "first baseline"])
+        assert knowdom() == 0
+        assert len(calls) == 36 and all(name == "production" for name, _, _ in calls)
+    run, run_id = read_run(output)
+    return output, run, run_id
+
+
 def test_f002_f027_saved_journey_replays_pareto_tradeoff_and_incompatibilities(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], generated_cases: tuple[Case, ...],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    generated_worksheet_cases: tuple[Case, ...], saved_production_baseline: tuple[Path, Run, str],
 ) -> None:
-    cases = generated_cases
+    cases = generated_worksheet_cases
+    old, baseline, old_id = saved_production_baseline
     calls = _replay(monkeypatch, cases)
     output = tmp_path / "private"
-    old, better, tradeoff = (output / name for name in ("baseline.json", "better.json", "tradeoff.json"))
+    better, tradeoff = output / "better.json", output / "tradeoff.json"
     with pytest.raises(ValueError, match="saved production baseline"):
         evaluate_synthetic(better, "adjacent-marks", "hypothesis", None, None, ScoringConfig())
     assert not calls
-    monkeypatch.setattr("sys.argv", ["knowdom", "worksheet-corpus", "--v2", "--output", str(old),
-                                    "--rationale", "first baseline"])
-    assert knowdom() == 0
-    assert len(calls) == 36 and all(name == "production" for name, _, _ in calls)
     with pytest.raises(ValueError, match="cannot be overwritten"):
         evaluate_synthetic(old, "production", "overwrite", None, None, ScoringConfig())
     with pytest.raises(ValueError, match="differ in fixed"):
         evaluate_synthetic(better, "adjacent-marks", "hypothesis", old, None,
                            ScoringConfig(mistake=MistakeConfig(silent=4)))
-    assert len(calls) == 36
+    assert not calls
     evaluate_synthetic(better, "adjacent-marks", "hypothesis", old, None, ScoringConfig())
     evaluate_synthetic(tradeoff, "literal-final", "hypothesis", old, None, ScoringConfig())
-    assert len(calls) == 108
-    baseline, old_id = read_run(old)
+    assert len(calls) == 72
     assert baseline.prompt.texts == ollama.ANCHORED_VISION_PROMPTS
     assert baseline.provenance.runtime.pydantic_evals == "2.83.0"
     assert baseline.version == 3 and baseline.provenance.corpus == CORPUS_VERSION == "worksheet-review/v2"
@@ -285,27 +293,21 @@ def test_f002_f027_saved_journey_replays_pareto_tradeoff_and_incompatibilities(
         assert all(piece in text for piece in ('"answer":"6"', '"answer":"8"', "Critical (3 points)", "18 pages / 277"))
         assert S_IMODE(report.stat().st_mode) == S_IMODE(candidate.stat().st_mode) == 0o600
         assert '"answer":"6"' not in capsys.readouterr().out
-    assert len(calls) == 108
+    assert len(calls) == 72
     new, new_id = read_run(better)
     assert new.baseline == old_id
     wrong_hash = "0" * 64
     with pytest.raises(ValueError, match="does not point"):
         render_comparison(baseline, wrong_hash, new, new_id)
 
-    replacement = output / "replacement.json"
-    evaluate_synthetic(replacement, "production", "new baseline", None, old, ScoringConfig())
-    assert read_run(replacement)[0].predecessor == old_id
-
-
 def test_f002_f027_unresolved_pairing_never_yields_a_ranking(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generated_cases: tuple[Case, ...],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    generated_worksheet_cases: tuple[Case, ...], saved_production_baseline: tuple[Path, Run, str],
 ) -> None:
-    _replay(monkeypatch, generated_cases, unresolved=True)
-    output = tmp_path / "private"
-    old, candidate = output / "baseline.json", output / "unresolved.json"
-    evaluate_synthetic(old, "production", "first baseline", None, None, ScoringConfig())
+    _replay(monkeypatch, generated_worksheet_cases, unresolved=True)
+    old, baseline, baseline_id = saved_production_baseline
+    candidate = tmp_path / "private" / "unresolved.json"
     evaluate_synthetic(candidate, "adjacent-marks", "hypothesis", old, None, ScoringConfig())
-    baseline, baseline_id = read_run(old)
     new, new_id = read_run(candidate)
     report = render_comparison(baseline, baseline_id, new, new_id)
     assert "Insufficient evidence: resolve disputed row pairing before ranking." in report
@@ -314,12 +316,12 @@ def test_f002_f027_unresolved_pairing_never_yields_a_ranking(
 
 
 def test_f002_f027_refuses_partial_and_failed_saved_runs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generated_cases: tuple[Case, ...],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generated_worksheet_cases: tuple[Case, ...],
 ) -> None:
     output = tmp_path / "private"
     failed = output / "failed.json"
     candidate = output / "candidate.json"
-    calls = _replay(monkeypatch, generated_cases, {"synthetic-17"})
+    calls = _replay(monkeypatch, generated_worksheet_cases, {"synthetic-17"})
     with pytest.raises(ValueError, match="Run is incomplete"):
         evaluate_synthetic(failed, "production", "unavailable provider", None, None, ScoringConfig())
     failed_run, failed_id = read_run(failed)
@@ -352,10 +354,11 @@ def test_f002_f027_refuses_partial_and_failed_saved_runs(
     unavailable = CaseEvidence.model_validate_json(json.dumps(pages[16]))
     assert unavailable.actual == ()
     retry = output / "baseline-retry.json"
-    calls = _replay(monkeypatch, generated_cases)
+    calls = _replay(monkeypatch, generated_worksheet_cases)
     complete = evaluate_synthetic(retry, "production", "rerun after provider recovered", None, failed, ScoringConfig())
     assert len(calls) == 36
     assert complete.predecessor == failed_id and digest(failed.read_bytes()) == failed_id
+    assert read_run(retry)[0].predecessor == failed_id
 
 
 def test_f027_diagnostic_archive_cannot_supply_official_baseline(tmp_path: Path) -> None:

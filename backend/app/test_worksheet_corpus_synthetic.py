@@ -2,7 +2,7 @@ from itertools import combinations
 
 from PIL import Image, ImageColor, ImageDraw
 
-from app.worksheet_corpus_dataset import CORPUS_VERSION, synthetic_cases
+from app.worksheet_corpus_dataset import CORPUS_VERSION, Case
 from app.worksheet_corpus_synthetic import (
     PAGE_SIZE,
     PEN,
@@ -15,9 +15,11 @@ from app.worksheet_corpus_synthetic import (
 )
 
 
-def test_f002_expanded_corpus_mixes_exercises_in_nonoverlapping_print_order() -> None:
+def test_f002_expanded_corpus_mixes_exercises_in_nonoverlapping_print_order(
+    generated_worksheet_cases: tuple[Case, ...],
+) -> None:
     assert CORPUS_VERSION == "worksheet-review/v2"
-    cases = synthetic_cases()
+    cases = generated_worksheet_cases
     assert len(SHEETS) == len(cases) == 18
     assert len({sheet.title for sheet in SHEETS}) == 18
     assert len({tuple((block.mode, block.columns) for block in sheet.sections) for sheet in SHEETS}) >= 12
