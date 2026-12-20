@@ -1,24 +1,30 @@
 import json
 from base64 import b64decode
 from fractions import Fraction
-from io import BytesIO
 from pathlib import Path
 from stat import S_IMODE
 from typing import cast
 
 import pytest
-from PIL import Image
 
+from app import worksheet_corpus
+from app.cli import main as knowdom
 from app.services.llm import ollama
-from app.services.llm.provider import ModelProvider, ProviderUnavailable
-from app.worksheet_corpus import _EvaluationAdapter, _prompt, evaluate_case, evaluate_v2
+from app.services.llm.provider import (
+    ModelProvider,
+    ProviderUnavailable,
+    TransientProviderError,
+)
+from app.worksheet_corpus import (
+    _EvaluationAdapter,
+    _prompt,
+    evaluate_case,
+    evaluate_synthetic,
+)
 from app.worksheet_corpus_compare import main as compare
 from app.worksheet_corpus_dataset import (
-    AUTHENTIC_IDS,
     CORPUS_VERSION,
     Case,
-    Labels,
-    authentic_cases,
     digest,
     synthetic_cases,
 )
@@ -87,53 +93,27 @@ def test_f002_f027_scoring_defaults_have_separate_accuracy_and_severity_roles() 
     assert weighted((1, 1, 1, 1, 1), 1, 1, AccuracyConfig()) == Fraction(185, 2)
 
 
-def _mock_authentic(tmp_path: Path) -> Path:
-    location = tmp_path / "simulated-authentic"
-    location.mkdir(mode=0o700)
-    manifest: dict[str, object] = {"version": 1}
-    for i, name in enumerate(AUTHENTIC_IDS):
-        image = BytesIO()
-        Image.new("RGB", (40, 40), (100 + i, 120, 140)).save(image, format="PNG")
-        label = Labels(rows=(
-            Reference(kind="division", numbers=(48, 6), layout="inline", blank="result", answer="6", mark="incorrect"),
-        )).model_dump_json().encode()
-        for file, value in ((f"{name}.labels.json", label), (f"{name}.png", image.getvalue())):
-            path = location / file
-            path.write_bytes(value)
-            path.chmod(0o600)
-        manifest[name.replace("-", "_")] = {
-            "media_type": "image/png", "image_sha256": digest(image.getvalue()),
-            "labels_sha256": digest(label), "attestation": True,
-        }
-    pinned = location / "manifest.json"
-    pinned.write_text(json.dumps(manifest))
-    pinned.chmod(0o600)
-    return location
+@pytest.fixture(scope="module")
+def generated_cases() -> tuple[Case, ...]:
+    return synthetic_cases()
 
 
-def test_f002_f027_synthetic_recipes_are_repeatable_and_private_import_checks_both_pins(tmp_path: Path) -> None:
-    first, second = synthetic_cases(), synthetic_cases()
+def test_f002_f027_synthetic_recipes_are_repeatable(generated_cases: tuple[Case, ...]) -> None:
+    first, second = generated_cases, synthetic_cases()
     assert len(first) == 18
     assert [case.identity for case in first] == [case.identity for case in second]
     assert len({case.identity.image_sha256 for case in first}) == 18
     assert first[0].labels.rows[0].answer == "6"
     assert first[1].labels.rows[0].answer_status == "ambiguous"
     assert first[2].labels.rows[1].mark == "unmarked"
-    authentic = _mock_authentic(tmp_path)
-    assert len(authentic_cases(authentic, Path.cwd())) == 2
-    label = authentic / "authentic-02.labels.json"
-    label.write_bytes(label.read_bytes() + b" ")
-    with pytest.raises(ValueError, match="labels differ"):
-        authentic_cases(authentic, Path.cwd())
-    label.write_bytes(label.read_bytes().rstrip())
-    image = authentic / "authentic-01.png"
-    image.write_bytes(image.read_bytes() + b" ")
-    with pytest.raises(ValueError, match="image differs"):
-        authentic_cases(authentic, Path.cwd())
-    manifest = authentic / "manifest.json"
-    manifest.write_text(manifest.read_text().replace("true", "false"))
-    with pytest.raises(ValueError, match="require human approval"):
-        authentic_cases(authentic, Path.cwd())
+    archive = Path(__file__).resolve().parents[2] / "docs/evidence/worksheet-review-v2"
+    pinned = json.loads((archive / "fixed-provenance.json").read_bytes())
+    # These canonical label hashes match the archived corpus across platforms;
+    # PNG bytes are pinned per run because native rendering libraries can differ.
+    assert [case.identity.labels_sha256 for case in first] == [entry["labels_sha256"] for entry in pinned["inputs"]]
+    for case in first:
+        assert case.identity.prepared_sha256 == digest(case.page.content)
+        assert case.identity.labels_sha256 == digest(case.labels.model_dump_json().encode())
 
 
 _OPERATORS = {"addition": "+", "subtraction": "-", "multiplication": "×", "division": "÷"}
@@ -172,6 +152,7 @@ def _replay(
 ) -> list[tuple[str, str, bool]]:
     calls: list[tuple[str, str, bool]] = []
     images = {case.identity.prepared_sha256: case for case in cases}
+    monkeypatch.setattr(worksheet_corpus, "synthetic_cases", lambda: cases)
     monkeypatch.setenv("KNOWDOM_OLLAMA_MODEL", "vision:synthetic")
     monkeypatch.setenv("KNOWDOM_VISION_PROVIDER", "remote")
     monkeypatch.setattr(ollama, "local_instances", lambda ports, timeout, allow_missing: (42,))
@@ -202,7 +183,9 @@ def _replay(
         rows = [_wire_row(row, ordinal, name, identifier, reread) for ordinal, row in enumerate(case.labels.rows, 1)]
         if unresolved and identifier == "synthetic-04" and name == "adjacent-marks":
             rows.pop(0)
-        content = "malformed" if failures and identifier in failures else json.dumps({"rows": rows, "issues": []})
+        if failures and identifier in failures:
+            raise TransientProviderError("Simulated unavailable page.")
+        content = json.dumps({"rows": rows, "issues": []})
         return json.dumps({"model": "vision:synthetic", "done": True, "done_reason": "stop",
                            "message": {"role": "assistant", "content": content}}).encode()
 
@@ -210,8 +193,10 @@ def _replay(
     return calls
 
 
-def test_f002_f027_real_provider_reconciliation_and_review_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
-    first = synthetic_cases()[0]
+def test_f002_f027_real_provider_reconciliation_and_review_replayed(
+    monkeypatch: pytest.MonkeyPatch, generated_cases: tuple[Case, ...],
+) -> None:
+    first = generated_cases[0]
     calls = _replay(monkeypatch, (first,))
     case = evaluate_case(ModelProvider(_EvaluationAdapter(_prompt("adjacent-marks"))), first)
     assert calls == [("adjacent-marks", first.identity.id, False), ("adjacent-marks", first.identity.id, True)]
@@ -223,8 +208,10 @@ def test_f002_f027_real_provider_reconciliation_and_review_replayed(monkeypatch:
     assert score_case(baseline, ScoringConfig())[0].expected == first.labels.rows[0]
 
 
-def test_f027_authentic_corpus_does_not_substitute_a_proxy_or_changed_listener(monkeypatch: pytest.MonkeyPatch) -> None:
-    first = synthetic_cases()[0]
+def test_f027_synthetic_corpus_does_not_substitute_a_proxy_or_changed_listener(
+    monkeypatch: pytest.MonkeyPatch, generated_cases: tuple[Case, ...],
+) -> None:
+    first = generated_cases[0]
     calls = _replay(monkeypatch, (first,))
     adapter = _EvaluationAdapter(_prompt("production"))
     monkeypatch.setattr(ollama, "local_instances", lambda ports, timeout, allow_missing: (43,))
@@ -245,37 +232,40 @@ def test_f027_authentic_corpus_does_not_substitute_a_proxy_or_changed_listener(m
 
 
 def test_f002_f027_saved_journey_replays_pareto_tradeoff_and_incompatibilities(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], generated_cases: tuple[Case, ...],
 ) -> None:
-    authentic = _mock_authentic(tmp_path)
-    cases = synthetic_cases() + authentic_cases(authentic, Path.cwd())
+    cases = generated_cases
     calls = _replay(monkeypatch, cases)
     output = tmp_path / "private"
     old, better, tradeoff = (output / name for name in ("baseline.json", "better.json", "tradeoff.json"))
     with pytest.raises(ValueError, match="saved production baseline"):
-        evaluate_v2(authentic, better, "adjacent-marks", "hypothesis", None, None, ScoringConfig())
+        evaluate_synthetic(better, "adjacent-marks", "hypothesis", None, None, ScoringConfig())
     assert not calls
-    evaluate_v2(authentic, old, "production", "first baseline", None, None, ScoringConfig())
-    assert len(calls) == 40 and all(name == "production" for name, _, _ in calls)
+    monkeypatch.setattr("sys.argv", ["knowdom", "worksheet-corpus", "--v2", "--output", str(old),
+                                    "--rationale", "first baseline"])
+    assert knowdom() == 0
+    assert len(calls) == 36 and all(name == "production" for name, _, _ in calls)
     with pytest.raises(ValueError, match="cannot be overwritten"):
-        evaluate_v2(authentic, old, "production", "overwrite", None, None, ScoringConfig())
+        evaluate_synthetic(old, "production", "overwrite", None, None, ScoringConfig())
     with pytest.raises(ValueError, match="differ in fixed"):
-        evaluate_v2(authentic, better, "adjacent-marks", "hypothesis", old, None,
-                    ScoringConfig(mistake=MistakeConfig(silent=4)))
-    assert len(calls) == 40
-    evaluate_v2(authentic, better, "adjacent-marks", "hypothesis", old, None, ScoringConfig())
-    evaluate_v2(authentic, tradeoff, "literal-final", "hypothesis", old, None, ScoringConfig())
-    assert len(calls) == 120
+        evaluate_synthetic(better, "adjacent-marks", "hypothesis", old, None,
+                           ScoringConfig(mistake=MistakeConfig(silent=4)))
+    assert len(calls) == 36
+    evaluate_synthetic(better, "adjacent-marks", "hypothesis", old, None, ScoringConfig())
+    evaluate_synthetic(tradeoff, "literal-final", "hypothesis", old, None, ScoringConfig())
+    assert len(calls) == 108
     baseline, old_id = read_run(old)
     assert baseline.prompt.texts == ollama.ANCHORED_VISION_PROMPTS
     assert baseline.provenance.runtime.pydantic_evals == "2.83.0"
-    assert baseline.provenance.corpus == CORPUS_VERSION == "worksheet-review/v2"
+    assert baseline.version == 3 and baseline.provenance.corpus == CORPUS_VERSION == "worksheet-review/v2"
+    assert baseline.provenance.inputs == tuple(case.identity for case in cases)
+    assert baseline.provenance.runtime.freetype and baseline.provenance.runtime.zlib
     with pytest.raises(ValueError, match="differ in fixed"):
         require_compatible(
-            baseline.provenance.model_copy(update={"corpus": "worksheet-review/v1"}), baseline.provenance,
+            baseline.provenance.model_copy(update={"dataset_source_sha256": "0" * 64}), baseline.provenance,
         )
     native = json.loads(old.read_text())["evaluation"]
-    assert len(native["cases"]) == 20
+    assert len(native["cases"]) == 18
     assert native["experiment_metadata"] == baseline.framework_metadata()
     assert native["trace_id"] is None
     case_one = native["cases"][0]
@@ -284,18 +274,18 @@ def test_f002_f027_saved_journey_replays_pareto_tradeoff_and_incompatibilities(
     assert case_one["scores"]["mistake_points"]["evaluator_version"] == baseline.provenance.scoring.mistake_method
     assert case_one["scores"]["answer"]["value"] == len(cases[0].labels.rows) - 1
     assert case_one["scores"]["answer"]["evaluator_version"] == baseline.provenance.scoring.accuracy_method
-    assert '"numbers"' not in json.dumps(native) and str(authentic) not in json.dumps(native)
-    assert baseline.scores["authentic"].pages == 2 and baseline.scores["synthetic"].pages == 18
-    assert baseline.scores["all"].counts["silent_answer"] == 1
+    assert '"numbers"' not in json.dumps(native)
+    assert baseline.scores.pages == 18 and baseline.scores.references == 277
+    assert baseline.scores.counts["silent_answer"] == 1
     for candidate, recommendation in ((better, "Pareto improvement"), (tradeoff, "Trade-off")):
         report = output / f"{candidate.stem}.md"
         compare(["--baseline", str(old), "--candidate", str(candidate), "--report", str(report)])
         text = report.read_text()
         assert old_id in text and recommendation in text
-        assert all(piece in text for piece in ('"answer":"6"', '"answer":"8"', "Critical (3 points)", "Authentic"))
+        assert all(piece in text for piece in ('"answer":"6"', '"answer":"8"', "Critical (3 points)", "18 pages / 277"))
         assert S_IMODE(report.stat().st_mode) == S_IMODE(candidate.stat().st_mode) == 0o600
         assert '"answer":"6"' not in capsys.readouterr().out
-    assert len(calls) == 120
+    assert len(calls) == 108
     new, new_id = read_run(better)
     assert new.baseline == old_id
     wrong_hash = "0" * 64
@@ -303,40 +293,40 @@ def test_f002_f027_saved_journey_replays_pareto_tradeoff_and_incompatibilities(
         render_comparison(baseline, wrong_hash, new, new_id)
 
     replacement = output / "replacement.json"
-    evaluate_v2(authentic, replacement, "production", "new baseline", None, old, ScoringConfig())
+    evaluate_synthetic(replacement, "production", "new baseline", None, old, ScoringConfig())
     assert read_run(replacement)[0].predecessor == old_id
 
 
-def test_f002_f027_unresolved_pairing_never_yields_a_ranking(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    authentic = _mock_authentic(tmp_path)
-    cases = synthetic_cases() + authentic_cases(authentic, Path.cwd())
-    _replay(monkeypatch, cases, unresolved=True)
+def test_f002_f027_unresolved_pairing_never_yields_a_ranking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generated_cases: tuple[Case, ...],
+) -> None:
+    _replay(monkeypatch, generated_cases, unresolved=True)
     output = tmp_path / "private"
     old, candidate = output / "baseline.json", output / "unresolved.json"
-    evaluate_v2(authentic, old, "production", "first baseline", None, None, ScoringConfig())
-    evaluate_v2(authentic, candidate, "adjacent-marks", "hypothesis", old, None, ScoringConfig())
+    evaluate_synthetic(old, "production", "first baseline", None, None, ScoringConfig())
+    evaluate_synthetic(candidate, "adjacent-marks", "hypothesis", old, None, ScoringConfig())
     baseline, baseline_id = read_run(old)
     new, new_id = read_run(candidate)
     report = render_comparison(baseline, baseline_id, new, new_id)
     assert "Insufficient evidence: resolve disputed row pairing before ranking." in report
     assert "Pareto improvement" not in report and "Trade-off" not in report
-    assert "**synthetic-04**" in report and new.scores["all"].counts["unresolved"] == 3
+    assert "**synthetic-04**" in report and new.scores.counts["unresolved"] == 3
 
 
-def test_f002_f027_refuses_partial_and_failed_saved_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    authentic = _mock_authentic(tmp_path)
-    cases = synthetic_cases() + authentic_cases(authentic, Path.cwd())
+def test_f002_f027_refuses_partial_and_failed_saved_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generated_cases: tuple[Case, ...],
+) -> None:
     output = tmp_path / "private"
     failed = output / "failed.json"
     candidate = output / "candidate.json"
-    calls = _replay(monkeypatch, cases, {"synthetic-01"})
+    calls = _replay(monkeypatch, generated_cases, {"synthetic-17"})
     with pytest.raises(ValueError, match="Run is incomplete"):
-        evaluate_v2(authentic, failed, "production", "malformed provider", None, None, ScoringConfig())
+        evaluate_synthetic(failed, "production", "unavailable provider", None, None, ScoringConfig())
     failed_run, failed_id = read_run(failed)
-    assert failed_run.pages[0].outcome == "malformed"
-    assert calls.count(("production", "synthetic-01", False)) == 3
+    assert [page.input.id for page in failed_run.pages if page.outcome == "unavailable"] == ["synthetic-17"]
+    assert calls.count(("production", "synthetic-17", False)) == 3
     with pytest.raises(ValueError, match="Run is incomplete"):
-        evaluate_v2(authentic, candidate, "adjacent-marks", "hypothesis", failed, None, ScoringConfig())
+        evaluate_synthetic(candidate, "adjacent-marks", "hypothesis", failed, None, ScoringConfig())
     with pytest.raises(ValueError, match="Run is incomplete"):
         render_comparison(failed_run, failed_id, failed_run.model_copy(update={
             "prompt": _prompt("adjacent-marks"), "baseline": failed_id,
@@ -353,11 +343,31 @@ def test_f002_f027_refuses_partial_and_failed_saved_runs(tmp_path: Path, monkeyp
     with pytest.raises(ValueError, match="Framework report is incomplete"):
         read_run(partial)
     raw = json.loads(failed.read_text())
-    raw["evaluation"]["cases"][0]["scores"]["answer"]["value"] = 2
+    raw["evaluation"]["cases"][16]["scores"]["answer"]["value"] = 2
     partial.write_text(json.dumps(raw))
     with pytest.raises(ValueError, match="scores do not match"):
         read_run(partial)
     data = failed_run.model_dump(mode="json")
     pages = cast(list[dict[str, object]], data["pages"])
-    first = CaseEvidence.model_validate_json(json.dumps(pages[0]))
-    assert first.actual == ()
+    unavailable = CaseEvidence.model_validate_json(json.dumps(pages[16]))
+    assert unavailable.actual == ()
+    retry = output / "baseline-retry.json"
+    calls = _replay(monkeypatch, generated_cases)
+    complete = evaluate_synthetic(retry, "production", "rerun after provider recovered", None, failed, ScoringConfig())
+    assert len(calls) == 36
+    assert complete.predecessor == failed_id and digest(failed.read_bytes()) == failed_id
+
+
+def test_f027_diagnostic_archive_cannot_supply_official_baseline(tmp_path: Path) -> None:
+    archive = Path(__file__).resolve().parents[2] / "docs/evidence/worksheet-review-v2/production.json"
+    archived = archive.read_bytes()
+    assert digest(archived) == "bb593b0113cb73fbd2f4a79d55ce60f7518d67084faf641fd4574da2b4f170a3"
+    pages = json.loads(archived)["pages"]
+    assert len(pages) == 18
+    assert [page["input"]["id"] for page in pages if page["outcome"] == "unavailable"] == ["synthetic-17"]
+    with pytest.raises(ValueError, match="version"):
+        read_run(archive)
+    output = tmp_path / "new.json"
+    with pytest.raises(ValueError, match="version"):
+        evaluate_synthetic(output, "adjacent-marks", "hypothesis", archive, None, ScoringConfig())
+    assert not output.exists()

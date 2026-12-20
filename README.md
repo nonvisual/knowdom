@@ -250,9 +250,9 @@ Run `KNOWDOM_OLLAMA_PORT=11435 uv run --locked knowdom compare-worksheet --suite
 for the synthetic comparison holdout. It reports missed and falsely supported
 rows even when coverage was marked incomplete.
 
-For new worksheet parser prompt experiments, use the [saved 20-page baseline
-workflow](docs/worksheet-parser-evaluation.md). It uses the production local
-parser and requires both authentic pages to be human-attested before inference.
+For new worksheet parser prompt experiments, use the [saved 18-page synthetic baseline
+workflow](docs/worksheet-parser-evaluation.md). It generates the worksheets and
+labels from the checkout and uses the production local parser.
 
 To reproduce the legacy five-photo evaluation, run the original private
 corpus format against external images and labels:

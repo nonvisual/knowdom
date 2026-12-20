@@ -175,7 +175,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = _PrivateArguments(prog="python -m app.worksheet_corpus_compare", description=__doc__)
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
-    parser.add_argument("--report", type=Path, help="write a new private Markdown comparison for version 2 artifacts")
+    parser.add_argument("--report", type=Path, help="write a new private Markdown comparison for synthetic benchmark runs")
     args = parser.parse_args(argv)
     try:
         if args.report is not None:

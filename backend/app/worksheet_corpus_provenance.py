@@ -6,6 +6,8 @@ from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
 
+from PIL import features
+
 from app.services.extraction import extraction_scope
 from app.services.llm import ollama
 from app.services.llm.provider import MAX_ATTEMPTS
@@ -67,6 +69,7 @@ def capture_provenance(
             version=identity.version, model=identity.model, model_digest=identity.digest, port=port,
             platform=f"{platform.system()} {platform.release()} {platform.machine()}",
             python=platform.python_version(), pillow=version("pillow"), pydantic=version("pydantic"),
+            freetype=features.version("freetype2"), zlib=features.version("zlib"),
             pydantic_evals=version("pydantic-evals"),
         ),
     )

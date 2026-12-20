@@ -1,4 +1,4 @@
-"""Version 2 saved evidence contract, usable without images or a model."""
+"""Version 3 saved evidence contract, usable without images or a model."""
 
 import json
 import os
@@ -15,12 +15,9 @@ from pydantic import Field, StringConstraints, model_validator
 
 from app.services.llm.schemas import Issue
 from app.worksheet_corpus_dataset import (
-    AUTHENTIC_IDS,
     CORPUS_VERSION,
     SYNTHETIC_IDS,
-    CorpusVersion,
     Digest,
-    Group,
     InputIdentity,
     Labels,
     checked_json,
@@ -70,6 +67,8 @@ class Runtime(EvidenceModel):
     platform: str
     python: str
     pillow: str
+    freetype: str | None
+    zlib: str | None
     pydantic: str
     pydantic_evals: str
 
@@ -110,7 +109,7 @@ class Provenance(EvidenceModel):
     revision: Annotated[str, StringConstraints(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")]
     pipeline: Pipeline
     runtime: Runtime
-    corpus: CorpusVersion = CORPUS_VERSION
+    corpus: Literal["worksheet-review/v2"] = CORPUS_VERSION
     alignment: Literal["printed-order-anchors/v1"] = ALIGNMENT_VERSION
     scoring: ScoringConfig
     scorer_sha256: Digest
@@ -119,12 +118,9 @@ class Provenance(EvidenceModel):
 
     @model_validator(mode="after")
     def complete_manifest(self) -> Self:
-        expected = tuple((name, "synthetic") for name in SYNTHETIC_IDS) + tuple(
-            (name, "authentic") for name in AUTHENTIC_IDS
-        )
-        if tuple((entry.id, entry.group) for entry in self.inputs) != expected:
-            raise ValueError("Expected the complete 18 synthetic / 2 authentic corpus.")
-        if len({entry.image_sha256 for entry in self.inputs}) != len(expected):
+        if tuple(entry.id for entry in self.inputs) != SYNTHETIC_IDS:
+            raise ValueError("Expected all 18 synthetic worksheets in corpus order.")
+        if len({entry.image_sha256 for entry in self.inputs}) != len(SYNTHETIC_IDS):
             raise ValueError("Corpus pages must be distinct images.")
         if self.scoring.accuracy_method not in ACCURACY_METHODS or self.scoring.mistake_method not in MISTAKE_METHODS:
             raise ValueError("Unknown scorer implementation.")
@@ -142,7 +138,8 @@ class CaseEvidence(EvidenceModel):
 
     @model_validator(mode="after")
     def consistent(self) -> Self:
-        if self.input.reference_sha256 != digest(self.expected.model_dump_json().encode()):
+        labels_sha256 = digest(self.expected.model_dump_json().encode())
+        if self.input.reference_sha256 != labels_sha256 or self.input.labels_sha256 != labels_sha256:
             raise ValueError("Saved references do not match the pinned reference identity.")
         if self.outcome != "extracted" and (self.actual or self.coverage is not None or self.issues):
             raise ValueError("Failed cases cannot contain extracted observations.")
@@ -168,7 +165,7 @@ def framework_metadata(
     provenance: Provenance, prompt: Prompt, baseline: str | None, predecessor: str | None,
 ) -> dict[str, str]:
     return {
-        "knowdom_contract": "worksheet-evaluation/v2",
+        "knowdom_contract": "worksheet-evaluation/v3",
         "provenance_sha256": digest(canonical(provenance.model_dump(mode="json"))),
         "prompt_sha256": prompt.sha256,
         "baseline": baseline or "",
@@ -177,7 +174,7 @@ def framework_metadata(
 
 
 class Run(EvidenceModel):
-    version: Literal[2] = 2
+    version: Literal[3]
     created_at: datetime
     provenance: Provenance
     prompt: Prompt
@@ -185,7 +182,7 @@ class Run(EvidenceModel):
     predecessor: Digest | None
     baseline: Digest | None
     pages: tuple[CaseEvidence, ...]
-    scores: dict[str, ScoreSnapshot]
+    scores: ScoreSnapshot
     evaluation: dict[str, object]
 
     @model_validator(mode="after")
@@ -300,8 +297,7 @@ class Summary:
         return Fraction(self.points, self.references)
 
 
-def _summarize(cases: tuple[CaseEvidence, ...], scoring: ScoringConfig, group: Group | None) -> Summary:
-    pages = [case for case in cases if group is None or case.input.group == group]
+def _summarize(pages: tuple[CaseEvidence, ...], scoring: ScoringConfig) -> Summary:
     rows = [row for case in pages for row in score_case(case, scoring)]
     categories = Counter(row.category() for row in rows)
     references = sum(len(case.expected.rows) for case in pages)
@@ -317,22 +313,18 @@ def _summarize(cases: tuple[CaseEvidence, ...], scoring: ScoringConfig, group: G
     )
 
 
-def summarize(run: Run, group: Group | None = None) -> Summary:
-    return _summarize(run.pages, run.provenance.scoring, group)
+def summarize(run: Run) -> Summary:
+    return _summarize(run.pages, run.provenance.scoring)
 
 
-def snapshot_scores(cases: tuple[CaseEvidence, ...], scoring: ScoringConfig) -> dict[str, ScoreSnapshot]:
-    groups: tuple[Group | None, ...] = (None, "synthetic", "authentic")
-    result: dict[str, ScoreSnapshot] = {}
-    for group in groups:
-        score = _summarize(cases, scoring, group)
-        result[group or "all"] = ScoreSnapshot(
-            pages=score.pages, references=score.references, counts=dict(score.counts),
-            hits=dict(zip(DIMENSIONS, score.hits, strict=True)), accuracy_percent=str(score.accuracy),
-            mistake_points=score.points, mistake_points_per_reference=str(score.mistakes),
-            coverage_mismatches=score.coverage_mismatches,
-        )
-    return result
+def snapshot_scores(cases: tuple[CaseEvidence, ...], scoring: ScoringConfig) -> ScoreSnapshot:
+    score = _summarize(cases, scoring)
+    return ScoreSnapshot(
+        pages=score.pages, references=score.references, counts=dict(score.counts),
+        hits=dict(zip(DIMENSIONS, score.hits, strict=True)), accuracy_percent=str(score.accuracy),
+        mistake_points=score.points, mistake_points_per_reference=str(score.mistakes),
+        coverage_mismatches=score.coverage_mismatches,
+    )
 
 
 def _number(value: Fraction) -> str:
@@ -401,10 +393,9 @@ def render_comparison(baseline: Run, baseline_id: str, candidate: Run, candidate
         f"Scorers: `{provenance.scoring.accuracy_method}` and `{provenance.scoring.mistake_method}`",
         "",
         _recommendation(old, new), "",
-        "This is a paired descriptive comparison, not a release decision. The two authentic pages are too few to "
-        "generalize; review critical rows even if aggregate scores improve. No hosted cost was measured.", "",
-        *_metrics(old, new, "All"), *_metrics(summarize(baseline, "synthetic"), summarize(candidate, "synthetic"), "Synthetic"),
-        *_metrics(summarize(baseline, "authentic"), summarize(candidate, "authentic"), "Authentic"),
+        "This is a paired comparison of synthetic worksheets, not evidence about authentic handwriting or a release "
+        "decision. Review critical rows even if aggregate scores improve. No hosted cost was measured.", "",
+        *_metrics(old, new, "Synthetic corpus"),
         "### Per-case evidence", "",
     ]
     for role, run in (("Baseline", baseline), ("Candidate", candidate)):

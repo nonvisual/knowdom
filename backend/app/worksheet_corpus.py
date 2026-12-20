@@ -39,7 +39,6 @@ from app.services.photo_sanitization import MAX_PIXELS, sanitize_photo
 from app.services.worksheet_review import preview_items
 from app.worksheet_corpus_dataset import (
     Case,
-    authentic_cases,
     private_directory,
     synthetic_cases,
 )
@@ -358,8 +357,8 @@ def evaluate_case(provider: ModelProvider, case: Case) -> CaseEvidence:
     )
 
 
-def evaluate_v2(
-    authentic: Path, output: Path, preset: Preset, rationale: str, baseline: Path | None,
+def evaluate_synthetic(
+    output: Path, preset: Preset, rationale: str, baseline: Path | None,
     predecessor: Path | None, scoring: ScoringConfig,
 ) -> Run:
     from app.worksheet_corpus_evals import run_evaluation, validate_evaluation
@@ -381,7 +380,7 @@ def evaluate_v2(
         saved.require_complete()
         if saved.prompt != _prompt("production"):
             raise ValueError("Candidate requires the current production prompt baseline.")
-    cases = synthetic_cases() + authentic_cases(authentic, root)
+    cases = synthetic_cases()
     prompt = _prompt(preset)
     adapter = _EvaluationAdapter(prompt)
     identity = adapter.pinned_identity
@@ -404,7 +403,8 @@ def evaluate_v2(
     if capture_provenance(root, adapter.port, identity, cases, scoring) != provenance:
         raise RuntimeError("Worksheet code or provenance changed during evaluation.")
     run = Run(
-        created_at=datetime.now(UTC), provenance=provenance, prompt=prompt, rationale=rationale, predecessor=previous_id,
+        version=3, created_at=datetime.now(UTC), provenance=provenance, prompt=prompt, rationale=rationale,
+        predecessor=previous_id,
         baseline=baseline_id, pages=ordered, scores=snapshot_scores(ordered, scoring), evaluation=evaluation,
     )
     validate_evaluation(run)
@@ -414,8 +414,10 @@ def evaluate_v2(
 
 
 def _main_v2(argv: list[str]) -> None:
-    parser = _PrivateArguments(prog="knowdom worksheet-corpus --v2", description=__doc__)
-    parser.add_argument("--authentic", type=Path, required=True, help="owner-only directory with both attested pages")
+    parser = _PrivateArguments(
+        prog="knowdom worksheet-corpus --v2",
+        description="Score the fixed synthetic worksheet corpus through the local production parser.",
+    )
     parser.add_argument("--output", type=Path, required=True, help="new JSON run path in a private directory")
     parser.add_argument("--prompt", choices=("production", *tuple(_HYPOTHESES)), default="production")
     parser.add_argument("--baseline", type=Path, help="saved production baseline; required for a candidate")
@@ -425,9 +427,9 @@ def _main_v2(argv: list[str]) -> None:
     args = parser.parse_args(argv)
     try:
         config = ScoringConfig.model_validate_json(strict_json(args.scoring)) if args.scoring else ScoringConfig()
-        evaluate_v2(args.authentic, args.output, args.prompt, args.rationale, args.baseline, args.predecessor, config)
+        evaluate_synthetic(args.output, args.prompt, args.rationale, args.baseline, args.predecessor, config)
     except (OSError, ValueError, RuntimeError, ImportError, subprocess.SubprocessError, Image.DecompressionBombError):
-        parser.exit(1, "Worksheet run blocked or incomplete. Check the attested inputs, comparable saved baseline, "
+        parser.exit(1, "Worksheet run blocked or incomplete. Check the comparable saved baseline, "
                        "local model, and private output location. An incomplete saved run is diagnostic only.\n")
     print("Complete private worksheet evaluation saved.")
 

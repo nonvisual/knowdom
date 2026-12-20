@@ -20,14 +20,18 @@ The scorer found 111 exact rows, 25 definite omissions, and one confident
 guess on genuinely ambiguous handwriting (3 points, or 0.0115 per scored
 reference). It could not pair 125 reference rows and 124 observed rows.
 Ignoring order finds the same printed task in 115 of those unresolved pairs.
-That is a reading-order diagnostic; it does not establish that the answers
-match. Unresolved rows receive no mistake points, so the reported severity is
+For example, `synthetic-01` returned all 14 printed tasks but read across the
+first section's columns (`1, 4, 2, 5, 3, 6`) rather than down each column.
+That does not establish that the answers match. Unresolved rows receive no
+mistake points, so the reported severity is
 a lower bound. Eight of the 17 trustworthy pages had a coverage mismatch.
 Local inference took 56 minutes 57 seconds, including the failed page.
 
-This evidence does not rank prompt variants, measure a quality gain, or satisfy
-the official 20-page baseline. Candidate comparisons must disclose the failed
-page and unresolved pairing. Authentic labels still need human verification.
+This diagnostic archive predates the synthetic-only CLI. It neither establishes
+a complete benchmark baseline nor ranks prompt variants. The official runner
+and comparator reject its format; do not rename, convert or reuse it as their
+baseline. The same 18 recipes now make up the official benchmark, but the
+unavailable page and unresolved pairing still limit what this run can show.
 
 ## Saved evidence and reproduction
 
@@ -36,14 +40,11 @@ page and unresolved pairing. Authentic labels still need human verification.
 - [Fixed run provenance](fixed-provenance.json): Ollama `0.40.23`,
   `qwen3-vl:8b-instruct` and exact model digest, input fingerprints, scoring
   settings, source fingerprint, and package versions. The run started from
-  the working-tree implementation on Git base `62b5b4e`; the source
-  fingerprint identifies those changes, not the base commit alone.
-- [Synthetic-only experiment driver](synthetic-experiment.py), preserved
-  byte-for-byte. To reproduce it with the pinned local model, set
-  `KNOWDOM_SYNTHETIC_EXPERIMENT_DIR` to a new owner-only directory outside the
-  checkout and `KNOWDOM_OLLAMA_PORT` to the direct loopback listener's port.
-  Run `uv run --locked python docs/evidence/worksheet-review-v2/synthetic-experiment.py`.
-  It saves and reopens the production run before starting the three candidates.
-  Identical settings do not guarantee identical responses.
+  the working-tree implementation on Git base `62b5b4e`. All 184 source files
+  in the fingerprint match the initial [PR snapshot `7fe03a3`](https://github.com/nonvisual/knowdom/commit/7fe03a30b2568d2f73e4e24709155023aecb1456c42b1511a08529aff38ff48f).
+- [Historical experiment driver](synthetic-experiment.py), preserved
+  byte-for-byte to document how this archive was generated. It depends on the
+  original working-tree code identified by the saved fingerprint. It is not
+  the rerun command for the current checkout.
 
 For the official run, see [Worksheet parser evaluation](../../worksheet-parser-evaluation.md).
