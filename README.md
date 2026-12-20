@@ -250,8 +250,12 @@ Run `KNOWDOM_OLLAMA_PORT=11435 uv run --locked knowdom compare-worksheet --suite
 for the synthetic comparison holdout. It reports missed and falsely supported
 rows even when coverage was marked incomplete.
 
-For a private photo corpus, run the checked-in evaluator against external
-images and labels using the same offline local Ollama instance:
+For new worksheet parser prompt experiments, use the [saved 20-page baseline
+workflow](docs/worksheet-parser-evaluation.md). It uses the production local
+parser and requires both authentic pages to be human-attested before inference.
+
+To reproduce the legacy five-photo evaluation, run the original private
+corpus format against external images and labels:
 
 ```sh
 KNOWDOM_OLLAMA_PORT=11435 uv run --locked python -m app.worksheet_corpus \

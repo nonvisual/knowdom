@@ -3,8 +3,10 @@
 import argparse
 import json
 import os
+import subprocess
 import sys
 from collections import Counter
+from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -17,11 +19,45 @@ from pydantic import BaseModel, ConfigDict
 from app.comparison_benchmark import _observations
 from app.services.extraction import extraction_scope
 from app.services.llm import ollama
-from app.services.llm.provider import ExtractionError, ModelProvider, SanitizedPage
-from app.services.llm.schemas import Mark, VisionExtraction
+from app.services.llm.provider import (
+    ExtractionError,
+    MalformedExtraction,
+    ModelProvider,
+    SanitizedPage,
+    UnsupportedFixture,
+)
+from app.services.llm.schemas import (
+    ExcludedRow,
+    ExtractedComparison,
+    ExtractedItem,
+    ExtractedNeighbour,
+    Mark,
+    VisionExtraction,
+)
 from app.services.llm.worksheet_rows import Transcription
 from app.services.photo_sanitization import MAX_PIXELS, sanitize_photo
 from app.services.worksheet_review import preview_items
+from app.worksheet_corpus_dataset import (
+    Case,
+    authentic_cases,
+    private_directory,
+    synthetic_cases,
+)
+from app.worksheet_corpus_provenance import capture_provenance, repo_root
+from app.worksheet_corpus_report import (
+    CaseEvidence,
+    Outcome,
+    Preset,
+    Prompt,
+    Run,
+    framework_metadata,
+    immutable_write,
+    read_run,
+    require_compatible,
+    snapshot_scores,
+    strict_json,
+)
+from app.worksheet_corpus_scoring import Observation, ScoringConfig
 
 Split = Literal["tune", "holdout"]
 Kind = Literal["addition", "subtraction", "multiplication", "division", "compare", "neighbour"]
@@ -233,14 +269,181 @@ class _PrivateArguments(argparse.ArgumentParser):
         self.exit(2, "Invalid worksheet evaluator arguments. See --help.\n")
 
 
-def main() -> None:
+_HYPOTHESES = {
+    "adjacent-marks": (
+        " For each row, inspect the right margin immediately beside its answer line. Associate a tick or cross "
+        "only with the nearest answer line it clearly marks. A missing mark is unmarked, not inferred from the "
+        "number. If a mark cannot be assigned to one row confidently, use uncertain."
+    ),
+    "literal-final": (
+        " Inspect the actual ink in the answer space before reading any annotation. If two attempts are present, "
+        "copy only the clearly uncrossed final attempt. Ignore crossed-out attempts and teacher corrections, "
+        "even if one is mathematically correct. If no final attempt is clearly legible, return null for that field; "
+        "never guess from the arithmetic."
+    ),
+}
+
+
+def _prompt(preset: Preset) -> Prompt:
+    initial, reread = ollama.OllamaVisionAdapter._vision_prompts
+    return Prompt.of(preset, (initial + _HYPOTHESES.get(preset, ""), reread))
+
+
+class _EvaluationAdapter(ollama.OllamaVisionAdapter):
+    def __init__(self, prompt: Prompt) -> None:
+        env = {name: os.environ[name] for name in ("KNOWDOM_OLLAMA_MODEL", "KNOWDOM_OLLAMA_PORT") if name in os.environ}
+        super().__init__(env)
+        self._vision_prompts = prompt.texts
+        self._listener_pid = self._vision_instance()
+        self.pinned_identity = self.identity()
+
+    def _transcribe(
+        self, page: SanitizedPage, identity: ollama.OllamaIdentity, instructions: str, context: str,
+    ) -> Transcription:
+        if self._vision_instance() != self._listener_pid or identity != self.pinned_identity:
+            raise ollama.OllamaIdentityChanged("The direct local Ollama listener changed before transcription.")
+        return super()._transcribe(page, identity, instructions, context)
+
+    def verify_unchanged(self) -> None:
+        if self._vision_instance() != self._listener_pid or self.identity() != self.pinned_identity:
+            raise ollama.OllamaIdentityChanged("The direct local Ollama listener changed during evaluation.")
+
+
+def _reconciled_observations(draft: VisionExtraction) -> tuple[Observation, ...]:
+    usable = {row.ordinal for row in preview_items(draft)}
+    observations = []
+    for row in draft.items:
+        eligible = row.ordinal in usable
+        if isinstance(row, ExtractedItem):
+            observation = Observation(
+                kind=row.operation, numbers=row.operands, layout=row.layout, blank=row.blank_position,
+                answer=row.observed_answer, mark=row.observed_mark, usable=eligible,
+            )
+        elif isinstance(row, ExtractedComparison):
+            observation = Observation(
+                kind=row.kind, numbers=(row.left, row.right), answer=row.observed_sign,
+                mark=row.observed_mark, usable=eligible, sign_status=row.sign_status,
+            )
+        elif isinstance(row, ExtractedNeighbour):
+            fields = tuple("?" if value is None else str(value) for value in (row.observed_left, row.observed_right))
+            observation = Observation(
+                kind=row.kind, numbers=(row.target,) if row.step is None else (row.target, row.step),
+                answer="|".join(fields) if fields != ("?", "?") else None, mark=row.observed_mark, usable=eligible,
+            )
+        else:
+            assert isinstance(row, ExcludedRow)
+            observation = Observation(kind="excluded", numbers=(), mark=None, usable=False)
+        observations.append(observation)
+    return tuple(observations)
+
+
+def evaluate_case(provider: ModelProvider, case: Case) -> CaseEvidence:
+    started = monotonic()
+    outcome: Outcome = "extracted"
+    draft = None
+    try:
+        draft = provider.vision_extractor(
+            case.page, received_sha256=case.identity.image_sha256, scope=extraction_scope("DE-BB", "taxonomy/v0.1"),
+        )
+    except UnsupportedFixture:
+        outcome = "unsupported"
+    except MalformedExtraction:
+        outcome = "malformed"
+    except ExtractionError:
+        outcome = "unavailable"
+    return CaseEvidence(
+        input=case.identity, expected=case.labels, outcome=outcome, coverage=draft.coverage if draft else None,
+        actual=_reconciled_observations(draft) if draft else (), issues=draft.issues if draft else (),
+        seconds=round(monotonic() - started, 3),
+    )
+
+
+def evaluate_v2(
+    authentic: Path, output: Path, preset: Preset, rationale: str, baseline: Path | None,
+    predecessor: Path | None, scoring: ScoringConfig,
+) -> Run:
+    from app.worksheet_corpus_evals import run_evaluation, validate_evaluation
+
+    root = repo_root()
+    directory = private_directory(output.parent, root)
+    target = directory / output.name
+    if target.exists() or target.is_symlink():
+        raise ValueError("Run artifacts cannot be overwritten.")
+    if not 1 <= len(rationale.strip()) <= 1000:
+        raise ValueError("A short rationale is required.")
+    if (preset == "production") != (baseline is None) or (predecessor is not None and baseline is not None):
+        raise ValueError("A saved production baseline is required before testing a prompt hypothesis.")
+    previous, previous_id = read_run(predecessor) if predecessor is not None else (None, None)
+    if previous is not None and previous.prompt.name != "production":
+        raise ValueError("The predecessor must be a production baseline.")
+    saved, baseline_id = read_run(baseline) if baseline is not None else (None, None)
+    if saved is not None:
+        saved.require_complete()
+        if saved.prompt != _prompt("production"):
+            raise ValueError("Candidate requires the current production prompt baseline.")
+    cases = synthetic_cases() + authentic_cases(authentic, root)
+    prompt = _prompt(preset)
+    adapter = _EvaluationAdapter(prompt)
+    identity = adapter.pinned_identity
+    provenance = capture_provenance(root, adapter.port, identity, cases, scoring)
+    if saved is not None:
+        require_compatible(saved.provenance, provenance)
+    provider = ModelProvider(adapter)
+    local_cases = {case.identity.id: case for case in cases}
+
+    def task(identifier: str) -> CaseEvidence:
+        evidence = evaluate_case(provider, local_cases[identifier])
+        adapter.verify_unchanged()
+        print(f"{evidence.input.id}: {evidence.outcome}", flush=True)
+        return evidence
+
+    ordered, evaluation = run_evaluation(
+        provenance.corpus, tuple(local_cases), task, scoring,
+        framework_metadata(provenance, prompt, baseline_id, previous_id),
+    )
+    if capture_provenance(root, adapter.port, identity, cases, scoring) != provenance:
+        raise RuntimeError("Worksheet code or provenance changed during evaluation.")
+    run = Run(
+        created_at=datetime.now(UTC), provenance=provenance, prompt=prompt, rationale=rationale, predecessor=previous_id,
+        baseline=baseline_id, pages=ordered, scores=snapshot_scores(ordered, scoring), evaluation=evaluation,
+    )
+    validate_evaluation(run)
+    immutable_write(target, run.model_dump_json(indent=2).encode() + b"\n")
+    run.require_complete()
+    return run
+
+
+def _main_v2(argv: list[str]) -> None:
+    parser = _PrivateArguments(prog="knowdom worksheet-corpus --v2", description=__doc__)
+    parser.add_argument("--authentic", type=Path, required=True, help="owner-only directory with both attested pages")
+    parser.add_argument("--output", type=Path, required=True, help="new JSON run path in a private directory")
+    parser.add_argument("--prompt", choices=("production", *tuple(_HYPOTHESES)), default="production")
+    parser.add_argument("--baseline", type=Path, help="saved production baseline; required for a candidate")
+    parser.add_argument("--predecessor", type=Path, help="previous baseline when replacing a production baseline")
+    parser.add_argument("--rationale", required=True, help="brief identifier-free explanation for the run")
+    parser.add_argument("--scoring", type=Path, help="optional versioned scoring configuration JSON")
+    args = parser.parse_args(argv)
+    try:
+        config = ScoringConfig.model_validate_json(strict_json(args.scoring)) if args.scoring else ScoringConfig()
+        evaluate_v2(args.authentic, args.output, args.prompt, args.rationale, args.baseline, args.predecessor, config)
+    except (OSError, ValueError, RuntimeError, ImportError, subprocess.SubprocessError, Image.DecompressionBombError):
+        parser.exit(1, "Worksheet run blocked or incomplete. Check the attested inputs, comparable saved baseline, "
+                       "local model, and private output location. An incomplete saved run is diagnostic only.\n")
+    print("Complete private worksheet evaluation saved.")
+
+
+def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--v2"]:
+        _main_v2(argv[1:])
+        return
     parser = _PrivateArguments(prog="python -m app.worksheet_corpus", description=__doc__)
     parser.add_argument("--images", required=True, type=Path)
     parser.add_argument("--labels", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--split", required=True, choices=("tune", "holdout"))
     parser.add_argument("--prompt", required=True, action="append", choices=tuple(_PROMPTS))
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         evaluate(args.images, args.labels, args.output, args.split, args.prompt)
     except (OSError, ValueError, RuntimeError, Image.DecompressionBombError):
