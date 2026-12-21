@@ -1,0 +1,115 @@
+# Worksheet parser evaluation (F-002/F-027)
+
+Use [#182](https://github.com/nonvisual/knowdom/issues/182) and
+[the synthetic-only decision](decisions/DEC-I182-synthetic-only-benchmark.md)
+to decide what to test.
+[Pydantic Evals](decisions/DEC-I182-pydantic-evals.md) runs the cases locally
+and scores them one at a time. It receives only opaque page IDs, not image
+bytes, file paths or row transcriptions. Tracing is suppressed.
+This workflow never changes the app's prompts. Do not run it in CI or use a
+hosted provider. The previous corpus runner and its JSON comparator still work
+as before; their historical `baseline` preset is **not** the production prompt.
+
+The [archived production-prompt run](evidence/worksheet-review-v2/README.md) is
+diagnostic only: one page was unavailable and row pairing was unresolved. It
+uses a historical format and cannot serve as a baseline for these commands.
+
+## 1. Generate the corpus from the checkout
+
+`worksheet-review/v2` generates 18 printable portrait sheets, each with 12–20
+exercises and several task types. The [same recipes](../backend/app/worksheet_corpus_synthetic.py)
+draw the pages and produce the labels in section and column reading order.
+They cover inline and stacked arithmetic, missing-addend positions, remainders,
+comparison and neighbour tasks, repeated printed tasks, blank and ambiguous
+responses, superseded attempts, and adjacent, missing and unclear marks.
+The wrong written answer `6` to `48 ÷ 6` is deliberate. Every page also includes
+irrelevant content, such as a margin doodle, crossed-out scratch calculation,
+loose digits, a worked example, a divider or faint marks. None is an exercise.
+An actual place-value task is labeled excluded rather than ignored as decoration.
+The recipes create synthetic pen marks, not samples of real handwriting.
+Older `worksheet-review/v1` exports retain their original identity; do not
+compare them with the expanded corpus.
+
+These 18 sheets and 277 printed exercises are the entire benchmark. The CLI
+generates and hashes all inputs and labels itself; no external image files,
+labels or manifest are accepted. Keep run artifacts in an owner-only local
+directory outside the checkout.
+
+## 2. Save the baseline before running either hypothesis
+
+Run from the checkout with the same local Ollama model and environment for all
+three runs. The evaluator verifies the direct loopback `ollama` listener with
+`lsof`; wildcard listeners and proxies are not accepted. `RUNS` below is an
+absolute path outside Git. Use the same revision, locked environment and local
+model installation when rerunning to check byte reproducibility.
+
+```sh
+export KNOWDOM_OLLAMA_MODEL=qwen3-vl:8b-instruct
+export KNOWDOM_OLLAMA_PORT=11434
+RUNS="$HOME/knowdom-worksheet-runs"
+mkdir -m 700 -p "$RUNS"
+
+uv run --locked knowdom worksheet-corpus --v2 \
+  --output "$RUNS/baseline.json" --rationale 'Production baseline on the synthetic corpus'
+
+uv run --locked knowdom worksheet-corpus --v2 \
+  --output "$RUNS/marks.json" --baseline "$RUNS/baseline.json" \
+  --prompt adjacent-marks --rationale 'Inspect the margin before assigning a mark'
+
+uv run --locked knowdom worksheet-corpus --v2 \
+  --output "$RUNS/final.json" --baseline "$RUNS/baseline.json" \
+  --prompt literal-final --rationale 'Copy the last visible attempt or abstain'
+
+uv run --locked knowdom worksheet-corpus-compare \
+  --baseline "$RUNS/baseline.json" --candidate "$RUNS/marks.json" --report "$RUNS/marks.md"
+```
+
+Repeat the offline comparison for `final.json`. Reopening the saved reports
+does not need image generation or Ollama. When
+rebaselining, use a new output path, add `--predecessor "$RUNS/baseline.json"`
+and explain why. Reuse that new baseline only for comparable candidates.
+
+The CLI's `--v2` switch selects the `worksheet-review/v2` recipes. The
+synthetic-only saved-run schema is version 3. It stores a dated report,
+exact prompt pair and contexts, request options
+and scope, runtime/model digest, package and platform versions (including the
+native font and PNG libraries), code fingerprints,
+taxonomy, original and prepared input hashes, labels, two scorer identities and
+settings, sanitized reconciled evidence and counts, and the native Pydantic Evals
+report with case IDs and scores. Knowdom sums row counts and points; the framework's
+mean of per-page scores is not the corpus score. The report records only the model
+identity Ollama exposes, not a guarantee of deterministic inference across builds
+or hardware; temperature zero does not guarantee identical rereads. Run files and
+Markdown reports are never overwritten. Missing cases, malformed/provider-failed
+responses and incompatible saved artifacts cannot produce a comparison. A genuine
+parser rejection or incomplete draft is a measured outcome, not a missing run.
+If a page is unavailable or malformed even after normal provider retries, keep
+the diagnostic run and rerun the whole benchmark to a fresh path after resolving
+the failure. Do not splice case results across runs. An official failed
+production attempt may be recorded with `--predecessor`; it cannot be used
+as `--baseline` for a candidate.
+
+## 3. Read both scores and the examples
+
+Row alignment uses printed tasks and order, never handwritten answers or marks.
+Repeated tasks remain separate. A lone plausible substitution between confirmed
+positions is one detected but wrong task, not an invented row plus an omission.
+Rather than guess in a disputed gap, the report marks the pairing unresolved and
+withholds a ranking. Inspect that gap and escalate if the decision would change
+the ranking. Do not change pairing to favor a candidate.
+
+Accuracy uses 15/15/25/35/10 for detection, type, structure, answer and teacher
+mark. Detection divides matches by reference rows plus extras; other dimensions
+use the reference count. Omissions lose accuracy. Correct abstention incurs no
+mistake points; abstention on legible ink loses accuracy. Severity is normalized
+by reference count: 5 for an invented task, 3 for a usable wrong task or answer
+including a confident guess on genuine ambiguity, counted once per row. Teacher
+mark errors change only accuracy. Compare both metrics; a Pareto improvement
+on synthetic sheets is neither evidence about authentic handwriting nor
+grounds for automatic adoption.
+
+For a different scoring policy pass `--scoring` with a JSON config on baseline
+and candidate. The independent registries in
+[`worksheet_corpus_scoring.py`](../backend/app/worksheet_corpus_scoring.py)
+identify each method; each configuration has its own version. A score or data
+contract change needs new comparative evidence rather than relabeling old runs.

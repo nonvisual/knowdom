@@ -23,6 +23,11 @@ from app.services.llm.trace import parser_metrics
 from app.services.llm.worksheet_rows import ARITHMETIC_INSTRUCTIONS, Transcription
 
 DEFAULT_MODEL = "qwen3-vl:8b-instruct"
+VISION_OPTIONS = {"temperature": 0, "num_predict": 6144, "num_ctx": 12288}
+VISION_INITIAL_CONTEXT = "Read the visible tasks and marks in order."
+VISION_REREAD_CONTEXT = "Independently account for the visible tasks, signs and marks in order."
+VISION_REPAIR_SUFFIX = " Recheck every field against the extraction schema and scope."
+VISION_TIMEOUT_SECONDS = 240
 _MAX_HTTP_BODY_BYTES = 64 * 1024
 PRACTICE_OPTIONS = {"temperature": 0, "num_predict": 2048, "num_ctx": 6144}
 PRACTICE_PORTS = {"teacher": "11435", "generator": "11436", "reviewer": "11437"}
@@ -237,15 +242,15 @@ class OllamaVisionAdapter(LocalOllama):
         initial, reread_prefix = self._vision_prompts
         instructions = initial
         if repair:
-            instructions += " Recheck every field against the extraction schema and scope."
+            instructions += VISION_REPAIR_SUFFIX
         try:
-            rows = self._transcribe(page, identity, instructions, "Read the visible tasks and marks in order.")
+            rows = self._transcribe(page, identity, instructions, VISION_INITIAL_CONTEXT)
             if rows.rows:
                 if instance is not None and self._vision_instance() != instance:
                     raise OllamaIdentityChanged("The vision listener changed before the reread.")
                 reread = self._transcribe(
                     page, identity, f"{reread_prefix} {initial}",
-                    "Independently account for the visible tasks, signs and marks in order.",
+                    VISION_REREAD_CONTEXT,
                 )
                 rows = rows.reconcile(reread)
             if not rows.rows:
@@ -260,9 +265,8 @@ class OllamaVisionAdapter(LocalOllama):
         self, page: SanitizedPage, identity: OllamaIdentity, instructions: str, context: str,
     ) -> Transcription:
         schema = Transcription.model_json_schema()
-        options = {"temperature": 0, "num_predict": 6144, "num_ctx": 12288}
         contract = sha256(json.dumps({
-            "prompt": instructions, "schema": schema, "options": options,
+            "prompt": instructions, "schema": schema, "options": VISION_OPTIONS,
         }, sort_keys=True).encode()).hexdigest()
         parser_metrics(model=identity.model, digest=identity.digest, runtime=identity.version, contract=contract)
         body = json.dumps({
@@ -270,13 +274,13 @@ class OllamaVisionAdapter(LocalOllama):
             "stream": False,
             "think": False,
             "format": schema,
-            "options": options,
+            "options": VISION_OPTIONS,
             "messages": [
                 {"role": "system", "content": instructions},
                 {"role": "user", "content": context, "images": [b64encode(page.content).decode("ascii")]},
             ],
         }).encode("ascii")
-        raw = self._request("POST", "/api/chat", body, timeout=240)
+        raw = self._request("POST", "/api/chat", body, timeout=VISION_TIMEOUT_SECONDS)
         result = _Completion.model_validate_json(raw)
         parser_metrics(**result.usage())
         if result.model != identity.model:

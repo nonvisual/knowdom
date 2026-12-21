@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import subprocess
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -170,16 +171,33 @@ class _PrivateArguments(argparse.ArgumentParser):
         self.exit(2, "Invalid worksheet comparison arguments. See --help.\n")
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = _PrivateArguments(prog="python -m app.worksheet_corpus_compare", description=__doc__)
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
-    args = parser.parse_args()
+    parser.add_argument("--report", type=Path, help="write a new private Markdown comparison for synthetic benchmark runs")
+    args = parser.parse_args(argv)
     try:
+        if args.report is not None:
+            from app.worksheet_corpus_dataset import private_directory
+            from app.worksheet_corpus_provenance import repo_root
+            from app.worksheet_corpus_report import (
+                immutable_write,
+                read_run,
+                render_comparison,
+            )
+
+            old, old_id = read_run(args.baseline)
+            new, new_id = read_run(args.candidate)
+            markdown = render_comparison(old, old_id, new, new_id)
+            directory = private_directory(args.report.parent, repo_root())
+            immutable_write(directory / args.report.name, markdown.encode())
+            print("Private worksheet comparison saved.")
+            return
         pairs = _paired_pages(_read_report(args.baseline), _read_report(args.candidate))
         summary, regressed = _summarize(pairs)
         output = json.dumps(summary, indent=2)
-    except (OSError, ValueError, KeyError, OverflowError, RecursionError):
+    except (OSError, ValueError, KeyError, OverflowError, RecursionError, ImportError, subprocess.SubprocessError):
         parser.exit(2, "Invalid or incomparable worksheet reports. Check the report files and matching inputs.\n")
     print(output)
     if regressed:
