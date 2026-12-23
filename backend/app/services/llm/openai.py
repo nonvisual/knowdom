@@ -7,6 +7,7 @@ from pydantic import SecretStr
 
 from app.services.llm.chat_completions import TIMEOUT_SECONDS, post_vision, vision_body
 from app.services.llm.provider import (
+    MAX_RESPONSE_BYTES,
     ExtractionScope,
     ProviderUnavailable,
     SanitizedPage,
@@ -61,7 +62,10 @@ class OpenAIVisionAdapter:
         repair: bool,
     ) -> bytes:
         body = vision_body(page, scope, model=self._route.model, repair=repair)
+        return self._send(body)
+
+    def _send(self, body: bytes, *, max_content_bytes: int = MAX_RESPONSE_BYTES) -> bytes:
         return post_vision(
             HTTPSConnection(_HOST, timeout=TIMEOUT_SECONDS), _PATH, body, self._key,
-            project=self._route.project, provider="OpenAI",
+            project=self._route.project, provider="OpenAI", max_content_bytes=max_content_bytes,
         )

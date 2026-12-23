@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.comparison_benchmark import _observations
 from app.services.extraction import extraction_scope
-from app.services.llm import ollama
+from app.services.llm import ollama, worksheet_reader
 from app.services.llm.provider import (
     ExtractionError,
     MalformedExtraction,
@@ -110,13 +110,15 @@ _LITERAL = (
     + _TYPES
 )
 _PROMPTS = {
-    "baseline": ollama.BASELINE_VISION_PROMPTS,
-    "sections": (_SCAN + ollama.BASELINE_VISION_PROMPTS[0], ollama.BASELINE_VISION_PROMPTS[1]),
+    "baseline": worksheet_reader.BASELINE_VISION_PROMPTS,
+    "sections": (
+        _SCAN + worksheet_reader.BASELINE_VISION_PROMPTS[0], worksheet_reader.BASELINE_VISION_PROMPTS[1],
+    ),
     "compact": (_COMPACT + _TYPES, _TYPES),
-    "balanced": (ollama._BALANCED_INSTRUCTIONS,
+    "balanced": (worksheet_reader.BALANCED_VISION_INSTRUCTIONS,
                  "Read the whole page independently. Do not duplicate rows or fill the array to its limit."),
     "literal": (_LITERAL, "Read independently from the image. Stop at the last printed exercise."),
-    "anchored": ollama.ANCHORED_VISION_PROMPTS,
+    "anchored": worksheet_reader.ANCHORED_VISION_PROMPTS,
 }
 
 
@@ -284,7 +286,7 @@ _HYPOTHESES = {
 
 
 def _prompt(preset: Preset) -> Prompt:
-    initial, reread = ollama.OllamaVisionAdapter._vision_prompts
+    initial, reread = worksheet_reader.ANCHORED_VISION_PROMPTS
     return Prompt.of(preset, (initial + _HYPOTHESES.get(preset, ""), reread))
 
 

@@ -5,7 +5,8 @@ from http.client import HTTPException, HTTPSConnection
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
-from pydantic.json_schema import GenerateJsonSchema
+from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
+from pydantic_core import core_schema
 
 from app.services.llm.provider import (
     MAX_RESPONSE_BYTES,
@@ -31,6 +32,22 @@ ADDITION_INSTRUCTIONS = (
     "Mark coverage incomplete and report an issue if the item is missing, unclear, "
     "unmarked, unmapped, or uses an unsupported layout."
 )
+
+
+class ChatCompletionsSchema(GenerateJsonSchema):
+    class ValidationsMapping(GenerateJsonSchema.ValidationsMapping):
+        numeric: dict[str, str] = {}
+        string: dict[str, str] = {}
+        array: dict[str, str] = {}
+
+    def tagged_union_schema(self, schema: core_schema.TaggedUnionSchema) -> JsonSchemaValue:
+        return {"anyOf": [self.generate_inner(choice) for choice in schema["choices"].values()]}
+
+    def literal_schema(self, schema: core_schema.LiteralSchema) -> JsonSchemaValue:
+        result = super().literal_schema(schema)
+        if "const" in result:
+            result["enum"] = [result.pop("const")]
+        return result
 
 
 class _Message(BaseModel):
@@ -63,6 +80,7 @@ def vision_body(
     schema: type[BaseModel] = VisionExtraction,
     schema_generator: type[GenerateJsonSchema] = GenerateJsonSchema,
     max_completion_tokens: int = VISION_MAX_COMPLETION_TOKENS,
+    user_context: str | None = None,
 ) -> bytes:
     if page.media_type not in _MEDIA_TYPES or not 0 < len(page.content) <= _MAX_IMAGE_BYTES:
         raise ProviderUnavailable("Unsupported sanitized worksheet image.")
@@ -93,7 +111,7 @@ def vision_body(
         "messages": [
             {"role": "system", "content": instructions},
             {"role": "user", "content": [
-                {"type": "text", "text": context},
+                {"type": "text", "text": context if user_context is None else user_context},
                 {"type": "image_url", "image_url": {"url": image_url}},
             ]},
         ],
