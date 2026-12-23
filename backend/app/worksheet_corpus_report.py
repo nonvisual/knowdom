@@ -14,6 +14,7 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, StringConstraints, model_validator
 
 from app.services.llm.schemas import Issue
+from app.worksheet_catalog import Name
 from app.worksheet_corpus_dataset import (
     CORPUS_VERSION,
     SYNTHETIC_IDS,
@@ -37,7 +38,7 @@ from app.worksheet_corpus_scoring import (
     align,
 )
 
-Preset = Literal["production", "adjacent-marks", "literal-final", "combined"]
+Preset = Name
 Outcome = Literal["extracted", "unsupported", "malformed", "unavailable"]
 
 
@@ -58,12 +59,7 @@ def immutable_write(path: Path, contents: bytes) -> None:
         os.link(pending.name, path)
 
 
-class Runtime(EvidenceModel):
-    provider: Literal["ollama-loopback"] = "ollama-loopback"
-    version: Annotated[str, StringConstraints(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")]
-    model: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._-]{0,62}:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$")]
-    model_digest: Digest
-    port: Annotated[int, Field(ge=1, le=65535)]
+class Environment(EvidenceModel):
     platform: str
     python: str
     pillow: str
@@ -73,13 +69,28 @@ class Runtime(EvidenceModel):
     pydantic_evals: str
 
 
+class Runtime(Environment):
+    provider: Literal["ollama-loopback"] = "ollama-loopback"
+    version: Annotated[str, StringConstraints(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")]
+    model: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._-]{0,62}:[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$")]
+    model_digest: Digest
+    port: Annotated[int, Field(ge=1, le=65535)]
+
+
+class HostedRuntime(Environment):
+    provider: Literal["openai"]
+    model: Annotated[str, Field(pattern=r"^[A-Za-z0-9._:-]{1,128}$")]
+    endpoint: str
+    request_cents: int
+
+
 class Pipeline(EvidenceModel):
     source_sha256: Digest
     taxonomy_sha256: Digest
     scope: dict[str, object]
     preprocessing: Literal["production-sanitize-photo/v1"] = "production-sanitize-photo/v1"
     transcription_schema: dict[str, object]
-    options: dict[str, int]
+    options: dict[str, int | str]
     initial_context: str
     reread_context: str
     repair_suffix: str
@@ -89,15 +100,6 @@ class Pipeline(EvidenceModel):
     think: Literal[False] = False
 
 
-# Append new versions; keep prior entries so saved experiments retain their names.
-PROMPT_VERSIONS = {
-    "combined/v1": "41428ecd14d7d6b70cf12fc56531d61b753fcb6ef3a10d979eecd141f4a2f5cd",
-    "production/v1": "ad629a5ed6b46720c1a58d33239bbd4a8657bd78fbf1f4961b29860f994e6bd1",
-    "literal-final/v1": "62c8728d2f138d7b3836683f1cb76f7e4866023d7c4831062b450350ea359c47",
-    "adjacent-marks/v1": "eedd50cff1fa15b4e00d995d2d5f625b771139e50fc0f334b5e734a22909e2fc",
-}
-
-
 class Prompt(EvidenceModel):
     name: Preset
     texts: tuple[str, str]
@@ -105,10 +107,7 @@ class Prompt(EvidenceModel):
 
     @property
     def version(self) -> str:
-        for version, fingerprint in PROMPT_VERSIONS.items():
-            if version.split("/")[0] == self.name and fingerprint == self.sha256:
-                return version
-        return f"{self.name}/sha256:{self.sha256}"
+        return f"{self.name}@{self.sha256[:12]}"
 
     def metadata(self) -> dict[str, str]:
         return {"prompt_version": self.version, "prompt_sha256": self.sha256}
@@ -127,7 +126,7 @@ class Prompt(EvidenceModel):
 class Provenance(EvidenceModel):
     revision: Annotated[str, StringConstraints(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")]
     pipeline: Pipeline
-    runtime: Runtime
+    runtime: Runtime | HostedRuntime
     corpus: Literal["worksheet-review/v2"] = CORPUS_VERSION
     alignment: Literal["printed-order-anchors/v1"] = ALIGNMENT_VERSION
     scoring: ScoringConfig
@@ -185,6 +184,9 @@ def framework_metadata(
 ) -> dict[str, str]:
     return {
         "knowdom_contract": "worksheet-evaluation/v3",
+        "provider": provenance.runtime.provider,
+        "model": provenance.runtime.model,
+        "revision": provenance.revision,
         "provenance_sha256": digest(canonical(provenance.model_dump(mode="json"))),
         **prompt.metadata(),
         "baseline": baseline or "",
@@ -203,6 +205,8 @@ class Run(EvidenceModel):
     pages: tuple[CaseEvidence, ...]
     scores: ScoreSnapshot
     evaluation: dict[str, object]
+    requests: int = 0
+    usage: tuple[dict[str, int], ...] = ()
 
     @model_validator(mode="after")
     def consistent(self) -> Self:
@@ -367,7 +371,7 @@ def _metrics(old: Summary, new: Summary, name: str) -> list[str]:
         lines.append(f"| {metric} | {_number(before)} | {_number(after)} | {_number(after - before)} |")
     lines.append(f"| Coverage mismatches | {old.coverage_mismatches} | {new.coverage_mismatches} | "
                  f"{new.coverage_mismatches - old.coverage_mismatches:+} |")
-    lines.append(f"| Local seconds (context only) | {old.seconds:.2f} | {new.seconds:.2f} | "
+    lines.append(f"| Seconds (context only) | {old.seconds:.2f} | {new.seconds:.2f} | "
                  f"{new.seconds - old.seconds:+.2f} |")
     for category in sorted(old.counts.keys() | new.counts.keys()):
         lines.append(f"| {category} | {old.counts[category]} | {new.counts[category]} | "
@@ -408,12 +412,12 @@ def render_comparison(baseline: Run, baseline_id: str, candidate: Run, candidate
         "# Worksheet parser comparison", "",
         f"Baseline: `{baseline_id}` · {baseline.created_at.isoformat()} · {baseline.prompt.version}",
         f"Candidate: `{candidate_id}` · {candidate.created_at.isoformat()} · {candidate.prompt.version}",
-        f"Corpus: `{provenance.corpus}` · Ollama {provenance.runtime.version} / `{provenance.runtime.model}`",
+        f"Corpus: `{provenance.corpus}` · {provenance.runtime.provider} / `{provenance.runtime.model}`",
         f"Scorers: `{provenance.scoring.accuracy_method}` and `{provenance.scoring.mistake_method}`",
         "",
         _recommendation(old, new), "",
         "This is a paired comparison of synthetic worksheets, not evidence about authentic handwriting or a release "
-        "decision. Review critical rows even if aggregate scores improve. No hosted cost was measured.", "",
+        "decision. Review critical rows even if aggregate scores improve.", "",
         *_metrics(old, new, "Synthetic corpus"),
         "### Per-case evidence", "",
     ]

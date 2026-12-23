@@ -6,8 +6,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.services.llm import openai_worksheet_benchmark, worksheet_reader
-from app.services.llm.openai_worksheet_benchmark import OpenAIWorksheetBenchmarkAdapter
+from app.services.llm import openai_transcription, worksheet_reader
+from app.services.llm.openai_transcription import (
+    ChatProfile,
+    OpenAITranscriptionAdapter,
+)
 from app.services.llm.provider import (
     ExtractionScope,
     ModelProvider,
@@ -17,10 +20,10 @@ from app.services.llm.provider import (
 )
 from app.services.llm.schemas import ExtractedItem
 
+_PROFILE = ChatProfile(provider="openai", model="vision-test", max_completion_tokens=2048, request_cents=4)
 _ENV = {
-    "KNOWDOM_SYNTHETIC_OPENAI_ENDPOINT": openai_worksheet_benchmark.CHAT_ENDPOINT,
+    "KNOWDOM_SYNTHETIC_OPENAI_ENDPOINT": openai_transcription.CHAT_ENDPOINT,
     "KNOWDOM_OPENAI_VISION_PROJECT": "proj_test",
-    "KNOWDOM_OPENAI_VISION_MODEL": "gpt-4.1-mini-2025-04-14",
     "KNOWDOM_OPENAI_VISION_SECRET_REF": "OPENAI_API_KEY",
     "OPENAI_API_KEY": "sk-test",
 }
@@ -32,7 +35,7 @@ def test_openai_full_page_uses_production_reader(monkeypatch: pytest.MonkeyPatch
     page = SanitizedPage("image/png", _FIXTURE.read_bytes())
     digest = sha256(page.content).hexdigest()
     transport = MagicMock()
-    monkeypatch.setattr(openai_worksheet_benchmark, "HTTPSConnection", transport)
+    monkeypatch.setattr(openai_transcription, "HTTPSConnection", transport)
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.status = 200
     response.length = 0
@@ -54,8 +57,8 @@ def test_openai_full_page_uses_production_reader(monkeypatch: pytest.MonkeyPatch
     response.read.side_effect = [reply("correct"), reply("unmarked")]
     reserve_request = MagicMock()
     prompts = worksheet_reader.ANCHORED_VISION_PROMPTS
-    adapter = OpenAIWorksheetBenchmarkAdapter(
-        _ENV, prompts=prompts, inputs=frozenset({(digest, digest)}), reserve_request=reserve_request,
+    adapter = OpenAITranscriptionAdapter(
+        _ENV, profile=_PROFILE, prompts=prompts, inputs=frozenset({(digest, digest)}), reserve_request=reserve_request,
     )
     result = ModelProvider(adapter).vision_extractor(page, received_sha256=digest, scope=_SCOPE)
     assert [(row.observed_answer, row.observed_mark) for row in result.items
@@ -68,7 +71,7 @@ def test_openai_full_page_uses_production_reader(monkeypatch: pytest.MonkeyPatch
     assert [request["messages"][1]["content"][0]["text"] for request in requests] == contexts
     image = "data:image/png;base64," + b64encode(page.content).decode("ascii")
     assert all(request["messages"][1]["content"][1]["image_url"]["url"] == image for request in requests)
-    assert all(request["store"] is False and request["model"] == openai_worksheet_benchmark.MODEL
+    assert all(request["store"] is False and request["model"] == _PROFILE.model
                for request in requests)
     assert transport.call_args.args[0] == "api.openai.com"
 
@@ -80,6 +83,7 @@ def test_openai_full_page_uses_production_reader(monkeypatch: pytest.MonkeyPatch
 def test_openai_benchmark_rejects_alternate_endpoint() -> None:
     env = {**_ENV, "KNOWDOM_SYNTHETIC_OPENAI_ENDPOINT": "https://another.example/v1/chat/completions"}
     with pytest.raises(ProviderUnavailable, match="Invalid synthetic"):
-        OpenAIWorksheetBenchmarkAdapter(
-            env, prompts=worksheet_reader.ANCHORED_VISION_PROMPTS, inputs=frozenset(), reserve_request=MagicMock(),
+        OpenAITranscriptionAdapter(
+            env, profile=_PROFILE, prompts=worksheet_reader.ANCHORED_VISION_PROMPTS,
+            inputs=frozenset(), reserve_request=MagicMock(),
         )

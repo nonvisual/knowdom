@@ -6,28 +6,69 @@ to decide what to test.
 [Pydantic Evals](decisions/DEC-I182-pydantic-evals.md) runs the cases locally
 and scores them one at a time. It receives only opaque page IDs, not image
 bytes, file paths or row transcriptions. Tracing is suppressed.
-This workflow never changes the app's prompts. Keep the workflow below local
-and out of CI. The separately authorized [OpenAI prompt pair](decisions/DEC-I182-openai-prompt-pair.md)
-uses `worksheet-corpus --openai-synthetic` with the same presets and fixed
-generated inputs. The previous corpus runner and its JSON comparator still work
-as before; their historical `baseline` preset is **not** the production prompt.
+Keep live inference out of CI. The previous corpus runner and its JSON
+comparator still work as before; their historical `baseline` preset is
+**not** the production prompt.
 
 The [archived production-prompt run](evidence/worksheet-review-v2/README.md) is
 diagnostic only: one page was unavailable and row pairing was unresolved. It
 uses a historical format and cannot serve as a baseline for these commands.
 
-### Prompt versions
+## Quick start: try a model or prompt
 
-Look for `experiment_metadata.prompt_version` and `prompt_sha256` in the
-native Pydantic Evals report. The [version registry](../backend/app/worksheet_corpus_report.py)
-maps names such as `literal-final/v1` to the digest of the ordered initial
-instructions and reread prefix. Both texts are stored in the enclosing
-report. Contexts, repair suffix, model, and output schema are separate
-settings: check those too when comparing runs.
+Edit [benchmarks/worksheets.toml](../benchmarks/worksheets.toml). Adding a
+model on an existing provider or a prompt takes one table, for example:
 
-After editing a preset, append a new version and its digest to `PROMPT_VERSIONS`.
-`knowdom check` reports the unregistered digest. Preserve older entries;
-reports predating these aliases still identify the prompt by its hash.
+```toml
+[models.second]
+provider = "ollama"
+model = "installed-model:tag"
+
+[prompts.columns]
+suffix = "Finish each printed column before moving to the next."
+```
+
+Run from the checkout. Listing the catalog does not call a model.
+
+```sh
+uv run --locked knowdom worksheet-corpus --v2 --list
+uv run --locked knowdom worksheet-corpus --v2 \
+  --model qwen --prompt literal-final --prompt adjacent-marks \
+  --output-dir "$HOME/knowdom-worksheet-runs/first"
+```
+
+Repeat `--model` to compare models. Each model runs production once, then
+each distinct candidate once. Read `summary.md` for the whole matrix,
+`<model>.<prompt>.md` for a paired comparison against that model's baseline,
+and the JSON files for exact requests' settings, scores and native reports.
+The summary is descriptive across models. Strict paired reports reject model
+or pipeline changes. Use `--output` with `--baseline` below to reuse a saved
+baseline instead of paying to rerun it.
+
+For authorized synthetic hosted trials only, select `--model mini --allow-hosted`
+with `uv run --locked --env-file /path/to/.env.remote knowdom ...`. The
+environment supplies `KNOWDOM_SYNTHETIC_OPENAI_ENDPOINT` (standard OpenAI
+Chat Completions), `KNOWDOM_OPENAI_VISION_PROJECT`, `KNOWDOM_OPENAI_VISION_SECRET_REF=OPENAI_API_KEY`
+and `OPENAI_API_KEY`. The model comes from the catalog. Set a conservative
+`request_cents` upper bound for **each** hosted profile, including the full
+image, text, schema and max output at that model's prices. Reservations share
+one ledger across retries and profiles. There is no live inference on `--list`.
+
+### Automatic versions
+
+The [production instructions](../backend/app/services/llm/worksheet.toml)
+are shared by the reader and benchmark. A variant may override `initial`
+or `reread`, add a `suffix`, or `append` an ordered list of suffix-only
+variants. Edit the catalog for experiments, not the production file.
+
+Git records the edits. Each [Pydantic Evals experiment](https://pydantic.dev/docs/ai/api/pydantic_evals/dataset/)
+is named for the provider, model and `prompt@<short hash>`. Its metadata
+includes the code revision and full SHA-256 of the resolved initial text
+and reread prefix. The enclosing report saves both texts, contexts, repair
+suffix and generation settings. Editing a composed prompt's dependencies
+changes its version automatically. No manual registry or version bump.
+The earlier `openai-synthetic-trial/v1` artifacts remain historical evidence,
+not compatible baselines for the unified runner.
 
 ## 1. Generate the corpus from the checkout
 

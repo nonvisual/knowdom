@@ -90,7 +90,7 @@ def main() -> int:
     commands.add_parser("audit", help="scan Git history and locked dependencies")
     worksheet = commands.add_parser("compare-worksheet", help="compare local vision with synthetic references")
     worksheet.add_argument("--suite", choices=["arithmetic", "comparisons"], default="arithmetic")
-    commands.add_parser("worksheet-corpus", help="run a private local worksheet corpus")
+    commands.add_parser("worksheet-corpus", help="evaluate worksheet models and prompts (--v2 --list)")
     commands.add_parser("worksheet-corpus-compare", help="compare private saved worksheet runs offline")
     commands.add_parser("smoke-hosted-vision", help="test a reviewed hosted route with the pinned synthetic worksheet")
     teacher = commands.add_parser("test-ai-teacher", help="evaluate the real local models on synthetic cases")

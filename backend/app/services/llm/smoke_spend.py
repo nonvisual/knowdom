@@ -9,6 +9,31 @@ from app.services.llm.provider import ProviderUnavailable
 _STATE_DIR = ".knowdom-smoke-spend"
 
 
+class AlreadyReserved(ProviderUnavailable):
+    """The caller must use another slot or stop before dispatch."""
+
+
+class RequestBudget:
+    """Reserve whole cents durably across retries, prompts, models and processes."""
+
+    def __init__(self, ledger: str, cents: int) -> None:
+        self.requests = 0
+        self._ledger = ledger
+        self._slots = iter(range(cents))
+
+    def reserve(self, cents: int) -> None:
+        for slot in self._slots:
+            try:
+                reserve_once(f"{self._ledger}-{slot}")
+            except AlreadyReserved:
+                continue
+            cents -= 1
+            if cents == 0:
+                self.requests += 1
+                return
+        raise ProviderUnavailable("Worksheet budget exhausted.")
+
+
 def _home_directory() -> Path:
     return Path(pwd.getpwuid(os.getuid()).pw_dir)
 
@@ -38,7 +63,7 @@ def reserve_once(marker: str) -> None:
                         marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=state,
                     )
                 except FileExistsError:
-                    raise ProviderUnavailable("Hosted vision smoke spend is already reserved.") from None
+                    raise AlreadyReserved("Hosted vision smoke spend is already reserved.") from None
                 try:
                     os.fsync(fd)
                 finally:

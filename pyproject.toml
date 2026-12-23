@@ -42,6 +42,7 @@ include = ["app", "app.*"]
 namespaces = false
 
 [tool.setuptools.package-data]
+"app.services.llm" = ["worksheet.toml", "legacy_worksheet.toml"]
 "app.taxonomy.data" = ["*/topics.json"]
 
 [tool.ruff]

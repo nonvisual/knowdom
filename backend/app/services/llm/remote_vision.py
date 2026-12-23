@@ -20,7 +20,8 @@ from app.services.llm.provider import (
     TransientProviderError,
     UnsupportedFixture,
 )
-from app.services.llm.worksheet_rows import ARITHMETIC_INSTRUCTIONS, Transcription
+from app.services.llm.worksheet_reader import ARITHMETIC_INSTRUCTIONS
+from app.services.llm.worksheet_rows import Transcription
 
 logger = logging.getLogger(__name__)
 

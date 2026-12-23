@@ -36,29 +36,6 @@ _OPERATIONS: dict[Operator, Operation] = {
     "÷": "division", ":": "division", "/": "division",
 }
 
-ARITHMETIC_INSTRUCTIONS = (
-    "Use arithmetic only when there is a clear printed +, minus, multiplication or division operator. "
-    "For an answer space after the equals sign or below a column, use blank_position result and copy the printed operands. "
-    "Example: printed 68 + 21 = □ with 88 written in the box: "
-    '{"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"result",'
-    '"operands":[68,21],"answer":"88","mark":"unmarked"}. '
-    "Locate the answer box or line relative to + and = even when handwriting fills it. "
-    "A handwritten number in a box does not make that box a printed operand. "
-    "For inline addition with the answer space between + and =, use blank_position second_addend. "
-    "Example: printed 42 + □ = 70 with 29 written in the box: "
-    '{"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"second_addend",'
-    '"operands":[42,70],"answer":"29","mark":"unmarked"}. '
-    "For inline addition with the answer space before +, use blank_position first_addend. "
-    "Example: printed □ + 23 = 61 with 37 written in the box: "
-    '{"kind":"arithmetic","layout":"inline","printed_operator":"+","blank_position":"first_addend",'
-    '"operands":[23,61],"answer":"37","mark":"unmarked"}. '
-    "For either missing addend copy the visible printed addend and then the printed total. "
-    "The handwritten number goes only in answer. "
-    "An empty answer space has answer null. If the blank position or printed versus handwritten digits are unclear, "
-    'use {"kind":"excluded","reason":"unsupported_layout"} for that row. Never move a handwritten number into operands. '
-)
-
-
 class Row(ExtractionModel):
     kind: Literal["arithmetic"]
     layout: Literal["column", "inline"] = Field(
