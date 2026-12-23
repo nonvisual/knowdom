@@ -24,6 +24,11 @@ jobs:
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: '0.13.15'
+      - &pillow-build
+        name: Install Pillow build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libjpeg-dev zlib1g-dev libwebp-dev libfreetype-dev pkg-config
       - run: uv sync --locked
         id: check-python
       - run: npm ci --prefix frontend
@@ -52,8 +57,18 @@ jobs:
         shell: bash
         run: |
           if [[ -f "$RUNNER_TEMP/knowdom-check.log" ]]; then
-            grep '^knowdom check duration:' "$RUNNER_TEMP/knowdom-check.log" >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^knowdom (static checks|unittest|pytest|Vitest|check) duration: [0-9]+\.[0-9]+ seconds' \
+              "$RUNNER_TEMP/knowdom-check.log" > "$RUNNER_TEMP/fast-check-timing.txt"
+            grep -q '^knowdom check duration:' "$RUNNER_TEMP/fast-check-timing.txt"
+            sed 's/^/    /' "$RUNNER_TEMP/fast-check-timing.txt" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Retain fast-check timing history
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fast-check-timing-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fast-check-timing.txt
+          if-no-files-found: ignore
       - run: uv run --locked knowdom check-fixtures fast
         if: ${{ !cancelled() && steps.check-python.outcome == 'success' && steps.check-frontend.outcome == 'success' }}
 
@@ -72,6 +87,7 @@ jobs:
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: '0.13.15'
+      - *pillow-build
       - run: uv sync --locked
         id: python
       - run: npm ci --prefix frontend
@@ -101,6 +117,7 @@ jobs:
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: '0.13.15'
+      - *pillow-build
       - run: uv sync --locked
         id: python
       - run: npm ci --prefix frontend
@@ -287,6 +304,7 @@ jobs:
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: '0.13.15'
+      - *pillow-build
       - name: Install pinned TLC
         id: tlc-setup
         shell: bash
@@ -353,6 +371,7 @@ jobs:
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: '0.13.15'
+      - *pillow-build
       - name: Install scanners
         id: scanners
         shell: bash
