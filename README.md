@@ -15,8 +15,14 @@ product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
 
 ## Local development
 
-Install `uv`, Node.js 22.13+ (LTS) with npm, and Docker with Compose v2. From the repository
-root, install the locked dependencies and start Postgres:
+Install `uv`, Node.js 22.13+ (LTS) with npm, and Docker with Compose v2.
+The [temporary Pillow pin](docs/decisions/DEC-I186-pillow-pin.md) builds from
+source. Install Git and the native build dependencies **before** `uv sync`:
+
+- macOS: Xcode Command Line Tools and `brew install jpeg-turbo freetype webp pkgconf`.
+- Ubuntu: `sudo apt-get install build-essential libjpeg-dev zlib1g-dev libwebp-dev libfreetype-dev pkg-config`.
+
+From the repository root, install the locked dependencies and start Postgres:
 
 ```sh
 uv sync --locked
