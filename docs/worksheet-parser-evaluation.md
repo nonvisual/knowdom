@@ -6,13 +6,28 @@ to decide what to test.
 [Pydantic Evals](decisions/DEC-I182-pydantic-evals.md) runs the cases locally
 and scores them one at a time. It receives only opaque page IDs, not image
 bytes, file paths or row transcriptions. Tracing is suppressed.
-This workflow never changes the app's prompts. Do not run it in CI or use a
-hosted provider. The previous corpus runner and its JSON comparator still work
+This workflow never changes the app's prompts. Keep the workflow below local
+and out of CI. The separately authorized [OpenAI prompt pair](decisions/DEC-I182-openai-prompt-pair.md)
+uses `worksheet-corpus --openai-synthetic` with the same presets and fixed
+generated inputs. The previous corpus runner and its JSON comparator still work
 as before; their historical `baseline` preset is **not** the production prompt.
 
 The [archived production-prompt run](evidence/worksheet-review-v2/README.md) is
 diagnostic only: one page was unavailable and row pairing was unresolved. It
 uses a historical format and cannot serve as a baseline for these commands.
+
+### Prompt versions
+
+Look for `experiment_metadata.prompt_version` and `prompt_sha256` in the
+native Pydantic Evals report. The [version registry](../backend/app/worksheet_corpus_report.py)
+maps names such as `literal-final/v1` to the digest of the ordered initial
+instructions and reread prefix. Both texts are stored in the enclosing
+report. Contexts, repair suffix, model, and output schema are separate
+settings: check those too when comparing runs.
+
+After editing a preset, append a new version and its digest to `PROMPT_VERSIONS`.
+`knowdom check` reports the unregistered digest. Preserve older entries;
+reports predating these aliases still identify the prompt by its hash.
 
 ## 1. Generate the corpus from the checkout
 
