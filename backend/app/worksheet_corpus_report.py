@@ -89,10 +89,28 @@ class Pipeline(EvidenceModel):
     think: Literal[False] = False
 
 
+# Append new versions; keep prior entries so saved experiments retain their names.
+PROMPT_VERSIONS = {
+    "production/v1": "ad629a5ed6b46720c1a58d33239bbd4a8657bd78fbf1f4961b29860f994e6bd1",
+    "literal-final/v1": "62c8728d2f138d7b3836683f1cb76f7e4866023d7c4831062b450350ea359c47",
+    "adjacent-marks/v1": "eedd50cff1fa15b4e00d995d2d5f625b771139e50fc0f334b5e734a22909e2fc",
+}
+
+
 class Prompt(EvidenceModel):
     name: Preset
     texts: tuple[str, str]
     sha256: Digest
+
+    @property
+    def version(self) -> str:
+        for version, fingerprint in PROMPT_VERSIONS.items():
+            if version.split("/")[0] == self.name and fingerprint == self.sha256:
+                return version
+        return f"{self.name}/sha256:{self.sha256}"
+
+    def metadata(self) -> dict[str, str]:
+        return {"prompt_version": self.version, "prompt_sha256": self.sha256}
 
     @classmethod
     def of(cls, name: Preset, texts: tuple[str, str]) -> Self:
@@ -167,7 +185,7 @@ def framework_metadata(
     return {
         "knowdom_contract": "worksheet-evaluation/v3",
         "provenance_sha256": digest(canonical(provenance.model_dump(mode="json"))),
-        "prompt_sha256": prompt.sha256,
+        **prompt.metadata(),
         "baseline": baseline or "",
         "predecessor": predecessor or "",
     }
@@ -387,8 +405,8 @@ def render_comparison(baseline: Run, baseline_id: str, candidate: Run, candidate
     provenance = candidate.provenance
     lines = [
         "# Worksheet parser comparison", "",
-        f"Baseline: `{baseline_id}` · {baseline.created_at.isoformat()} · {baseline.prompt.name}",
-        f"Candidate: `{candidate_id}` · {candidate.created_at.isoformat()} · {candidate.prompt.name}",
+        f"Baseline: `{baseline_id}` · {baseline.created_at.isoformat()} · {baseline.prompt.version}",
+        f"Candidate: `{candidate_id}` · {candidate.created_at.isoformat()} · {candidate.prompt.version}",
         f"Corpus: `{provenance.corpus}` · Ollama {provenance.runtime.version} / `{provenance.runtime.model}`",
         f"Scorers: `{provenance.scoring.accuracy_method}` and `{provenance.scoring.mistake_method}`",
         "",

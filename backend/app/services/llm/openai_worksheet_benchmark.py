@@ -21,7 +21,11 @@ from app.services.llm.provider import (
     SanitizedPage,
     UnsupportedFixture,
 )
-from app.services.llm.worksheet_reader import ANCHORED_VISION_PROMPTS, read_worksheet
+from app.services.llm.worksheet_reader import (
+    ANCHORED_VISION_PROMPTS,
+    BENCHMARK_SUFFIXES,
+    read_worksheet,
+)
 from app.services.llm.worksheet_rows import Transcription
 
 MAX_COMPLETION_TOKENS = 6144
@@ -45,13 +49,14 @@ class OpenAIWorksheetBenchmarkAdapter:
     ) -> None:
         self._project = env.get("KNOWDOM_OPENAI_VISION_PROJECT", "")
         key = env.get("OPENAI_API_KEY", "")
+        initial, reread = ANCHORED_VISION_PROMPTS
         if (
             env.get("KNOWDOM_SYNTHETIC_OPENAI_ENDPOINT") != CHAT_ENDPOINT
             or env.get("KNOWDOM_OPENAI_VISION_MODEL") != MODEL
             or env.get("KNOWDOM_OPENAI_VISION_SECRET_REF") != "OPENAI_API_KEY"
             or not re.fullmatch(r"proj_[A-Za-z0-9_-]{1,128}", self._project)
             or not re.fullmatch(r"sk-[A-Za-z0-9_-]{1,512}", key)
-            or prompts != ANCHORED_VISION_PROMPTS
+            or prompts not in {(initial + suffix, reread) for suffix in ("", *BENCHMARK_SUFFIXES.values())}
         ):
             raise ProviderUnavailable("Invalid synthetic OpenAI trial settings.")
         self._key = SecretStr(key)

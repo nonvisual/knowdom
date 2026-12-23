@@ -270,19 +270,7 @@ class _PrivateArguments(argparse.ArgumentParser):
         self.exit(2, "Invalid worksheet evaluator arguments. See --help.\n")
 
 
-_HYPOTHESES = {
-    "adjacent-marks": (
-        " For each row, inspect the right margin immediately beside its answer line. Associate a tick or cross "
-        "only with the nearest answer line it clearly marks. A missing mark is unmarked, not inferred from the "
-        "number. If a mark cannot be assigned to one row confidently, use uncertain."
-    ),
-    "literal-final": (
-        " Inspect the actual ink in the answer space before reading any annotation. If two attempts are present, "
-        "copy only the clearly uncrossed final attempt. Ignore crossed-out attempts and teacher corrections, "
-        "even if one is mathematically correct. If no final attempt is clearly legible, return null for that field; "
-        "never guess from the arithmetic."
-    ),
-}
+_HYPOTHESES = worksheet_reader.BENCHMARK_SUFFIXES
 
 
 def _prompt(preset: Preset) -> Prompt:
@@ -443,8 +431,10 @@ def main(argv: list[str] | None = None) -> None:
 
         trial = _PrivateArguments(prog="knowdom worksheet-corpus --openai-synthetic")
         trial.add_argument("--output", type=Path, required=True)
+        trial.add_argument("--prompt", choices=("production", *tuple(_HYPOTHESES)), default="production")
         try:
-            run_trial(trial.parse_args(argv[1:]).output)
+            options = trial.parse_args(argv[1:])
+            run_trial(options.output, options.prompt)
         except (ExtractionError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
             detail = str(error) if isinstance(error, ExtractionError) else "Check configuration and private output path."
             trial.exit(1, f"OpenAI synthetic trial blocked or incomplete. {detail}\n")

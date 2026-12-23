@@ -1,12 +1,23 @@
 import json
 from pathlib import Path
+from typing import get_args
 from unittest.mock import MagicMock
 
 import pytest
 
 from app import worksheet_openai_trial as trial
 from app.services.llm import openai_worksheet_benchmark
+from app.worksheet_corpus import _prompt
 from app.worksheet_corpus_dataset import Case
+from app.worksheet_corpus_report import PROMPT_VERSIONS, Preset
+
+
+def test_benchmark_prompts_have_pinned_versions() -> None:
+    for preset in get_args(Preset):
+        prompt = _prompt(preset)
+        assert prompt.version in PROMPT_VERSIONS, (
+            f"Register {prompt.version} under a new version; never change a prior fingerprint."
+        )
 
 
 def test_synthetic_trial_runs_two_reads_per_page_offline(
@@ -39,6 +50,7 @@ def test_synthetic_trial_runs_two_reads_per_page_offline(
     assert reserve.call_count == 3
     assert len({call.args[0] for call in reserve.call_args_list}) == 3
     saved = json.loads(output.read_bytes())
+    assert saved["evaluation"]["experiment_metadata"]["prompt_version"] == "production/v1"
     assert saved["requests"] == transport.call_count == 36
     assert saved["scores"]["references"] == 277
     assert saved["spend_upper_bound_cents"] <= 2000

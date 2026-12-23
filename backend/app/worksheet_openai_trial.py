@@ -19,6 +19,7 @@ from app.services.llm.openai_worksheet_benchmark import (
 from app.services.llm.provider import MAX_ATTEMPTS, ModelProvider, ProviderUnavailable
 from app.services.llm.smoke_spend import reserve_once
 from app.services.llm.worksheet_reader import (
+    BENCHMARK_SUFFIXES,
     VISION_INITIAL_CONTEXT,
     VISION_REPAIR_SUFFIX,
     VISION_REREAD_CONTEXT,
@@ -34,6 +35,7 @@ from app.worksheet_corpus_evals import run_evaluation
 from app.worksheet_corpus_provenance import repo_root
 from app.worksheet_corpus_report import (
     CaseEvidence,
+    Preset,
     canonical,
     immutable_write,
     snapshot_scores,
@@ -49,14 +51,16 @@ BLOCK_CENTS = 50
 CALLS_PER_BLOCK = 16
 
 
-def run_trial(output: Path) -> None:
+def run_trial(output: Path, preset: Preset = "production") -> None:
     root = repo_root()
     target = private_directory(output.parent, root) / output.name
     if target.exists() or target.is_symlink():
         raise ValueError("Use a new output file.")
     if os.environ.get("KNOWDOM_OPENAI_VISION_MODEL") != MODEL:
         raise ProviderUnavailable("This trial only covers GPT-4.1 mini (2025-04-14).")
-    prompt = _prompt("production")
+    if preset not in ("production", *BENCHMARK_SUFFIXES):
+        raise ValueError("Unknown trial preset.")
+    prompt = _prompt(preset)
     scoring = ScoringConfig()
     cases = {case.identity.id: case for case in synthetic_cases()}
     for case in cases.values():
@@ -65,7 +69,13 @@ def run_trial(output: Path) -> None:
                 raise ProviderUnavailable("Unbudgeted worksheet dimensions.")
     requests = 0
 
-    slots = iter(range(1, CAP_CENTS // BLOCK_CENTS + 1))
+    prefix = "i182-openai-synthetic-20261223"
+    blocks = CAP_CENTS // BLOCK_CENTS
+    if preset != "production":
+        # DEC-I182-openai-prompt-pair: 48 attempts per candidate, including retries.
+        prefix += f"-{preset}"
+        blocks = min(blocks, 3)
+    slots = iter(range(1, blocks + 1))
 
     def reserve() -> None:
         nonlocal requests
@@ -74,7 +84,7 @@ def run_trial(output: Path) -> None:
             return
         for slot in slots:
             try:
-                reserve_once(f"i182-openai-synthetic-20261223-{slot}")
+                reserve_once(f"{prefix}-{slot}")
             except ProviderUnavailable as exc:
                 if "already reserved" in str(exc):
                     continue
@@ -106,7 +116,7 @@ def run_trial(output: Path) -> None:
 
     pages, evaluation = run_evaluation(
         CORPUS_VERSION, tuple(cases), task, scoring,
-        {"provider": "openai", "model": MODEL, "prompt_sha256": prompt.sha256},
+        {"provider": "openai", "model": MODEL, **prompt.metadata()},
     )
     immutable_write(target, canonical({
         "format": "openai-synthetic-trial/v1", "revision": revision, "started": started.isoformat(),

@@ -76,9 +76,13 @@ def run_evaluation(
 def validate_evaluation(run: Run) -> None:
     with suppress_instrumentation():
         report = EvaluationReportAdapter.validate_json(json.dumps(run.evaluation, allow_nan=False))
+    metadata = run.framework_metadata()
+    # Earlier v3 reports recorded the same content hash without its readable alias.
+    if report.experiment_metadata is not None and "prompt_version" not in report.experiment_metadata:
+        metadata.pop("prompt_version")
     if (
         report.dataset_name != run.provenance.corpus
-        or report.experiment_metadata != run.framework_metadata()
+        or report.experiment_metadata != metadata
         or report.failures or report.report_evaluator_failures or report.analyses
         or report.trace_id is not None or report.span_id is not None
         or tuple(case.name for case in report.cases) != tuple(case.input.id for case in run.pages)

@@ -73,6 +73,21 @@ ANCHORED_VISION_PROMPTS = (
 )
 
 
+BENCHMARK_SUFFIXES = {
+    "adjacent-marks": (
+        " For each row, inspect the right margin immediately beside its answer line. Associate a tick or cross "
+        "only with the nearest answer line it clearly marks. A missing mark is unmarked, not inferred from the "
+        "number. If a mark cannot be assigned to one row confidently, use uncertain."
+    ),
+    "literal-final": (
+        " Inspect the actual ink in the answer space before reading any annotation. If two attempts are present, "
+        "copy only the clearly uncrossed final attempt. Ignore crossed-out attempts and teacher corrections, "
+        "even if one is mathematically correct. If no final attempt is clearly legible, return null for that field; "
+        "never guess from the arithmetic."
+    ),
+}
+
+
 def read_worksheet(
     transcribe: Callable[[str, str], Transcription], prompts: tuple[str, str], *, repair: bool,
 ) -> Transcription:
