@@ -19,7 +19,6 @@ from app.services.llm.openai_worksheet_benchmark import (
 from app.services.llm.provider import MAX_ATTEMPTS, ModelProvider, ProviderUnavailable
 from app.services.llm.smoke_spend import reserve_once
 from app.services.llm.worksheet_reader import (
-    BENCHMARK_SUFFIXES,
     VISION_INITIAL_CONTEXT,
     VISION_REPAIR_SUFFIX,
     VISION_REREAD_CONTEXT,
@@ -58,7 +57,7 @@ def run_trial(output: Path, preset: Preset = "production") -> None:
         raise ValueError("Use a new output file.")
     if os.environ.get("KNOWDOM_OPENAI_VISION_MODEL") != MODEL:
         raise ProviderUnavailable("This trial only covers GPT-4.1 mini (2025-04-14).")
-    if preset not in ("production", *BENCHMARK_SUFFIXES):
+    if preset not in ("production", "literal-final", "adjacent-marks", "combined"):
         raise ValueError("Unknown trial preset.")
     prompt = _prompt(preset)
     scoring = ScoringConfig()
@@ -72,7 +71,7 @@ def run_trial(output: Path, preset: Preset = "production") -> None:
     prefix = "i182-openai-synthetic-20261223"
     blocks = CAP_CENTS // BLOCK_CENTS
     if preset != "production":
-        # DEC-I182-openai-prompt-pair: 48 attempts per candidate, including retries.
+        # DEC-I182-openai-prompt-pair and DEC-I182-openai-combined: 48 attempts each.
         prefix += f"-{preset}"
         blocks = min(blocks, 3)
     slots = iter(range(1, blocks + 1))

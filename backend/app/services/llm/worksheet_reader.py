@@ -86,6 +86,7 @@ BENCHMARK_SUFFIXES = {
         "never guess from the arithmetic."
     ),
 }
+BENCHMARK_SUFFIXES["combined"] = BENCHMARK_SUFFIXES["literal-final"] + BENCHMARK_SUFFIXES["adjacent-marks"]
 
 
 def read_worksheet(

@@ -37,7 +37,7 @@ from app.worksheet_corpus_scoring import (
     align,
 )
 
-Preset = Literal["production", "adjacent-marks", "literal-final"]
+Preset = Literal["production", "adjacent-marks", "literal-final", "combined"]
 Outcome = Literal["extracted", "unsupported", "malformed", "unavailable"]
 
 
@@ -91,6 +91,7 @@ class Pipeline(EvidenceModel):
 
 # Append new versions; keep prior entries so saved experiments retain their names.
 PROMPT_VERSIONS = {
+    "combined/v1": "41428ecd14d7d6b70cf12fc56531d61b753fcb6ef3a10d979eecd141f4a2f5cd",
     "production/v1": "ad629a5ed6b46720c1a58d33239bbd4a8657bd78fbf1f4961b29860f994e6bd1",
     "literal-final/v1": "62c8728d2f138d7b3836683f1cb76f7e4866023d7c4831062b450350ea359c47",
     "adjacent-marks/v1": "eedd50cff1fa15b4e00d995d2d5f625b771139e50fc0f334b5e734a22909e2fc",
