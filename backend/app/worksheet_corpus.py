@@ -438,6 +438,17 @@ def _main_v2(argv: list[str]) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--openai-synthetic"]:
+        from app.worksheet_openai_trial import run_trial
+
+        trial = _PrivateArguments(prog="knowdom worksheet-corpus --openai-synthetic")
+        trial.add_argument("--output", type=Path, required=True)
+        try:
+            run_trial(trial.parse_args(argv[1:]).output)
+        except (ExtractionError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            detail = str(error) if isinstance(error, ExtractionError) else "Check configuration and private output path."
+            trial.exit(1, f"OpenAI synthetic trial blocked or incomplete. {detail}\n")
+        return
     if argv[:1] == ["--v2"]:
         _main_v2(argv[1:])
         return
