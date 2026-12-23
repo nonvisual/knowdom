@@ -36,8 +36,8 @@ def test_synthetic_trial_runs_two_reads_per_page_offline(
     }).encode()
     output = tmp_path / "private" / "results.json"
     trial.run_trial(output)
-    assert reserve.call_count == 36
-    assert len({call.args[0] for call in reserve.call_args_list}) == 36
+    assert reserve.call_count == 3
+    assert len({call.args[0] for call in reserve.call_args_list}) == 3
     saved = json.loads(output.read_bytes())
     assert saved["requests"] == transport.call_count == 36
     assert saved["scores"]["references"] == 277
@@ -46,4 +46,4 @@ def test_synthetic_trial_runs_two_reads_per_page_offline(
     monkeypatch.setattr(trial, "CAP_CENTS", 100)
     with pytest.raises(RuntimeError):
         trial.run_trial(output.with_name("limited.json"))
-    assert transport.call_count == 38
+    assert transport.call_count == 68

@@ -7,6 +7,7 @@ from hashlib import sha256
 from http.client import HTTPSConnection
 
 from pydantic import SecretStr, ValidationError
+from pydantic.json_schema import GenerateJsonSchema
 
 from app.services.llm.chat_completions import (
     ChatCompletionsSchema,
@@ -27,6 +28,14 @@ MAX_COMPLETION_TOKENS = 6144
 MODEL = "gpt-4.1-mini-2025-04-14"
 CHAT_ENDPOINT = "https://api.openai.com/v1/chat/completions"
 TIMEOUT_SECONDS = 480
+
+
+class TrialSchema(ChatCompletionsSchema):
+    # Preserve the actual numeric, string and array constraints for Structured Outputs.
+    class ValidationsMapping(ChatCompletionsSchema.ValidationsMapping):
+        numeric = GenerateJsonSchema.ValidationsMapping.numeric
+        string = GenerateJsonSchema.ValidationsMapping.string
+        array = GenerateJsonSchema.ValidationsMapping.array
 
 
 class OpenAIWorksheetBenchmarkAdapter:
@@ -60,11 +69,14 @@ class OpenAIWorksheetBenchmarkAdapter:
         def transcribe(instructions: str, context: str) -> Transcription:
             body = vision_body(
                 page, scope, model=MODEL, repair=False, instructions=instructions,
-                schema=Transcription, schema_generator=ChatCompletionsSchema,
+                schema=Transcription, schema_generator=TrialSchema,
                 max_completion_tokens=MAX_COMPLETION_TOKENS, user_context=context,
             )
             payload = json.loads(body)
             payload.update(temperature=0, service_tier="default")
+            text_size = len(json.dumps(payload["response_format"])) + len(instructions.encode()) + len(context.encode())
+            if text_size > 32000:
+                raise ProviderUnavailable("Trial text exceeds budgeted size.")
             self._reserve_request()
             try:
                 raw = post_vision(
@@ -80,5 +92,6 @@ class OpenAIWorksheetBenchmarkAdapter:
         try:
             rows = read_worksheet(transcribe, self._prompts, repair=repair)
             return rows.draft(scope).model_dump_json().encode()
-        except ValidationError:
+        except ValidationError as exc:
+            print("Validation codes:", [d["type"] for d in exc.errors(include_input=False)][:4], flush=True)
             raise MalformedExtraction("Invalid OpenAI worksheet transcription.") from None

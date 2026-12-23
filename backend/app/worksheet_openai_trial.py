@@ -3,15 +3,18 @@
 import os
 import subprocess
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 
-from app.services.llm.chat_completions import ChatCompletionsSchema
+from PIL import Image
+
 from app.services.llm.openai_worksheet_benchmark import (
     CHAT_ENDPOINT,
     MAX_COMPLETION_TOKENS,
     MODEL,
     TIMEOUT_SECONDS,
     OpenAIWorksheetBenchmarkAdapter,
+    TrialSchema,
 )
 from app.services.llm.provider import MAX_ATTEMPTS, ModelProvider, ProviderUnavailable
 from app.services.llm.smoke_spend import reserve_once
@@ -38,10 +41,12 @@ from app.worksheet_corpus_report import (
 from app.worksheet_corpus_scoring import ScoringConfig
 
 # Standard pricing, USD per million tokens: $0.40 input / $1.60 output.
-# Even 1,047,576 input + 6,144 output with a 10% uplift costs < $0.50.
-# Reserve once across processes, before the first dispatch, including failed requests.
+# Reserve in 50-cent blocks compatible with the original one-call reservations.
+# 32k text bytes + 34*47 image patches at 1.62 + framing < 45k input tokens.
+# (45,000 * $0.40 + 6,144 * $1.60) / 1M < $0.03. Sixteen calls per block.
 CAP_CENTS = 2000
-REQUEST_CENTS = 50
+BLOCK_CENTS = 50
+CALLS_PER_BLOCK = 16
 
 
 def run_trial(output: Path) -> None:
@@ -54,12 +59,19 @@ def run_trial(output: Path) -> None:
     prompt = _prompt("production")
     scoring = ScoringConfig()
     cases = {case.identity.id: case for case in synthetic_cases()}
+    for case in cases.values():
+        with Image.open(BytesIO(case.page.content)) as image:
+            if image.size != (1060, 1500):
+                raise ProviderUnavailable("Unbudgeted worksheet dimensions.")
     requests = 0
 
-    slots = iter(range(1, CAP_CENTS // REQUEST_CENTS + 1))
+    slots = iter(range(1, CAP_CENTS // BLOCK_CENTS + 1))
 
     def reserve() -> None:
         nonlocal requests
+        if requests % CALLS_PER_BLOCK:
+            requests += 1
+            return
         for slot in slots:
             try:
                 reserve_once(f"i182-openai-synthetic-20261223-{slot}")
@@ -82,10 +94,13 @@ def run_trial(output: Path) -> None:
 
     def task(identifier: str) -> CaseEvidence:
         nonlocal failed
-        if failed:
-            raise ProviderUnavailable("Earlier worksheet failed; stopping the trial.")
+        if failed and not adapter.usage:
+            raise ProviderUnavailable("No successful OpenAI responses; stopping the trial.")
         result = evaluate_case(provider, cases[identifier])
-        failed = result.outcome in ("unavailable", "malformed")
+        failed |= result.outcome in ("unavailable", "malformed")
+        immutable_write(target.with_suffix(f".{identifier}.json"), canonical({
+            "case": result.model_dump(mode="json"), "usage_to_date": adapter.usage, "requests": requests,
+        }))
         print(f"{identifier}: {result.outcome}, {result.seconds:.2f}s", flush=True)
         return result
 
@@ -98,9 +113,9 @@ def run_trial(output: Path) -> None:
         "model": MODEL, "endpoint": CHAT_ENDPOINT, "prompt": prompt.model_dump(mode="json"),
         "contexts": [VISION_INITIAL_CONTEXT, VISION_REREAD_CONTEXT], "repair_suffix": VISION_REPAIR_SUFFIX,
         "temperature": 0, "service_tier": "default", "usage": adapter.usage,
-        "schema": Transcription.model_json_schema(schema_generator=ChatCompletionsSchema),
+        "schema": Transcription.model_json_schema(schema_generator=TrialSchema),
         "max_completion_tokens": MAX_COMPLETION_TOKENS, "timeout_seconds": TIMEOUT_SECONDS,
-        "max_attempts": MAX_ATTEMPTS, "requests": requests, "spend_upper_bound_cents": REQUEST_CENTS * requests,
+        "max_attempts": MAX_ATTEMPTS, "requests": requests, "spend_upper_bound_cents": 3 * requests,
         "corpus": CORPUS_VERSION, "scoring": scoring.model_dump(mode="json"),
         "pages": [page.model_dump(mode="json") for page in pages],
         "scores": snapshot_scores(pages, scoring).model_dump(mode="json"), "evaluation": evaluation,
