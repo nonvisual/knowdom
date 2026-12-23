@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.services.llm import openai, worksheet_reader
+from app.services.llm import openai_worksheet_benchmark, worksheet_reader
 from app.services.llm.openai_worksheet_benchmark import OpenAIWorksheetBenchmarkAdapter
 from app.services.llm.provider import (
     ExtractionScope,
@@ -18,13 +18,12 @@ from app.services.llm.provider import (
 from app.services.llm.schemas import ExtractedItem
 
 _ENV = {
-    "KNOWDOM_OPENAI_VISION_ENDPOINT": openai.CHAT_ENDPOINT,
+    "KNOWDOM_SYNTHETIC_OPENAI_ENDPOINT": openai_worksheet_benchmark.CHAT_ENDPOINT,
     "KNOWDOM_OPENAI_VISION_PROJECT": "proj_test",
     "KNOWDOM_OPENAI_VISION_MODEL": "gpt-4.1-mini-2025-04-14",
-    "KNOWDOM_OPENAI_VISION_SECRET_REF": "TEST_OPENAI_KEY",
-    "TEST_OPENAI_KEY": "sk-test",
+    "KNOWDOM_OPENAI_VISION_SECRET_REF": "OPENAI_API_KEY",
+    "OPENAI_API_KEY": "sk-test",
 }
-_ROUTE = openai._Route(openai.CHAT_ENDPOINT, "proj_test", "gpt-4.1-mini-2025-04-14", "TEST_OPENAI_KEY")
 _SCOPE = ExtractionScope("DE-BB", "taxonomy/v0.1", {"A2": "Mental arithmetic"})
 _FIXTURE = Path(__file__).resolve().parents[4] / "docs/fixtures/m1-a4-single-error/worksheet.png"
 
@@ -32,9 +31,8 @@ _FIXTURE = Path(__file__).resolve().parents[4] / "docs/fixtures/m1-a4-single-err
 def test_openai_full_page_uses_production_reader(monkeypatch: pytest.MonkeyPatch) -> None:
     page = SanitizedPage("image/png", _FIXTURE.read_bytes())
     digest = sha256(page.content).hexdigest()
-    monkeypatch.setitem(openai._REVIEWED_EU_ROUTES, _ROUTE, "test-only")
     transport = MagicMock()
-    monkeypatch.setattr(openai, "HTTPSConnection", transport)
+    monkeypatch.setattr(openai_worksheet_benchmark, "HTTPSConnection", transport)
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.status = 200
     response.length = 0
@@ -70,16 +68,18 @@ def test_openai_full_page_uses_production_reader(monkeypatch: pytest.MonkeyPatch
     assert [request["messages"][1]["content"][0]["text"] for request in requests] == contexts
     image = "data:image/png;base64," + b64encode(page.content).decode("ascii")
     assert all(request["messages"][1]["content"][1]["image_url"]["url"] == image for request in requests)
-    assert all(request["store"] is False and request["model"] == _ROUTE.model for request in requests)
+    assert all(request["store"] is False and request["model"] == openai_worksheet_benchmark.MODEL
+               for request in requests)
+    assert transport.call_args.args[0] == "api.openai.com"
 
     with pytest.raises(UnsupportedFixture):
         adapter.extract(SanitizedPage("image/png", b"unlisted"), received_sha256=digest, scope=_SCOPE, repair=False)
     assert reserve_request.call_count == 2
 
 
-def test_openai_benchmark_requires_reviewed_route(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(openai, "_REVIEWED_EU_ROUTES", {})
-    with pytest.raises(ProviderUnavailable, match="reviewed EU"):
+def test_openai_benchmark_rejects_alternate_endpoint() -> None:
+    env = {**_ENV, "KNOWDOM_SYNTHETIC_OPENAI_ENDPOINT": "https://another.example/v1/chat/completions"}
+    with pytest.raises(ProviderUnavailable, match="Invalid synthetic"):
         OpenAIWorksheetBenchmarkAdapter(
-            _ENV, prompts=worksheet_reader.ANCHORED_VISION_PROMPTS, inputs=frozenset(), reserve_request=MagicMock(),
+            env, prompts=worksheet_reader.ANCHORED_VISION_PROMPTS, inputs=frozenset(), reserve_request=MagicMock(),
         )

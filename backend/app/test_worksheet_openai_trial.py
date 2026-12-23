@@ -5,25 +5,23 @@ from unittest.mock import MagicMock
 import pytest
 
 from app import worksheet_openai_trial as trial
-from app.services.llm import openai
+from app.services.llm import openai_worksheet_benchmark
 from app.worksheet_corpus_dataset import Case
 
 
 def test_synthetic_trial_runs_two_reads_per_page_offline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generated_worksheet_cases: tuple[Case, ...],
 ) -> None:
-    route = openai._Route(openai.CHAT_ENDPOINT, "proj_test", trial.MODEL, "TEST_OPENAI_KEY")
-    monkeypatch.setenv("KNOWDOM_OPENAI_VISION_ENDPOINT", route.endpoint)
-    monkeypatch.setenv("KNOWDOM_OPENAI_VISION_PROJECT", route.project)
-    monkeypatch.setenv("KNOWDOM_OPENAI_VISION_MODEL", route.model)
-    monkeypatch.setenv("KNOWDOM_OPENAI_VISION_SECRET_REF", route.secret_ref)
-    monkeypatch.setenv(route.secret_ref, "sk-test-only")
-    monkeypatch.setitem(openai._REVIEWED_EU_ROUTES, route, "offline fixture")
+    monkeypatch.setenv("KNOWDOM_SYNTHETIC_OPENAI_ENDPOINT", openai_worksheet_benchmark.CHAT_ENDPOINT)
+    monkeypatch.setenv("KNOWDOM_OPENAI_VISION_PROJECT", "proj_test")
+    monkeypatch.setenv("KNOWDOM_OPENAI_VISION_MODEL", openai_worksheet_benchmark.MODEL)
+    monkeypatch.setenv("KNOWDOM_OPENAI_VISION_SECRET_REF", "OPENAI_API_KEY")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-only")
     monkeypatch.setattr(trial, "synthetic_cases", lambda: generated_worksheet_cases)
     reserve = MagicMock()
     monkeypatch.setattr(trial, "reserve_once", reserve)
     transport = MagicMock()
-    monkeypatch.setattr(openai, "HTTPSConnection", transport)
+    monkeypatch.setattr(openai_worksheet_benchmark, "HTTPSConnection", transport)
     response = transport.return_value.getresponse.return_value.__enter__.return_value
     response.status = 200
     response.length = 0
@@ -38,7 +36,8 @@ def test_synthetic_trial_runs_two_reads_per_page_offline(
     }).encode()
     output = tmp_path / "private" / "results.json"
     trial.run_trial(output)
-    reserve.assert_called_once()
+    assert reserve.call_count == 36
+    assert len({call.args[0] for call in reserve.call_args_list}) == 36
     saved = json.loads(output.read_bytes())
     assert saved["requests"] == transport.call_count == 36
     assert saved["scores"]["references"] == 277
