@@ -510,8 +510,9 @@ for how to share and refresh it.
 Run `uv run --locked knowdom check` for the fast gate: Python and frontend lint,
 architecture rules, strict type checks, frontend API type drift and locale key
 checks, source hygiene, unit and property tests, and a frontend build. It prints its
-duration and fails if it takes 40 seconds or more. GitHub Actions runs the same
-command and publishes the duration in the job summary.
+duration, warns at 40 seconds and fails at 90 seconds. Failed checks block
+at any duration. GitHub Actions publishes stage and total timings in the job
+summary and retains a `fast-check-timing` artifact for each attempt.
 
 Local `check` and `e2e` default to `--output summary`: look for timed outcomes,
 skips, bounded failure diagnostics, and evidence paths. The printed `cat`

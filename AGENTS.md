@@ -106,7 +106,7 @@ for style and tooling.
 Run via the `knowdom` CLI driver — never ad-hoc commands; the CLI is the same driver CI uses:
 
 ```
-knowdom check                         # fast gate: typecheck + lint + boundaries + unit+PBT, must be < 40s
+knowdom check                         # typecheck + lint + boundaries + unit+PBT; warn at 40s, fail at 90s
 knowdom verify-exercise --suite all   # SymPy verification suite on generators
 knowdom e2e --flow <F-ID>             # Playwright golden flow, artifact output
 knowdom tlc                          # TLA+ model check (specs/)

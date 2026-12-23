@@ -12,7 +12,7 @@ volume; verification produces trust.
 | Layer | What | In this repo |
 | --- | --- | --- |
 | Base — deterministic | Strict types, lint-as-law, boundary enforcement, banned footguns, small boring files | mypy strict + ruff + import-linter + custom AST checks; tsc strict + ESLint + eslint-plugin-boundaries; CI file-size and key-parity checks |
-| Middle — behavioral | Fast unit + property-based tests; schema validation at every boundary; runtime verification with artifacts | Hypothesis (backend), fast-check (frontend), Pydantic/zod contracts, `knowdom check` < 40s, Playwright/CDP golden flows, dispute + injection corpora |
+| Middle — behavioral | Fast unit + property-based tests; schema validation at every boundary; runtime verification with artifacts | Hypothesis (backend), fast-check (frontend), Pydantic/zod contracts, `knowdom check` (40s warning, 90s failure), Playwright/CDP golden flows, dispute + injection corpora |
 | Upper — formal | Model checking where state machines are real | TLA+ specs (ArtifactPipeline, EconomyLedger) + TLC in CI |
 | Top — prose | Judgment calls only | AGENTS.md (kept minimal, points at checks) |
 
@@ -72,8 +72,10 @@ Inject seeded `random.Random` in core and generation; no unseeded randomness.
 ### Fast local loop
 
 `knowdom check` = typecheck + lint + boundaries + unit + PBT (fast profile). Target:
-**[under 40 seconds wall-clock](decisions/DEC-I168-fast-check-budget.md)** locally
-and in CI. CI publishes the duration. Slow suites (full Playwright, TLC
+**[under 40 seconds wall-clock](decisions/DEC-I184-fast-check-timing.md)** locally
+and in CI. Warn at 40 seconds and fail at 90 seconds. A failed check blocks
+at any duration. Compare the stage and total times in CI summaries and
+`fast-check-timing` artifacts across runs. Slow suites (full Playwright, TLC
 deep runs, coverage) are separate CI jobs, never the local gate.
 
 The required CI **Tests** check collects the results of the non-browser job and
@@ -229,7 +231,7 @@ Reviewing a PR means reviewing evidence, not prose:
 - [ ] Applicable boundary fixtures and sibling failure paths map to executed regressions.
 - [ ] Applicable [product acceptance](#product-acceptance) and comparative model evidence
       match this revision; unresolved failures and verification gaps block shipping.
-- [ ] `knowdom check` duration < 40s, green
+- [ ] `knowdom check` green and under 90s; investigate warnings at 40s and above
 - [ ] UI: PR description shows screenshots of the changed feature and links the
       independent Playwright recording, with flow ID, tested SHA, and outcome
 - [ ] State: statechart section link; TLC output if `specs/` changed

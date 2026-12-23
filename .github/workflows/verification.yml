@@ -52,8 +52,18 @@ jobs:
         shell: bash
         run: |
           if [[ -f "$RUNNER_TEMP/knowdom-check.log" ]]; then
-            grep '^knowdom check duration:' "$RUNNER_TEMP/knowdom-check.log" >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^knowdom (static checks|unittest|pytest|Vitest|check) duration: [0-9]+\.[0-9]+ seconds' \
+              "$RUNNER_TEMP/knowdom-check.log" > "$RUNNER_TEMP/fast-check-timing.txt"
+            grep -q '^knowdom check duration:' "$RUNNER_TEMP/fast-check-timing.txt"
+            sed 's/^/    /' "$RUNNER_TEMP/fast-check-timing.txt" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Retain fast-check timing history
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fast-check-timing-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fast-check-timing.txt
+          if-no-files-found: ignore
       - run: uv run --locked knowdom check-fixtures fast
         if: ${{ !cancelled() && steps.check-python.outcome == 'success' && steps.check-frontend.outcome == 'success' }}
 
