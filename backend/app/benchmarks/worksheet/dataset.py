@@ -8,10 +8,10 @@ from typing import Annotated, Literal, Never
 
 from pydantic import Field, StringConstraints
 
+from app.benchmarks.worksheet.scoring import EvidenceModel, Reference
+from app.benchmarks.worksheet.synthetic import SHEETS, render
 from app.services.llm.provider import SanitizedPage
 from app.services.photo_sanitization import sanitize_photo
-from app.worksheet_corpus_scoring import EvidenceModel, Reference
-from app.worksheet_corpus_synthetic import SHEETS, render
 
 CORPUS_VERSION: Literal["worksheet-review/v2"] = "worksheet-review/v2"
 Digest = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]

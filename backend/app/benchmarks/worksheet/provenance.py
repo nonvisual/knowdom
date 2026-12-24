@@ -8,13 +8,8 @@ from pathlib import Path
 
 from PIL import features
 
-from app.services.extraction import extraction_scope
-from app.services.llm import ollama, openai_transcription, worksheet_reader
-from app.services.llm.openai_transcription import ChatProfile
-from app.services.llm.provider import MAX_ATTEMPTS
-from app.services.llm.worksheet_rows import Transcription
-from app.worksheet_corpus_dataset import Case, digest
-from app.worksheet_corpus_report import (
+from app.benchmarks.worksheet.dataset import Case, digest
+from app.benchmarks.worksheet.report import (
     Environment,
     HostedRuntime,
     Pipeline,
@@ -22,7 +17,12 @@ from app.worksheet_corpus_report import (
     Runtime,
     canonical,
 )
-from app.worksheet_corpus_scoring import ScoringConfig
+from app.benchmarks.worksheet.scoring import ScoringConfig
+from app.services.extraction import extraction_scope
+from app.services.llm import ollama, openai_transcription, worksheet_reader
+from app.services.llm.openai_transcription import ChatProfile
+from app.services.llm.provider import MAX_ATTEMPTS
+from app.services.llm.worksheet_rows import Transcription
 
 
 def repo_root() -> Path:
@@ -42,7 +42,8 @@ def capture_provenance(
     scoring: ScoringConfig, *, port: int | None = None,
 ) -> Provenance:
     app = root / "backend/app"
-    if app.resolve() != Path(__file__).resolve().parent:
+    benchmark = app / "benchmarks/worksheet"
+    if benchmark.resolve() != Path(__file__).resolve().parent:
         raise ValueError("Run worksheet evaluation from the checkout supplying the parser and scorer code.")
     taxonomy = app / "taxonomy"
     services = app / "services"
@@ -52,10 +53,7 @@ def capture_provenance(
     ] + [
         services / file for file in ("extraction.py", "photo_sanitization.py", "worksheet_review.py", "exercise_contracts.py")
     ] + [
-        app / file for file in (
-            "worksheet_corpus.py", "worksheet_corpus_evals.py", "worksheet_corpus_report.py",
-            "worksheet_corpus_provenance.py", "worksheet_catalog.py", "worksheet_experiments.py",
-        )
+        benchmark / file for file in ("runner.py", "evaluators.py", "report.py", "provenance.py", "config.py", "experiments.py")
     ] + [root / "uv.lock"]
     revision = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     environment = Environment(
@@ -84,10 +82,8 @@ def capture_provenance(
         timeout = ollama.VISION_TIMEOUT_SECONDS
     return Provenance(
         revision=revision, scoring=scoring,
-        scorer_sha256=_fingerprint(root, [app / "worksheet_corpus_scoring.py"]),
-        dataset_source_sha256=_fingerprint(root, [
-            app / "worksheet_corpus_dataset.py", app / "worksheet_corpus_synthetic.py",
-        ]),
+        scorer_sha256=_fingerprint(root, [benchmark / "scoring.py"]),
+        dataset_source_sha256=_fingerprint(root, [benchmark / "dataset.py", benchmark / "synthetic.py"]),
         inputs=tuple(case.identity for case in cases),
         pipeline=Pipeline(
             source_sha256=_fingerprint(root, pipeline_sources),

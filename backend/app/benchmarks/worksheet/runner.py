@@ -16,6 +16,27 @@ from typing import Literal, Never
 from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict
 
+from app.benchmarks.worksheet.config import Catalog, LocalProfile, Profile, load_catalog
+from app.benchmarks.worksheet.dataset import (
+    Case,
+    private_directory,
+    synthetic_cases,
+)
+from app.benchmarks.worksheet.provenance import capture_provenance, repo_root
+from app.benchmarks.worksheet.report import (
+    CaseEvidence,
+    Outcome,
+    Preset,
+    Prompt,
+    Run,
+    canonical,
+    framework_metadata,
+    immutable_write,
+    read_run,
+    require_compatible,
+    snapshot_scores,
+)
+from app.benchmarks.worksheet.scoring import Observation, ScoringConfig
 from app.comparison_benchmark import _observations
 from app.services.extraction import extraction_scope
 from app.services.llm import ollama, worksheet_reader
@@ -42,34 +63,13 @@ from app.services.llm.smoke_spend import RequestBudget
 from app.services.llm.worksheet_rows import Transcription
 from app.services.photo_sanitization import MAX_PIXELS, sanitize_photo
 from app.services.worksheet_review import preview_items
-from app.worksheet_catalog import Catalog, LocalProfile, Profile, load_catalog
-from app.worksheet_corpus_dataset import (
-    Case,
-    private_directory,
-    synthetic_cases,
-)
-from app.worksheet_corpus_provenance import capture_provenance, repo_root
-from app.worksheet_corpus_report import (
-    CaseEvidence,
-    Outcome,
-    Preset,
-    Prompt,
-    Run,
-    canonical,
-    framework_metadata,
-    immutable_write,
-    read_run,
-    require_compatible,
-    snapshot_scores,
-)
-from app.worksheet_corpus_scoring import Observation, ScoringConfig
 
 Split = Literal["tune", "holdout"]
 Kind = Literal["addition", "subtraction", "multiplication", "division", "compare", "neighbour"]
 Row = tuple[Kind, tuple[int, ...], str | None] | tuple[Kind, tuple[int, ...], str | None, Mark]
 Expected = dict[tuple[str, tuple[int, ...]], tuple[str | None, Mark]]
 
-_legacy = tomllib.loads(Path(worksheet_reader.__file__).with_name("legacy_worksheet.toml").read_text(encoding="utf-8"))
+_legacy = tomllib.loads((worksheet_reader.PROMPT_DIR / "legacy_worksheet_prompts.toml").read_text(encoding="utf-8"))
 _PROMPTS = {
     "baseline": worksheet_reader.BASELINE_VISION_PROMPTS,
     "sections": (
@@ -315,7 +315,7 @@ def evaluate_synthetic(
     predecessor: Path | None, scoring: ScoringConfig, *, profile: Profile | None = None,
     allow_hosted: bool = False, catalog: Catalog | None = None,
 ) -> Run:
-    from app.worksheet_corpus_evals import run_evaluation, validate_evaluation
+    from app.benchmarks.worksheet.evaluators import run_evaluation, validate_evaluation
 
     root = repo_root()
     directory = private_directory(output.parent, root)
@@ -405,11 +405,11 @@ def evaluate_synthetic(
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["--v2"]:
-        from app.worksheet_experiments import main as experiments
+        from app.benchmarks.worksheet.experiments import main as experiments
 
         experiments(argv[1:])
         return
-    parser = _PrivateArguments(prog="python -m app.worksheet_corpus", description=__doc__)
+    parser = _PrivateArguments(prog="python -m app.benchmarks.worksheet.runner", description=__doc__)
     parser.add_argument("--images", required=True, type=Path)
     parser.add_argument("--labels", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)

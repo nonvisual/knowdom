@@ -4,29 +4,28 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app import worksheet_catalog, worksheet_corpus
+from app.benchmarks.worksheet import config, runner
+from app.benchmarks.worksheet.dataset import Case
+from app.benchmarks.worksheet.report import read_run, require_compatible
+from app.benchmarks.worksheet.runner import _prompt, main
 from app.services.llm import openai_transcription, smoke_spend
-from app.worksheet_corpus import _prompt, main
-from app.worksheet_corpus_dataset import Case
-from app.worksheet_corpus_report import read_run, require_compatible
 
 
 def test_prompt_edits_version_the_resolved_text_not_the_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    path = tmp_path / "variants.toml"
-    monkeypatch.setattr(worksheet_catalog, "CATALOG", path)
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    models = tmp_path / "models.toml"
+    models.write_text('[local]\nprovider = "ollama"\nmodel = "one:local"\n')
+    path = tmp_path / "prompts.toml"
     source = """
-[models.local]
-provider = "ollama"
-model = "one:local"
-[prompts.scan]
+[scan]
 suffix = "Scan columns."
-[prompts.both]
+[both]
 append = ["scan"]
 reread = "Look again."
 """
     path.write_text(source)
     original = _prompt("both")
-    path.write_text(source.replace("one:local", "two:local"))
+    models.write_text(models.read_text().replace("one:local", "two:local"))
     assert _prompt("both").version == original.version
     for before, after in (("columns", "sections"), ("again", "carefully")):
         path.write_text(source.replace(before, after))
@@ -36,28 +35,29 @@ reread = "Look again."
 def test_synthetic_trial_runs_two_reads_per_page_offline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generated_worksheet_cases: tuple[Case, ...],
 ) -> None:
-    catalog = tmp_path / "worksheets.toml"
-    catalog.write_text("""
-[models.mini]
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    (tmp_path / "models.toml").write_text("""
+[mini]
 provider = "openai"
 model = "first-snapshot"
 max_completion_tokens = 6144
 temperature = 0
 request_cents = 3
-[models.next]
+[next]
 provider = "openai"
 model = "another-snapshot"
 max_completion_tokens = 4096
 request_cents = 4
-[prompts.columns]
+""")
+    (tmp_path / "prompts.toml").write_text("""
+[columns]
 suffix = "Check the columns."
 """)
-    monkeypatch.setattr(worksheet_catalog, "CATALOG", catalog)
     monkeypatch.setenv("KNOWDOM_SYNTHETIC_OPENAI_ENDPOINT", openai_transcription.CHAT_ENDPOINT)
     monkeypatch.setenv("KNOWDOM_OPENAI_VISION_PROJECT", "proj_test")
     monkeypatch.setenv("KNOWDOM_OPENAI_VISION_SECRET_REF", "OPENAI_API_KEY")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-only")
-    monkeypatch.setattr(worksheet_corpus, "synthetic_cases", lambda: generated_worksheet_cases)
+    monkeypatch.setattr(runner, "synthetic_cases", lambda: generated_worksheet_cases)
     reserved: set[str] = set()
 
     def reserve(marker: str) -> None:
@@ -103,7 +103,7 @@ suffix = "Check the columns."
     assert "temperature" not in payload and payload["messages"][0]["content"].endswith("Check the columns.")
     assert (output / "summary.md").exists() and (output / "next.columns.md").exists()
     assert "sk-test-only" not in (output / "next.columns.json").read_text()
-    monkeypatch.setattr(worksheet_corpus, "REMAINING_CENTS", len(reserved) + 4)
+    monkeypatch.setattr(runner, "REMAINING_CENTS", len(reserved) + 4)
     with pytest.raises(SystemExit, match="1"):
         main(["--v2", "--model", "next", "--allow-hosted", "--output", str(output / "limited.json")])
     assert transport.call_count == 145

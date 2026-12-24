@@ -9,7 +9,7 @@ from pydantic_evals import Case, Dataset
 from pydantic_evals.evaluators import EvaluatorContext, FunctionEvaluator
 from pydantic_evals.reporting import EvaluationReportAdapter
 
-from app.worksheet_corpus_report import (
+from app.benchmarks.worksheet.report import (
     CaseEvidence,
     Matched,
     Run,
@@ -17,7 +17,7 @@ from app.worksheet_corpus_report import (
     matched_rows,
     mistake_points,
 )
-from app.worksheet_corpus_scoring import DIMENSIONS, ScoringConfig
+from app.benchmarks.worksheet.scoring import DIMENSIONS, ScoringConfig
 
 
 def _accuracy_counts(rows: tuple[Matched, ...], scoring: ScoringConfig) -> dict[str, int]:

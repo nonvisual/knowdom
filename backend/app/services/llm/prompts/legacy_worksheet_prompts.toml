@@ -1,3 +1,4 @@
+# Historical local photo-corpus presets.
 scan = """
 Before writing JSON, scan each printed section from its heading to its last row. In multi-column sections, \
 scan each column top to bottom before moving right. Every printed task counts once, including rows in small \

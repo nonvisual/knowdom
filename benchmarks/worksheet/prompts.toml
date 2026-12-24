@@ -1,29 +1,15 @@
-# Add a table per model. Credentials and local port stay in the environment.
-[models.qwen]
-provider = "ollama"
-model = "qwen3-vl:8b-instruct"
-
-[models.mini]
-provider = "openai"
-model = "gpt-4.1-mini-2025-04-14"
-max_completion_tokens = 6144
-temperature = 0
-# Conservative ceiling per call, including image + schema + output.
-# (45k input * $0.40 + 6144 output * $1.60) / 1M < $0.03.
-request_cents = 3
-
 # Prompts inherit the production reader. Use initial/reread to replace
 # either instruction, or append a suffix. New text is versioned automatically.
-[prompts.literal-final]
+[literal-final]
 suffix = """Inspect the actual ink in the answer space before reading any annotation. If two attempts are present, \
 copy only the clearly uncrossed final attempt. Ignore crossed-out attempts and teacher corrections, \
 even if one is mathematically correct. If no final attempt is clearly legible, return null for that field; \
 never guess from the arithmetic."""
 
-[prompts.adjacent-marks]
+[adjacent-marks]
 suffix = """For each row, inspect the right margin immediately beside its answer line. Associate a tick or cross \
 only with the nearest answer line it clearly marks. A missing mark is unmarked, not inferred from the \
 number. If a mark cannot be assigned to one row confidently, use uncertain."""
 
-[prompts.combined]
+[combined]
 append = ["literal-final", "adjacent-marks"]

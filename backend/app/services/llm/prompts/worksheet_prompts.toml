@@ -1,3 +1,4 @@
+# Shared production instructions. Put experiments in benchmarks/worksheet/prompts.toml.
 initial_context = """
 Read the visible tasks and marks in order."""
 

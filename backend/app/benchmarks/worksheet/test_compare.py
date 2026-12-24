@@ -6,7 +6,7 @@ from typing import TypedDict
 
 import pytest
 
-from app.worksheet_corpus_compare import main
+from app.benchmarks.worksheet.compare import main
 
 _PRIVATE = "synthetic-private-marker"
 _PAGE_A = f"{_PRIVATE}-a.png"

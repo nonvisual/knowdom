@@ -7,28 +7,15 @@ from typing import cast
 
 import pytest
 
-from app import worksheet_corpus
-from app.cli import main as knowdom
-from app.services.llm import ollama
-from app.services.llm.provider import (
-    ModelProvider,
-    ProviderUnavailable,
-    TransientProviderError,
-)
-from app.worksheet_corpus import (
-    _EvaluationAdapter,
-    _prompt,
-    evaluate_case,
-    evaluate_synthetic,
-)
-from app.worksheet_corpus_compare import main as compare
-from app.worksheet_corpus_dataset import (
+from app.benchmarks.worksheet import runner
+from app.benchmarks.worksheet.compare import main as compare
+from app.benchmarks.worksheet.dataset import (
     CORPUS_VERSION,
     Case,
     digest,
     synthetic_cases,
 )
-from app.worksheet_corpus_report import (
+from app.benchmarks.worksheet.report import (
     CaseEvidence,
     Preset,
     Run,
@@ -37,7 +24,13 @@ from app.worksheet_corpus_report import (
     require_compatible,
     score_case,
 )
-from app.worksheet_corpus_scoring import (
+from app.benchmarks.worksheet.runner import (
+    _EvaluationAdapter,
+    _prompt,
+    evaluate_case,
+    evaluate_synthetic,
+)
+from app.benchmarks.worksheet.scoring import (
     AccuracyConfig,
     MistakeConfig,
     Observation,
@@ -46,6 +39,13 @@ from app.worksheet_corpus_scoring import (
     align,
     mistake_row,
     weighted,
+)
+from app.cli import main as knowdom
+from app.services.llm import ollama
+from app.services.llm.provider import (
+    ModelProvider,
+    ProviderUnavailable,
+    TransientProviderError,
 )
 
 
@@ -102,7 +102,7 @@ def test_f002_f027_synthetic_recipes_are_repeatable(generated_worksheet_cases: t
     assert first[0].labels.rows[0].answer == "6"
     assert first[1].labels.rows[0].answer_status == "ambiguous"
     assert first[2].labels.rows[1].mark == "unmarked"
-    archive = Path(__file__).resolve().parents[2] / "docs/evidence/worksheet-review-v2"
+    archive = Path(__file__).resolve().parents[4] / "docs/evidence/worksheet-review-v2"
     pinned = json.loads((archive / "fixed-provenance.json").read_bytes())
     # These canonical label hashes match the archived corpus across platforms;
     # PNG bytes are pinned per run because native rendering libraries can differ.
@@ -148,7 +148,7 @@ def _replay(
 ) -> list[tuple[str, str, bool]]:
     calls: list[tuple[str, str, bool]] = []
     images = {case.identity.prepared_sha256: case for case in cases}
-    monkeypatch.setattr(worksheet_corpus, "synthetic_cases", lambda: cases)
+    monkeypatch.setattr(runner, "synthetic_cases", lambda: cases)
     monkeypatch.setenv("KNOWDOM_OLLAMA_MODEL", "vision:synthetic")
     monkeypatch.setenv("KNOWDOM_VISION_PROVIDER", "remote")
     monkeypatch.setattr(ollama, "local_instances", lambda ports, timeout, allow_missing: (42,))
@@ -362,7 +362,7 @@ def test_f002_f027_refuses_partial_and_failed_saved_runs(
 
 
 def test_f027_diagnostic_archive_cannot_supply_official_baseline(tmp_path: Path) -> None:
-    archive = Path(__file__).resolve().parents[2] / "docs/evidence/worksheet-review-v2/production.json"
+    archive = Path(__file__).resolve().parents[4] / "docs/evidence/worksheet-review-v2/production.json"
     archived = archive.read_bytes()
     assert digest(archived) == "bb593b0113cb73fbd2f4a79d55ce60f7518d67084faf641fd4574da2b4f170a3"
     pages = json.loads(archived)["pages"]

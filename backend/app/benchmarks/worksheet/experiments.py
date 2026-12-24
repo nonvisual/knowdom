@@ -5,19 +5,23 @@ from pathlib import Path
 
 from PIL import Image
 
-from app.services.llm.openai_transcription import ChatProfile
-from app.worksheet_catalog import Catalog, load_catalog
-from app.worksheet_corpus import _PrivateArguments, _prompt, evaluate_synthetic
-from app.worksheet_corpus_dataset import private_directory
-from app.worksheet_corpus_provenance import repo_root
-from app.worksheet_corpus_report import (
+from app.benchmarks.worksheet.config import Catalog, load_catalog
+from app.benchmarks.worksheet.dataset import private_directory
+from app.benchmarks.worksheet.provenance import repo_root
+from app.benchmarks.worksheet.report import (
     immutable_write,
     read_run,
     render_comparison,
     strict_json,
     summarize,
 )
-from app.worksheet_corpus_scoring import ScoringConfig
+from app.benchmarks.worksheet.runner import (
+    _PrivateArguments,
+    _prompt,
+    evaluate_synthetic,
+)
+from app.benchmarks.worksheet.scoring import ScoringConfig
+from app.services.llm.openai_transcription import ChatProfile
 
 
 def _matrix(

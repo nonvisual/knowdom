@@ -6,11 +6,11 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
+from app.benchmarks.worksheet.scoring import EvidenceModel
 from app.services.llm.openai_transcription import ChatProfile
 from app.services.llm.worksheet_reader import ANCHORED_VISION_PROMPTS
-from app.worksheet_corpus_scoring import EvidenceModel
 
-CATALOG = Path(__file__).resolve().parents[2] / "benchmarks/worksheets.toml"
+CONFIG_DIR = Path(__file__).resolve().parents[4] / "benchmarks/worksheet"
 Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 
 
@@ -65,4 +65,7 @@ class Catalog(EvidenceModel):
 
 
 def load_catalog() -> Catalog:
-    return Catalog.model_validate(tomllib.loads(CATALOG.read_text(encoding="utf-8")))
+    return Catalog(
+        models=tomllib.loads((CONFIG_DIR / "models.toml").read_text(encoding="utf-8")),
+        prompts=tomllib.loads((CONFIG_DIR / "prompts.toml").read_text(encoding="utf-8")),
+    )

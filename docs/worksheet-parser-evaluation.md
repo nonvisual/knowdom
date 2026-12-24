@@ -16,15 +16,20 @@ uses a historical format and cannot serve as a baseline for these commands.
 
 ## Quick start: try a model or prompt
 
-Edit [benchmarks/worksheets.toml](../benchmarks/worksheets.toml). Adding a
-model on an existing provider or a prompt takes one table, for example:
+Add a profile for an existing provider in
+[benchmarks/worksheet/models.toml](../benchmarks/worksheet/models.toml):
 
 ```toml
-[models.second]
+[second]
 provider = "ollama"
 model = "installed-model:tag"
+```
 
-[prompts.columns]
+Add a candidate independently in
+[benchmarks/worksheet/prompts.toml](../benchmarks/worksheet/prompts.toml):
+
+```toml
+[columns]
 suffix = "Finish each printed column before moving to the next."
 ```
 
@@ -56,10 +61,10 @@ one ledger across retries and profiles. There is no live inference on `--list`.
 
 ### Automatic versions
 
-The [production instructions](../backend/app/services/llm/worksheet.toml)
+The [production instructions](../backend/app/services/llm/prompts/worksheet_prompts.toml)
 are shared by the reader and benchmark. A variant may override `initial`
 or `reread`, add a `suffix`, or `append` an ordered list of suffix-only
-variants. Edit the catalog for experiments, not the production file.
+variants. Use the benchmark prompt file for experiments.
 
 Git records the edits. Each [Pydantic Evals experiment](https://pydantic.dev/docs/ai/api/pydantic_evals/dataset/)
 is named for the provider, model and `prompt@<short hash>`. Its metadata
@@ -73,7 +78,7 @@ not compatible baselines for the unified runner.
 ## 1. Generate the corpus from the checkout
 
 `worksheet-review/v2` generates 18 printable portrait sheets, each with 12–20
-exercises and several task types. The [same recipes](../backend/app/worksheet_corpus_synthetic.py)
+exercises and several task types. The [same recipes](../backend/app/benchmarks/worksheet/synthetic.py)
 draw the pages and produce the labels in section and column reading order.
 They cover inline and stacked arithmetic, missing-addend positions, remainders,
 comparison and neighbour tasks, repeated printed tasks, blank and ambiguous
@@ -166,6 +171,6 @@ grounds for automatic adoption.
 
 For a different scoring policy pass `--scoring` with a JSON config on baseline
 and candidate. The independent registries in
-[`worksheet_corpus_scoring.py`](../backend/app/worksheet_corpus_scoring.py)
+[`scoring.py`](../backend/app/benchmarks/worksheet/scoring.py)
 identify each method; each configuration has its own version. A score or data
 contract change needs new comparative evidence rather than relabeling old runs.

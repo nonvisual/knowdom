@@ -40,12 +40,12 @@ def compose_command() -> list[str]:
 def main() -> int:
     # These private commands use their own non-echoing argument parser.
     if sys.argv[1:2] == ["worksheet-corpus"]:
-        from app.worksheet_corpus import main as corpus
+        from app.benchmarks.worksheet.runner import main as corpus
 
         corpus(sys.argv[2:])
         return 0
     if sys.argv[1:2] == ["worksheet-corpus-compare"]:
-        from app.worksheet_corpus_compare import main as compare_corpus
+        from app.benchmarks.worksheet.compare import main as compare_corpus
 
         compare_corpus(sys.argv[2:])
         return 0
@@ -233,7 +233,9 @@ def main() -> int:
 
                     comparison_benchmark()
                 else:
-                    from app.worksheet_benchmark import compare_worksheet
+                    from app.benchmarks.worksheet.handwritten_fixture import (
+                        compare_worksheet,
+                    )
 
                     compare_worksheet()
             case "smoke-hosted-vision":

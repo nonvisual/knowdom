@@ -7,7 +7,8 @@ from pathlib import Path
 from app.services.llm.provider import UnsupportedFixture
 from app.services.llm.worksheet_rows import Transcription
 
-_text: dict[str, str] = tomllib.loads(Path(__file__).with_name("worksheet.toml").read_text(encoding="utf-8"))
+PROMPT_DIR = Path(__file__).with_name("prompts")
+_text: dict[str, str] = tomllib.loads((PROMPT_DIR / "worksheet_prompts.toml").read_text(encoding="utf-8"))
 VISION_INITIAL_CONTEXT = _text["initial_context"]
 VISION_REREAD_CONTEXT = _text["reread_context"]
 VISION_REPAIR_SUFFIX = " " + _text["repair"]

@@ -13,9 +13,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from app.services.llm.schemas import Issue
-from app.worksheet_catalog import Name
-from app.worksheet_corpus_dataset import (
+from app.benchmarks.worksheet.config import Name
+from app.benchmarks.worksheet.dataset import (
     CORPUS_VERSION,
     SYNTHETIC_IDS,
     Digest,
@@ -24,7 +23,7 @@ from app.worksheet_corpus_dataset import (
     checked_json,
     digest,
 )
-from app.worksheet_corpus_scoring import (
+from app.benchmarks.worksheet.scoring import (
     ACCURACY_METHODS,
     ALIGNMENT_VERSION,
     DIMENSIONS,
@@ -37,6 +36,7 @@ from app.worksheet_corpus_scoring import (
     ScoringConfig,
     align,
 )
+from app.services.llm.schemas import Issue
 
 Preset = Name
 Outcome = Literal["extracted", "unsupported", "malformed", "unavailable"]
@@ -231,7 +231,7 @@ class Run(EvidenceModel):
 
 
 def read_run(path: Path) -> tuple[Run, str]:
-    from app.worksheet_corpus_evals import validate_evaluation
+    from app.benchmarks.worksheet.evaluators import validate_evaluation
 
     raw = strict_json(path)
     run = Run.model_validate_json(raw)
