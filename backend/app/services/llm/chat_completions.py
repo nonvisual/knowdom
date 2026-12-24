@@ -5,7 +5,8 @@ from http.client import HTTPException, HTTPSConnection
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
-from pydantic.json_schema import GenerateJsonSchema
+from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
+from pydantic_core import core_schema
 
 from app.services.llm.provider import (
     MAX_RESPONSE_BYTES,
@@ -33,6 +34,22 @@ ADDITION_INSTRUCTIONS = (
 )
 
 
+class ChatCompletionsSchema(GenerateJsonSchema):
+    class ValidationsMapping(GenerateJsonSchema.ValidationsMapping):
+        numeric: dict[str, str] = {}
+        string: dict[str, str] = {}
+        array: dict[str, str] = {}
+
+    def tagged_union_schema(self, schema: core_schema.TaggedUnionSchema) -> JsonSchemaValue:
+        return {"anyOf": [self.generate_inner(choice) for choice in schema["choices"].values()]}
+
+    def literal_schema(self, schema: core_schema.LiteralSchema) -> JsonSchemaValue:
+        result = super().literal_schema(schema)
+        if "const" in result:
+            result["enum"] = [result.pop("const")]
+        return result
+
+
 class _Message(BaseModel):
     model_config = ConfigDict(strict=True, hide_input_in_errors=True)
     role: Literal["assistant"]
@@ -49,11 +66,18 @@ class _Choice(BaseModel):
     message: _Message
 
 
+class _Usage(BaseModel):
+    model_config = ConfigDict(strict=True, hide_input_in_errors=True)
+    prompt_tokens: int
+    completion_tokens: int
+
+
 class _Completion(BaseModel):
     model_config = ConfigDict(strict=True, hide_input_in_errors=True)
     object: Literal["chat.completion"]
     choices: tuple[_Choice]
     error: None = None
+    usage: _Usage | None = None
 
 
 def vision_body(
@@ -63,6 +87,7 @@ def vision_body(
     schema: type[BaseModel] = VisionExtraction,
     schema_generator: type[GenerateJsonSchema] = GenerateJsonSchema,
     max_completion_tokens: int = VISION_MAX_COMPLETION_TOKENS,
+    user_context: str | None = None,
 ) -> bytes:
     if page.media_type not in _MEDIA_TYPES or not 0 < len(page.content) <= _MAX_IMAGE_BYTES:
         raise ProviderUnavailable("Unsupported sanitized worksheet image.")
@@ -93,7 +118,7 @@ def vision_body(
         "messages": [
             {"role": "system", "content": instructions},
             {"role": "user", "content": [
-                {"type": "text", "text": context},
+                {"type": "text", "text": context if user_context is None else user_context},
                 {"type": "image_url", "image_url": {"url": image_url}},
             ]},
         ],
@@ -105,6 +130,7 @@ def post_vision(
     project: str | None = None,
     provider: str, diagnose: bool = False,
     max_content_bytes: int = MAX_RESPONSE_BYTES,
+    usage: list[dict[str, int]] | None = None,
 ) -> bytes:
     headers = {"Authorization": f"Bearer {key.get_secret_value()}", "Content-Type": "application/json"}
     if project is not None:
@@ -125,7 +151,7 @@ def post_vision(
                 raise _invalid_completion("response body exceeded its size limit")
             if response.length:
                 raise _invalid_completion("response body was incomplete")
-            return _normalize(raw, max_content_bytes)
+            return _normalize(raw, max_content_bytes, usage)
     except MalformedExtraction:
         if diagnose:
             raise
@@ -142,7 +168,7 @@ def _invalid_completion(reason: str) -> MalformedExtraction:
     return MalformedExtraction(f"Hosted vision response rejected: {reason}.")
 
 
-def _normalize(raw: bytes, max_content_bytes: int) -> bytes:
+def _normalize(raw: bytes, max_content_bytes: int, usage: list[dict[str, int]] | None = None) -> bytes:
     try:
         completion = _Completion.model_validate_json(raw)
     except ValidationError as error:
@@ -154,6 +180,8 @@ def _normalize(raw: bytes, max_content_bytes: int) -> bytes:
             if detail["loc"] == ("choices", 0, "message", "refusal") and detail["type"] == "none_required":
                 reason = "model refused the request"
         raise _invalid_completion(reason) from None
+    if usage is not None and completion.usage is not None:
+        usage.append(completion.usage.model_dump())
     content = completion.choices[0].message.content.encode("utf-8")
     if len(content) > max_content_bytes:
         raise _invalid_completion("completion content exceeded its size limit")

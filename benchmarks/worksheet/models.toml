@@ -1,0 +1,13 @@
+# Add a table per model. Credentials and local port stay in the environment.
+[qwen]
+provider = "ollama"
+model = "qwen3-vl:8b-instruct"
+
+[mini]
+provider = "openai"
+model = "gpt-4.1-mini-2025-04-14"
+max_completion_tokens = 6144
+temperature = 0
+# Conservative ceiling per call, including image + schema + output.
+# (45k input * $0.40 + 6144 output * $1.60) / 1M < $0.03.
+request_cents = 3

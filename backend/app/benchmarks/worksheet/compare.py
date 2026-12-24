@@ -172,16 +172,16 @@ class _PrivateArguments(argparse.ArgumentParser):
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = _PrivateArguments(prog="python -m app.worksheet_corpus_compare", description=__doc__)
+    parser = _PrivateArguments(prog="python -m app.benchmarks.worksheet.compare", description=__doc__)
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
     parser.add_argument("--report", type=Path, help="write a new private Markdown comparison for synthetic benchmark runs")
     args = parser.parse_args(argv)
     try:
         if args.report is not None:
-            from app.worksheet_corpus_dataset import private_directory
-            from app.worksheet_corpus_provenance import repo_root
-            from app.worksheet_corpus_report import (
+            from app.benchmarks.worksheet.dataset import private_directory
+            from app.benchmarks.worksheet.provenance import repo_root
+            from app.benchmarks.worksheet.report import (
                 immutable_write,
                 read_run,
                 render_comparison,

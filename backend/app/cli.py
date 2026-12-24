@@ -40,12 +40,12 @@ def compose_command() -> list[str]:
 def main() -> int:
     # These private commands use their own non-echoing argument parser.
     if sys.argv[1:2] == ["worksheet-corpus"]:
-        from app.worksheet_corpus import main as corpus
+        from app.benchmarks.worksheet.runner import main as corpus
 
         corpus(sys.argv[2:])
         return 0
     if sys.argv[1:2] == ["worksheet-corpus-compare"]:
-        from app.worksheet_corpus_compare import main as compare_corpus
+        from app.benchmarks.worksheet.compare import main as compare_corpus
 
         compare_corpus(sys.argv[2:])
         return 0
@@ -90,7 +90,7 @@ def main() -> int:
     commands.add_parser("audit", help="scan Git history and locked dependencies")
     worksheet = commands.add_parser("compare-worksheet", help="compare local vision with synthetic references")
     worksheet.add_argument("--suite", choices=["arithmetic", "comparisons"], default="arithmetic")
-    commands.add_parser("worksheet-corpus", help="run a private local worksheet corpus")
+    commands.add_parser("worksheet-corpus", help="evaluate worksheet models and prompts (--v2 --list)")
     commands.add_parser("worksheet-corpus-compare", help="compare private saved worksheet runs offline")
     commands.add_parser("smoke-hosted-vision", help="test a reviewed hosted route with the pinned synthetic worksheet")
     teacher = commands.add_parser("test-ai-teacher", help="evaluate the real local models on synthetic cases")
@@ -233,7 +233,9 @@ def main() -> int:
 
                     comparison_benchmark()
                 else:
-                    from app.worksheet_benchmark import compare_worksheet
+                    from app.benchmarks.worksheet.handwritten_fixture import (
+                        compare_worksheet,
+                    )
 
                     compare_worksheet()
             case "smoke-hosted-vision":

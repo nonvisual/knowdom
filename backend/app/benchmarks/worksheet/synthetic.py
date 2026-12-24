@@ -7,9 +7,9 @@ from typing import Literal
 
 from PIL import Image, ImageDraw, ImageFont
 
+from app.benchmarks.worksheet.scoring import Reference
 from app.core.arithmetic import BlankPosition, Layout, Operation
 from app.services.llm.schemas import Mark
-from app.worksheet_corpus_scoring import Reference
 
 Mode = Literal["mental", "division", "addends", "stacked", "compare", "hundreds", "thousands", "place"]
 Distractor = Literal["scratch", "doodle", "loose_digits", "example", "faint", "divider"]

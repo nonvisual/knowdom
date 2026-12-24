@@ -6,18 +6,79 @@ to decide what to test.
 [Pydantic Evals](decisions/DEC-I182-pydantic-evals.md) runs the cases locally
 and scores them one at a time. It receives only opaque page IDs, not image
 bytes, file paths or row transcriptions. Tracing is suppressed.
-This workflow never changes the app's prompts. Do not run it in CI or use a
-hosted provider. The previous corpus runner and its JSON comparator still work
-as before; their historical `baseline` preset is **not** the production prompt.
+Keep live inference out of CI. The previous corpus runner and its JSON
+comparator still work as before; their historical `baseline` preset is
+**not** the production prompt.
 
 The [archived production-prompt run](evidence/worksheet-review-v2/README.md) is
 diagnostic only: one page was unavailable and row pairing was unresolved. It
 uses a historical format and cannot serve as a baseline for these commands.
 
+## Quick start: try a model or prompt
+
+Add a profile for an existing provider in
+[benchmarks/worksheet/models.toml](../benchmarks/worksheet/models.toml):
+
+```toml
+[second]
+provider = "ollama"
+model = "installed-model:tag"
+```
+
+Add a candidate independently in
+[benchmarks/worksheet/prompts.toml](../benchmarks/worksheet/prompts.toml):
+
+```toml
+[columns]
+suffix = "Finish each printed column before moving to the next."
+```
+
+Run from the checkout. Listing the catalog does not call a model.
+
+```sh
+uv run --locked knowdom worksheet-corpus --v2 --list
+uv run --locked knowdom worksheet-corpus --v2 \
+  --model qwen --prompt literal-final --prompt adjacent-marks \
+  --output-dir "$HOME/knowdom-worksheet-runs/first"
+```
+
+Repeat `--model` to compare models. Each model runs production once, then
+each distinct candidate once. Read `summary.md` for the whole matrix,
+`<model>.<prompt>.md` for a paired comparison against that model's baseline,
+and the JSON files for exact requests' settings, scores and native reports.
+The summary is descriptive across models. Strict paired reports reject model
+or pipeline changes. Use `--output` with `--baseline` below to reuse a saved
+baseline instead of paying to rerun it.
+
+For authorized synthetic hosted trials only, select `--model mini --allow-hosted`
+with `uv run --locked --env-file /path/to/.env.remote knowdom ...`. The
+environment supplies `KNOWDOM_SYNTHETIC_OPENAI_ENDPOINT` (standard OpenAI
+Chat Completions), `KNOWDOM_OPENAI_VISION_PROJECT`, `KNOWDOM_OPENAI_VISION_SECRET_REF=OPENAI_API_KEY`
+and `OPENAI_API_KEY`. The model comes from the catalog. Set a conservative
+`request_cents` upper bound for **each** hosted profile, including the full
+image, text, schema and max output at that model's prices. Reservations share
+one ledger across retries and profiles. There is no live inference on `--list`.
+
+### Automatic versions
+
+The [production instructions](../backend/app/services/llm/prompts/worksheet_prompts.toml)
+are shared by the reader and benchmark. A variant may override `initial`
+or `reread`, add a `suffix`, or `append` an ordered list of suffix-only
+variants. Use the benchmark prompt file for experiments.
+
+Git records the edits. Each [Pydantic Evals experiment](https://pydantic.dev/docs/ai/api/pydantic_evals/dataset/)
+is named for the provider, model and `prompt@<short hash>`. Its metadata
+includes the code revision and full SHA-256 of the resolved initial text
+and reread prefix. The enclosing report saves both texts, contexts, repair
+suffix and generation settings. Editing a composed prompt's dependencies
+changes its version automatically. No manual registry or version bump.
+The earlier `openai-synthetic-trial/v1` artifacts remain historical evidence,
+not compatible baselines for the unified runner.
+
 ## 1. Generate the corpus from the checkout
 
 `worksheet-review/v2` generates 18 printable portrait sheets, each with 12–20
-exercises and several task types. The [same recipes](../backend/app/worksheet_corpus_synthetic.py)
+exercises and several task types. The [same recipes](../backend/app/benchmarks/worksheet/synthetic.py)
 draw the pages and produce the labels in section and column reading order.
 They cover inline and stacked arithmetic, missing-addend positions, remainders,
 comparison and neighbour tasks, repeated printed tasks, blank and ambiguous
@@ -110,6 +171,6 @@ grounds for automatic adoption.
 
 For a different scoring policy pass `--scoring` with a JSON config on baseline
 and candidate. The independent registries in
-[`worksheet_corpus_scoring.py`](../backend/app/worksheet_corpus_scoring.py)
+[`scoring.py`](../backend/app/benchmarks/worksheet/scoring.py)
 identify each method; each configuration has its own version. A score or data
 contract change needs new comparative evidence rather than relabeling old runs.

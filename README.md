@@ -258,13 +258,14 @@ rows even when coverage was marked incomplete.
 
 For new worksheet parser prompt experiments, use the [saved 18-page synthetic baseline
 workflow](docs/worksheet-parser-evaluation.md). It generates the worksheets and
-labels from the checkout and uses the production local parser.
+labels from the checkout. Configure [models](benchmarks/worksheet/models.toml)
+and [prompt variants](benchmarks/worksheet/prompts.toml) independently.
 
 To reproduce the legacy five-photo evaluation, run the original private
 corpus format against external images and labels:
 
 ```sh
-KNOWDOM_OLLAMA_PORT=11435 uv run --locked python -m app.worksheet_corpus \
+KNOWDOM_OLLAMA_PORT=11435 uv run --locked knowdom worksheet-corpus \
   --images "$HOME/Documents/worksheets" \
   --labels "$HOME/Documents/worksheet-eval-v1/labels.json" \
   --output "$HOME/Documents/worksheet-eval-v1/run-01" \
@@ -285,7 +286,7 @@ for the model, prompt versions, and results behind the selected local prompt.
 Compare saved reports locally without rerunning inference:
 
 ```sh
-uv run --locked python -m app.worksheet_corpus_compare \
+uv run --locked knowdom worksheet-corpus-compare \
   --baseline "$HOME/Documents/worksheet-eval-v1/run-01/holdout-baseline.json" \
   --candidate "$HOME/Documents/worksheet-eval-v1/run-01/holdout-anchored.json"
 ```

@@ -6,12 +6,12 @@ from stat import S_IMODE
 import pytest
 from PIL import Image
 
+from app.benchmarks.worksheet.compare import main as compare_reports
+from app.benchmarks.worksheet.runner import PageLabels, _score, main
 from app.services.extraction import extraction_scope
 from app.services.llm.ollama import OllamaVisionAdapter
 from app.services.llm.test_worksheet_rows import THOUSANDS, transcription
 from app.services.test_practice_plan import SUM
-from app.worksheet_corpus import PageLabels, _score, main
-from app.worksheet_corpus_compare import main as compare_reports
 
 
 def test_f002_corpus_distinguishes_wrong_usable_and_unsafe_ambiguous_rows() -> None:

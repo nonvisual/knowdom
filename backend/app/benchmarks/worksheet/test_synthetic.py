@@ -2,8 +2,8 @@ from itertools import combinations
 
 from PIL import Image, ImageColor, ImageDraw
 
-from app.worksheet_corpus_dataset import CORPUS_VERSION, Case
-from app.worksheet_corpus_synthetic import (
+from app.benchmarks.worksheet.dataset import CORPUS_VERSION, Case
+from app.benchmarks.worksheet.synthetic import (
     PAGE_SIZE,
     PEN,
     SHEETS,

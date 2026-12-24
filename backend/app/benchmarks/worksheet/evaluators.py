@@ -1,6 +1,7 @@
 """Opt-in Pydantic Evals adapter: opaque cases, deterministic local scores."""
 
 import json
+import re
 from collections.abc import Callable
 
 from logfire_api import suppress_instrumentation
@@ -8,7 +9,7 @@ from pydantic_evals import Case, Dataset
 from pydantic_evals.evaluators import EvaluatorContext, FunctionEvaluator
 from pydantic_evals.reporting import EvaluationReportAdapter
 
-from app.worksheet_corpus_report import (
+from app.benchmarks.worksheet.report import (
     CaseEvidence,
     Matched,
     Run,
@@ -16,7 +17,7 @@ from app.worksheet_corpus_report import (
     matched_rows,
     mistake_points,
 )
-from app.worksheet_corpus_scoring import DIMENSIONS, ScoringConfig
+from app.benchmarks.worksheet.scoring import DIMENSIONS, ScoringConfig
 
 
 def _accuracy_counts(rows: tuple[Matched, ...], scoring: ScoringConfig) -> dict[str, int]:
@@ -63,7 +64,10 @@ def run_evaluation(
         ],
     )
     with suppress_instrumentation():
-        report = dataset.evaluate_sync(extract, max_concurrency=1, metadata=metadata, progress=False)
+        report = dataset.evaluate_sync(
+            extract, name=f"{metadata['provider']}:{metadata['model']} / {metadata['prompt_version']}",
+            task_name="read_worksheet", max_concurrency=1, metadata=metadata, progress=False,
+        )
     if report.failures or report.report_evaluator_failures or tuple(case.name for case in report.cases) != case_ids or any(
         case.evaluator_failures for case in report.cases
     ):
@@ -76,9 +80,22 @@ def run_evaluation(
 def validate_evaluation(run: Run) -> None:
     with suppress_instrumentation():
         report = EvaluationReportAdapter.validate_json(json.dumps(run.evaluation, allow_nan=False))
+    metadata = run.framework_metadata()
+    # Historical labels are display-only. Always verify the full digest.
+    if report.experiment_metadata is not None and "provider" not in report.experiment_metadata:
+        metadata.pop("provider")
+        metadata.pop("model")
+        metadata.pop("revision")
+        if "prompt_version" not in report.experiment_metadata:
+            metadata.pop("prompt_version")
+        else:
+            alias = report.experiment_metadata["prompt_version"]
+            if not isinstance(alias, str) or not re.fullmatch(rf"{re.escape(run.prompt.name)}/v[1-9][0-9]*", alias):
+                raise ValueError("Invalid historical prompt label.")
+            metadata["prompt_version"] = alias
     if (
         report.dataset_name != run.provenance.corpus
-        or report.experiment_metadata != run.framework_metadata()
+        or report.experiment_metadata != metadata
         or report.failures or report.report_evaluator_failures or report.analyses
         or report.trace_id is not None or report.span_id is not None
         or tuple(case.name for case in report.cases) != tuple(case.input.id for case in run.pages)

@@ -117,7 +117,7 @@ or instructions. Disable provider request-body logging.
 
 ## Contracts and failure handling
 
-1. **Parse.** Extend the [worksheet benchmark](../backend/app/worksheet_benchmark.py)
+1. **Parse.** Extend the [worksheet benchmark](../backend/app/benchmarks/worksheet/handwritten_fixture.py)
    beyond matching expected rows: count all unexpected rows as well. A
    division-only sheet with an invented addition row is a failure even if
    every expected row is present (#125). On extraction failure use existing

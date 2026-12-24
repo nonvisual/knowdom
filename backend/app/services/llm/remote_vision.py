@@ -5,10 +5,13 @@ from http.client import HTTPSConnection
 from urllib.parse import urlsplit
 
 from pydantic import SecretStr, ValidationError
-from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
-from pydantic_core import core_schema
 
-from app.services.llm.chat_completions import TIMEOUT_SECONDS, post_vision, vision_body
+from app.services.llm.chat_completions import (
+    TIMEOUT_SECONDS,
+    ChatCompletionsSchema,
+    post_vision,
+    vision_body,
+)
 from app.services.llm.provider import (
     ExtractionScope,
     MalformedExtraction,
@@ -17,7 +20,8 @@ from app.services.llm.provider import (
     TransientProviderError,
     UnsupportedFixture,
 )
-from app.services.llm.worksheet_rows import ARITHMETIC_INSTRUCTIONS, Transcription
+from app.services.llm.worksheet_reader import ARITHMETIC_INSTRUCTIONS
+from app.services.llm.worksheet_rows import Transcription
 
 logger = logging.getLogger(__name__)
 
@@ -31,22 +35,6 @@ _INSTRUCTIONS = (
     + ARITHMETIC_INSTRUCTIONS
 )
 _MAX_TRANSCRIPTION_BYTES = 32 * 1024
-
-
-class _ChatCompletionsSchema(GenerateJsonSchema):
-    class ValidationsMapping(GenerateJsonSchema.ValidationsMapping):
-        numeric: dict[str, str] = {}
-        string: dict[str, str] = {}
-        array: dict[str, str] = {}
-
-    def tagged_union_schema(self, schema: core_schema.TaggedUnionSchema) -> JsonSchemaValue:
-        return {"anyOf": [self.generate_inner(choice) for choice in schema["choices"].values()]}
-
-    def literal_schema(self, schema: core_schema.LiteralSchema) -> JsonSchemaValue:
-        result = super().literal_schema(schema)
-        if "const" in result:
-            result["enum"] = [result.pop("const")]
-        return result
 
 
 class RemoteVisionAdapter:
@@ -112,7 +100,7 @@ class RemoteVisionAdapter:
     ) -> Transcription:
         body = vision_body(
             page, scope, model=self._model, repair=repair, instructions=instructions,
-            schema=Transcription, schema_generator=_ChatCompletionsSchema,
+            schema=Transcription, schema_generator=ChatCompletionsSchema,
             max_completion_tokens=self._completion_limit,
         )
         raw = post_vision(
