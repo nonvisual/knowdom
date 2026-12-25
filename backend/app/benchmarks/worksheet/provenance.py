@@ -20,6 +20,7 @@ from app.benchmarks.worksheet.report import (
 from app.benchmarks.worksheet.scoring import ScoringConfig
 from app.services.extraction import extraction_scope
 from app.services.llm import ollama, openai_transcription, worksheet_reader
+from app.services.llm.chat_completions import TranscriptionSchema
 from app.services.llm.openai_transcription import ChatProfile
 from app.services.llm.provider import MAX_ATTEMPTS
 from app.services.llm.worksheet_rows import Transcription
@@ -68,7 +69,7 @@ def capture_provenance(
             **environment.model_dump(), provider=identity.provider, model=identity.model,
             endpoint=openai_transcription.CHAT_ENDPOINT, request_cents=identity.request_cents,
         )
-        schema = Transcription.model_json_schema(schema_generator=openai_transcription.TranscriptionSchema)
+        schema = Transcription.model_json_schema(schema_generator=TranscriptionSchema)
         options = identity.options()
         timeout = openai_transcription.TIMEOUT_SECONDS
     else:

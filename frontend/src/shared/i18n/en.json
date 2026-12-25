@@ -187,6 +187,8 @@
   "review.exclude": "Exclude from practice",
   "review.skipped": "Skipped: unclear or unsupported",
   "review.unavailable": "This draft is no longer available. You can take a new photo.",
+  "review.readFailed": "We couldn’t read the worksheet. You can try again with the same photo.",
+  "review.retryRead": "Read photo again",
   "review.confirm": "Confirm worksheet",
   "review.checkStatus": "Check for draft",
   "review.discard": "Discard and take a new photo",

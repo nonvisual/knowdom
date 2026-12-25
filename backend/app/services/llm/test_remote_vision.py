@@ -42,6 +42,8 @@ def transport(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 @pytest.mark.parametrize(("setting", "value"), [
     ("ENDPOINT", "http://eu.example/v1/chat/completions"),
     ("MAX_COMPLETION_TOKENS", "0"),
+    ("TIMEOUT_SECONDS", "0"),
+    ("TIMEOUT_SECONDS", "601"),
     ("SECRET_REF", "MISSING_TEST_CREDENTIAL"),
 ])
 def test_f027_invalid_remote_settings_block_dispatch(
@@ -90,15 +92,27 @@ def test_f027_worker_switches_provider_and_model_by_configuration(
         assert "The handwritten number goes only in answer." in body["messages"][0]["content"]
         assert transport.call_args.args[0] == host
 
-    check_request("eu.example", "vendor/first", 4096)
+    check_request("eu.example", "vendor/first", 16384)
+    assert transport.call_args.kwargs["timeout"] == 120
+    settings["KNOWDOM_REMOTE_VISION_TIMEOUT_SECONDS"] = "480"
     settings["KNOWDOM_REMOTE_VISION_ENDPOINT"] = "https://another-eu.example/chat/completions"
     settings["KNOWDOM_REMOTE_VISION_MODEL"] = "vendor/second"
     settings["KNOWDOM_REMOTE_VISION_MAX_COMPLETION_TOKENS"] = "8192"
     check_request("another-eu.example", "vendor/second", 8192)
+    assert transport.call_args.kwargs["timeout"] == 480
+
+    settings["KNOWDOM_REMOTE_VISION_ENDPOINT"] = "https://eu.api.openai.com/v1/chat/completions"
+    settings["KNOWDOM_REMOTE_VISION_MODEL"] = "gpt-4.1-mini"
+    check_request("eu.api.openai.com", "gpt-4.1-mini", 8192)
+    body = json.loads(transport.return_value.request.call_args.args[2])
+    assert body["temperature"] == 0
+    schema = body["response_format"]["json_schema"]["schema"]
+    assert schema["properties"]["rows"]["maxItems"] == 64
+    assert "pattern" in schema["$defs"]["ComparisonRow"]["properties"]["left"]
 
     settings["KNOWDOM_OLLAMA_MODEL"] = "qwen3-vl:8b-instruct"
     configured_model_provider("local", settings)
-    assert transport.call_count == 4
+    assert transport.call_count == 6
 
 
 def test_f027_remote_token_exhaustion_is_bounded_and_redacted(

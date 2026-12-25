@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from time import sleep
 from uuid import UUID
 
 from sqlalchemy import Connection, Engine
@@ -40,6 +41,9 @@ class PhotoExtraction:
         repair = False
         expected_status = "extraction_queued"
         for attempt in range(1, MAX_ATTEMPTS + 1):
+            if attempt > 1:
+                # Outside the transaction; take_input rechecks expiry and cancellation.
+                sleep(2 ** (attempt - 2))
             with self._locked(family, photo) as (connection, work):
                 if work is None:
                     return

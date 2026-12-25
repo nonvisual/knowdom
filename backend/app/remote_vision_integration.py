@@ -1,7 +1,7 @@
 import asyncio
 import json
 from base64 import b64decode
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from secrets import token_hex, token_urlsafe
 from typing import Unpack
 from unittest.mock import MagicMock
@@ -23,6 +23,7 @@ from app.services.llm.worksheet_rows import Transcription
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_sanitization import sanitize_photo
 from app.services.test_photo_sanitization import synthetic_photo
+from app.test_api import bearer, login
 from app.worker import run_worker
 
 _ADDITION = {
@@ -154,6 +155,8 @@ def verify_remote_vision_postgres(engine: Engine) -> None:
     url = engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
     email, password = "remote-vision@example.test", token_urlsafe()
     family = provision_local_parent(url, email, password)
+    other_email = "remote-other@example.test"
+    provision_local_parent(url, other_email, password)
     run = App.run_worker_async
 
     async def drain(app: App, **kwargs: Unpack[WorkerOptions]) -> None:
@@ -171,7 +174,8 @@ def verify_remote_vision_postgres(engine: Engine) -> None:
             "KNOWDOM_SYNTHETIC_ONBOARDING": "1", "KNOWDOM_OLLAMA_MODEL": "qwen3-vl:8b-instruct",
         }.items():
             config.setenv(key, value)
-        with TestClient(create_app(auth_clock=lambda: datetime.now(UTC))) as client:
+        now = datetime.now(UTC)
+        with TestClient(create_app(auth_clock=lambda: now)) as client:
             owner, path = _onboard(client, email, password)
 
             def submit(content: bytes) -> dict[str, str]:
@@ -237,6 +241,17 @@ def verify_remote_vision_postgres(engine: Engine) -> None:
             timed_out = submit(upload)
             work()
             assert calls == [False] * MAX_ATTEMPTS and status(timed_out) == "extraction_failed"
+            retry = f"/api/v1/documents/{timed_out['document_id']}/retry"
+            _, calls = record(3, [_FIRST, _SECOND])
+            assert client.post(retry).status_code == 401
+            other = bearer(login(client, other_email, password).access_token)
+            assert client.post(retry, headers=other).status_code == 404
+            assert client.post(retry, headers=owner).status_code == 202
+            assert client.post(retry, headers=owner).status_code == 409
+            work()
+            assert calls == [False, False]
+            confirm(timed_out)
+            assert client.post(retry, headers=owner).status_code == 409
 
             upload, calls = record(4, [400], secondary=True)
             rejected_contract = submit(upload)
@@ -253,4 +268,8 @@ def verify_remote_vision_postgres(engine: Engine) -> None:
             assert [call.args[1] for call in local.call_args_list] == [
                 "/api/tags", "/api/version", "/api/chat", "/api/chat",
             ]
+            now += timedelta(hours=1)
+            fresh_owner = bearer(login(client, email, password).access_token)
+            expired = f"/api/v1/documents/{rejected_contract['document_id']}/retry"
+            assert client.post(expired, headers=fresh_owner).status_code == 410
     print("PASS: F-027 queued remote cutover, corroboration, bounded repair, egress and local rollback")

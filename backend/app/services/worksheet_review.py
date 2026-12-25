@@ -16,6 +16,8 @@ from app.determinism import Clock
 from app.repositories import (
     onboarding,
     parent_result,
+    photo_extraction,
+    photo_upload,
     progress,
     worksheet_review,
 )
@@ -199,6 +201,15 @@ class WorksheetReview:
             )
             worksheet_review.dispose(connection, family, document, worksheet.photo_id, "confirmed", now)
             return worksheet, receipt
+
+    def retry(self, principal: Principal, document: UUID) -> None:
+        with self._locked(principal, document) as (connection, worksheet, now):
+            family = principal.family_id
+            if worksheet.status != "pending" or worksheet.photo_status != "extraction_failed":
+                raise ReviewRejected("stale_draft")
+            if not photo_extraction.requeue_failed(connection, family, worksheet.photo_id, now):
+                raise ReviewRejected("photo_expired")
+            photo_upload.enqueue_extraction(connection, family, worksheet.photo_id)
 
     def discard(self, principal: Principal, document: UUID, key: UUID) -> None:
         with self._locked(principal, document) as (connection, worksheet, now):

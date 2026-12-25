@@ -69,11 +69,14 @@ uv run --locked --env-file .env.vision.local knowdom worker
 - `remote`: set `KNOWDOM_REMOTE_VISION_ENDPOINT` to the full HTTPS URL ending
   in `/chat/completions`, `KNOWDOM_REMOTE_VISION_MODEL` to the model ID, and
   `KNOWDOM_REMOTE_VISION_SECRET_REF` to the **name** of the variable holding
-  your API key. `KNOWDOM_REMOTE_VISION_MAX_COMPLETION_TOKENS` defaults to 4096
-  per request. The model must accept inline images and strict JSON Schema
+  your API key. `KNOWDOM_REMOTE_VISION_MAX_COMPLETION_TOKENS` defaults to 16384
+  per request. `KNOWDOM_REMOTE_VISION_TIMEOUT_SECONDS` sets the socket timeout
+  (1–600 seconds, default 120). The model must accept inline images and strict JSON Schema
   responses with nested `anyOf`. The worker rereads the image for corroboration,
   so a successful extraction normally makes two requests, with at most six
-  across all attempts for an upload.
+  across three attempts per run (one and two seconds of backoff). A parent can
+  retry a failed read while the photo is retained. Each retry starts a new run
+  with the same upload and original expiry, and may incur additional charges.
 
 See [`.env.example`](.env.example). Keep deployments on `local` until the
 maintainer approves the hosted endpoint and project for EU processing,
