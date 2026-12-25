@@ -169,8 +169,9 @@ def test_f002_ollama_worker_uses_both_approved_reads_for_mixed_neighbours(simula
     ), ()))
     draft = _worker_extract(image)
     initial, reread_prefix = ANCHORED_VISION_PROMPTS
+    # DEC-I192: hash of the saved answer-space pair in the worker fixture's JSON format.
     assert sha256(json.dumps((initial, reread_prefix)).encode()).hexdigest() == (
-        "b5e85e713ab2fb021190736b674769ebd6a7dbd603066cb788ec0279630ea9d9"
+        "7df64c695b03666564fe9eda7124f33b2d438c6daf7398a48374b4a06d8a7ad2"
     )
     assert [call.args[:2] for call in request.call_args_list] == [
         ("GET", "/api/tags"), ("GET", "/api/version"), ("POST", "/api/chat"), ("POST", "/api/chat"),

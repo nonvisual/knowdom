@@ -73,7 +73,12 @@ Before including an arithmetic row, confirm the operator, the blank position and
 numbers. Worksheet grid bars, handwriting and digits in a place-value table are not printed operators or \
 operands. For a neighbour row, the printed target must be between two answer positions under the matching \
 heading. Never use a number copied from handwritten scratch work or from either answer position as a printed \
-target."""
+target. \
+Locate the printed response line, box or gap first. Trace it from end to end to find the pupil's \
+final writing, including a replacement just above or beside a struck-out attempt. Copy the surviving writing \
+exactly, even when wrong. If attempts compete with no clear final choice, abstain; distinguish ambiguous ink \
+from an empty space where the schema allows. Ignore worked examples and calculations in the margins. \
+Read the teacher's mark separately at the end of this same response space."""
 
 reread = """
 Independently re-read the page. A row is usable only if the printed task and actual handwriting are both \
