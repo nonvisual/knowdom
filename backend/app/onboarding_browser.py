@@ -18,11 +18,14 @@ from app.test_cli import COMMAND, serves, service, wait_for
 def onboarding_browser(
     *, worker_env: Mapping[str, str] | None = None, m1: bool = False, second_family: bool = False,
     progress_cache: Path | None = None, api_env: Mapping[str, str] | None = None,
-    teacher_choices: tuple[str, ...] = (), comparison_history: bool = False,
+    teacher_choices: tuple[str, ...] = (), comparison_history: bool = False, native_postgres: bool = False,
 ) -> Iterator[tuple[dict[str, str], Callable[[], None], Callable[[], bool]]]:
-    with isolated_stack() as env:
-        subprocess.run([*COMMAND, "db", "start"], env=env, check=True, timeout=90)
-        url = f"postgresql://knowdom:knowdom@127.0.0.1:{env['KNOWDOM_POSTGRES_PORT']}/knowdom"
+    with isolated_stack(native_postgres=native_postgres) as env:
+        if native_postgres:
+            url = env["KNOWDOM_DATABASE_URL"]
+        else:
+            subprocess.run([*COMMAND, "db", "start"], env=env, check=True, timeout=90)
+            url = f"postgresql://knowdom:knowdom@127.0.0.1:{env['KNOWDOM_POSTGRES_PORT']}/knowdom"
         migrate(url, "upgrade")
         email = "onboarding@example.test"
         password = token_urlsafe()

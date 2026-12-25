@@ -202,6 +202,35 @@ worker, then restart both. Use the same settings for the smoke command and
 match the ports to the running role servers. See the [design and trial
 limits](docs/19-ai-teacher.md).
 
+### Worksheet parser release check
+
+Before releasing parser changes, run the following from the candidate commit
+for **each affected production provider**, using the deployment's model,
+timeout and token settings. The command starts an isolated app, database and
+production worker. Playwright creates a synthetic family, uploads a generated
+16-row page, checks the exact answers (including errors) and confirms all rows.
+Fake providers are rejected. No personal worksheet or existing database is used.
+
+```sh
+# Local: start the loopback Ollama server described below first.
+KNOWDOM_VISION_PROVIDER=local KNOWDOM_OLLAMA_PORT=11435 \
+  uv run --locked knowdom e2e --flow F-027-release
+
+# Remote: use the approved worker environment described under Worksheet vision.
+# Run only with explicit authorization for up to six paid calls.
+KNOWDOM_ALLOW_PAID_WORKSHEET_PROOF=1 \
+  uv run --locked --env-file .env.vision.local knowdom e2e --flow F-027-release
+```
+
+Docker Compose is the default. On a model host with native PostgreSQL and
+`initdb` and `pg_ctl` on PATH, set `KNOWDOM_E2E_NATIVE_POSTGRES=1` to create
+a temporary password-protected loopback cluster instead. Do not pass keys to
+the frontend or upload raw logs. Attach the candidate SHA, provider, model,
+non-secret limits, time to confirmation, and fresh screenshot and video from
+`frontend/test-results/F-027-release/` to the release review. A failed or
+missing run blocks release. This operator-run check complements the synthetic
+corpus comparison and the deterministic PR tests.
+
 ### Real local worksheet extraction (opt-in)
 
 Use an Ollama release that supports `qwen3-vl:8b-instruct`, with cloud features

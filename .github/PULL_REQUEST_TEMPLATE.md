@@ -17,3 +17,6 @@
 tested SHA, scenario, environment/provider, real vs fixture vs mocked paths,
 expected vs observed outcome, evidence links and untested cases. For model changes
 include matched baseline/candidate metrics, regressions and decision links. -->
+<!-- Worksheet parser changes: F-027-release is required before release for each
+target provider. Link current-SHA video, review screenshot, settings, duration
+and confirmation result. Mark missing or failing evidence as release-blocking. -->

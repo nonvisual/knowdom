@@ -231,6 +231,11 @@ Reviewing a PR means reviewing evidence, not prose:
 - [ ] Applicable boundary fixtures and sibling failure paths map to executed regressions.
 - [ ] Applicable [product acceptance](#product-acceptance) and comparative model evidence
       match this revision; unresolved failures and verification gaps block shipping.
+- [ ] Before releasing worksheet parser changes, [F-027-release](../README.md#worksheet-parser-release-check)
+      passed on the candidate SHA for each affected production provider with the
+      intended model and settings. Require the browser recording, review screenshot,
+      confirmation and duration. Missing or failed real-reader evidence blocks release;
+      fake CI, standalone API calls and benchmark results cannot substitute.
 - [ ] `knowdom check` green and under 90s; investigate warnings at 40s and above
 - [ ] UI: PR description shows screenshots of the changed feature and links the
       independent Playwright recording, with flow ID, tested SHA, and outcome
