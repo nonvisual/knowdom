@@ -10,20 +10,55 @@ uv run --locked knowdom tlc
 uv run --locked knowdom tlc --negative
 uv run --locked knowdom tlc --negative ledger
 uv run --locked knowdom tlc --negative compensation
+uv run --locked knowdom tlc --daily safety
+uv run --locked knowdom tlc --daily liveness
+sh specs/check-daily-traces.sh
 ```
 
-The default command checks both specs. Each `--negative` run should exit 12
+The default command checks all three specs, including both daily checks.
+Each `--negative` run should exit 12
 and print a trace: the artifact mutation allows an older ticket to commit after
 repair starts (`CurrentDraftTicket`); the ledger mutation allows a duplicate
 reward to append (`UniqueCauses`), and the compensation mutation debits the
 full request even when it exceeds the balance (`CompensationCapped`). CI
-archives the results in `tlc-<head SHA>`.
+archives the original mutation results in `tlc-<head SHA>`.
+
+## Daily practice (F-011 through F-015)
+
+The [Stage 1 contract](../docs/04-statecharts.md#1-kid-mission-loop-f-010-f-011-f-012-f-013-f-014-f-015)
+changes which sources can start a lesson. `ArtifactPipeline` still checks
+every school-derived path. Its `StartFirstMission` means the first mission
+from an artifact. `DailyPractice` consumes `Confirmed` as the abstraction of
+that reviewed, eligible source. A curriculum start needs no artifact.
+
+| Behaviour | Check |
+| --- | --- |
+| A requested start succeeds without an upload, even if a draft arrives and stays pending | `Independent` / `CanStart`: only start is weakly fair; an upload is optional and review cannot run. A permanently disabled start violates progress even on the no-upload path. |
+| No draft supplies a question, assessment or reward | `TrustedSources` checks each effect against frozen provenance. `FrozenHistory` checks eligibility before allocation. `check-daily-traces.sh` injects a draft separately at each boundary and requires exit 12, the named invariant and the corresponding draft field. |
+| Same-day lock and resume, duplicate starts, late replies | `FrozenHistory` preserves saved work across pause and replay. No second allocation while active; completed and interrupted records never change except on family erasure. |
+| Help before submission, guided retry and reveal | `FrozenHistory` preserves help without counting an answer. `SessionSafety` separates assisted and independent success and bounds attempts. |
+| First visit on a later Berlin day, done and optional practice | `FrozenHistory` changes only the old phase to interrupted. `SessionSafety` checks grant and completion markers, one active ID, and an extra only after same-day completion. |
+
+One child, two dates, at most two session IDs and one representative final
+question per session cover either an extra or a new day's start. One grant
+marker represents the completion cause, not a guaranteed positive payment.
+The ledger separately checks amounts and caps. The model assumes a verified
+curriculum supply and serialized requests. It checks provenance labels, not
+the content behind them. PBT-008 must compare plans with and without draft
+inputs. PBT-023 checks actual key mapping, concurrent writes and time-zone
+conversion. The model does not promise that a child returns or completes.
+
+Reproduction on Java 21 with the pinned jar: 31,682 distinct daily safety
+states and four liveness states; all three draft mutations violated
+`TrustedSources`. The script expects failure from each individual
+`knowdom tlc --negative exercise`, `assessment` and `reward` run, and exits
+successfully only when all three traces match.
 
 ## Artifact lifecycle (F-001 / F-026)
 
 | [Statechart §2](../docs/04-statecharts.md#2-artifact-pipeline-f-001-f-002-f-020-f-026--tla-specified) | TLC checks |
 | --- | --- |
-| Only a usable or successfully corrected review yields confirmation; no gaps, plan, first mission or reward without it | `ValidTransitions`, `ConfirmationGatesPractice` |
+| Only a usable or successfully corrected review yields confirmation; no artifact-derived gaps, plan, first mission or reward without it | `ValidTransitions`, `ConfirmationGatesPractice` |
 | Only discarded history releases a hash for a fresh capture; replays cannot duplicate derived effects | `ReplayIsIdempotent`, `ValidTransitions` |
 | Duplicate bytes are removed at intake; photos and raw drafts are gone by the retention deadlines; retry cannot extend the upload deadline | `RetentionDeadlines`, `ValidTransitions` |
 | Older attempts cannot commit; expiry, discard and family erasure cannot be undone by late work | `CurrentDraftTicket`, `BoundedRetries`, `ErasureIsTerminal`, `ValidTransitions` |

@@ -13,7 +13,7 @@ volume; verification produces trust.
 | --- | --- | --- |
 | Base — deterministic | Strict types, lint-as-law, boundary enforcement, banned footguns, small boring files | mypy strict + ruff + import-linter + custom AST checks; tsc strict + ESLint + eslint-plugin-boundaries; CI file-size and key-parity checks |
 | Middle — behavioral | Fast unit + property-based tests; schema validation at every boundary; runtime verification with artifacts | Hypothesis (backend), fast-check (frontend), Pydantic/zod contracts, `knowdom check` (40s warning, 90s failure), Playwright/CDP golden flows, dispute + injection corpora |
-| Upper — formal | Model checking where state machines are real | TLA+ specs (ArtifactPipeline, EconomyLedger) + TLC in CI |
+| Upper — formal | Model checking where state machines are real | TLA+ specs (ArtifactPipeline, DailyPractice, EconomyLedger) + TLC in CI |
 | Top — prose | Judgment calls only | AGENTS.md (kept minimal, points at checks) |
 
 ## Step 1 — Make the codebase boring and self-documenting
@@ -103,7 +103,7 @@ in PR evidence when its module changes:
 | PBT-005 | Exercises are solvable: subtraction results non-negative where required; unit conversions in grade-4 set | generation + verify |
 | PBT-006 | Extraction output is schema-valid AND topic IDs are a subset of the active taxonomy version; incomplete or uncertain items cannot become one-action confirmable; no absent item is silently accepted; every receipt names confirmed topics and the Berlin date the page becomes eligible for unstarted practice | llm + ingest |
 | PBT-007 | Ingestion idempotency: at most one non-discarded artifact per family and received hash; only a fresh approved request after committed discard may create a new artifact and job for the same bytes. Old request keys preserve their results; late jobs cannot affect the new attempt and replays cannot duplicate gaps or grants. New artifacts get a new deadline; bounded automatic retries preserve the original deadline. Only parent-approved final preprocessed bytes can be transmitted/stored (M1 identifier-free framing; M2 optional local crop/mask); final-image completeness attestation is required before upload. Upload+1-hour photo expiry holds under stalled extraction; late worker results after family erasure never recreate data | ingest |
-| PBT-008 | Scheduler: no first mission before parent-confirmed photographed schoolwork; its topics come from that work. Both [recipes](17-worksheet-practice.md) produce exactly 12 distinct verified exercises (all on the sole mapped topic for a one-item first sheet); at most one block per topic and warm-up only FSRS-due topics. Fresh covers the oldest eight pending pages or all if fewer; overflow stays pending for later Fresh missions. Reinforcement uses only previously practised pages. Fill shortages and substitute due sources only within eligible worksheets, favouring mistakes. Plans are deterministic for the child, date, sequence and inputs; distinct missions start only after previous completion and resume unchanged across Berlin midnight. Only sequence 1 advances FSRS, at most once per skill on its original date. | scheduling |
+| PBT-008 | Scheduler: checked curriculum starts without a photo. Holding eligible inputs fixed, adding or changing unconfirmed work must leave exercises, assessments and grants identical. Both confirmed worksheet [recipes](17-worksheet-practice.md) produce exactly 12 distinct verified exercises (all on the sole mapped topic for a one-item first sheet); at most one block per topic and warm-up only FSRS-due topics. Fresh covers the oldest eight pending pages or all if fewer; overflow stays pending for later Fresh missions. Reinforcement uses only previously practised pages. Fill shortages and substitute due sources only within eligible worksheets, favouring mistakes. Plans are deterministic for the child, date, sequence and inputs. Resume unchanged on the same Berlin day; the next visit on a later date interrupts unfinished work without completion. Only sequence 1 advances FSRS, at most once per skill on its original date. | scheduling |
 | PBT-009 | Ledger invariants: balance >= 0; cumulative spend <= cumulative earn (includes the initial grant once); negative compensation capped at current balance; idempotency keys unique per cause; daily earn caps enforced; grant amounts within active policy bounds | economy |
 | PBT-010 | API isolation: kid token cannot read parent resources; family A never sees family B data (two-family model) | api |
 | PBT-011 | Verdict determinism: same (exercise, answer) -> same verdict; German decimal comma parses exactly; generated equivalence classes and near misses obey the exercise acceptance mode, unit rules, and formatting tolerance | grading |
@@ -114,9 +114,9 @@ in PR evidence when its module changes:
 | PBT-018 | Dispute machine safety: automatic overturn requires the submitted answer to satisfy the *frozen* acceptance spec despite a recorded rejection; unresolved/wording/policy cases reach MaintainerReview, never parent triage; every closure has a corpus entry. An equivalent noncanonical `2/4` on a simplest-form `1/2` exercise is not auto-overturned. Future F-006 model classification cannot overturn | disputes |
 | PBT-019 | Reward policy safety: for the validated v1 default policy and every admissible policy generated by the bounds tests, all grants stay within per-event and daily caps and ledger invariants hold; proposals violating bounds never become versions | economy |
 | PBT-020 | Signals: each intervention signal fires iff its documented threshold condition holds over the underlying data; no signal without a data-backed cause; suggested actions render in both locales | parent signals |
-| PBT-021 | The pilot uses the worksheet recipes in PBT-008. If reflection and prerequisite planning are introduced later, any proposal influencing a mission validates fully (closed-set topics, DAG-relevant to the kid's weak/overdue set, workload cap); partial application is impossible. | insights |
+| PBT-021 | Apply PBT-008 to curriculum and confirmed sources. If reflection and prerequisite planning are introduced later, any proposal influencing a mission validates fully (closed-set topics, DAG-relevant to the kid's weak/overdue set, workload cap); partial application is impossible. | insights |
 | PBT-022 | Weekly digest safety: all first-pilot text and figures come from deterministic templates over the structured snapshot; both locales render. If later enabled, LLM prose contains no digits, links, or markup and is length-bounded | insights |
-| PBT-023 | Concurrent Postgres starts share one active mission with a unique (kid, local date, sequence); replay of a start key returns the original mission, even after completion. Retried submissions return one persisted verdict/attempt/grant and concurrent grants obey the shared completion-day cap | missions + economy |
+| PBT-023 | Concurrent Postgres starts share one active mission with a unique (kid, local date, sequence); replay of a start key returns the original mission, even after completion or interruption. Retried submissions return one persisted verdict/attempt/grant and concurrent grants obey the shared completion-day cap. Replay help without adding an attempt. Race old requests against rollover: preserve answers, help and grants without reopening work or changing today's plan. Extra practice requires an explicit start after completion and preserves done. | missions + economy |
 | PBT-024 | A family erasure racing a running extraction makes late writes impossible; an extraction stalled beyond upload+1 hour cannot read photo bytes even before the sweep; receipt-to-practice-result linkage is family-scoped | ingest + erasure |
 
 fast-check (frontend):
@@ -150,10 +150,19 @@ fast-check (frontend):
   M2 original-versus-final-image preview where the parent rejects a crop
   that hides an item before upload, and a duplicate-hash retry that creates
   no new job.
-  Assert no first mission before confirmation, and exactly 12 distinct,
+  Assert no school-derived mission before confirmation, and exactly 12 distinct,
   verifier-checked exercises on the confirmed topic for the M1 fixture.
   Until runtime exists
   this is a required future flow, not completed evidence.
+- `--flow F-012` Stage 1: start without an upload from an empty pool. Save a
+  checked hint before submission without exposing the answer. Try an example,
+  a mistake, guided retry and reveal. Resume the saved step after locking.
+  Check done, optional practice, saved balance and the parent's result.
+  Supplement with a synthetic 14-day simulation without AI or a worker:
+  exercise repeated difficulty, lost responses, duplicate starts, interruption
+  and rollover. Check fresh verified work and no credit for unanswered items.
+  Keep the [bounded checks and counterexamples](../specs/README.md) separate
+  from this runtime evidence.
 - The M1 extraction boundary runs deterministic fake-provider tests for
   repeatability and validates OpenAI adapter/configuration/schema behavior
   with non-image fixtures. M1 acceptance also requires a live OpenAI
@@ -307,14 +316,15 @@ process for audit-found cases.
   transcriptions/marks/topics, abstentions, new-photo retakes, active review duration,
   and captured/eligible schoolwork opportunities with explicit denominators.
 - Against Postgres, test concurrent starts, retry submissions, Berlin-midnight
-  resume, and atomic shared earn caps, including crash/replay. SQLite or pure-core
+  interruption, same-day resume and atomic shared earn caps, including crash/replay. SQLite or pure-core
   properties do not substitute for concurrency proof.
 - Race a running extraction with family erasure and with absolute photo expiry;
   assert late results cannot persist and expired bytes are unreadable. Confirm
   actual EU inference route, parent preview of an identifier-free photo (M1)
   or local crop/mask (M2), and on-device EXIF stripping; assert only the
   parent-approved processed version is transmitted, stored or sent to inference.
-  If the parent cannot produce a safe legible photo, no upload or mission occurs.
+  Without a safe legible photo, block upload and school-derived practice from
+  that page. Checked curriculum practice must still start.
 
 ## Verification debt log
 

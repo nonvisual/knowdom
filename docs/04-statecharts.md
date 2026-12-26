@@ -1,6 +1,6 @@
 # Statecharts
 
-Current worksheet-based app. The session runner implements
+Stage 1 target contract; the worksheet app predates this change. The session runner implements
 these (XState); PBT asserts the implementation reaches only states and transitions in
 these charts; PRs that change state first change this file.
 
@@ -15,23 +15,22 @@ for the synthetic M1 policy and cooldown.
 ```mermaid
 stateDiagram-v2
     [*] --> KidPinEntry
-    KidPinEntry --> WaitingForFirstWork : PIN ok, no confirmed schoolwork
-    KidPinEntry --> KingdomHome : PIN ok, schoolwork confirmed
+    KidPinEntry --> KingdomHome : PIN ok, load today's status
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
-    WaitingForFirstWork --> KingdomHome : parent confirms photographed schoolwork
-    note right of WaitingForFirstWork
-        Both mission cards are visible and disabled.
-    end note
-    note right of KingdomHome
-        Both mission cards are visible.
-        An unfinished mission puts Resume first and disables both.
-    end note
-    KingdomHome --> MissionBriefing : resume
-    KingdomHome --> StartingPractice : select an available mission type
+    KingdomHome --> MissionBriefing : continue today's saved step
+    KingdomHome --> StartingPractice : start daily practice
+    KingdomHome --> Done : today's daily lesson complete
+    Done --> StartingPractice : choose extra practice
+    Done --> MissionBriefing : continue optional practice
+    Done --> KidPinEntry : lock
     MissionBriefing --> WarmUp : begin with due topics
     MissionBriefing --> Practice : no warm-up due
     WarmUp --> ExercisePrompt
     ExercisePrompt --> ExercisePrompt : confirm or edit staged row
+    ExercisePrompt --> HelpPending : hint or worked example
+    HelpPending --> ExercisePrompt : assistance saved, show checked help
+    HelpPending --> HelpPending : retry lost response with same key
+    HelpPending --> KidPinEntry : lock or close
     ExercisePrompt --> VerdictPending : complete answer submitted
     VerdictPending --> VerdictCorrect : checker ok
     VerdictPending --> VerdictIncorrect : first submission fails
@@ -55,7 +54,7 @@ stateDiagram-v2
     StartFailed --> StartingPractice : retry with the same mission type and request key
     StartingPractice --> KingdomHome : choice unavailable, refresh choices
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
-    ExercisePrompt --> KidPinEntry : app closed mid-mission (resume even after midnight)
+    ExercisePrompt --> KidPinEntry : lock or close
     RetryWithHint --> KidPinEntry : lock or close
     VerdictPending --> KidPinEntry : lock or close
     MissionBriefing --> RetryWithHint : resume persisted first failure
@@ -63,40 +62,45 @@ stateDiagram-v2
 
 Invariants:
 
-- Onboarding prompts the parent to photograph schoolwork with identifiers
-  outside the frame. M1 offers retake only; M2 also offers local crop/mask
-  before upload. If no safe legible photo can be made, the kid sees
-  `WaitingForFirstWork`; there is no generic placement mission, no gap
-  computed from unconfirmed work, and no active first mission. The first
-  mission targets topics from parent-confirmed photographed work. A correct
-  item can seed Fresh when the page has not been practised.
+- After consent, setup, pairing and PIN, `daily` starts with checked curriculum
+  work even with no ready questions, upload, worker or model. A curriculum
+  question has no school receipt. Optional parent focus does not confirm a
+  worksheet. Only eligible, confirmed school evidence may affect selection,
+  assessment or rewards. A correct confirmed item can seed Fresh.
 - The plan is deterministic for (kid, date, sequence) and its inputs. The kid may
-  start another mission from confirmed history after completing the previous
+  start another mission after completing the previous
   mission, even after reaching the cap or while a new upload is pending. Each has a distinct
   (kid, date, sequence) identity and re-entry resumes it without regeneration.
   At most one mission is active per kid at a time; per-mission workload caps and
   daily economy caps apply across the sequence.
-- Every successfully loaded home shows both mission cards. Fresh requires pending
-  confirmed pages and covers the oldest eight at most. Reinforcement requires proven
-  previously used pages and only uses those pages. Disabled cards explain how to
-  unlock practice. With an active mission, Resume comes first and both choices wait
-  until completion. An unavailable choice clears the start
+- Home offers one daily action. Done survives optional practice, including
+  a paused extra. Never start an extra automatically. Same-day resume restores
+  the saved exercise ID, step, assistance and retry phase, including legacy work.
+  At the first visit on a later Europe/Berlin date, before accepting new work,
+  close any old active session as interrupted. Return to today's home. Keep
+  answers, help and earned progress; no grade for unanswered work, completion
+  credit, catch-up workload or new grant for closing. An unavailable start clears the start
   key and refreshes home. If the refresh fails, retry the read before offering
   a new start.
 - Concurrent start requests share the active mission. A start replay returns its
-  original mission even after completion. A closed replay refreshes the choice
+  original mission even after completion or interruption. A closed replay refreshes the home
   screen. If the read fails, hide stale data and retry only the read. Postgres
   enforces unique sequence allocation and at most one active mission. A retried submit returns
   the persisted verdict for (mission, exercise, phase) without a second attempt or
-  ledger grant. Both default and extra missions resume across Europe/Berlin
-  midnight under their original identity. Only the default (sequence 1) advances
+  ledger grant. Reject new answers or help for closed steps. A late reply
+  cannot replace today's plan. Only the default (sequence 1) advances
   FSRS, at most once per skill on its original mission day. The completion-day
-  cap is shared by all missions, including carried-over missions. Rewards and
+  cap is shared by all missions. Worksheet rewards and
   worksheet links use frozen page provenance: a page is new the first mission
   that uses it (10 coins all-new, 7 mixed, 5 review before bonuses). Newly
   confirmed pages join the Fresh queue without altering active work.
   Ambiguous legacy page links do not count as use or establish a worksheet
   result; the next proven use gets new-page credit (DEC-045).
+- Before an answer, persist help on the server for this step before showing
+  it. A hint keeps the answer private; an example demonstrates the method.
+  Neither submits an answer nor earns a grant. After a mistake, guide one
+  retry, then show the solution and move on. Keep assisted and revealed
+  outcomes distinct from independent success. Unreadable input is not a mistake.
 - In the [staged layout](15-staged-answers.md), track the active row and draft
   inside the prompt or retry. Confirming a valid entry unlocks the next row;
   editing a dependency invalidates the total. Only a complete submission
@@ -109,7 +113,7 @@ Invariants:
   "right" is also an escape).
 - Coins animate only after the ledger entry is committed (the animation never precedes
   the write).
-- Both [mission recipes](17-worksheet-practice.md) produce exactly 12 distinct
+- For confirmed worksheet sources, both [legacy recipes](17-worksheet-practice.md) produce exactly 12 distinct
   verified exercises. Fresh targets five mistakes and three correct examples
   from the oldest eight pending pages, two previously practised mistakes and
   two due reviews. Cover each selected pending page and carry overflow forward.
@@ -160,8 +164,8 @@ stateDiagram-v2
 Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothesis):
 
 - Artifact-derived exercises and gaps require recorded confirmation of the
-  photographed source. No first mission can start without parent-confirmed
-  photographed schoolwork. M1 uploads only identifier-free, unedited shots;
+  photographed source. The independent curriculum path in §1 cannot consume
+  a draft or create a school result. M1 uploads only identifier-free, unedited shots;
   M2 can locally crop/mask before uploading only the processed version.
 - A received content hash is reserved within the family while its artifact is
   not `Discarded`, including after confirmation or confirmed payload deletion.
