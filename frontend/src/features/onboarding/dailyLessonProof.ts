@@ -10,9 +10,13 @@ async function answer(kid: Page, correct: boolean) {
   const [, left, sign, right] = parts;
   const value = sign === "·" ? Number(left) * Number(right) : Number(left) / Number(right);
   await kid.getByLabel("Your answer", { exact: true }).fill(String(correct ? value : 0));
-  if (sign === ":") await kid.getByLabel(/Remainder/).fill("0");
+  if (sign === ":") {
+    await expect(kid.locator(".numeric-runner input")).toHaveCount(1);
+    await expect(kid.locator(".numeric-runner")).not.toContainText(/remainder/i);
+  }
   await kid.getByRole("button", { name: "Check answer" }).click();
   await expect(kid.getByText(correct ? /Correct!/ : /Try once more|The answer is:/)).toBeVisible();
+  if (sign === ":") await expect(kid.locator(".numeric-runner")).not.toContainText(/R\s*0/);
   await kid.getByRole("button", { name: "Continue", exact: true }).click();
 }
 
