@@ -12,10 +12,16 @@ so that I can leave the daily choice of practice to the tutor.**
 - After consent and setup, the child can start with grade-appropriate work
   even if the parent has no worksheet and doesn't know the current topic.
   Knowdom makes clear when it is using grade expectations rather than known schoolwork.
-- The parent can share a current focus or change the usual practice routine
-  without preparing exercises or approving each session.
+- At setup the parent can answer “What are they learning at school?” or
+  choose “I'm not sure”. The first lesson finds a comfortable starting
+  point. It doesn't grade the child on everything expected by year end.
+- The parent can change the focus or routine without preparing exercises
+  or approving each session.
 - If no new schoolwork arrives for two weeks, the child still has useful
   practice informed by earlier work and recent performance.
+
+See the [proposed first-use flow](03-system-design.md#first-use-from-parent-setup-to-the-childs-first-lesson-f-005-f-012)
+for the steps on the parent's phone and the child's tablet.
 
 ## MVP-2 — Practise independently
 
@@ -24,20 +30,36 @@ finish feeling that I made progress.**
 
 - The child can start today's practice without an adult choosing a topic or
   explaining the instructions. The child knows roughly how long it will take.
-- Each exercise has a verified answer and fair grading. On a mistake the child
-  can get a hint, try again, see how to solve it and continue. The child can
-  report a suspected error without waiting for a parent to settle it.
-- If interrupted, the child can return without losing work. At the end,
-  the child can tell what they accomplished and that they are done for today.
+- The child can ask for help before answering or say the class hasn't
+  covered a topic. Neither counts as a wrong answer.
+- Each exercise has a verified answer and fair grading. If a hint and a
+  worked example don't help, Knowdom guides the child through an easier
+  problem. The child can report a suspected error and continue.
+- Resume an interrupted lesson the same day. On a later day, keep completed
+  work and fit any unfinished goals around today's priorities. Never add
+  missed minutes to today's lesson.
+- The child can see what they accomplished and how the kingdom progressed,
+  even on a hard day. Once today's lesson is complete, extra work is optional.
 
 ## MVP-3 — Adapt practice to what the child needs
 
 **As a parent, I want practice to change as my child learns so I don't have to
 diagnose mistakes or decide what to repeat.**
 
-- A parent can share a worksheet or marked test. After confirmation, the child
+- A parent can confirm just the topics found on a page. This sets the
+  practice focus without recording any school answers or marks.
+- A parent can share a worksheet or marked test. After confirming an example, the child
   can practise similar examples with different numbers. Preserve the method
-  when it matters: a correct total alone does not demonstrate written division.
+  when it matters: a correct total alone doesn't show how the child divided.
+- Track the method as well as the skill. Resolve each step before the next
+  one and distinguish steps the child solved from those Knowdom showed.
+- When a worksheet introduces a new way to practise a skill, Knowdom first
+  tries to reproduce the method with the tools it has. Once it can check
+  the pattern, the child can practise it again without another upload.
+- If Knowdom can't display a task, accept the required input or check the
+  work, the parent sees which part is missing. Knowdom records the gap for
+  later review. Other practice continues, but it doesn't count as having
+  checked the missing method.
 - On a mixed page, use the parts the family can confirm. Explain what could
   not be used. An unclear answer is not a mistake. If nothing is usable,
   offer a way to try again and keep everyday practice available.
@@ -58,8 +80,9 @@ connection between the operations. One wrong answer cannot settle the cause.
 **As a parent, I want to share a test date and topics so my child can prepare
 without me planning each evening.**
 
-- The parent can name the material or share a revision sheet. The family can
-  see what the child will practise before the test and adjust the focus.
+- The parent can name the material or share a revision sheet. Show the
+  remaining sessions, what fits and what will go unchecked. The family can
+  reorder priorities. A new test never reopens a completed lesson.
 - With several days left, the child gets a mix of targeted practice and a
   chance to try unfamiliar, mixed questions without hints. If the test is
   tomorrow or a session is missed, prioritize what fits in the remaining time.
@@ -86,7 +109,7 @@ need to do anything?” without reviewing every exercise.**
 
 | Question | Evidence to look for |
 | --- | --- |
-| Is the child more independent? | Days the child starts and finishes without adult help, including weeks without uploads. |
+| Is the child more independent? | Ask the parent about reminders to start and help during practice separately. An unused hint doesn't prove the child worked alone. |
 | Is the parent doing less work? | Time spent choosing, preparing, supervising and checking practice compared with the family's previous routine. |
 | Is learning lasting? | Independent success on unfamiliar questions after a delay, including skills previously solved only with hints. |
 | Is practice helping at school? | Compare later marked work and test grades on similar material with earlier results. Investigate gaps between app and school performance. |

@@ -12,6 +12,10 @@ product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
 
 ## Local development
 
+For [private MVP checks](docs/verification/pilot.md#private-mvp-checks),
+try synthetic data or your own identifier-free worksheet with a local model.
+You can do this before setting up hosting or reviewing an EU provider.
+
 Install `uv`, Node.js 22.13+ (LTS) with npm, and Docker with Compose v2.
 The [temporary Pillow pin](docs/decisions/DEC-I186-pillow-pin.md) builds from
 source. Install Git and the native build dependencies **before** `uv sync`:
@@ -593,7 +597,8 @@ still requires a confirmed photo before first practice.
 | [AGENTS.md](AGENTS.md) | Rules for AI coding agents. The codebase is the largest prompt; this file is its grammar. |
 | [docs/01-product-vision.md](docs/01-product-vision.md) | Family goals and product priorities. |
 | [docs/02-feature-map.md](docs/02-feature-map.md) | Every user-facing feature with a stable ID. Shared vocabulary for code, tests, and agents. |
-| [docs/03-system-design.md](docs/03-system-design.md) | Architecture, stack decisions (ADRs), module boundaries, data model, pipelines. |
+| [docs/03-system-design.md](docs/03-system-design.md) | Proposed school-aligned tutor and [local feasibility results](docs/tutor-feasibility.md). |
+| [docs/delivery-plan.md](docs/delivery-plan.md) | First working lesson, migration steps and how to judge the family trial. |
 | [docs/04-statecharts.md](docs/04-statecharts.md) | User-visible state machines: mission loop, artifact pipeline, economy ledger, verdict disputes. |
 | [docs/05-verification-charter.md](docs/05-verification-charter.md) | The verification layer: static gates, PBT catalog, runtime verification, TLA+ targets, CI auto-merge tiers, revert-rate north star. |
 | [docs/06-mvp-scope.md](docs/06-mvp-scope.md) | MVP-1 through MVP-5, family outcomes and pilot safeguards. |
@@ -612,7 +617,7 @@ still requires a confirmed photo before first practice.
 - **Verification:** ruff + mypy strict + import-linter + custom AST checks, Hypothesis and
   fast-check (PBT), Playwright (CDP) runtime verification, TLA+ / TLC in CI, custom
   `knowdom` CLI driver
-- **Hosted pilot target:** OVHcloud VPS-1 (Germany) with separate private Scaleway Paris buckets for temporary worksheets and encrypted database backups. [Design and pre-launch checks](docs/03-system-design.md#hosted-pilot-f-001f-026)
+- **Hosted pilot target:** OVHcloud VPS-1 (Germany) with separate private Scaleway Paris buckets for temporary worksheets and encrypted database backups. [Design and pre-launch checks](docs/03-system-design.md#hosting-retention-and-recovery-f-001f-026)
 
 ## License
 

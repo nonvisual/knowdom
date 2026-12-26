@@ -24,6 +24,31 @@ ask 1–3 concrete questions with a recommendation. Stop once the outcome is cle
 resolve routine details independently. For user-facing changes, arrange independent
 [product acceptance](docs/05-verification-charter.md#product-acceptance) before handoff.
 
+## Write for the reader
+
+Use plain language in documentation, issues, pull requests, decision records,
+review comments and reports. Write for someone who hasn't followed the conversation.
+
+- Start with what the reader needs to know or decide. Explain why it matters.
+  Make clear what works today, what you propose and what remains uncertain.
+- Name who does what. Prefer familiar verbs and one idea per sentence.
+  Keep the words that explain how one step leads to the next.
+- Use the same name for the same thing. Explain unfamiliar terms on first use.
+  Put internal identifiers and implementation details after the explanation.
+- Give a concrete example when a rule is hard to picture. Show what changes
+  when the input changes or something goes wrong.
+- Use headings that answer readers' questions. Number steps when order matters.
+  Use bullets for choices and tables for comparisons.
+- Make a target system design readable on its own. Show the system boundary,
+  components, interfaces, data ownership and deployment. Trace a request through
+  the system, including failures. Explain key trade-offs. Keep migration plans
+  and comparisons with the current implementation separate.
+- Before sharing, read the text aloud. Rewrite anything that requires a second
+  reading. Check that the reader can tell what happens, why and what to do next.
+
+See [Google's guide to clear sentences](https://developers.google.com/tech-writing/one/short-sentences)
+and [Microsoft's writing tips](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice).
+
 ## Prime directive
 
 **Verification over prose.** If you were corrected twice for the same class of mistake,
@@ -79,7 +104,8 @@ cannot establish eligibility.
    templates.
 5. **No kid PII.** EXIF stripped on ingest; photos deleted after extraction + parent
    confirmation (retention job is tested); no kid-identifying data in logs or analytics;
-   EU inference only; no third-party trackers.
+   EU processing for hosted use; no third-party trackers. For private MVP
+   checks, follow [the local testing boundary](docs/verification/pilot.md#private-mvp-checks).
 6. **Kid-facing UI renders only structured, validated payloads.** No raw LLM string ever
    reaches a child. All UI text goes through i18n keys (German default; the UI is
    locale-ready with `en` as the second locale). The single sanctioned exception class
