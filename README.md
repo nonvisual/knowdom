@@ -594,6 +594,7 @@ still requires a confirmed photo before first practice.
 | [docs/01-product-vision.md](docs/01-product-vision.md) | Family goals and product priorities. |
 | [docs/02-feature-map.md](docs/02-feature-map.md) | Every user-facing feature with a stable ID. Shared vocabulary for code, tests, and agents. |
 | [docs/03-system-design.md](docs/03-system-design.md) | Proposed school-aligned tutor and [local feasibility results](docs/tutor-feasibility.md). |
+| [docs/delivery-plan.md](docs/delivery-plan.md) | First working lesson, migration steps and how to judge the family trial. |
 | [docs/04-statecharts.md](docs/04-statecharts.md) | User-visible state machines: mission loop, artifact pipeline, economy ledger, verdict disputes. |
 | [docs/05-verification-charter.md](docs/05-verification-charter.md) | The verification layer: static gates, PBT catalog, runtime verification, TLA+ targets, CI auto-merge tiers, revert-rate north star. |
 | [docs/06-mvp-scope.md](docs/06-mvp-scope.md) | MVP-1 through MVP-5, family outcomes and pilot safeguards. |

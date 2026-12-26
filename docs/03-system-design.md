@@ -1,596 +1,445 @@
 # Knowdom: target system design
 
-**Status: proposed architecture.** Knowdom is a maths tutor for one child
-per family in Grade 4 in Brandenburg. A parent sets a practice routine on
-their phone. The child uses a tablet to practise independently. The tutor
-chooses what to teach, prepares the child for school tests and tells the
-parent when help would make a difference.
+Knowdom helps one child per family practise Grade 4 maths in Brandenburg.
+The parent sets a routine on their phone. The child opens the tablet and
+gets one short lesson. The tutor decides what to teach, helps when the
+child gets stuck and uses the results to plan the next lesson.
 
-The design rests on three requirements:
+**Daily practice works without a worksheet, an AI response or a background
+job.** The server chooses goals using teaching rules. It makes questions
+from reviewed patterns and checks every question before display.
 
-- **Practice must work without schoolwork.** The curriculum supplies the
-  starting point. The child's answers guide later lessons. A worksheet or
-  marked test gives the tutor additional information about school.
-- **The child must not have to wait for AI.** The system prepares lessons
-  in advance. It can also build a lesson from a library of checked exercises.
-- **The app must be able to justify each grade.** It solves every question
-  independently of the AI that proposed it. It saves the exact question
-  and grading rule so it can reproduce the result later.
+| Responsibility | Design for everyday use | Experiment, not required for a lesson |
+| --- | --- | --- |
+| Choose what to teach | Rules based on school priorities and recent work | Compare AI recommendations with the same rules |
+| Make questions and help | Reviewed patterns using shared maths and display controls | Test AI proposals for new patterns |
+| Understand schoolwork | AI suggests topics and reads answers. The parent chooses what to confirm. | Measure reliability on unfamiliar pages |
+| Explain progress | Prepared wording around facts calculated by the app | Test whether AI wording makes the advice clearer |
 
-The codes in parentheses identify features (`F`) and architecture decisions
-(`ADR`) for readers who want to trace them to code and tests.
+The [delivery plan](delivery-plan.md) describes the first family trial and
+how to reach this design. Codes in headings identify features for engineers.
 
-## First use: from parent setup to the child's first lesson (F-005, F-012)
+## What the family sees
 
-The parent makes one choice about the first lesson: **Should Knowdom
-start with a mix of Grade 4 questions or use recent schoolwork?** Either
-way, the first lesson counts as today's practice.
+### First use: from parent setup to the child's first lesson (F-005, F-012)
 
-1. **Parent: set up the family account.** On the phone, the parent gives
-   consent, confirms Grade 4 in Brandenburg and accepts or changes the
-   suggested practice days and session length.
-2. **Parent: choose a starting point.** The app offers two options:
-   - **Start with a short maths check.** Knowdom picks a few questions
-     from different parts of the Grade 4 curriculum. The parent doesn't
-     need to know what the class is studying. The app explains that these
-     questions are based on the grade, not on the child's schoolwork.
-   - **Use recent schoolwork.** The parent can photograph one or more
-     marked tests or worksheets. For each page, the parent checks what
-     Knowdom read and confirms the questions it can use. Knowdom chooses
-     similar questions with different numbers. For example, if the child
-     missed `96 ÷ 8` at school, the first lesson might include `84 ÷ 7`.
-3. **Parent: hand over the tablet.** The parent pairs the tablet using a
-   one-time code and sets a child PIN. The tablet shows **Start today**
-   and how long the lesson should take. The parent can leave at this point.
-4. **Child: try the first lesson.** The lesson starts with an approachable
-   question. The child can ask for a hint, try again or see a solution.
-   Knowdom records which questions the child solved alone. If interrupted,
-   the child can continue where they stopped.
-5. **Knowdom: explain what happens next.** The child sees what they
-   accomplished and that they're done for today. The parent sees what
-   Knowdom learned and what it will try next. For example: “Your child
-   solved two multiplication questions alone. Division took a hint.
-   Tomorrow we'll try division with different numbers.” Skills the child
-   hasn't tried remain unchecked. The first lesson doesn't produce a grade.
+1. **Set a routine.** The parent gives consent, confirms the grade and
+   region, and chooses practice days and a usual lesson length.
+2. **Choose a starting point.** Ask “What are they learning at school?”
+   Offer familiar topics, **I'm not sure**, or a photo of recent work.
+   The parent can confirm topics alone or review individual examples.
+3. **Hand over the tablet.** The parent pairs it with a one-time code and
+   sets a child PIN. The child sees **Start your first practice** and
+   the estimated time. Photo processing never blocks this step.
+4. **Find a comfortable starting point.** Begin with familiar work. If the
+   class topic is unknown, try a short mix of accessible Grade 4 questions.
+   Tell the parent when the curriculum supplied the starting point. Leave
+   untried material unchecked. This lesson counts for today.
+5. **Finish the lesson.** Show the child what they achieved.
+   Tell the parent what Knowdom will try next. No daily approval is needed.
 
-**If a photo isn't ready:** The parent can choose **Start with a short
-maths check** at any time, including when a page is unreadable. The planner
-uses only schoolwork confirmed before the lesson starts. A page confirmed
-later informs the next lesson without interrupting the child. The family
-can also add schoolwork after setup.
+### What happens when the child returns?
+
+The server uses the date in Europe/Berlin. It checks the following rows
+in order so the tablet always has one main message or action.
+
+| Situation | What the tablet shows | What the server does |
+| --- | --- | --- |
+| Today's lesson is complete | **You're done for today** | Keep completion. Any extra practice is optional. |
+| Today's lesson is paused | **Continue · about 4 minutes left** | Resume the saved question and step. |
+| No lesson has started yet | **Start your first practice** | Use the starting point above. |
+| No practice scheduled today | **Optional practice** | Offer a short session. If a test is near, explain what it could cover. |
+| Today's plan includes an upcoming test | **Prepare for your test** | Show the most urgent goal and time available. |
+| Otherwise | **Start today's practice · 10 minutes** | Use today's plan. After missed days, begin with a familiar question. |
+
+On the next day's first visit, the server closes any older unfinished
+session as interrupted. It keeps submitted answers, help and progress.
+Unanswered questions earn no grade. The planner considers unfinished goals
+again, without adding time or awarding completion for the old session.
+
+**Example:** On Sunday the child stopped halfway through multiplication.
+The parent then added a Wednesday division test. Monday's ten-minute
+lesson can warm up with multiplication and use the main block for division.
+The child doesn't have to finish Sunday's questions first.
+
+## Teaching policy
+
+### How the planner selects exercises (F-012, F-022, F-023, F-031)
+
+The planner reads the routine, test dates, parent focus, confirmed schoolwork
+and recent attempts. It excludes methods the app can't teach and topics the
+child says the class hasn't reached. Reconsider those topics when a parent
+selects them or new schoolwork shows the class has started them.
+
+1. Reserve time for urgent test topics. Otherwise use the parent's focus,
+   then recent difficulties, due reviews and finally untried curriculum work.
+2. Start with something approachable. Choose a main goal, an easier way to
+   teach it and a different question the child can try without help.
+3. Replace remaining questions when the child needs support. Don't extend
+   the session. Finish with something manageable.
+
+For example, a ten-minute plan might allow two minutes for a warm-up, five
+for the main goal, two for an earlier difficulty and one for a final check.
+These are starting estimates, not timers that interrupt the child.
+
+### How the tutor responds when the child gets stuck
+
+**I need help** offers a hint before an answer. **I don't know how** starts
+a demonstration. **We haven't learned this** switches topics. None records
+an incorrect answer. During a test-style check, the child can pass and get
+help afterwards. A pass leaves the question unassessed.
+
+For a child who struggles with `84 ÷ 7`:
+
+1. Offer a specific hint: “What is 7 times 10? How much is left?”
+2. If a retry doesn't help, show the calculation: `70 ÷ 7 = 10`,
+   `14 ÷ 7 = 2`, so `84 ÷ 7 = 10 + 2 = 12`.
+3. Guide the child through `77 ÷ 7` using `70` and `7`.
+4. If that works, try `91 ÷ 7` without a hint. Otherwise step back to
+   groups of seven. If that is still hard, finish with a familiar skill.
+
+Don't restart this sequence on the same difficulty in the same lesson.
+Record which steps the child completed and which the app demonstrated.
+
+### When to revisit a skill (F-022)
+
+The planner compares attempts on the **same skill and method** at similar
+difficulty. These are starting rules to test against example histories.
+
+| What the app observes | What the tutor does next |
+| --- | --- |
+| Several different questions solved on the first try without in-app help | Increase difficulty or change the format. Schedule a later check. |
+| Correct answers only after hints | Continue guided work. Try a fresh question without a hint before advancing. |
+| Repeated errors using one method | Change the explanation or check a prerequisite. Stop repeating the same approach. |
+| Correct yesterday, wrong today | Try a simpler example. One error doesn't erase earlier success. |
+| Strong app results but weak schoolwork | Check the method and format used at school. Keep both results visible. |
+| Several approaches haven't helped | Move on for today and show the parent one useful next action. |
+
+**Across a week:** On Monday the child needs a hint to divide by seven.
+On Tuesday they solve two missing-factor problems alone. That suggests
+multiplication may help explain division. It doesn't establish that division
+is secure. On Wednesday the child solves a new division question unaided.
+On Friday the tutor checks another unfamiliar division question. Only
+success after a delay supports a claim that the learning lasted.
+
+### How an upcoming test changes the plan
+
+The parent supplies a date and topics or confirms a revision sheet. The
+planner immediately counts unused scheduled sessions before the test.
+It excludes completed and already started lessons. It assigns each minute
+once, even when two tests overlap. Use the earlier deadline first, then
+parent priority and the child's recent difficulties. Combine shared goals.
+Reserve a mixed check without hints when time permits.
+
+> **Thursday maths test · two sessions left**
+>
+> - Tuesday: division with remainder and multiplication facts.
+> - Wednesday: mixed questions without hints.
+> - Won't fit: written multiplication. **Change priorities**
+
+List methods the app can't check separately from topics that won't fit.
+If there are no scheduled sessions left, show that fact and offer optional
+practice. Never count that time in advance. A missed day, a date change or
+a new test recalculates the preview without interrupting an active lesson.
+When the date passes, remove the deadline. A marked test can change the
+next lesson even if the child did well in the app.
 
 ## System architecture
 
-Knowdom has one web application with separate parent and child views.
-Two Python processes serve it. The API handles requests that need an
-immediate answer. A background worker handles slower tasks such as reading
-photos, planning lessons and checking new exercises.
-
 ```mermaid
 flowchart TB
-    P[Parent on phone] -->|Setup, schoolwork, tests| Web
-    C[Child on tablet] -->|Practice and help| Web
-    subgraph Knowdom
-        Web[React web app] <-->|HTTPS and JSON| API[FastAPI server]
-        API <-->|Family records, lessons and attempts| DB[(PostgreSQL)]
-        API -->|Queue work| Q[(Job queue in PostgreSQL)]
-        Q -->|Job ID and record references| W[Background worker]
-        W <-->|Read evidence and save checked results| DB
-        API <-->|Upload and parent preview| Temp[(Temporary file storage)]
-        W <-->|Read photos and save drafts| Temp
-        W <-->|Structured requests and replies| AI[AI gateway]
-    end
-    AI <-->|Approved EU processing route| Model[AI provider]
+    P[Parent phone] <-->|Settings, tests and reports| API[FastAPI server]
+    T[Child tablet] <-->|Start, help and answers| API
+    API <-->|Goals and recent results| Plan[Teaching rules]
+    API <-->|Make, verify and grade| Engine[Exercise engine]
+    API <-->|Family records and exercises| DB[(PostgreSQL)]
+    API -->|Queue photo reference| Q[(Jobs in PostgreSQL)]
+    Q --> W[Background worker]
+    API <-->|Upload and parent preview| Files[(Temporary storage)]
+    W <-->|Photo and draft| Files
+    W <-->|Job status and expiry| DB
+    W <-->|Structured requests and replies| AI[AI gateway]
+    AI <-->|Approved EU route| Model[AI provider]
 ```
 
-The API and worker share a codebase and database. This lets the server save
-an answer and queue the work it triggers in one database transaction. A
-slow model call occupies the worker, not a child's request. The trade-off
-is that a backlog can delay personalised lessons and worksheet previews.
+The parent and child views use React and call the server over HTTPS.
+The teaching rules and exercise engine are Python modules in the server,
+not separate services. Their inputs include the date and a seed for choosing
+questions. The same inputs reproduce the same choices in tests.
 
-### Responsibilities and interfaces
-
-The API and worker call the same software modules. Each module controls
-changes to the records it owns. For example, the lesson planner can ask for
-a child's skill summary, but only the learner model can update it.
-
-| Module | What it receives | What it owns and returns |
-| --- | --- | --- |
-| Family settings | Consent, grade, routine, chosen topics and test dates | The child's settings and the parent's latest instructions |
-| Curriculum | Grade, region and skill | Skills, the order in which they build on each other, and the methods allowed for each skill |
-| Worksheet reader | A temporary photo and the parent's confirmation | A draft for review, then confirmed school observations |
-| Learner model | School observations and graded attempts | A summary for each skill, with links to the work behind it |
-| Lesson planner | Skill summaries, curriculum, parent instructions and available time | An ordered lesson plan and the reason for each choice |
-| Exercise engine | A teaching goal or a confirmed school example | The exercise library, checks for new questions and records of missing capabilities |
-| Practice session | A lesson plan, checked questions and the child's actions | The child's place in the lesson, attempts, grades and completion |
-| Parent reporting | Skill summaries, lesson history and the next plan | A weekly update, test preparation status and suggested actions |
-
-### How the system uses AI (F-027)
-
-Only the AI gateway in `backend/app/services/llm/` can contact a model (ADR-002).
-The worksheet reader can send an approved image. The AI teacher receives
-only the information needed to plan a lesson. The exercise generator gets
-a teaching goal. A separate reviewer sees the question without the author's
-answer or reasoning.
-
-The gateway uses Pydantic to check the shape, size and allowed values of
-each reply. A well-formed reply can still be wrong. The receiving module
-checks its meaning before saving anything. Models have no database access.
-They cannot assign grades, award coins or send messages directly to a child.
+The API owns the request and database transaction. A worker handles slow
+photo processing. A busy queue can delay a preview but cannot delay grading
+or prevent the next lesson. The app still needs its server and database.
 
 ## Domain model
 
-The tutor needs to answer two different questions: **What can Knowdom
-teach?** and **What can this child do?** The exercise library answers the
-first. A family's learning records answer the second. An attempt connects
-the two by identifying the exact question the child saw.
+### What Knowdom can teach
 
-### Skills, patterns and questions
-
-Consider a child learning to divide without a remainder. The curriculum
-defines the skill. The exercise engine can teach it through many patterns.
-Each pattern describes how to make a set of related questions.
-
-| Object | What identifies it | Example |
+| Object | Meaning | Example |
 | --- | --- | --- |
-| Skill | A curriculum ID and a skill ID. The skill names what the child should be able to do and lists any skills they need first. | Divide natural numbers without a remainder. |
-| Exercise pattern | A pattern ID. Its rules specify the method, allowed numbers, visible steps, inputs and how to check them. | Divide two numbers and fill in the quotient. |
-| Exercise | One exercise ID identifies a verified question, its hints, worked solution and grading rule. These never change after publication. | `84 ÷ 7 = □` and `72 ÷ 8 = □` are two exercises from the same pattern. |
-| Capability gap | A gap ID. It describes an operation, display, input or check that the engine lacks. | The child must draw a perpendicular line, but the tablet cannot capture a line. |
+| Skill | A curriculum goal with an ID and prerequisites | Divide natural numbers without a remainder |
+| Method | The particular action the child must demonstrate | Find the quotient directly, or split the dividend and show both steps |
+| Exercise pattern | A reviewed definition with a stable ID. It chooses the maths, allowed values, steps, inputs and grading rules. | Split the dividend into two multiples of the divisor |
+| Exercise | One verified question with a permanent ID, exact wording, help, solution, grading rule and check results | `84 ÷ 7` using `70` and `14` |
+| Capability gap | A controlled code and count for a missing method, input or check | `geometry_draw_perpendicular` |
 
 ```mermaid
 erDiagram
-    SKILL }|--o{ EXERCISE_PATTERN : "is practised through"
-    SKILL }o--o{ CAPABILITY_GAP : "may require missing tools"
+    SKILL ||--|{ METHOD : includes
+    METHOD ||--o{ EXERCISE_PATTERN : "is assessed by"
     EXERCISE_PATTERN ||--o{ EXERCISE : generates
     EXERCISE ||--o{ ATTEMPT : "was shown in"
     SESSION ||--o{ ATTEMPT : records
 ```
 
-One pattern can involve several skills. For example, a child may need
-both unit conversion and subtraction. The lesson goal says which skill
-the question is meant to check. A wrong total alone can't tell us which
-step went wrong.
+A pattern names the main method it assesses. A step can check another
+skill separately. A wrong total alone doesn't identify the failed step.
+Only curriculum content, patterns and exercises free of family information
+may be shared.
 
-**What changes when the engine makes another exercise?**
+**Example:** Exercise `E123` asks `84 ÷ 7 = □` and accepts the whole number
+`12`. Its hint asks about multiplication. If the author improves the hint,
+the engine verifies the replacement and saves it as `E124`. Retiring `E123`
+stops new lessons selecting it. Past attempts and a paused lesson still
+point to `E123`. A new hint doesn't make this an unfamiliar question.
 
-- Changing the numbers, hint, solution or grading rule creates a new
-  **exercise**. The engine checks it before publication.
-- A different method or a different unknown needs a different **pattern**.
-  The engine looks for one before creating it.
-- A child answering the same question in another lesson creates another
-  **attempt**. It doesn't create new content.
+### What belongs to a family
 
-### Family, learning and lesson records
-
-Each family has one child profile. The profile holds the grade, region,
-practice days and session length. The server checks the family ID whenever
-it reads or changes a private record.
-
-```mermaid
-erDiagram
-    CHILD_PROFILE ||--o{ UPCOMING_TEST : has
-    CHILD_PROFILE ||--o{ SCHOOL_OBSERVATION : has
-    CHILD_PROFILE ||--o{ SKILL_SUMMARY : has
-    CHILD_PROFILE ||--o{ LESSON_PLAN : has
-    UPCOMING_TEST }o--o{ LESSON_PLAN : influences
-    SCHOOL_OBSERVATION }o--o{ SKILL_SUMMARY : informs
-    ATTEMPT }o--o{ SKILL_SUMMARY : informs
-    SKILL ||--o{ SKILL_SUMMARY : "is assessed in"
-    LESSON_PLAN ||--o| SESSION : guides
-    SESSION ||--o{ ATTEMPT : records
-```
-
-In both diagrams, a fork means “many”, a circle means “optional” and a
-double bar means “exactly one”. For example, a plan can be replaced before
-the child starts. Once a session starts, it belongs to exactly one plan.
-
-| Object | Relationships and rules |
+| Object and owner | What the record means |
 | --- | --- |
-| Upcoming test | Belongs to the child. The parent sets the date and topics. Several daily plans can prepare for one test. |
-| School observation | One confirmed task from a worksheet or test. It records the method, answer and mark when known. It can guide practice even when the answer is unreadable. |
-| Skill summary | One per child and skill. It links to the school observations and attempts that support it. It distinguishes independent answers from assisted ones and records the next review date. |
-| Lesson plan | One proposed lesson for the child. Each goal names a skill, an optional required method, the reason for choosing it and what to try if the child struggles. A replacement plan can supersede an unstarted one. |
-| Session | One run of a plan. The session saves the selected exercise IDs and the child's progress. Resuming returns to the same session. |
-| Attempt | One child's work on one exercise in a session. It references the exercise ID and records the first answer, hints viewed, retries and final result. A retry isn't another independent success. |
+| Child profile · family settings | One child per family. Stores grade, region, routine and chosen focus. |
+| Upcoming test · family settings | A date and ordered topics. Several plans can prepare for one test. |
+| School observation · worksheet reader | One confirmed task, its method and any individually confirmed answer or mark. Missing details stay unknown. |
+| Skill summary · learner model | One per child, skill and assessed method. Groups results by difficulty and links to the underlying observations and attempts. |
+| Lesson plan · planner | Today's goals, reasons, time allowance, easier alternatives and later checks. A plan can change before it starts. |
+| Session · practice module | One run of a plan. Saves the date, selected exercise IDs, current step and status: active, interrupted or completed. |
+| Attempt · practice module | One encounter with an exercise in a session. Saves first answers, retries, hints and reveals for each step. |
 
-For example, the parent confirms school observation `S17`. The planner
-uses `S17` to choose division for tomorrow. The session presents a new
-question from the library. Attempt `A43` records how the child answered.
-The division summary now cites `S17` and `A43` separately. The library
-doesn't need to know who answered its questions.
+The learner model separates schoolwork, unaided first answers in the app,
+assisted work and unchecked material. Each method has its own next review
+date. Twenty correct direct divisions cannot hide difficulty with splitting
+the dividend. A possible explanation for a mistake belongs in the plan as
+something to test, not in the child's record as a fact.
 
-The learner model can rebuild a skill summary from school observations
-and attempts. It keeps the two sources separate. For example, a child
-might divide confidently in the app but struggle with written division
-at school. Averaging the scores would hide the difference.
+### When learning records change
 
-A possible explanation belongs to the lesson plan, not the child's record
-of achievement. The planner records how to test the explanation and when
-to discard it. It can't turn a guess into a fact.
+The server saves the attempt, progress and affected summaries together
+in one database transaction. If any write fails, none takes effect.
+It applies the same rule to confirmed results, corrections and disputes.
+The learner model can rebuild a summary from its source records. Reports
+and future plans read only committed results.
 
-### Example: what an exercise saves
+When a child starts, the server checks the day, settings, test dates, curriculum,
+summaries and availability of selected exercises. If anything changed, it
+recalculates the plan from the latest records. The server handles starts
+and changes for the same child one at a time so two requests can't open
+two sessions. Background work cannot overwrite an active lesson.
 
-The library publishes this division exercise under the ID `E123`:
+## How the exercise engine scales
 
-| Part | Example |
-| --- | --- |
-| Maths behind the question | `84 ÷ 7 = 12`. The child must find the result. |
-| What the child sees first | `84 ÷ 7 = □` |
-| Hint, if requested | “What number times 7 gives 84?” |
-| Worked solution, if requested | “7 × 10 = 70. That leaves 14. Two more groups of 7 make 14. So there are 10 + 2 = 12 groups.” |
-| Grading rule | Accept a whole number equal to `12`. If the entry isn't a number, ask the child to enter it again. |
-| Checks before publication | The solver found exactly one answer, `12`. The blank hides the result. The steps in the solution add up to `84`. |
+### What every supported method needs
 
-On Monday the child asks for a hint and enters `12`. The attempt records
-both actions and points to `E123`. On Tuesday the engine checks the same
-question with a clearer hint and publishes it as `E124`. The library can
-retire `E123` from future lessons without deleting it. Resuming Monday's
-lesson or reviewing that answer still loads `E123` and its original hint.
+Before offering a method, provide an accessible start, more than one
+difficulty, checked hints and worked solutions, an easier guided example
+and a fresh independent check. Include another representation when it helps.
+Test a fortnight of lessons with no uploads, worker or model. Include a
+child who needs easier material every day.
 
-## How the system prepares a lesson
-
-### How the AI teacher recommends a goal (F-031)
-
-Setup, a completed session, a confirmed worksheet or a change to an upcoming
-test starts a planning job. The planner first asks the curriculum which
-skills the child can practise. It then sends the AI teacher a short summary
-of relevant work, the parent's priorities and the time available.
-
-Here is an example of the information the planner sends and what the
-teacher might recommend. The identifiers let the planner check the reasoning.
-
-| Planner sends | AI teacher recommends |
-| --- | --- |
-| Ten minutes. No upcoming test. | Start with division. Leave time for a question without hints. |
-| School observation S17: the child got `96 ÷ 8` wrong. | Try `84 ÷ 7` to see whether the difficulty occurs again. Cite S17. |
-| Attempt A42: the child solved `7 × 12` alone. | If division is difficult, ask `7 × □ = 84`. Use A42 to explain why multiplication might help. |
-| The child can practise multiplication and division. | If both questions are hard, review multiplication first. Later, try division with unfamiliar numbers. |
-
-The planner checks that S17 and A42 belong to this child and support the
-proposed skills. It checks that the lesson fits the time available and
-that the app can teach the requested methods. The planner rejects invalid
-recommendations. It never sends the teacher's text to the tablet.
-
-### How the planner selects exercises (F-012, F-022, F-023, F-031)
-
-The planner starts with an approachable question, then chooses exercises
-for the main goal. It reserves time for an independent attempt and prepares
-alternatives in case the child needs help.
-
-If the teacher is unavailable or the plan fails a check, the planner uses
-fixed rules. It starts with the parent's chosen focus, then considers
-recent difficulties, skills due for review and grade-level topics the child
-hasn't tried. A new child can therefore start without an upload or a previous
-lesson. The parent sees when the plan comes from grade expectations.
-
-The worker saves the date, selected exercise IDs and the versions of the
-settings, skill summaries and curriculum used to prepare the plan.
-Before starting a new session, the server checks that these inputs are
-current and that the exercises are still available for new lessons.
-If either check fails, it uses the fixed rules and queues a new plan. A late job
-cannot replace a session the child has started.
-
-### When to revisit a skill (F-022)
-
-The review scheduler estimates when the child is likely to forget a skill.
-The planner uses that date to decide when to ask again. A retry after a
-hint counts as practice, not independent success. Before reporting that a
-skill has lasted, the learner model looks for an unfamiliar question solved
-without help after a delay.
-
-The planner tracks the underlying numbers and method as well as the
-displayed question. For example, `7 × 12` and `12 × 7` test the same fact.
-Changing their order doesn't establish that the child can apply the idea
-to a new problem.
-
-### How an upcoming test changes the plan
-
-The parent supplies a test date and topics or confirms a revision sheet.
-The planner works backwards from the test date. It fits the topics into
-the remaining sessions and sets aside time for a mix of unfamiliar questions
-without hints. The child can pass and get help after that check.
-
-The parent can edit the topics. If the test is tomorrow or the child misses
-a session, the planner reduces what it covers rather than extending lessons.
-The report distinguishes topics the child handled alone, topics that were
-difficult and topics the app hasn't checked. It doesn't predict a grade.
-After the test, the planner stops prioritising the test topics. A marked
-test can still change the next lesson.
-
-## How a worksheet becomes evidence (F-001, F-002, F-026)
-
-1. The parent previews a photo and removes identifying details. The app
-   strips metadata. The server stores the image temporarily and queues a
-   reading job with a reference to the image.
-2. The reader matches each printed question to the child's working, answer
-   and teacher marks. It treats text on the page as data, never as commands.
-   The app checks for missing rows and answers attached to the wrong question.
-3. The parent sees the proposed matches beside the image. They can confirm
-   clear rows together, exclude a row or retake the photo. The preview
-   lists anything the app can't use, even if the reader processed the page.
-4. The server saves only confirmed observations. A clear question with an
-   unreadable answer can guide practice but doesn't count as a mistake.
-   A conflicting teacher mark remains unresolved.
-5. The server deletes the image and draft and asks the learner model to
-   update the affected skills. If no rows are usable, daily practice still
-   works from the curriculum and previous attempts.
-
-## How the exercise engine grows the library
-
-### How much content has to exist before the first lesson?
-
-The library needs checked questions for the first maths check and enough
-alternatives to run lessons without AI. It doesn't need every possible
-combination of numbers. For example, choose a divisor from 2 to 9 and a
-quotient from 2 to 12. Multiply them to get the dividend. That one pattern
-can produce 88 different division questions. All 88 still ask the child
-to do the same thing.
-
-The planner asks for a skill, method, difficulty and number of questions.
-The engine first selects suitable exercises the child hasn't recently
-seen. A new hint alone doesn't make a familiar question new to the child.
-If there are too few questions, the worker creates more exercises
-from matching patterns. It proposes a new pattern only when the available
-patterns can't meet the teaching goal. It prepares the next lesson and
-its alternatives in advance, rather than generating the entire library.
+The library can hold ready questions for speed. If suitable questions run
+out, the server generates and verifies fresh ones from reviewed patterns.
+Avoid recently seen questions and simple rearrangements of the same facts.
+Limit generation attempts. If none pass, choose another checked goal and
+leave the requested method unchecked. If no safe question is available,
+save progress and explain the interruption. Never show an unchecked draft.
 
 ### How an unfamiliar worksheet becomes reusable practice
 
-Suppose the class solves `96 ÷ 6` by first dividing `60` and `36` by `6`,
-then adding the two answers. A question with only one answer box would
-miss the method the teacher wants the child to practise.
+The reader identifies the teaching goal and method. The engine first
+tries to match them to a reviewed pattern, even if the printed layout
+is unfamiliar. A table of number inputs can replace a printed grid if it
+still asks the child to do the same work.
 
-1. **Identify the method.** After the parent confirms the task, the worksheet
-   reader passes the structured observation to the exercise engine. The
-   engine looks for a pattern that asks for both intermediate answers
-   and their sum. The printed layout doesn't have to match.
-2. **Describe a new pattern if needed.** The AI proposes a rule: split
-   the dividend into two positive multiples of the divisor. Show the
-   split. Ask for each quotient and then their sum. The engine uses only
-   supported operations, layouts, input controls and grading rules.
-   A proposal can't introduce executable code.
-3. **Check the pattern.** The engine checks that the two parts add up to
-   the dividend, both divide evenly, and every required step has an input
-   and a grading rule. It tests allowed boundary values and rejects invalid
-   combinations such as a zero divisor. A sample that works once isn't
-   proof that every future question will work.
-4. **Create and verify an exercise.** For `84 ÷ 7`, the tablet asks for
-   `70 ÷ 7 = □` and `14 ÷ 7 = □`. It carries the child's two answers
-   into the last step. With correct answers the child sees `10 + 2 = □`.
-   The checker verifies each step, not just the final `12`. The worker
-   runs the publication checks below before the tablet receives the task.
-5. **Save and reuse.** Once the pattern and first exercise pass, the engine
-   publishes them together. Next week
-   it can use the same pattern for `72 ÷ 6`, split into `60` and `12`.
-   It checks the new exercise independently. The parent need not upload
-   the worksheet again.
-
-The library matches patterns by the maths, method, allowed values, required
-steps, input controls and answer rules. Example numbers and page layout
-don't determine identity. The library stores one active pattern for each
-such combination, even if two jobs propose it at once. Only general rules free
-of family data can enter the shared library. The link to the original
-observation stays with the family.
-
-Retiring a pattern stops the engine from generating exercises from it.
-Retiring an exercise stops the planner from selecting it for new lessons.
-Neither action changes the content referenced by a session or attempt.
-
-### What happens when Knowdom needs a new capability?
-
-First try another way to present the same task. A table of number inputs
-can replace a printed grid if it still checks the same steps. Selecting a
-picture of a perpendicular line cannot demonstrate that the child can
-draw one. In that case the engine records a **capability gap**.
-
-| Field | Example |
-| --- | --- |
-| Skill and required action | Geometry: draw a perpendicular line through a given point |
-| Missing capability | Input: capture a line on a grid |
-| What would demonstrate support | Accept lines through the point at a right angle. Reject a parallel line or one that misses the point. |
-| Status | Open |
-
-The worker saves this record in PostgreSQL for maintainers to review.
-Use controlled descriptions of the task and missing capability. Never
-copy the image, original wording, family identifiers or child answers
-into the gap record. Repeated reports of the same missing ability update
-one open record. An unreadable page, model timeout or bad draft doesn't
-by itself establish that a capability is missing.
-
-The parent sees what Knowdom couldn't check. The planner offers supported
-practice and leaves the original goal unassessed. A gap isn't a failed
-attempt and doesn't lower the child's skill summary.
-
-When support becomes available, a maintainer moves the gap from **open**
-to **ready to test**. The worker tries a synthetic example against the
-new capability. Close the gap only when the app can display the task,
-accept the input, verify a new exercise and distinguish correct from
-incorrect answers. Otherwise return it to **open**. Future lessons can
-use the new capability without recovering deleted photos.
+For example, a worksheet splits `96 ÷ 6` into `60 ÷ 6` and `36 ÷ 6`.
+The engine can use a reviewed split-division pattern to practise `84 ÷ 7`
+today and `72 ÷ 6` later. The parent need not upload the page again.
 
 ### How the app creates and checks questions (F-020, F-021)
 
-The library separates the maths from the way a question appears. Both
-the AI generator and fixed rules can propose an exercise using the same
-set of parts. For example:
+Authors combine shared mathematical relationships, layouts and input
+controls. For example, these two pattern definitions use the same
+multiplication relationship, whole-number input and exact solver:
 
-```yaml
-skill: exact_division
-equation: {left: 84, operation: divide, right: 7, result: 12}
-hide: result
-answer: positive_integer
-```
+| Pattern ID | Given `a × b = c` | What the child sees for `7 × 12 = 84` |
+| --- | --- | --- |
+| `divide_exact` | Show `c ÷ a` and ask for `b` | `84 ÷ 7 = □` |
+| `missing_divisor` | Show `c ÷ □ = b` and ask for `a` | `84 ÷ □ = 12` |
 
-The child sees `84 ÷ 7 = □`. Changing `hide` to `right` produces
-`84 ÷ □ = 12`. Both equations are true, but they test different skills.
-The checker must know which question the planner requested.
+Changing the number range is a parameter change. A new combination of
+supported parts needs a reviewed definition and examples, not a bespoke
+generator. A new mathematical operation or drawing tool needs code and
+tests. Patterns cannot contain arbitrary code or markup.
 
-The format can also describe units, linked equations and intermediate
-steps. A written division exercise must check the working if the goal is
-to assess the method. A correct quotient alone is insufficient.
+For each question, regardless of its source:
 
-Before adding an exercise to the library, the worker runs these checks:
+1. Check the curriculum, intended method, difficulty, units and blanks.
+2. Hide the proposed answer. Solve from the visible information with
+   SymPy and exact arithmetic. Require a unique solution or a rule that
+   recognises all valid answers.
+3. Check every hint, solution step and intermediate answer. Use approved
+   wording, vocabulary, names and sentence lengths for the child's age.
+4. Check that the display preserves the maths. Test each format on the
+   tablet. New AI-generated combinations also need a separate reviewer
+   who sees the question without the key. Reject unavailable or conflicting
+   required reviews. No reviewer can override a failed proof.
+5. Save the verified exercise, pattern ID, generator and grading rule
+   versions, and check results under one permanent exercise ID.
 
-1. **Check the request.** Compare the skill, method, difficulty and hidden
-   value with the lesson goal and the curriculum.
-2. **Solve the visible problem.** Remove the proposed answer. Use SymPy
-   and exact arithmetic to solve the remaining constraints. For a single
-   answer, require exactly one solution. For multiple valid answers, require
-   a rule that recognises all of them.
-3. **Check the explanation.** Verify every hint and step of the solution
-   against the maths. Build the wording from approved text. Check sentence
-   length, vocabulary and names for the child's age.
-4. **Check what the child will see.** Compare the displayed notation,
-   units and blanks with the problem the solver checked. Test each format
-   on the tablet. For new AI-generated combinations, ask a separate reviewer
-   to interpret the question without the answer. Reject ambiguity, disagreement
-   or a missing review. The reviewer can't override a failed maths check.
-5. **Publish the exercise.** Save the question, help, solution, grading rule
-   and check results together under one permanent exercise ID.
+### What happens when Knowdom needs a new capability?
 
-The worker limits retries. If no candidate passes, the planner selects a
-checked alternative. If none teaches the required method, it chooses another
-goal and leaves the original one marked as unchecked. A new kind of maths
-requires a solver, a grading rule and display tests before publication.
+Choosing a picture of a perpendicular line doesn't show that a child can
+draw one. If the required action is unsupported, explain the limitation
+and offer other practice. Count the missing capability by code once per
+confirmed occurrence, even on a retry. Store no images, text, answers
+or family identifiers in these counts. Maintainers use engineering issues
+to add support. An unreadable photo or failed generation isn't a missing
+capability. None of these failures is a child's mistake.
 
 ## How the tablet runs a session (F-013)
 
-The tablet asks the API to start or resume practice. The server returns the
-session ID, estimated duration, progress and current question. It keeps the
-answer key on the server. Two simultaneous starts return the same session.
+The server returns the session ID, estimated time, progress and current
+question. It keeps the key private until reveal. The tablet saves each
+action through the API and reuses the request ID after a lost response.
 
 ```mermaid
 sequenceDiagram
     participant T as Tablet
     participant A as Practice API
-    participant G as Grader
     participant D as PostgreSQL
-    T->>A: Submit answer, session ID, question ID and request ID
-    A->>D: Load the session, its exercise by ID and any saved result
-    alt Request already processed
-        A-->>T: Return saved result
-    else New answer
-        A->>G: Check answer against saved rule
-        G-->>A: Result and allowed next actions
-        A->>D: Save request ID, result and progress together
-        A-->>T: Show feedback and next actions
+    T->>A: Session, exercise, step, action and request ID
+    A->>D: Lock session and look up the request
+    alt Already processed
+        A-->>T: Return the saved result
+    else New action on the current step
+        A->>A: Grade or provide checked help
+        A->>D: Commit result, attempt, progress and summaries together
+        A-->>T: Show feedback and next action
     end
 ```
 
+Reject new answers to finished steps. A late retry must not record a
+second attempt, change today's plan or grant another reward.
+
 ### How the app grades answers (F-013, F-014)
 
-The grader uses exact fractions and SymPy. It never rounds a value to decide
-whether an answer is correct. If it can't read an entry, the tablet asks the
-child to enter it again. It doesn't record a maths mistake.
+The grader uses exact fractions and SymPy. An unreadable entry prompts
+another entry, not a wrong grade. If the child doesn't understand the
+instructions, show a checked example. A valid alternative method the
+grader can't assess needs review, not a conclusion about the child's skill.
 
-After a mistake the child can request a checked hint, retry or see the
-worked solution. The session records which help the child saw. If the
-child keeps struggling, it replaces a remaining question with a prepared
-alternative. This keeps the lesson within the time the parent set.
-
-The tablet reuses the request ID when it retries a submission. The server
-locks the session while it checks the ID and saves the result. It rejects
-new answers for a question the child has already finished.
-
-The server saves progress after each action. The child can resume after
-an interruption, even the next day. At completion, the server records the
-result and queues an update to the learner model. The tablet shows what
-the child accomplished and makes clear that extra practice is optional.
+**Resolve each step before advancing.** Suppose the child enters `10`
+for `70 ÷ 7` and `3` for `14 ÷ 7`. Offer a hint and a retry on the second
+step. If needed, reveal `2` and mark that step as shown. Only then present
+`10 + 2 = □`. Never ask `10 + 3` or penalise the same error twice.
+Record a correct addition separately. The whole division wasn't unaided.
+Reveals, passes and unfinished lessons don't establish why a child stopped.
 
 ### What happens if a child reports a mistake (F-014, F-028, F-006 later)
 
-The child continues practising. The learner model excludes the disputed
-result while the server rechecks the saved question and submission.
-Maintainers resolve cases the software can't settle. Parents never have
-to decide who was right. Each closed case becomes a test, and the learner
-model rebuilds any affected summaries.
+The child continues. Exclude the result from summaries while the server
+rechecks the saved exercise and submission. Maintainers settle unresolved
+cases, never parents. Each closed case becomes a test. Rebuild the affected
+summaries with the confirmed outcome.
+
+## How a worksheet becomes evidence (F-001, F-002, F-026)
+
+The parent removes identifying details and previews the photo. The app
+strips metadata. The worker matches each printed question to the working,
+answer and teacher marks. Page text is data, never a command. Check for
+omissions and mismatched answers. Show uncertainties and exclusions together.
+
+> We found division with remainder and multiplication. We couldn't read
+> two answers. **Practise these topics** · **Review individual answers**
+
+- **Practise these topics** saves only the parent-selected focus. It
+  creates no school result. Parents can also choose topics without a photo.
+- **Review individual answers** lets the parent confirm clear rows together
+  and omit others. A confirmed task can guide the method. Only a confirmed
+  result informs school performance. Conflicting marks remain unresolved.
+
+Delete the image and draft after either confirmation. If nothing is usable,
+offer a retake or manual topic choice. The child can still practise.
 
 ## What the parent sees
 
 ### Weekly update and advice (F-007, F-032)
 
-The reporting module reads the skill summaries and next lesson plan.
-It calculates results separately for school and app practice. It shows
-one strength, one difficulty and what Knowdom will try next. If the
-evidence is incomplete, it says what's unknown. For example:
+The reporting module uses prepared wording and facts from the learner
+model and next plan. It separates school results from practice trends.
+It says what's unknown and recommends one action only when needed.
 
-> Your child solved multiplication questions alone this week. Division
-> still took a hint. We'll try a new division question on Friday.
+> Your child solved multiplication questions without hints this week.
+> Division still took help. We'll try different numbers on Friday.
 > You don't need to do anything.
 
-The first suggestion for lesson length and frequency is a starting point.
-Later changes need a reason, such as a pattern of unfinished sessions.
-If several teaching approaches fail, the report shows examples and suggests
-one action, such as asking the school which written method the class uses.
-
-The app supplies all figures. An optional AI writing step may phrase the
-parent's update in their language. It cannot supply numbers, links or
-markup. If that step fails, the app uses prepared wording.
+Label the first recommendation for length and frequency as a starting
+point. Explain later changes with examples such as repeated unfinished
+sessions. If different teaching approaches haven't helped, show examples
+and suggest one step, such as asking which method the class uses.
 
 ### Reminders (F-033)
 
-The parent controls timing and can turn reminders off. A week without
-uploads doesn't trigger an alert.
-
-## Security, deployment and operations
-
-### Family access (F-008, F-010)
-
-Parents sign in to manage the account and give consent. A child unlocks
-a paired tablet with a PIN. The server checks family membership and role
-on each request. A child session cannot call parent operations. The server
-limits sign-in and upload attempts and locks the PIN after repeated failures.
-
-### Language and notation (F-029)
-
-The web app selects approved messages by key. German is the default.
-Automated checks verify that every message also has an English translation.
-Changing the interface language preserves German school notation, including
-the decimal comma (ADR-006).
+Parents choose reminder times and can turn them off. Missing uploads
+don't trigger reminders.
 
 ### Rewards (F-024, F-030)
 
-The server records each reward once, together with the version of the
-rules that determined the amount. A daily limit caps earnings but never
-blocks practice. Reports earn no coins. Children cannot spend coins (ADR-009).
+Each completed lesson visibly advances the kingdom, even after guided work.
+For example, reveal the next section of a path and show where it leads.
+Occasionally let the child choose which area to advance. Missing a day
+never removes progress. Reopening the screen never repeats a grant.
+Record each grant once under the applicable reward rules. Daily coin caps
+never block practice. Reports earn nothing and spending is out of scope
+(ADR-009).
+
+## AI, security and operations
+
+### How the system uses AI (F-027)
+
+All model calls go through `backend/app/services/llm/` (ADR-002).
+The gateway checks the shape, size and allowed values of each response
+with Pydantic. The receiving module checks meaning. Models can't change
+records, grade answers, award coins or send raw text to a child.
+
+### How the AI teacher recommends a goal (F-031)
+
+In offline trials, give the model the same synthetic histories, allowed
+methods and time as the rule-based planner. Ask what to try, why, how to
+help and what to check later. Reject unsupported methods, invented evidence
+or plans that exceed the time. Compare the proposed intervention with the
+expected teaching response, not just whether the cited records exist.
+These suggestions don't change live lessons.
+
+### Family access (F-008, F-010)
+
+The server checks family membership and role on every request. A paired
+tablet and child PIN grant child access only. Limit sign-in and upload
+attempts and lock the PIN after repeated failures.
+
+### Language and notation (F-029)
+
+Use approved interface messages by key, with German as the default and
+English translations checked automatically. Preserve German school
+notation, including the decimal comma, in both languages (ADR-006).
 
 ### Hosting, retention and recovery (F-001/F-026)
 
 The web app, API, worker and PostgreSQL run on an OVHcloud server in
-Germany. This keeps operations simple but makes the host a single point
-of failure. Two private storage areas at Scaleway in Paris separate
-temporary schoolwork from encrypted database backups.
+Germany. A host failure interrupts service. Separate private storage at
+Scaleway in Paris holds temporary files apart from encrypted backups.
 
-Photos and raw drafts never enter database backups, logs or queued jobs.
-Delete them on confirmation or within one hour of upload, whichever comes
-first. Block access at the deadline even if deletion is delayed. A worker
-must check expiry and family deletion before saving a late result.
-Recovery must reconcile deletions before reopening access.
-
-All model processing must take place in the EU. Verify the provider's
-actual processing route before sending family data. Exclude child identifiers,
-prompts and page contents from logs and analytics. Use no third-party trackers.
-
-## How to verify the design
-
-| Scenario | What the system must demonstrate |
-| --- | --- |
-| A new family uploads nothing for two weeks. | The child can start every day. Later lessons reflect earlier independent answers and use more than one question format. |
-| The model is offline. | Start, help, grading and resume work from checked content. Missing test topics remain visible. |
-| A question has the right answer but the wrong blank. | The library rejects it before a child can see it. |
-| A new hint replaces an old one while a lesson is paused. | The resumed lesson and past attempts still reference the original exercise. New lessons cannot select it after retirement. |
-| The parent confirms an unfamiliar division method once. | Two lessons use the same pattern with different numbers. Each question passes its own checks and asks for the intermediate steps. |
-| Two pages require an unsupported drawing tool. | One open gap survives photo deletion. No attempt is recorded. A future release can test the gap using a synthetic example. |
-| The tablet loses the response to a submission. | Retrying returns the same result, with one attempt and at most one reward. |
-| A parent deletes the account during photo processing. | Neither a late job nor a backup restore brings the family's data back. |
-
-Measure how often children finish without adult help, how much time parents
-spend supervising and whether children later solve unfamiliar problems alone.
-Compare those results with marked schoolwork on the same topics.
-
-Two questions still need experiments. How reliably can the reader match
-handwriting to the right question on unfamiliar pages? When does AI produce
-better practice than fixed rules? Compare both approaches on the same tasks.
-Include rejected drafts and retries when measuring preparation time and
-cost per usable lesson.
+Keep photos and drafts out of database backups, logs and queued jobs.
+Delete them on confirmation or within an hour of upload, whichever comes
+first. Block reads and late writes at expiry or family deletion. Reconcile
+deletions before reopening restored data. Verify the actual EU processing
+route before sending family data. Keep identifiers, prompts and page
+contents out of logs and analytics. Use no third-party trackers.

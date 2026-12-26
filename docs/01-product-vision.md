@@ -20,7 +20,18 @@ phone and a shared tablet. German is the default; English is available throughou
    The child can practise the method used in class and revisit the same
    skill in different ways later.
 
+## Give the child a reason to return
+
+The tablet offers one clear next step. A child who gets stuck can ask for
+help immediately. Even a difficult lesson ends with something the child
+can do and visible progress in their kingdom. Missing a day doesn't undo
+that progress or create extra homework.
+
 ## Share a new kind of exercise once
+
+A parent who only wants to set a topic can name it or confirm the topics
+Knowdom found on a page. They don't have to check individual answers.
+When the method matters, they can share an example:
 
 1. A parent shares a worksheet. The class has started dividing larger
    numbers by splitting them into smaller parts. The parent confirms that
@@ -59,5 +70,6 @@ Finishing sessions or uploading more pages alone cannot establish that.
 ## Where to look
 
 - [MVP-1 to MVP-5](06-mvp-scope.md): business requirements and family outcomes.
+- [Delivery plan](delivery-plan.md): what to test with a family first.
 - [Product decision](decisions/DEC-I178-school-aligned-tutor.md): why the priorities changed.
 - [Reusable exercise patterns](decisions/DEC-I178-reusable-exercise-patterns.md): how to handle unfamiliar schoolwork.
