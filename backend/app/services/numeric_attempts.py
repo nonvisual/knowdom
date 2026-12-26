@@ -137,7 +137,7 @@ class NumericAttempts:
                 raise AttemptRejected("exercise_not_current")
             if rule.status != "started":
                 raise AttemptRejected("mission_closed")
-            prompt = numeric_attempts.prompt(connection, mission)
+            prompt = numeric_attempts.prompt_with_help(connection, mission)
             if prompt is None or (prompt.exercise_id, prompt.phase) != (exercise, phase):
                 raise AttemptRejected("exercise_not_current")
 
@@ -167,7 +167,7 @@ class NumericAttempts:
         status = numeric_attempts.mission_status(connection, kid.family_id, kid.id, mission)
         if status is None:
             raise AttemptRejected("not_found")
-        prompt = numeric_attempts.prompt(connection, mission) if status == "started" else None
+        prompt = numeric_attempts.prompt_with_help(connection, mission) if status == "started" else None
         reward = numeric_attempts.reward(connection, kid.family_id, kid.id, mission)
         return Progress(prompt, status, reward)
 
