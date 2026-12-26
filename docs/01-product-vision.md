@@ -17,8 +17,23 @@ phone and a shared tablet. German is the default; English is available throughou
    helps the child prepare in the time available and shows what they can
    already do alone and what still needs attention.
 3. **Practice like school.** A parent can share a worksheet or corrected test.
-   The child can try similar work straight away and revisit the underlying
+   The child can practise the method used in class and revisit the same
    skill in different ways later.
+
+## Share a new kind of exercise once
+
+1. A parent shares a worksheet. The class has started dividing larger
+   numbers by splitting them into smaller parts. The parent confirms that
+   Knowdom read the example correctly.
+2. Knowdom shows what it can turn into practice. The child gets a new
+   question with different numbers and works through the same steps.
+3. When the child needs more practice, Knowdom uses that pattern again.
+   The parent doesn't have to find another worksheet or save a template.
+
+Sometimes Knowdom understands a task but can't check the child's work.
+For example, it might recognise a drawing task but have no way to check
+the drawing. It tells the parent what's missing, records the gap for later
+review and offers other practice. It doesn't count the task as a mistake.
 
 ## What success looks like
 
@@ -45,3 +60,4 @@ Finishing sessions or uploading more pages alone cannot establish that.
 
 - [MVP-1 to MVP-5](06-mvp-scope.md): business requirements and family outcomes.
 - [Product decision](decisions/DEC-I178-school-aligned-tutor.md): why the priorities changed.
+- [Reusable exercise patterns](decisions/DEC-I178-reusable-exercise-patterns.md): how to handle unfamiliar schoolwork.

@@ -41,6 +41,13 @@ diagnose mistakes or decide what to repeat.**
 - A parent can share a worksheet or marked test. After confirmation, the child
   can practise similar examples with different numbers. Preserve the method
   when it matters: a correct total alone does not demonstrate written division.
+- When a worksheet introduces a new way to practise a skill, Knowdom first
+  tries to reproduce the method with the tools it has. Once it can check
+  the pattern, the child can practise it again without another upload.
+- If Knowdom can't display a task, accept the required input or check the
+  work, the parent sees which part is missing. Knowdom records the gap for
+  later review. Other practice continues, but it doesn't count as having
+  checked the missing method.
 - On a mixed page, use the parts the family can confirm. Explain what could
   not be used. An unclear answer is not a mistake. If nothing is usable,
   offer a way to try again and keep everyday practice available.
