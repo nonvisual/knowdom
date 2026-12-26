@@ -223,31 +223,6 @@ The comparison slice adds a versioned Grade 4 profile and the first tagged
 public and stored variant without rewriting the legacy arithmetic records.
 The broader catalog and teacher refactor are separate work.
 
-Use the comparison slice to introduce the first new tagged exercise format.
-Only generalize the planner and runner interfaces where that slice needs
-them; use divisibility and a second synthetic grade profile to test reuse.
-Do not require a curriculum, storage or UI migration just to land the legacy
-adapter.
-
-1. **Protect existing behavior.** Wrap legacy arithmetic first. Preserve
-   [M2's A3 staged division milestone](16-m2-mathematics.md#implementation-order-and-definition-of-done)
-   as the first proof of dependent numeric fields. The following order is
-   for Example 1, not a change to the M2 milestone.
-2. **Compare natural numbers.** The first new family should accept
-   `8764 ? 8647`, compute `>` exactly, and show three symbol controls. Prove a
-   mixed worksheet can retain a supported row without promoting the others.
-   Keep legacy arithmetic readable through an adapter and run the existing
-   arithmetic, resume, and dispute proofs. Avoid a bulk rewrite of receipts
-   or frozen exercises.
-3. **Neighboring multiples.** Reuse one type with `step = 100` or `1000`
-   and two labeled numeric fields. Decide the exact-multiple convention
-   explicitly before enabling it, and test the zero and upper-range edges.
-4. **Number words and place value.** Start with number words to a numeric
-   answer, using deterministic parsing or canonical generation for approved
-   German number-word forms. Add the grid as structured cells, with an explicit
-   convention for blank places versus zero and for worksheets that ask for
-   both the table and the whole numeral.
-
 Use synthetic fixtures and a reviewed local holdout of genuinely different
 layouts. Track correct extraction, hallucinated supported rows, abstentions,
 and false-complete pages per type. Unknown variants must fail closed, and

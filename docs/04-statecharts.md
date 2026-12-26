@@ -1,6 +1,6 @@
 # Statecharts
 
-Status: v1.0. User-visible state machines of record. The session runner implements
+Current worksheet-based app. The session runner implements
 these (XState); PBT asserts the implementation reaches only states and transitions in
 these charts; PRs that change state first change this file.
 
@@ -263,7 +263,7 @@ Invariants:
 - Disputes are rate-limited per kid (cap on open cases and temporary cooldown after three dismissed cases) — cheap to file, impossible
   to farm: overturns are decided by math or a maintainer, never by insistence.
 - Every overturn increments the verifier escape rate and must produce its corpus entry
-  within 48h (maintainer process KPI, docs/06).
+  within 48h ([pilot safeguards](verification/pilot.md)).
 - Kid-visible remediation: the next session opens with a corrected-verdict notice —
   the app apologizes to the child in words the child reads.
 

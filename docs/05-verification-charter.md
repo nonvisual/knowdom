@@ -198,8 +198,8 @@ Additional rules:
 ## Step 5 — North star: revert rate
 
 Tracked weekly: revert rate and hotfix frequency (engineering), alongside the product
-KPIs in docs/06 (which include the verifier escape rate — the product-side
-expression of the same philosophy).
+[family outcomes](06-mvp-scope.md#how-the-family-can-judge-value) and
+[verifier escape rate](verification/pilot.md).
 
 Rule: every bug that shipped through an auto-merged PR is a *missing guardrail* bug. The
 fix is three parts — regression test, new/ tightened gate, and (if a class of change
