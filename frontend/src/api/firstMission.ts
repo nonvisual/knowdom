@@ -23,6 +23,7 @@ const mission = z.object({
   }),
 });
 const practice = z.object({
+  daily_completed: z.boolean().optional(),
   status: z.enum(["waiting_for_confirmation", "ready", "started", "completed", "expired"]),
   mission: mission.nullable(),
   available_mission_types: z.array(missionType),

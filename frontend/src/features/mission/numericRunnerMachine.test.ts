@@ -17,6 +17,59 @@ const prompt: NumericPrompt = {
   parameters: { layout: "column", operation: "addition", operands: [27, 38], blank_position: "result" },
 };
 
+test("PBT-016 F-012: checked help preserves the phase and retries the same request without submitting", async () => {
+  await fc.assert(fc.asyncProperty(
+    fc.constantFrom<1 | 2>(1, 2), fc.boolean(), fc.boolean(),
+    async (phase, lost, restoredExample) => {
+      const progress: MissionProgress = {
+        status: "started", reward: null,
+        prompt: { ...prompt, phase, assistance: restoredExample ? "example" : null,
+          parameters: { layout: "inline", operation: "multiplication", operands: [4, 7], blank_position: "result" } },
+      };
+      const keys: string[] = [];
+      const kind = restoredExample ? "example" : "hint";
+      const machine = numericRunner.provide({
+        actors: {
+          load: fromPromise(async (): Promise<MissionProgress> => progress),
+          help: fromPromise(async ({ input }) => {
+            keys.push(input.helpRequest?.key ?? "");
+            if (lost && keys.length === 1) throw new Error("Lost response");
+            const facts: [number, number, number][] = [[4, 5, 20]];
+            if (restoredExample) facts.push([4, 2, 8], [4, 7, 28]);
+            return { kind, facts, progress };
+          }),
+        },
+      });
+      const actor = createActor(machine, { input: { missionId: "daily", daily: true } }).start();
+      try {
+        const entry = phase === 1 ? "ExercisePrompt" : "RetryWithHint";
+        await waitFor(actor, (state) => state.matches(entry));
+        actor.send({ type: "HELP", kind: restoredExample ? "hint" : "example", key: "ignored" });
+        expect(actor.getSnapshot().value).toBe(entry);
+        actor.send({ type: "HELP", kind, key: "one" });
+        expect(actor.getSnapshot().value).toBe("HelpPending");
+        actor.send({ type: "SUBMIT", answer: "0", key: "ignored" });
+        actor.send({ type: "HELP", kind, key: "ignored" });
+        if (lost) {
+          await waitFor(actor, (state) => state.matches("HelpFailed"));
+          actor.send({ type: "RETRY_REQUEST" });
+        }
+        await waitFor(actor, (state) => state.matches(entry));
+        expect(keys).toEqual(lost ? ["one", "one"] : ["one"]);
+        const { context } = actor.getSnapshot();
+        expect(context.progress).toEqual(progress);
+        expect(context.support?.kind).toBe(kind);
+        expect(context.verdict).toBeUndefined();
+        expect(context.pending).toBeUndefined();
+        actor.send({ type: "PAUSE" });
+        expect(actor.getSnapshot().value).toBe("KingdomHome");
+      } finally {
+        actor.stop();
+      }
+    },
+  ), { seed: Number(process.env.KNOWDOM_PROPERTY_SEED ?? 23), numRuns: 100 });
+});
+
 test("PBT-016 F-013: numeric feedback, retry, reveal and completion follow the mission chart", async () => {
   await fc.assert(fc.asyncProperty(
     fc.constantFrom<1 | 2>(1, 2),

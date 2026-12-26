@@ -85,7 +85,7 @@
 .practice-days button:focus-visible { text-decoration: underline; }
 .parent-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
   background: var(--kd-color-surface-subtle);
   border-radius: var(--kd-radius-control);
   padding: .9rem .25rem;
