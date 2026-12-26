@@ -5,6 +5,22 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** NumericPrompt */
+        NumericPrompt: {
+            /**
+             * Exercise Id
+             * Format: uuid
+             */
+            exercise_id: string;
+            /** Phase */
+            phase: number;
+            /** Remaining */
+            remaining: number;
+            /** Assistance */
+            assistance?: ("hint" | "example") | null;
+            /** Parameters */
+            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonPrompt"] | components["schemas"]["NeighbourDraft"];
+        };
         /** Observation */
         Observation: {
             /**

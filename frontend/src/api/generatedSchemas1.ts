@@ -453,6 +453,8 @@ export interface Schemas1 {
             template_version: string;
             /** Verifier Version */
             verifier_version: string;
+            /** Help */
+            help: components["schemas"]["ExportedHelp"][];
             /** Attempts */
             attempts: components["schemas"]["ExportedAttempt"][];
         };

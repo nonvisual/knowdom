@@ -10,6 +10,7 @@ from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Disposition, Reason
 from app.core.practice_advice import PracticeAdvice
 from app.core.progress import Language, Observation
+from app.repositories.numeric_attempts import HelpKind
 from app.services.family_data import FamilyData, ReauthenticationFailed
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.parent_auth import Principal
@@ -105,12 +106,18 @@ class ExportedAttempt(BaseModel):
     dispute: ExportedDispute | None
 
 
+class ExportedHelp(BaseModel):
+    kind: HelpKind
+    requested_at: datetime
+
+
 class ExportedExercise(BaseModel):
     id: UUID
     parameters: ArithmeticDraft
     rule_version: str
     template_version: str
     verifier_version: str
+    help: list[ExportedHelp]
     attempts: list[ExportedAttempt]
 
 

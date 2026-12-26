@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
+from pydantic import TypeAdapter
 from sqlalchemy import Connection
 
 from app.core.disputes import Reason
@@ -25,8 +26,7 @@ from app.repositories import (
 )
 from app.repositories.database import make_engine
 from app.repositories.numeric_attempts import Attempt, HelpKind, Prompt, Reward
-from app.services.daily_practice import daily_help
-from app.services.generation.arithmetic import ArithmeticDraft
+from app.services.daily_practice import Fact
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import file_report
 from app.taxonomy.catalog import NumericConstraints
@@ -34,6 +34,7 @@ from app.taxonomy.catalog import NumericConstraints
 AttemptFailure = Literal[
     "not_found", "idempotency_conflict", "mission_closed", "invalid_answer", "exercise_not_current", "unauthorized",
 ]
+_facts = TypeAdapter(tuple[Fact, Fact, Fact])
 
 
 class AttemptRejected(Exception):
@@ -88,10 +89,10 @@ class NumericAttempts:
 
     def help(
         self, kid: Principal, mission: UUID, exercise: UUID, kind: HelpKind, key: UUID,
-    ) -> tuple[tuple[tuple[int, int, int], ...], Progress]:
+    ) -> tuple[tuple[Fact, ...], Progress]:
         with self._locked(kid) as (connection, now):
             rule = numeric_attempts.rule(connection, kid.family_id, kid.id, mission, exercise)
-            if rule is None or not rule.curriculum_only:
+            if rule is None or rule.help_facts is None:
                 raise AttemptRejected("not_found")
             prior = numeric_attempts.help_request(connection, kid.id, key)
             if prior is not None and prior != (exercise, kind):
@@ -101,8 +102,7 @@ class NumericAttempts:
             prompt = numeric_attempts.prompt(connection, mission)
             if prompt is None or prompt.exercise_id != exercise:
                 raise AttemptRejected("exercise_not_current")
-            draft = ArithmeticDraft.model_validate_json(prompt.parameters)
-            facts = daily_help(draft)
+            facts: tuple[Fact, ...] = _facts.validate_json(rule.help_facts, strict=True)
             if kind == "hint":
                 facts = facts[:1]
             if prior is None:

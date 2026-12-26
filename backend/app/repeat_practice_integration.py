@@ -14,7 +14,6 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api import create_app
 from app.core.arithmetic import answer_for
-from app.core.practice import MissionType
 from app.core.progress import ProgressArchive, SavedProgress
 from app.family_data_integration import ERASE
 from app.first_mission_routes import MissionSummary
@@ -31,6 +30,7 @@ from app.repeat_practice_migration_integration import (
     verify_repeat_practice_downgrade_guard,
 )
 from app.repositories import progress
+from app.services.first_mission import Selection
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.provider import ModelProvider
 from app.services.parent_auth import provision_local_parent
@@ -57,7 +57,7 @@ def _key() -> dict[str, str]:
 
 
 def _start(
-    tablet: TestClient, key: dict[str, str], expected_status: int, mission_type: MissionType = "reinforcement",
+    tablet: TestClient, key: dict[str, str], expected_status: int, mission_type: Selection = "reinforcement",
 ) -> MissionSummary:
     response = tablet.post(MISSIONS, headers={**GUARD, **key}, json={"mission_type": mission_type})
     assert response.status_code == expected_status, response.text
@@ -105,17 +105,19 @@ def _finish(
     return committed, identities
 
 
-def _duplicate_starts(tablet: TestClient) -> tuple[MissionSummary, tuple[dict[str, str], ...]]:
+def _duplicate_starts(
+    tablet: TestClient, choice: Selection = "fresh",
+) -> tuple[MissionSummary, tuple[dict[str, str], ...]]:
     barrier = Barrier(2, timeout=5)
 
-    def start(key: dict[str, str], mission_type: MissionType) -> Response:
+    def start(key: dict[str, str], mission_type: Selection) -> Response:
         barrier.wait()
         return tablet.post(MISSIONS, headers={**GUARD, **key}, json={"mission_type": mission_type})
 
     keys = (_key(), _key())
     with ThreadPoolExecutor(max_workers=2) as pool:
-        first = pool.submit(start, keys[0], "fresh")
-        second = pool.submit(start, keys[1], "fresh")
+        first = pool.submit(start, keys[0], choice)
+        second = pool.submit(start, keys[1], choice)
         results = [first.result(timeout=10), second.result(timeout=10)]
     assert sorted(result.status_code for result in results) == [200, 201]
     assert results[0].json() == results[1].json()

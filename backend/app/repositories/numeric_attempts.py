@@ -25,7 +25,7 @@ class ExerciseRule:
     practice_date: date
     sequence: int
     has_frozen_source: bool
-    curriculum_only: bool = False
+    help_facts: str | None = None
 
 
 @dataclass(frozen=True)
@@ -64,7 +64,8 @@ def rule(
                  ELSE COALESCE(e.parameters->>'topic_id', m.topic_id) END,
                coalesce(d.curriculum_id, 'DE-BB'), coalesce(d.taxonomy_version, 'taxonomy/v0.1'),
                e.answer_key, CAST(e.acceptance AS text), e.rule_version, m.practice_date, m.sequence,
-               e.source_receipt_id IS NOT NULL, m.source_receipt_id IS NULL
+               e.source_receipt_id IS NOT NULL,
+               CASE WHEN m.source_receipt_id IS NULL THEN CAST(e.help_facts AS text) END
         FROM public.mission_exercises e
         JOIN public.missions m ON m.id = e.mission_id
         JOIN public.kids k ON k.id = m.kid_id
