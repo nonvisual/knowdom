@@ -135,17 +135,15 @@ Each pattern describes how to make a set of related questions.
 | --- | --- | --- |
 | Skill | A curriculum ID and a skill ID. The skill names what the child should be able to do and lists any skills they need first. | Divide natural numbers without a remainder. |
 | Exercise pattern | A pattern ID. Its rules specify the method, allowed numbers, visible steps, inputs and how to check them. | Divide two numbers and fill in the quotient. |
-| Exercise instance | An instance ID. The engine chooses specific values for a pattern. | `84 ÷ 7 = □` and `72 ÷ 8 = □` are two instances of the same pattern. |
-| Exercise version | An instance ID and version number. Each published version preserves exactly what the app showed and how it graded the answer. | Version 1 of `84 ÷ 7 = □` gives a multiplication hint. Version 2 uses a grouping hint. |
+| Exercise | One exercise ID identifies a verified question, its hints, worked solution and grading rule. These never change after publication. | `84 ÷ 7 = □` and `72 ÷ 8 = □` are two exercises from the same pattern. |
 | Capability gap | A gap ID. It describes an operation, display, input or check that the engine lacks. | The child must draw a perpendicular line, but the tablet cannot capture a line. |
 
 ```mermaid
 erDiagram
     SKILL }|--o{ EXERCISE_PATTERN : "is practised through"
     SKILL }o--o{ CAPABILITY_GAP : "may require missing tools"
-    EXERCISE_PATTERN ||--o{ EXERCISE_INSTANCE : generates
-    EXERCISE_INSTANCE ||--|{ EXERCISE_VERSION : has
-    EXERCISE_VERSION ||--o{ ATTEMPT : "was shown in"
+    EXERCISE_PATTERN ||--o{ EXERCISE : generates
+    EXERCISE ||--o{ ATTEMPT : "was shown in"
     SESSION ||--o{ ATTEMPT : records
 ```
 
@@ -156,8 +154,8 @@ step went wrong.
 
 **What changes when the engine makes another exercise?**
 
-- Different numbers create another **instance**.
-- Different help for the same question creates another **version**.
+- Changing the numbers, hint, solution or grading rule creates a new
+  **exercise**. The engine checks it before publication.
 - A different method or a different unknown needs a different **pattern**.
   The engine looks for one before creating it.
 - A child answering the same question in another lesson creates another
@@ -193,8 +191,8 @@ the child starts. Once a session starts, it belongs to exactly one plan.
 | School observation | One confirmed task from a worksheet or test. It records the method, answer and mark when known. It can guide practice even when the answer is unreadable. |
 | Skill summary | One per child and skill. It links to the school observations and attempts that support it. It distinguishes independent answers from assisted ones and records the next review date. |
 | Lesson plan | One proposed lesson for the child. Each goal names a skill, an optional required method, the reason for choosing it and what to try if the child struggles. A replacement plan can supersede an unstarted one. |
-| Session | One run of a plan. The session saves the selected exercise versions and the child's progress. Resuming returns to the same session. |
-| Attempt | One encounter with an exercise version in a session. The first answer, hints, retries and final result belong together. A retry isn't another independent success. |
+| Session | One run of a plan. The session saves the selected exercise IDs and the child's progress. Resuming returns to the same session. |
+| Attempt | One child's work on one exercise in a session. It references the exercise ID and records the first answer, hints viewed, retries and final result. A retry isn't another independent success. |
 
 For example, the parent confirms school observation `S17`. The planner
 uses `S17` to choose division for tomorrow. The session presents a new
@@ -211,11 +209,9 @@ A possible explanation belongs to the lesson plan, not the child's record
 of achievement. The planner records how to test the explanation and when
 to discard it. It can't turn a guess into a fact.
 
-### Example: what an exercise version saves
+### Example: what an exercise saves
 
-An **exercise version** is the exact copy of an exercise that the app
-used for a lesson. Once the app publishes a version, it never changes it.
-Here is an example of what version 1 of a division exercise contains:
+The library publishes this division exercise under the ID `E123`:
 
 | Part | Example |
 | --- | --- |
@@ -226,11 +222,11 @@ Here is an example of what version 1 of a division exercise contains:
 | Grading rule | Accept a whole number equal to `12`. If the entry isn't a number, ask the child to enter it again. |
 | Checks before publication | The solver found exactly one answer, `12`. The blank hides the result. The steps in the solution add up to `84`. |
 
-Suppose the child enters `12` on Monday. The **attempt** records that
-answer and points to version 1. If the hint is rewritten on Tuesday, the
-library publishes version 2. When the child resumes Monday's lesson or
-reports a problem, the app still uses version 1. This also lets a reviewer
-see which hint the child actually received.
+On Monday the child asks for a hint and enters `12`. The attempt records
+both actions and points to `E123`. On Tuesday the engine checks the same
+question with a clearer hint and publishes it as `E124`. The library can
+retire `E123` from future lessons without deleting it. Resuming Monday's
+lesson or reviewing that answer still loads `E123` and its original hint.
 
 ## How the system prepares a lesson
 
@@ -268,10 +264,11 @@ recent difficulties, skills due for review and grade-level topics the child
 hasn't tried. A new child can therefore start without an upload or a previous
 lesson. The parent sees when the plan comes from grade expectations.
 
-The worker saves the plan with the date, the versions of the child's
-settings and skill summaries, and the curriculum and exercise versions.
-Before starting a session, the server checks that these still match.
-If they don't, it uses the fixed rules and queues a new plan. A late job
+The worker saves the date, selected exercise IDs and the versions of the
+settings, skill summaries and curriculum used to prepare the plan.
+Before starting a new session, the server checks that these inputs are
+current and that the exercises are still available for new lessons.
+If either check fails, it uses the fixed rules and queues a new plan. A late job
 cannot replace a session the child has started.
 
 ### When to revisit a skill (F-022)
@@ -331,8 +328,9 @@ can produce 88 different division questions. All 88 still ask the child
 to do the same thing.
 
 The planner asks for a skill, method, difficulty and number of questions.
-The engine first selects suitable published versions the child hasn't
-recently seen. If there are too few, the worker creates more instances
+The engine first selects suitable exercises the child hasn't recently
+seen. A new hint alone doesn't make a familiar question new to the child.
+If there are too few questions, the worker creates more exercises
 from matching patterns. It proposes a new pattern only when the available
 patterns can't meet the teaching goal. It prepares the next lesson and
 its alternatives in advance, rather than generating the entire library.
@@ -357,15 +355,15 @@ miss the method the teacher wants the child to practise.
    and a grading rule. It tests allowed boundary values and rejects invalid
    combinations such as a zero divisor. A sample that works once isn't
    proof that every future question will work.
-4. **Create and verify an instance.** For `84 ÷ 7`, the tablet asks for
+4. **Create and verify an exercise.** For `84 ÷ 7`, the tablet asks for
    `70 ÷ 7 = □` and `14 ÷ 7 = □`. It carries the child's two answers
    into the last step. With correct answers the child sees `10 + 2 = □`.
    The checker verifies each step, not just the final `12`. The worker
    runs the publication checks below before the tablet receives the task.
-5. **Save and reuse.** Once the pattern and first instance pass, the engine
-   saves the pattern and publishes the first version together. Next week
+5. **Save and reuse.** Once the pattern and first exercise pass, the engine
+   publishes them together. Next week
    it can use the same pattern for `72 ÷ 6`, split into `60` and `12`.
-   It checks the new instance independently. The parent need not upload
+   It checks the new exercise independently. The parent need not upload
    the worksheet again.
 
 The library matches patterns by the maths, method, allowed values, required
@@ -375,10 +373,9 @@ such combination, even if two jobs propose it at once. Only general rules free
 of family data can enter the shared library. The link to the original
 observation stays with the family.
 
-The engine can retire a pattern to stop new questions from using it.
-It preserves published versions for past attempts. If a change affects
-how to solve or grade a question, the replacement must pass the checks
-again before use.
+Retiring a pattern stops the engine from generating exercises from it.
+Retiring an exercise stops the planner from selecting it for new lessons.
+Neither action changes the content referenced by a session or attempt.
 
 ### What happens when Knowdom needs a new capability?
 
@@ -408,7 +405,7 @@ attempt and doesn't lower the child's skill summary.
 When support becomes available, a maintainer moves the gap from **open**
 to **ready to test**. The worker tries a synthetic example against the
 new capability. Close the gap only when the app can display the task,
-accept the input, verify a new instance and distinguish correct from
+accept the input, verify a new exercise and distinguish correct from
 incorrect answers. Otherwise return it to **open**. Future lessons can
 use the new capability without recovering deleted photos.
 
@@ -449,8 +446,8 @@ Before adding an exercise to the library, the worker runs these checks:
    on the tablet. For new AI-generated combinations, ask a separate reviewer
    to interpret the question without the answer. Reject ambiguity, disagreement
    or a missing review. The reviewer can't override a failed maths check.
-5. **Publish one version.** Save the question, help, solution, grading rule
-   and check results together. Never change a published version in place.
+5. **Publish the exercise.** Save the question, help, solution, grading rule
+   and check results together under one permanent exercise ID.
 
 The worker limits retries. If no candidate passes, the planner selects a
 checked alternative. If none teaches the required method, it chooses another
@@ -470,7 +467,7 @@ sequenceDiagram
     participant G as Grader
     participant D as PostgreSQL
     T->>A: Submit answer, session ID, question ID and request ID
-    A->>D: Load session, exercise version and any saved result
+    A->>D: Load the session, its exercise by ID and any saved result
     alt Request already processed
         A-->>T: Return saved result
     else New answer
@@ -582,6 +579,7 @@ prompts and page contents from logs and analytics. Use no third-party trackers.
 | A new family uploads nothing for two weeks. | The child can start every day. Later lessons reflect earlier independent answers and use more than one question format. |
 | The model is offline. | Start, help, grading and resume work from checked content. Missing test topics remain visible. |
 | A question has the right answer but the wrong blank. | The library rejects it before a child can see it. |
+| A new hint replaces an old one while a lesson is paused. | The resumed lesson and past attempts still reference the original exercise. New lessons cannot select it after retirement. |
 | The parent confirms an unfamiliar division method once. | Two lessons use the same pattern with different numbers. Each question passes its own checks and asks for the intermediate steps. |
 | Two pages require an unsupported drawing tool. | One open gap survives photo deletion. No attempt is recorded. A future release can test the gap using a synthetic example. |
 | The tablet loses the response to a submission. | Retrying returns the same result, with one attempt and at most one reward. |
