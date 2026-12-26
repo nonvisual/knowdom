@@ -95,18 +95,19 @@ class NumericAttempts:
             if rule is None or rule.help_facts is None:
                 raise AttemptRejected("not_found")
             prior = numeric_attempts.help_request(connection, kid.id, key)
-            if prior is not None and prior != (exercise, kind):
+            if prior is None:
+                if rule.status != "started":
+                    raise AttemptRejected("mission_closed")
+                prompt = numeric_attempts.prompt(connection, mission)
+                if prompt is None or prompt.exercise_id != exercise:
+                    raise AttemptRejected("exercise_not_current")
+                numeric_attempts.record_help(connection, kid.id, key, exercise, kind, now)
+            elif prior != (exercise, kind):
                 raise AttemptRejected("idempotency_conflict")
-            if rule.status != "started":
-                raise AttemptRejected("mission_closed")
-            prompt = numeric_attempts.prompt(connection, mission)
-            if prompt is None or prompt.exercise_id != exercise:
-                raise AttemptRejected("exercise_not_current")
+            # Replay the original exercise's frozen facts, never its old progress.
             facts: tuple[Fact, ...] = _facts.validate_json(rule.help_facts, strict=True)
             if kind == "hint":
                 facts = facts[:1]
-            if prior is None:
-                numeric_attempts.record_help(connection, kid.id, key, exercise, kind, now)
             return facts, self._progress(connection, kid, mission)
 
     def submit(

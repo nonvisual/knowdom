@@ -10,7 +10,14 @@ from sqlalchemy import Engine
 
 from app.api import create_app
 from app.family_data_integration import ERASE, EXPORT
-from app.kid_auth_integration import COOKIE_ORIGIN, GUARD, _code, _pair, _unlock
+from app.kid_auth_integration import (
+    COOKIE_ORIGIN,
+    GUARD,
+    _code,
+    _onboard,
+    _pair,
+    _unlock,
+)
 from app.migrations import migration_config
 from app.onboarding_integration import PATH, PAYLOAD
 from app.repeat_practice_integration import (
@@ -63,20 +70,33 @@ def verify_daily_practice(engine: Engine) -> None:
             assert parent.post(path, headers={**owner, **headers}, json=hint).status_code == 403
             response = tablet.post(path, headers=headers, json=hint)
             assert response.status_code == 200
+            with TestClient(app, base_url=COOKIE_ORIGIN) as outsider:
+                other_owner, _ = _onboard(parent, other, password, "3691")
+                assert _pair(outsider, _code(parent, other_owner)) == 204
+                assert _unlock(outsider, "3691") == 200
+                assert outsider.post(path, headers=headers, json=hint).status_code == 404
             assert tablet.post(path, headers=headers, json=hint).json() == response.json()
             assert tablet.post(path, headers=headers, json={"kind": "example"}).status_code == 409
             assert len(response.json()["facts"]) == 1
             assert _prompt(tablet, lesson).assistance == "hint"
             assert tablet.get(PRACTICE).json()["status"] == "started"
             assert _start(tablet, keys[1], 200, "daily") == lesson
-            assert _answer(tablet, lesson, prompt, _key()).status_code == 201
+            advance = _answer(tablet, lesson, prompt, _key())
+            assert advance.status_code == 201
+            replay = tablet.post(path, headers=headers, json=hint)
+            assert replay.status_code == 200
+            assert replay.json() == {**response.json(), "progress": advance.json()["progress"]}
             assert tablet.post(path, headers={**GUARD, **_key()}, json=hint).status_code == 409
             prompt = _prompt(tablet, lesson)
+            assert prompt.assistance is None
+            example_path = f"{MISSIONS}/{lesson.mission_id}/exercises/{prompt.exercise_id}/help"
+            conflict = tablet.post(example_path, headers=headers, json=hint)
+            assert conflict.status_code == 409 and conflict.json() == {"code": "idempotency_conflict"}
             assert _answer(tablet, lesson, prompt, _key(), wrong=True).status_code == 201
             retry = _prompt(tablet, lesson)
             assert retry.phase == 2 and retry.exercise_id == prompt.exercise_id
-            path = f"{MISSIONS}/{lesson.mission_id}/exercises/{retry.exercise_id}/help"
-            example = tablet.post(path, headers={**GUARD, **_key()}, json={"kind": "example"}).json()
+            example_headers = {**GUARD, **_key()}
+            example = tablet.post(example_path, headers=example_headers, json={"kind": "example"}).json()
             assert len(example["facts"]) == 3 and _prompt(tablet, lesson).assistance == "example"
             assert _answer(tablet, lesson, retry, _key()).status_code == 201
             for remaining in range(10, 0, -1):
@@ -86,6 +106,14 @@ def verify_daily_practice(engine: Engine) -> None:
                 saved = _answer(tablet, lesson, prompt, key)
                 assert saved.status_code == 201
             assert _answer(tablet, lesson, prompt, key).json() == saved.json()
+            for url, original, request_headers in ((path, response.json(), headers),
+                                                   (example_path, example, example_headers)):
+                replay = tablet.post(url, headers=request_headers, json={"kind": original["kind"]})
+                assert replay.status_code == 200
+                assert replay.json() == {**original, "progress": saved.json()["progress"]}
+            conflict = tablet.post(path, headers=headers, json={"kind": "example"})
+            assert conflict.status_code == 409 and conflict.json() == {"code": "idempotency_conflict"}
+            assert tablet.post(path, headers={**GUARD, **_key()}, json=hint).json() == {"code": "mission_closed"}
             assert tablet.get(PRACTICE).json()["status"] == "completed"
             assert _start(tablet, _key(), 200, "daily").mission_id == lesson.mission_id
             assert parent.get(result, headers=owner).json() == {
@@ -112,8 +140,18 @@ def verify_daily_practice(engine: Engine) -> None:
             late = _prompt(tablet, interrupted)
             assert _answer(tablet, interrupted, late, _key(), wrong=True).status_code == 201
             late = _prompt(tablet, interrupted)
+            late_path = f"{MISSIONS}/{interrupted.mission_id}/exercises/{late.exercise_id}/help"
+            late_headers = {**GUARD, **_key()}
+            late_hint = tablet.post(late_path, headers=late_headers, json=hint)
+            assert late_hint.status_code == 200
             now += timedelta(days=1)
             assert _unlock(tablet, "2473") == 200
+            replay = tablet.post(late_path, headers=late_headers, json=hint)
+            assert replay.status_code == 200
+            assert replay.json() == {
+                **late_hint.json(), "progress": {"status": "expired", "prompt": None, "reward": None},
+            }
+            assert tablet.post(late_path, headers={**GUARD, **_key()}, json=hint).json() == {"code": "mission_closed"}
             assert _answer(tablet, interrupted, late, _key()).json() == {"code": "mission_closed"}
             assert tablet.get(PRACTICE).json() == ready
             assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 111}
