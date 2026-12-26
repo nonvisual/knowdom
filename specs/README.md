@@ -21,7 +21,8 @@ and print a trace: the artifact mutation allows an older ticket to commit after
 repair starts (`CurrentDraftTicket`); the ledger mutation allows a duplicate
 reward to append (`UniqueCauses`), and the compensation mutation debits the
 full request even when it exceeds the balance (`CompensationCapped`). CI
-archives the original mutation results in `tlc-<head SHA>`.
+archives all six mutation results in `tlc-<head SHA>`. The three daily
+practice counterexamples appear together in `daily-draft-traces.log`.
 
 ## Daily practice (F-011 through F-015)
 
