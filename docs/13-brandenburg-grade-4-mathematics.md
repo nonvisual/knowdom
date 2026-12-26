@@ -65,6 +65,23 @@ modeling in word problems, representations in graphs and diagrams, tool use
 in measurement and geometry, and media use when representing and interpreting
 data. They are review checks across tasks rather than seven replacement topic IDs.
 
+## Daily practice: use a known fact to find another
+
+Level C, p. 39: use a familiar group of 2, 5 or 10 (or one group)
+to break a calculation into smaller facts. Start within the small tables,
+then split 11–19 groups into tens and ones.
+
+| Reviewed pattern | Example | Method |
+| --- | --- | --- |
+| Multiply (`A2`) | `7 × 8` | Combine `7 × 5` and `7 × 3`. |
+| Reverse the factors (`A2`) | `12 × 7` | Exchange the factors and combine `7 × 10` and `7 × 2`. |
+| Divide exactly (`A3`) | `84 ÷ 7` | Find 10 groups of 7 in 70 and 2 more in 14. Check `7 × 12 = 84`. |
+
+These are inline calculations. Division uses the inverse relationship
+(`A11`), not the written division algorithm. Use the first smaller fact
+as a hint. Reserve the complete relationship for the worked example.
+Check the method again with different numbers.
+
 ## Reconcile the original draft
 
 - Keep `A4` for written addition. The fixture's column layout demonstrates
