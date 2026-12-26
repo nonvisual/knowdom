@@ -10,6 +10,7 @@ const history = "/api/v1/documents/practice-history";
 const calendar = "/api/v1/documents/practice-calendar";
 const duration = z.int().nonnegative().nullable();
 const confirmed = "/api/v1/documents/confirmed";
+const dailyResult = "/api/v1/documents/kids/{kid_id}/daily-result";
 type Kid = paths[typeof history]["get"]["parameters"]["query"]["kid_id"];
 const exercise = z.object({
   active_ms: duration,
@@ -18,6 +19,7 @@ const exercise = z.object({
   })]),
   answers: z.array(z.string().min(1)).max(2),
   outcome: z.enum(["first", "retry", "revealed", "pending"]),
+  assistance: z.enum(["hint", "example"]).nullish(),
   solution: z.string().nullable(),
 }).refine(({ parameters, outcome, answers, solution }) => {
   if (parameters.kind === "neighbouring_multiples" && (
@@ -26,6 +28,9 @@ const exercise = z.object({
   )) return false;
   if (outcome === "pending") return answers.length <= 1 && solution === null;
   return solution !== null && answers.length === (outcome === "first" ? 1 : 2);
+}).transform((item) => {
+  if (item.outcome === "pending" || item.outcome === "revealed" || !item.assistance) return item;
+  return { ...item, outcome: item.assistance === "example" ? "revealed" as const : "assisted" as const };
 });
 const session = z.object({
   active_ms: duration,
@@ -40,6 +45,17 @@ const session = z.object({
 const previous = z.object({ document_id: z.uuid(), confirmed_at: z.iso.datetime({ offset: true }) });
 
 export type Session = z.infer<typeof session>;
+
+const count = z.int().min(0).max(12);
+const daily = z.object({
+  mission_id: z.uuid(), practice_date: z.iso.date(), independent: count, assisted: count, revealed: count,
+}).refine((value) => value.independent + value.assisted + value.revealed === 12);
+
+export async function readDailyResult(token: string, kid: paths[typeof dailyResult]["get"]["parameters"]["path"]["kid_id"]) {
+  return daily.nullable().parse(await request(dailyResult.replace("{kid_id}", encodeURIComponent(kid)), {
+    headers: { Authorization: `Bearer ${token}` },
+  }));
+}
 
 async function load(path: keyof paths, token: string, params: Record<string, string>) {
   return request(`${path}?${new URLSearchParams(params)}`, {

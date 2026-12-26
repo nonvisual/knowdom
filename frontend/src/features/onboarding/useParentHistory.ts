@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { RequestError } from "../../api/onboarding";
 import {
-  readCalendar, readSessions, readConfirmed, readProgress, readProgressArchive, type Progress, type Session,
+  readCalendar, readDailyResult, readSessions, readConfirmed, readProgress, readProgressArchive, type Progress, type Session,
 } from "../../api/parentHistory";
 import { readWorksheet } from "../../api/worksheetReview";
 import type { Locale } from "../../shared/i18n/messages";
@@ -34,11 +34,16 @@ function useParentRead<T>(parent: Parent, key: string, read: (access: string) =>
   });
 }
 
+export function useDailyResult(parent: Parent) {
+  return useParentRead(parent, "daily", (token) => readDailyResult(token, parent.kidId), 3000);
+}
+
 export function useSessions(parent: Parent, recent: boolean) {
   const client = useQueryClient();
   const query = useParentRead(parent, recent ? "recent" : "sessions",
     (token) => readSessions(token, parent.kidId, recent), recent ? 1500 : false);
   return { ...query, refetch: () => {
+    if (recent) void client.invalidateQueries({ queryKey: ["parent", parent.kidId, "daily"] });
     if (recent) void client.invalidateQueries({ queryKey: ["parent", parent.kidId, "calendar"] });
     if (recent) void client.invalidateQueries({ queryKey: ["parent", parent.kidId, `progress-${parent.locale}`] });
     return query.refetch();

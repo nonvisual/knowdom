@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { readSessions } from "./parentHistory";
+import { readDailyResult, readSessions } from "./parentHistory";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const neighbour = {
@@ -30,6 +30,25 @@ function history(exercise: typeof neighbour) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+test("daily history never labels a helped first submission as independent", async () => {
+  const first = { ...arithmetic, parameters: { operation: "multiplication", operands: [3, 3] } };
+  vi.stubGlobal("fetch", () => Response.json([{
+    mission_id: id, practice_date: "2026-12-18", sequence: 1, status: "started", active_ms: null, coins: null,
+    exercises: [first, { ...first, assistance: "hint" }, { ...first, assistance: "example" },
+      { ...first, outcome: "pending", answers: [], solution: null, assistance: "hint" }],
+  }]));
+  const [session] = await readSessions("synthetic-token", id, true);
+  expect(session.exercises.map((row) => row.outcome)).toEqual(["first", "assisted", "revealed", "pending"]);
+});
+
+test("a daily result must account for every exercise exactly once", async () => {
+  const result = { mission_id: id, practice_date: "2026-12-18", independent: 9, assisted: 1, revealed: 2 };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(result))
+    .mockResolvedValueOnce(Response.json({ ...result, independent: 10 })));
+  expect(await readDailyResult("synthetic-token", id)).toEqual(result);
+  await expect(readDailyResult("synthetic-token", id)).rejects.toThrow();
+});
 
 test("F-002 accepts five-digit neighbour submissions without losing their arithmetic or comparison siblings", async () => {
   const [session] = await history(neighbour);

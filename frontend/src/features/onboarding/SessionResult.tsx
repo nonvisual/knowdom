@@ -19,7 +19,7 @@ function exerciseTask({ parameters }: Exercise, locale: Locale) {
 }
 
 function counts(items: Exercise[]) {
-  const result = { first: 0, retry: 0, revealed: 0 };
+  const result = { first: 0, retry: 0, assisted: 0, revealed: 0 };
   for (const { outcome } of items) {
     if (outcome !== "pending") result[outcome]++;
   }
@@ -51,6 +51,7 @@ function Answers({ items, locale }: { items: Exercise[]; locale: Locale }) {
   const outcomes = {
     first: t(locale, "parent.first"), retry: t(locale, "parent.retry"),
     revealed: t(locale, "parent.revealed"), pending: t(locale, "parent.unresolved"),
+    assisted: t(locale, "parent.assisted"),
   };
   return <ol className="parent-answers">
     {items.map((exercise, index) => {
@@ -63,7 +64,9 @@ function Answers({ items, locale }: { items: Exercise[]; locale: Locale }) {
           <strong>{exerciseTask(exercise, locale)}</strong>
           <span>{outcomes[outcome]}</span>
         </div>
-        <div>{t(locale, "parent.attempts")} {answers.map(format).join(" → ")}</div>
+        {exercise.assistance && <div>{exercise.assistance === "example"
+          ? t(locale, "daily.exampleUsed") : t(locale, "daily.hintUsed")}</div>}
+        {answers.length > 0 && <div>{t(locale, "parent.attempts")} {answers.map(format).join(" → ")}</div>}
         {solution !== null && <div>{t(locale, "parent.solution")} <strong>{format(solution)}</strong></div>}
       </li>
       );
@@ -79,12 +82,14 @@ export function SessionResult({ session, locale, hideSummary }: Props & { hideSu
   };
   const items = session.exercises;
   const totals = counts(items);
-  const help = items.filter((e) => e.outcome !== "first" && e.answers.length);
+  const help = items.filter((e) => e.outcome !== "first" && (e.answers.length || e.assistance));
   const first = items.filter((e) => e.outcome === "first");
   const labels = {
+    assisted: t(locale, "parent.assisted"),
     first: t(locale, "parent.first"), retry: t(locale, "parent.retry"), revealed: t(locale, "parent.revealed"),
   };
-  const outcomes = ["first", "retry", "revealed"] as const;
+  const outcomes = totals.assisted ? ["first", "retry", "assisted", "revealed"] as const
+    : ["first", "retry", "revealed"] as const;
   return <>
     {!hideSummary && <SessionSummary session={session} locale={locale} />}
     <dl className="parent-stats">

@@ -9,7 +9,7 @@ import { PracticeCalendar } from "./PracticeCalendar";
 import { ProgressArchive } from "./ProgressArchive";
 import { ProgressSummary } from "./ProgressSummary";
 import { TabletSetup } from "./TabletSetup";
-import { useConfirmed, usePreviousPage, useSessions, type Parent } from "./useParentHistory";
+import { useConfirmed, useDailyResult, usePreviousPage, useSessions, type Parent } from "./useParentHistory";
 import { WorksheetPhoto } from "./WorksheetPhoto";
 import "./ParentHome.css";
 
@@ -61,8 +61,29 @@ function PreviousWorksheets({ parent }: { parent: Parent }) {
   ));
 }
 
-function Results({ parent, history, openHistory }: {
-  parent: Parent; history: boolean; openHistory: () => void;
+function Dashboard({ parent, openHistory }: { parent: Parent; openHistory: () => void }) {
+  const { locale } = parent;
+  const query = useDailyResult(parent);
+  const result = query.data;
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  return <>
+    {query.isError && <p role="alert">{t(locale, "practiceResult.error")}</p>}
+    {result && <section className="parent-panel" aria-labelledby="daily-result">
+      <h2 id="daily-result">{t(locale, "daily.result")}</h2>
+      <time dateTime={result.practice_date}>{date.format(new Date(result.practice_date))}</time>
+      <dl className="parent-stats">
+        <div><dt>{t(locale, "daily.independent")}</dt><dd>{result.independent}</dd></div>
+        <div><dt>{t(locale, "parent.assisted")}</dt><dd>{result.assisted}</dd></div>
+        <div><dt>{t(locale, "parent.revealed")}</dt><dd>{result.revealed}</dd></div>
+      </dl>
+    </section>}
+    <Results parent={parent} history={false} empty={result === null ? t(locale, "parent.empty") : null}
+      openHistory={openHistory} />
+  </>;
+}
+
+function Results({ parent, history, openHistory, empty }: {
+  parent: Parent; history: boolean; openHistory: () => void; empty: string | null;
 }) {
   const { locale } = parent;
   const query = useSessions(parent, !history);
@@ -77,7 +98,7 @@ function Results({ parent, history, openHistory }: {
   );
   if (!query.data || !latest) return <section className="parent-panel">
     {!history && !query.isError && <PracticeCalendar parent={parent} />}
-    {query.isError ? error : <p>{t(locale, "parent.empty")}</p>}
+    {query.isError ? error : <p>{empty}</p>}
     {refresh("kd-button")}
   </section>;
   const list = history ? query.data : query.data.slice(1);
@@ -154,10 +175,11 @@ export function ParentHome({ name, change, ...parent }: Parent & {
           </section>
         </div>}
         {section === "dashboard" &&
-          <Results key={section} parent={parent} history={false} openHistory={() => navigate("history")} />}
+          <Dashboard parent={parent} openHistory={() => navigate("history")} />}
         {section === "history" && <>
           <ProgressArchive key={`${parent.kidId}-${locale}`} parent={parent} />
-          <Results key={section} parent={parent} history openHistory={() => navigate("history")} />
+          <Results key={section} parent={parent} history empty={t(locale, "parent.noEarlier")}
+            openHistory={() => navigate("history")} />
         </>}
       </div>
     </main>
