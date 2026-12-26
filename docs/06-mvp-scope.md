@@ -17,6 +17,9 @@ so that I can leave the daily choice of practice to the tutor.**
 - If no new schoolwork arrives for two weeks, the child still has useful
   practice informed by earlier work and recent performance.
 
+See the [proposed first-use flow](03-system-design.md#first-use-from-parent-setup-to-the-childs-first-lesson-f-005-f-012)
+for the steps on the parent's phone and the child's tablet.
+
 ## MVP-2 — Practise independently
 
 **As a child, I want to know what to do today, get help when I'm stuck and

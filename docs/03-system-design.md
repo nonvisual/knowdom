@@ -20,6 +20,45 @@ The design rests on three requirements:
 The codes in parentheses identify features (`F`) and architecture decisions
 (`ADR`) for readers who want to trace them to code and tests.
 
+## First use: from parent setup to the child's first lesson (F-005, F-012)
+
+The parent makes one choice about the first lesson: **Should Knowdom
+start with a mix of Grade 4 questions or use recent schoolwork?** Either
+way, the first lesson counts as today's practice.
+
+1. **Parent: set up the family account.** On the phone, the parent gives
+   consent, confirms Grade 4 in Brandenburg and accepts or changes the
+   suggested practice days and session length.
+2. **Parent: choose a starting point.** The app offers two options:
+   - **Start with a short maths check.** Knowdom picks a few questions
+     from different parts of the Grade 4 curriculum. The parent doesn't
+     need to know what the class is studying. The app explains that these
+     questions are based on the grade, not on the child's schoolwork.
+   - **Use recent schoolwork.** The parent can photograph one or more
+     marked tests or worksheets. For each page, the parent checks what
+     Knowdom read and confirms the questions it can use. Knowdom chooses
+     similar questions with different numbers. For example, if the child
+     missed `96 ÷ 8` at school, the first lesson might include `84 ÷ 7`.
+3. **Parent: hand over the tablet.** The parent pairs the tablet using a
+   one-time code and sets a child PIN. The tablet shows **Start today**
+   and how long the lesson should take. The parent can leave at this point.
+4. **Child: try the first lesson.** The lesson starts with an approachable
+   question. The child can ask for a hint, try again or see a solution.
+   Knowdom records which questions the child solved alone. If interrupted,
+   the child can continue where they stopped.
+5. **Knowdom: explain what happens next.** The child sees what they
+   accomplished and that they're done for today. The parent sees what
+   Knowdom learned and what it will try next. For example: “Your child
+   solved two multiplication questions alone. Division took a hint.
+   Tomorrow we'll try division with different numbers.” Skills the child
+   hasn't tried remain unchecked. The first lesson doesn't produce a grade.
+
+**If a photo isn't ready:** The parent can choose **Start with a short
+maths check** at any time, including when a page is unreadable. The planner
+uses only schoolwork confirmed before the lesson starts. A page confirmed
+later informs the next lesson without interrupting the child. The family
+can also add schoolwork after setup.
+
 ## System architecture
 
 Knowdom has one web application with separate parent and child views.
@@ -88,7 +127,7 @@ no family information can be shared across families.
 | Record | What it contains |
 | --- | --- |
 | School observation | The confirmed question, method if visible, observed answer, teacher's mark, source and date if known |
-| Exercise version | The mathematical problem, what the child sees, hints, worked solution, grading rule and results of the checks |
+| Exercise version | A saved copy of one question, the help available to the child and the rules and checks behind the grade |
 | Attempt | The session, exercise version, first answer, hints viewed, retries, final result and time |
 | Skill summary | What the child did alone and with help, recent difficulties, last independent check, next review date and source record IDs |
 | Lesson plan | The goals in order, supporting observations or attempts, time available, alternatives if the child struggles and a later check |
@@ -102,6 +141,27 @@ at school. Averaging the scores would hide the difference.
 A possible explanation belongs to the lesson plan, not the child's record
 of achievement. The planner records how to test the explanation and when
 to discard it. It can't turn a guess into a fact.
+
+### Example: what an exercise version saves
+
+An **exercise version** is the exact copy of an exercise that the app
+used for a lesson. Once the app publishes a version, it never changes it.
+Here is an example of what version 1 of a division exercise contains:
+
+| Part | Example |
+| --- | --- |
+| Maths behind the question | `84 ÷ 7 = 12`. The child must find the result. |
+| What the child sees first | `84 ÷ 7 = □` |
+| Hint, if requested | “What number times 7 gives 84?” |
+| Worked solution, if requested | “7 × 10 = 70. That leaves 14. Two more groups of 7 make 14. So there are 10 + 2 = 12 groups.” |
+| Grading rule | Accept a whole number equal to `12`. If the entry isn't a number, ask the child to enter it again. |
+| Checks before publication | The solver found exactly one answer, `12`. The blank hides the result. The steps in the solution add up to `84`. |
+
+Suppose the child enters `12` on Monday. The **attempt** records that
+answer and points to version 1. If the hint is rewritten on Tuesday, the
+library publishes version 2. When the child resumes Monday's lesson or
+reports a problem, the app still uses version 1. This also lets a reviewer
+see which hint the child actually received.
 
 ## How the system prepares a lesson
 
