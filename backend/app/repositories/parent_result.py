@@ -6,6 +6,45 @@ from sqlalchemy import Connection, text
 
 from app.core.numeric_grading import Verdict
 from app.repositories.first_mission import MissionStatus
+from app.repositories.numeric_attempts import HelpKind
+
+
+@dataclass(frozen=True)
+class DailyResult:
+    mission_id: UUID
+    practice_date: date
+    independent: int
+    assisted: int
+    revealed: int
+
+
+def daily_result(connection: Connection, family: UUID, kid: UUID) -> DailyResult | None:
+    row = connection.execute(text("""
+        WITH outcomes AS (
+            SELECT m.id, m.practice_date,
+                   CASE WHEN b.verdict = 'incorrect' OR h.example THEN 'revealed'
+                        WHEN b.id IS NOT NULL OR h.helped THEN 'assisted'
+                        ELSE 'independent' END AS outcome
+            FROM (
+                SELECT m.id, m.practice_date FROM public.missions m
+                JOIN public.kids k ON k.id = m.kid_id
+                WHERE k.family_id = :family AND k.id = :kid
+                  AND m.source_receipt_id IS NULL AND m.status = 'completed'
+                ORDER BY m.practice_date DESC LIMIT 1
+            ) m
+            JOIN public.mission_exercises e ON e.mission_id = m.id
+            JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
+            LEFT JOIN public.mission_attempts b ON b.exercise_id = e.id AND b.phase = 2
+            CROSS JOIN LATERAL (
+                SELECT bool_or(kind = 'example') AS example, count(*) > 0 AS helped
+                FROM public.mission_help WHERE exercise_id = e.id
+            ) h
+        )
+        SELECT id, practice_date, count(*) FILTER (WHERE outcome = 'independent'),
+               count(*) FILTER (WHERE outcome = 'assisted'), count(*) FILTER (WHERE outcome = 'revealed')
+        FROM outcomes GROUP BY id, practice_date
+    """), {"family": family, "kid": kid}).one_or_none()
+    return None if row is None else DailyResult(*row)
 
 
 @dataclass(frozen=True)
@@ -21,6 +60,7 @@ class PracticeRow:
     verdict: Verdict | None
     solution: str | None
     active_ms: int | None
+    assistance: HelpKind | None = None
 
 
 def history(
@@ -31,7 +71,9 @@ def history(
                a.answer, b.answer, coalesce(b.verdict, a.verdict),
                CASE WHEN a.verdict = 'correct' OR b.id IS NOT NULL THEN e.answer_key END,
                CASE WHEN a.submitted_at > :cutoff AND (b.id IS NULL OR b.submitted_at > :cutoff)
-                    THEN a.active_ms + CASE WHEN b.id IS NULL THEN 0 ELSE b.active_ms END END
+                    THEN a.active_ms + CASE WHEN b.id IS NULL THEN 0 ELSE b.active_ms END END,
+               (SELECT h.kind FROM public.mission_help h WHERE h.exercise_id = e.id
+                ORDER BY (h.kind = 'example') DESC LIMIT 1)
         FROM (
             SELECT m.id, m.kid_id, m.practice_date, m.sequence, m.status
             FROM public.missions m JOIN public.kids k ON k.id = m.kid_id

@@ -5,6 +5,55 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** Observation */
+        Observation: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "solved" | "finished" | "first" | "help" | "offOne" | "offTen" | "remainder" | "improved" | "declined" | "endingUp" | "endingDown" | "days" | "morning" | "afternoon" | "evening" | "seconds";
+            /** Operation */
+            operation?: ("addition" | "subtraction" | "multiplication" | "division") | null;
+            /** Topic Id */
+            topic_id?: ("A2" | "A3" | "A4" | "A5" | "A6") | null;
+            /** Count */
+            count: number;
+            /** Total */
+            total: number;
+            /** Sessions */
+            sessions: number;
+            /** Previous */
+            previous?: number | null;
+            /** Previous Total */
+            previous_total?: number | null;
+            /** Previous Sessions */
+            previous_sessions?: number | null;
+            band?: components["schemas"]["TaskBand"] | null;
+        };
+        /** OnboardingRequest */
+        OnboardingRequest: {
+            /** Kingdom Name */
+            kingdom_name: string;
+            /** Consent */
+            consent: boolean;
+            /** Consent Version */
+            consent_version: number;
+        };
+        /** PairingCode */
+        PairingCode: {
+            /** Code */
+            code: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** PairingRequest */
+        PairingRequest: {
+            /** Code */
+            code: string;
+        };
         /** ParentResult */
         ParentResult: {
             /**
@@ -74,7 +123,7 @@ export interface Schemas3 {
             status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
             mission: components["schemas"]["MissionSummary"] | null;
             /** Available Mission Types */
-            available_mission_types: ("fresh" | "reinforcement")[];
+            available_mission_types: (("fresh" | "reinforcement") | "daily")[];
         };
         /** PracticeAdvice */
         PracticeAdvice: {
@@ -118,6 +167,8 @@ export interface Schemas3 {
         };
         /** PracticeExercise */
         PracticeExercise: {
+            /** Assistance */
+            assistance?: ("hint" | "example") | null;
             /** Active Ms */
             active_ms: number | null;
             /** Parameters */
@@ -256,6 +307,14 @@ export interface Schemas3 {
              */
             reason: "answer" | "wording" | "rule";
         };
+        /** RequestHelp */
+        RequestHelp: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hint" | "example";
+        };
         /** SavedProgress */
         SavedProgress: {
             /**
@@ -292,11 +351,8 @@ export interface Schemas3 {
         };
         /** StartMission */
         StartMission: {
-            /**
-             * Mission Type
-             * @enum {string}
-             */
-            mission_type: "fresh" | "reinforcement";
+            /** Mission Type */
+            mission_type: ("fresh" | "reinforcement") | "daily";
         };
         /** SubmitAnswer */
         SubmitAnswer: {
@@ -409,76 +465,5 @@ export interface Schemas3 {
             items: (components["schemas"]["ExtractedItem"] | components["schemas"]["ExtractedComparison"] | components["schemas"]["ExtractedNeighbour"] | components["schemas"]["ExcludedRow"])[];
             /** Issues */
             issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
-        };
-        /** WorksheetReceipt */
-        WorksheetReceipt: {
-            /**
-             * Receipt Id
-             * Format: uuid
-             */
-            receipt_id: string;
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /**
-             * Confirmed At
-             * Format: date-time
-             */
-            confirmed_at: string;
-            /**
-             * Next Practice Date
-             * Format: date
-             */
-            next_practice_date: string;
-            /** Confirmed Items */
-            confirmed_items: (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"])[];
-        };
-        /** WorksheetResponse */
-        WorksheetResponse: {
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /** Status */
-            status: string;
-            /** Photo Status */
-            photo_status: string;
-            /** Elapsed Seconds */
-            elapsed_seconds: number;
-            /** Estimated Seconds */
-            estimated_seconds: number;
-            /** Draft Revision */
-            draft_revision: number | null;
-            draft: components["schemas"]["VisionExtraction"] | null;
-            /** Coverage Allows Confirmation */
-            coverage_allows_confirmation: boolean;
-            /** Usable */
-            usable: number[];
-            /** Conflicts */
-            conflicts: number[];
-            /**
-             * Arithmetic Checks
-             * @default []
-             */
-            arithmetic_checks: components["schemas"]["ArithmeticCheck"][];
-            receipt: components["schemas"]["WorksheetReceipt"] | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
         };
 }

@@ -117,7 +117,7 @@ class ExportedExercise(BaseModel):
 class ExportedMission(BaseModel):
     id: UUID
     kid_id: UUID
-    source_receipt_id: UUID
+    source_receipt_id: UUID | None
     source_receipt_ids: tuple[UUID, ...]
     practice_date: date
     status: str

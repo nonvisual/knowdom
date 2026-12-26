@@ -60,6 +60,21 @@ export interface Schemas1 {
              */
             code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "mission_type_unavailable" | "invalid_answer" | "mission_closed" | "exercise_not_current";
         };
+        /** CheckedHelp */
+        CheckedHelp: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hint" | "example";
+            /** Facts */
+            facts: [
+                number,
+                number,
+                number
+            ][];
+            progress: components["schemas"]["MissionProgress"];
+        };
         /** CommittedReward */
         CommittedReward: {
             /** Amount */
@@ -266,6 +281,25 @@ export interface Schemas1 {
              */
             verdict: "correct" | "incorrect";
         };
+        /** DailyResult */
+        DailyResult: {
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Independent */
+            independent: number;
+            /** Assisted */
+            assisted: number;
+            /** Revealed */
+            revealed: number;
+        };
         /** DiscardedWorksheet */
         DiscardedWorksheet: {
             /**
@@ -421,47 +455,5 @@ export interface Schemas1 {
             verifier_version: string;
             /** Attempts */
             attempts: components["schemas"]["ExportedAttempt"][];
-        };
-        /** ExportedFrozenExercise */
-        ExportedFrozenExercise: {
-            /** Answer Key */
-            answer_key: string;
-            /** Rule Version */
-            rule_version: string;
-            acceptance: components["schemas"]["NumericConstraints"];
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Mission Id
-             * Format: uuid
-             */
-            mission_id: string;
-            /** Ordinal */
-            ordinal: number;
-            parameters: components["schemas"]["ArithmeticDraft"];
-            /**
-             * Key Id
-             * Format: uuid
-             */
-            key_id: string;
-            /** Template Version */
-            template_version: string;
-            /** Verifier Version */
-            verifier_version: string;
-        };
-        /** ExportedKid */
-        ExportedKid: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Kingdom Name */
-            kingdom_name: string;
-            /** Consent */
-            consent: components["schemas"]["ExportedConsent"][];
         };
 }

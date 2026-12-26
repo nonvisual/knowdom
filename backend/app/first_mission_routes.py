@@ -7,13 +7,13 @@ from fastapi import APIRouter, Depends, Header, Response
 from pydantic import BaseModel
 
 from app.auth_errors import AuthError, AuthErrorResponse
-from app.core.practice import MissionType
 from app.repositories.first_mission import MissionSnapshot
 from app.services.first_mission import (
     FirstMission,
     FirstMissionUnavailable,
     MissionTypeUnavailable,
     PracticeStatus,
+    Selection,
     TabletSessionEnded,
     WaitingForConfirmation,
 )
@@ -27,7 +27,7 @@ class MissionBlock(BaseModel):
 
 class MissionSummary(BaseModel):
     mission_id: UUID
-    source_receipt_id: UUID
+    source_receipt_id: UUID | None
     practice_date: date
     sequence: int
     status: str
@@ -49,11 +49,11 @@ class MissionSummary(BaseModel):
 class Practice(BaseModel):
     status: PracticeStatus
     mission: MissionSummary | None
-    available_mission_types: tuple[MissionType, ...]
+    available_mission_types: tuple[Selection, ...]
 
 
 class StartMission(BaseModel):
-    mission_type: MissionType
+    mission_type: Selection
 
 
 class TreasuryBalance(BaseModel):
@@ -79,6 +79,8 @@ def first_mission_router(
     ) -> Practice:
         try:
             status, mission, available = service.practice(kid)
+        except TabletSessionEnded as error:
+            raise AuthError("unauthorized") from error
         except FirstMissionUnavailable as error:
             raise AuthError("not_found") from error
         response.headers["Cache-Control"] = "no-store"
