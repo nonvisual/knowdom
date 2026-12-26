@@ -49,8 +49,35 @@ returned no usable output for any of three divisors.
 Of seven single requests, three were unavailable. Four returned in 18.84–25.51 s.
 All four hidden values matched independent SymPy solutions. **Only one met
 the requested form**: `6 × □ = 54`. The others returned `54 ÷ □ = 6`,
-`72 ÷ □ = 9` and `8 × 9 = □` with the wrong blank position. Prefer
-selecting a relation and constructing the requested form deterministically.
+`72 ÷ □ = 9` and `8 × 9 = □` with the wrong blank position. The shorthand
+mixed multiplication and division without explaining the mapping. It did
+not specify which factor to divide by. This is a poor capability test.
+
+### Retry with explicit instructions and a worked example
+
+Same local model, schema and adapter. After a smoke run, start a fresh
+teacher run per request. Exact system message:
+
+```text
+Write one maths exercise for a child. Return the complete true equation a op b = c as JSON. Use div for division or mul for multiplication. The field blank names the number the child must find: a is the first number, b is the second and c is the result. Include the hidden number in the JSON. Example: for 4 × 5 = 20, divide the product by 5 and hide the result: 20 ÷ 5 = □. Return {"op":"div","a":20,"b":5,"c":4,"blank":"c"}.
+```
+
+Send these separately, then repeat for 7 and 8 with the corresponding products:
+
+```text
+Use the fact 6 × 9 = 54. Divide the product by 9. Hide the result (c).
+Use the fact 6 × 9 = 54. Multiply 6 by 9. Hide the second factor (b).
+Use the fact 6 × 9 = 54. Divide the product by 9. Hide the dividend (a).
+```
+
+**9/9 returned, 9/9 matched all five fields, 9/9 passed independent SymPy
+solving** with the hidden value removed. Elapsed time including the check:
+1.02–1.15 s each. The seven cases attempted earlier all passed this time.
+We changed wording, added an example, specified operand order and supplied
+the product together. This demonstrates transformation of supplied facts,
+not independent generation or the effect of any single change. Keep model
+composition under consideration; compare against deterministic construction
+on unseen tasks without supplying the product before choosing between them.
 
 ## Can independent checks catch mistakes?
 

@@ -116,6 +116,9 @@ ordered steps, allowed answers and presentation choices. For example,
 division. A written method adds checkable intermediate relations. Compose
 existing parts freely; new mathematical semantics need a solver, grading
 rules and display tests before publication. No generated code or HTML.
+Allow both model proposals and deterministic construction in trials. The
+[explicit-prompt trial](tutor-feasibility.md#retry-with-explicit-instructions-and-a-worked-example)
+supports transforming known facts; independent generation remains unproven.
 
 1. Validate the schema, curriculum bounds, requested skill, method and
    difficulty. Reject undefined operations and missing information.
