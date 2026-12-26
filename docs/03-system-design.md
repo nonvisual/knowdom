@@ -433,6 +433,13 @@ notation, including the decimal comma, in both languages (ADR-006).
 
 ### Hosting, retention and recovery (F-001/F-026)
 
+**Private MVP checks.** Run the app and model locally with synthetic pages
+or the maintainer's own identifier-free worksheets. No hosting or EU route
+review is needed for this path. Use synthetic examples in shared evidence.
+
+**Hosted deployment.** Verify EU processing before launch. This also applies
+when a locally run app sends real schoolwork to a hosted model.
+
 The web app, API, worker and PostgreSQL run on an OVHcloud server in
 Germany. A host failure interrupts service. Separate private storage at
 Scaleway in Paris holds temporary files apart from encrypted backups.
@@ -440,6 +447,5 @@ Scaleway in Paris holds temporary files apart from encrypted backups.
 Keep photos and drafts out of database backups, logs and queued jobs.
 Delete them on confirmation or within an hour of upload, whichever comes
 first. Block reads and late writes at expiry or family deletion. Reconcile
-deletions before reopening restored data. Verify the actual EU processing
-route before sending family data. Keep identifiers, prompts and page
+deletions before reopening restored data. Keep identifiers, prompts and page
 contents out of logs and analytics. Use no third-party trackers.

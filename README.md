@@ -12,6 +12,10 @@ product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
 
 ## Local development
 
+For [private MVP checks](docs/verification/pilot.md#private-mvp-checks),
+try synthetic data or your own identifier-free worksheet with a local model.
+You can do this before setting up hosting or reviewing an EU provider.
+
 Install `uv`, Node.js 22.13+ (LTS) with npm, and Docker with Compose v2.
 The [temporary Pillow pin](docs/decisions/DEC-I186-pillow-pin.md) builds from
 source. Install Git and the native build dependencies **before** `uv sync`:

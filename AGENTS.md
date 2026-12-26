@@ -104,7 +104,8 @@ cannot establish eligibility.
    templates.
 5. **No kid PII.** EXIF stripped on ingest; photos deleted after extraction + parent
    confirmation (retention job is tested); no kid-identifying data in logs or analytics;
-   EU inference only; no third-party trackers.
+   EU processing for hosted use; no third-party trackers. For private MVP
+   checks, follow [the local testing boundary](docs/verification/pilot.md#private-mvp-checks).
 6. **Kid-facing UI renders only structured, validated payloads.** No raw LLM string ever
    reaches a child. All UI text goes through i18n keys (German default; the UI is
    locale-ready with `en` as the second locale). The single sanctioned exception class

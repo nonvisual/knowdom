@@ -64,8 +64,9 @@ Finishing sessions or uploading more pages alone cannot establish that.
 - **Be honest with parents.** Distinguish independent success from success with
   help. Say what is still unknown rather than predicting a grade.
 - **Protect children.** Require parental consent. Strip metadata, delete photos
-  and drafts after confirmation or within an hour of upload, and use only
-  approved EU processing. No trackers, raw model output or chat for children.
+  and drafts after confirmation or within an hour of upload. Hosted use
+  requires approved EU processing. [Private MVP checks](verification/pilot.md#private-mvp-checks)
+  can run locally before rollout. No trackers, raw model output or chat for children.
 
 ## Where to look
 

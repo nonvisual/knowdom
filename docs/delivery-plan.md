@@ -5,9 +5,11 @@ adult running it?** Test this before expanding the exercise library. The
 [system design](03-system-design.md) describes the destination. All five
 [family stories](06-mvp-scope.md) remain in scope.
 
-Use synthetic accounts and schoolwork until the [pilot safeguards](verification/pilot.md)
-are satisfied. A working lesson alone doesn't qualify for family use.
-Start offline AI comparisons alongside development.
+Start immediately with synthetic examples or your own identifier-free
+worksheets on your machine. [Private MVP checks](verification/pilot.md#private-mvp-checks)
+don't depend on hosted rollout. Use synthetic data for shared evidence
+and AI comparisons. Complete the pilot checklist before hosting for families
+or inviting other families.
 
 ## 1. Let a child practise independently
 
