@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
+from json import dumps
 from os import environ
 from threading import Lock
 from time import monotonic
@@ -28,7 +29,7 @@ from app.services.adaptive_practice import (
     adaptive_block,
     practice_contract,
 )
-from app.services.daily_practice import daily_exercises
+from app.services.daily_practice import daily_exercises, daily_help
 from app.services.exercise_contracts import VerifiedExercise
 from app.services.llm.teacher import LocalTeacher, TeacherRun, TeacherUnavailable
 from app.services.llm.trace import document_links
@@ -37,6 +38,7 @@ from app.services.practice_plan import PracticeExercise, arithmetic_plan, plan_b
 from app.services.prepared_practice import encode, reverify
 from app.services.synthetic_teacher_scope import trial_family
 from app.services.teacher_evidence import build_evidence
+from app.services.verification.arithmetic import VerifiedArithmetic
 
 PracticeStatus = Literal["waiting_for_confirmation", "ready", "started", "completed", "expired"]
 Selection = MissionType | Literal["daily"]
@@ -374,6 +376,7 @@ class FirstMission:
             uuid4(), receipt, uuid4(), exercise.draft.model_dump_json(), str(exercise.answer),
             exercise.acceptance.model_dump_json(), exercise.rule_version,
             exercise.template_version, exercise.verifier_version,
+            dumps(daily_help(exercise.draft)) if receipt is None and isinstance(exercise, VerifiedArithmetic) else None,
         ) for receipt, exercise in items)
         mission = MissionSnapshot(
             uuid4(), snapshots[0].receipt_id, day, sequence, "started",

@@ -46,6 +46,7 @@ class ExerciseSnapshot:
     rule_version: str
     template_version: str
     verifier_version: str
+    help_facts: str | None = None
 
 
 @dataclass(frozen=True)
@@ -213,12 +214,13 @@ def save(
     connection.execute(text("""
         INSERT INTO public.mission_exercises (
             id, mission_id, ordinal, parameters, key_id, answer_key, acceptance, source_receipt_id,
-            rule_version, template_version, verifier_version
+            rule_version, template_version, verifier_version, help_facts
         ) VALUES (:id, :mission, :ordinal, CAST(:parameters AS jsonb), :key, :answer,
-                  CAST(:acceptance AS jsonb), :receipt, :rule, :template, :verifier)
+                  CAST(:acceptance AS jsonb), :receipt, :rule, :template, :verifier, CAST(:facts AS jsonb))
     """), [
         {"id": e.id, "mission": mission.id, "ordinal": ordinal, "parameters": e.parameters,
          "key": e.key_id, "answer": e.answer, "acceptance": e.acceptance, "receipt": e.receipt_id,
-         "rule": e.rule_version, "template": e.template_version, "verifier": e.verifier_version}
+         "rule": e.rule_version, "template": e.template_version, "verifier": e.verifier_version,
+         "facts": e.help_facts}
         for ordinal, e in enumerate(exercises, start=1)
     ])

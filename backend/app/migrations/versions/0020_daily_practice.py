@@ -2,6 +2,7 @@
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "0020_daily_practice"
 down_revision = "0019_discarded_photo_retry"
@@ -9,6 +10,7 @@ down_revision = "0019_discarded_photo_retry"
 
 def upgrade() -> None:
     op.alter_column("missions", "source_receipt_id", nullable=True, schema="public")
+    op.add_column("mission_exercises", sa.Column("help_facts", JSONB()), schema="public")
     op.create_index("one_curriculum_lesson", "missions", ["kid_id", "practice_date"],
                     unique=True, schema="public", postgresql_where=sa.column("source_receipt_id").is_(None))
     op.create_table(
@@ -29,5 +31,6 @@ def downgrade() -> None:
     if op.get_bind().scalar(sa.select(missions.select().where(missions.c.source_receipt_id.is_(None)).exists())):
         raise RuntimeError("Cannot downgrade after daily practice without losing lesson history.")
     op.drop_table("mission_help", schema="public")
+    op.drop_column("mission_exercises", "help_facts", schema="public")
     op.drop_index("one_curriculum_lesson", table_name="missions", schema="public")
     op.alter_column("missions", "source_receipt_id", nullable=False, schema="public")

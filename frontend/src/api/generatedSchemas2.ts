@@ -35,6 +35,19 @@ export interface Schemas2 {
             /** Verifier Version */
             verifier_version: string;
         };
+        /** ExportedHelp */
+        ExportedHelp: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hint" | "example";
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+        };
         /** ExportedKid */
         ExportedKid: {
             /**
@@ -456,21 +469,5 @@ export interface Schemas2 {
             acceptance_mode: "exact_form" | "value_equivalent" | "canonical_form_required";
             /** Units */
             units: string[];
-        };
-        /** NumericPrompt */
-        NumericPrompt: {
-            /**
-             * Exercise Id
-             * Format: uuid
-             */
-            exercise_id: string;
-            /** Phase */
-            phase: number;
-            /** Remaining */
-            remaining: number;
-            /** Assistance */
-            assistance?: ("hint" | "example") | null;
-            /** Parameters */
-            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonPrompt"] | components["schemas"]["NeighbourDraft"];
         };
 }

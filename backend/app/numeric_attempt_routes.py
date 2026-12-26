@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -177,7 +177,7 @@ def numeric_attempt_router(
         return NumericAttemptResponse(
             attempt_id=attempt.id, mission_id=mission_id, exercise_id=attempt.exercise_id,
             ordinal=attempt.phase, answer=attempt.answer, verdict=attempt.verdict,
-            rule_version=result.rule_version, submitted_at=attempt.submitted_at,
+            rule_version=result.rule_version, submitted_at=attempt.submitted_at.astimezone(UTC),
             reveal_answer=result.reveal, progress=MissionProgress.from_progress(result.progress),
         )
 
