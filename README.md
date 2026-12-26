@@ -612,7 +612,7 @@ still requires a confirmed photo before first practice.
 - **Verification:** ruff + mypy strict + import-linter + custom AST checks, Hypothesis and
   fast-check (PBT), Playwright (CDP) runtime verification, TLA+ / TLC in CI, custom
   `knowdom` CLI driver
-- **Hosted pilot target:** OVHcloud VPS-1 (Germany) with separate private Scaleway Paris buckets for temporary worksheets and encrypted database backups. [Design and pre-launch checks](docs/03-system-design.md#hosted-pilot-f-001f-026)
+- **Hosted pilot target:** OVHcloud VPS-1 (Germany) with separate private Scaleway Paris buckets for temporary worksheets and encrypted database backups. [Design and pre-launch checks](docs/03-system-design.md#hosting-retention-and-recovery-f-001f-026)
 
 ## License
 

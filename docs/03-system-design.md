@@ -1,219 +1,376 @@
-# How Knowdom chooses tomorrow's maths
+# Knowdom: target system design
 
-**Design proposal for [MVP-1 through MVP-5](06-mvp-scope.md).** The
-[product decision](decisions/DEC-I178-school-aligned-tutor.md) is in force.
-The [running app](17-worksheet-practice.md) still starts from a worksheet.
-The examples below describe the target; [local trials](tutor-feasibility.md)
-test parts of it. Approval of the architecture is pending.
+**Status: proposed architecture.** Knowdom is a maths tutor for one child
+per family in Grade 4 in Brandenburg. A parent sets a practice routine on
+their phone. The child uses a tablet to practise independently. The tutor
+chooses what to teach, prepares the child for school tests and tells the
+parent when help would make a difference.
 
-## One ordinary week
+The design rests on three requirements:
 
-On Monday the parent sets a routine. There is no worksheet. The tablet offers
-one short session drawn from reviewed Brandenburg Grade 4 material. The parent
-sees “based on grade expectations”; we don't know what the class is studying.
-Tuesday's choices use Monday's attempts. Two weeks without uploads work the
-same way. A parent can change focus without taking over lesson planning.
+- **Practice must work without schoolwork.** The curriculum supplies the
+  starting point. The child's answers guide later lessons. A worksheet or
+  marked test gives the tutor additional information about school.
+- **The child must not have to wait for AI.** The system prepares lessons
+  in advance. It can also build a lesson from a library of checked exercises.
+- **The app must be able to justify each grade.** It solves every question
+  independently of the AI that proposed it. It saves the exact question
+  and grading rule so it can reproduce the result later.
 
-Suppose a marked page later shows a mistake on `96 ÷ 8`. Try `84 ÷ 7` and
-`7 × □ = 84`. Getting the second right after seeing the first solution is
-useful practice but weak evidence. Try a different fact family later, alone.
-If multiplication is strong but division still fails, teach the connection.
-If both fail, check multiplication facts. A correct quotient says nothing
-about the written method unless the child also demonstrated the steps.
+The codes in parentheses identify features (`F`) and architecture decisions
+(`ADR`) for readers who want to trace them to code and tests.
 
-## The smallest system that supports this
+## System architecture
 
-Keep the FastAPI application, PostgreSQL, existing job queue and React client
-(ADR-001/003). Separate responsibilities inside the application:
+Knowdom has one web application with separate parent and child views.
+Two Python processes serve it. The API handles requests that need an
+immediate answer. A background worker handles slower tasks such as reading
+photos, planning lessons and checking new exercises.
 
-1. **Record evidence.** Confirmed school observations and graded attempts
-   update a per-skill view. Parent focus and test dates express intent.
-2. **Choose learning goals.** The teacher proposes what to teach, why and
-   what result would change its mind. The deterministic scheduler validates
-   and fills a time-bounded plan.
-3. **Prepare choices in advance.** A worker generates and checks candidates.
-   The session selects only published items. Neither Start nor Help waits
-   for a model.
-4. **Teach and observe.** The runner records independent work, assistance
-   and outcomes. Parent advice and the next plan read the same evidence.
+```mermaid
+flowchart TB
+    P[Parent on phone] -->|Setup, schoolwork, tests| Web
+    C[Child on tablet] -->|Practice and help| Web
+    subgraph Knowdom
+        Web[React web app] <-->|HTTPS and JSON| API[FastAPI server]
+        API <-->|Family records, lessons and attempts| DB[(PostgreSQL)]
+        API -->|Queue work| Q[(Job queue in PostgreSQL)]
+        Q -->|Job ID and record references| W[Background worker]
+        W <-->|Read evidence and save checked results| DB
+        API <-->|Upload and parent preview| Temp[(Temporary file storage)]
+        W <-->|Read photos and save drafts| Temp
+        W <-->|Structured requests and replies| AI[AI gateway]
+    end
+    AI <-->|Approved EU processing route| Model[AI provider]
+```
 
-Use the existing family boundary throughout. Keep reusable verified content
-free of family data; keep personal selections, evidence and plans private.
-Key preparation by evidence revision, focus, calendar day, curriculum and
-content versions. Discard stale results before activation; duplicate jobs
-must not create another session, attempt or grant. Freeze started work.
+The API and worker share a codebase and database. This lets the server save
+an answer and queue the work it triggers in one database transaction. A
+slow model call occupies the worker, not a child's request. The trade-off
+is that a backlog can delay personalised lessons and worksheet previews.
 
-## Learner model · MVP-1, MVP-3
+### Responsibilities and interfaces
 
-| Record | What it means | What it cannot establish |
+The API and worker call the same software modules. Each module controls
+changes to the records it owns. For example, the lesson planner can ask for
+a child's skill summary, but only the learner model can update it.
+
+| Module | What it receives | What it owns and returns |
 | --- | --- | --- |
-| School observation | Confirmed task structure, method if visible, observed response and mark, source and date if known | Whether the child worked alone; an unreadable response is unknown |
-| Practice attempt | Frozen item, skill, method, representation, difficulty, first answer, subsequent help, retries and verdict | A retry is not a second independent success |
-| Skill view | Recent independent successes and difficulties, assisted work, last unfamiliar check, evidence references and next review | No evidence means unchecked, not weak |
-| Teaching hypothesis | Tentative explanation, supporting evidence, counterexample to try and expiry | Never a diagnosis, grade or new observed fact |
+| Family settings | Consent, grade, routine, chosen topics and test dates | The child's settings and the parent's latest instructions |
+| Curriculum | Grade, region and skill | Skills, the order in which they build on each other, and the methods allowed for each skill |
+| Worksheet reader | A temporary photo and the parent's confirmation | A draft for review, then confirmed school observations |
+| Learner model | School observations and graded attempts | A summary for each skill, with links to the work behind it |
+| Lesson planner | Skill summaries, curriculum, parent instructions and available time | An ordered lesson plan and the reason for each choice |
+| Exercise library | A request for a skill, method, difficulty and question format | Checked questions, hints, worked solutions and grading rules |
+| Practice session | A lesson plan, checked questions and the child's actions | The child's place in the lesson, attempts, grades and completion |
+| Parent reporting | Skill summaries, lesson history and the next plan | A weekly update, test preparation status and suggested actions |
 
-Use the [curriculum](07-curriculum-taxonomy.md) for skill identity and
-prerequisites. Keep skill separate from screen layout. Rebuild the view from
-retained evidence after correction or dispute; exclude contested evidence
-while unresolved. Preserve disagreement: strong app results and a weak school
-result prompt a school-like check rather than averaging the two away.
+### How the system uses AI (F-027)
 
-### ADR-004 — Scheduling: FSRS on topic mastery
+Only the AI gateway in `backend/app/services/llm/` can contact a model (ADR-002).
+The worksheet reader can send an approved image. The AI teacher receives
+only the information needed to plan a lesson. The exercise generator gets
+a teaching goal. A separate reviewer sees the question without the author's
+answer or reasoning.
 
-Use due dates as one input to selection. Require delayed independent success
-in a different example before describing learning as secure. Track what was
-actually sampled; a changed colour or reordered operands is not transfer.
+The gateway uses Pydantic to check the shape, size and allowed values of
+each reply. A well-formed reply can still be wrong. The receiving module
+checks its meaning before saving anything. Models have no database access.
+They cannot assign grades, award coins or send messages directly to a child.
 
-### Practice reflection (F-031)
+## What the system remembers
 
-Give the AI teacher a bounded summary, eligible skills and available time.
-Ask for ranked goals with evidence IDs, a strategy, an alternative if stuck
-and a later check. Reject unknown references, unsupported methods and excess
-work. The core owns state. On timeout or invalid advice, prioritize explicit
-focus, recent difficulties, due reviews and unsampled grade material within
-the same bounds. New learners start with approachable probes, not a long exam.
+PostgreSQL stores the following records. A family identifier limits access
+to that family's records. Only the curriculum and exercises that contain
+no family information can be shared across families.
 
-### Mission assembly (F-012, F-022, F-023, F-031)
+| Record | What it contains |
+| --- | --- |
+| School observation | The confirmed question, method if visible, observed answer, teacher's mark, source and date if known |
+| Exercise version | The mathematical problem, what the child sees, hints, worked solution, grading rule and results of the checks |
+| Attempt | The session, exercise version, first answer, hints viewed, retries, final result and time |
+| Skill summary | What the child did alone and with help, recent difficulties, last independent check, next review date and source record IDs |
+| Lesson plan | The goals in order, supporting observations or attempts, time available, alternatives if the child struggles and a later check |
+| Session | The chosen exercise versions, progress, saved answers and completion status |
 
-Select an accessible opening, focused work and an independent check where
-time permits. Reserve alternatives for help. Repeated difficulty switches
-representation or steps back to a prerequisite; independent success moves
-on. Replace remaining slots rather than extending the session. Avoid exact
-and structural repeats unless deliberately revisiting a skill.
+The learner model can rebuild a skill summary from school observations
+and attempts. It keeps the two sources separate. For example, a child
+might divide confidently in the app but struggle with written division
+at school. Averaging the scores would hide the difference.
 
-**Test mode (MVP-4)** overlays this plan. A date and editable topic list
-or confirmed revision sheet create a coverage list. Work backwards from
-available sessions, reserving room for unfamiliar mixed work without hints.
-A missed day or a test tomorrow means fewer priorities, not doubled time.
-Show demonstrated, still difficult and unchecked topics separately. End
-the overlay at the test, retain learning evidence and accept corrected work.
+A possible explanation belongs to the lesson plan, not the child's record
+of achievement. The planner records how to test the explanation and when
+to discard it. It can't turn a guess into a fact.
 
-## Schoolwork as optional evidence · MVP-3
+## How the system prepares a lesson
 
-### Ingestion (F-001, F-002, F-026)
+### How the AI teacher recommends a goal (F-031)
 
-Read the page as regions: instructions, related tasks, working, answers and
-teacher marks. Keep their associations. Distinguish what was printed, what
-was written and what was inferred. Treat page text as data, never instructions
-to the model. Check row coverage and answer bindings independently. A reader
-claiming “complete” does not mean every task can become practice.
+Setup, a completed session, a confirmed worksheet or a change to an upcoming
+test starts a planning job. The planner first asks the curriculum which
+skills the child can practise. It then sends the AI teacher a short summary
+of relevant work, the parent's priorities and the time available.
 
-Show a compact preview with clear rows grouped for one confirmation. Highlight
-uncertainties and exclusions; let the parent omit rows or retake the page.
-Keep a clear task with an unknown answer as context only. A conflicting mark
-is not an automatic mistake. Persist only confirmed structured observations;
-discard raw drafts and photos. If nothing is usable, explain why and keep
-today's session available. Accept varied pages; promise similar practice
-only where the method can be represented and checked.
+Here is an example of the information the planner sends and what the
+teacher might recommend. The identifiers let the planner check the reasoning.
 
-## Exercise engine and verification · MVP-2, MVP-3
+| Planner sends | AI teacher recommends |
+| --- | --- |
+| Ten minutes. No upcoming test. | Start with division. Leave time for a question without hints. |
+| School observation S17: the child got `96 ÷ 8` wrong. | Try `84 ÷ 7` to see whether the difficulty occurs again. Cite S17. |
+| Attempt A42: the child solved `7 × 12` alone. | If division is difficult, ask `7 × □ = 84`. Use A42 to explain why multiplication might help. |
+| The child can practise multiplication and division. | If both questions are hard, review multiplication first. Later, try division with unfamiliar numbers. |
 
-### Exercise generation (F-020, F-021) — the trust pipeline
+The planner checks that S17 and A42 belong to this child and support the
+proposed skills. It checks that the lesson fits the time available and
+that the app can teach the requested methods. The planner rejects invalid
+recommendations. It never sends the teacher's text to the tablet.
 
-Propose a small typed language: quantities and units, relations, unknowns,
-ordered steps, allowed answers and presentation choices. For example,
-`product(7,12,84)` can hide the product or a factor or ask for the inverse
-division. A written method adds checkable intermediate relations. Compose
-existing parts freely; new mathematical semantics need a solver, grading
-rules and display tests before publication. No generated code or HTML.
-Allow both model proposals and deterministic construction in trials. The
-[explicit-prompt trial](tutor-feasibility.md#retry-with-explicit-instructions-and-a-worked-example)
-supports transforming known facts; independent generation remains unproven.
+### How the planner selects exercises (F-012, F-022, F-023, F-031)
 
-1. Validate the schema, curriculum bounds, requested skill, method and
-   difficulty. Reject undefined operations and missing information.
-2. Hide any proposed key. Solve the visible constraints with SymPy and exact
-   arithmetic. Require a unique solution for single-answer items or a proved
-   acceptance rule for alternatives. Check each hint and solution transition.
-3. Derive the child view and help from checked relations and localized text.
-   Check notation, units, blank positions, readability and that the displayed
-   question still means the same thing. Test the actual rendering separately.
-4. For novel model compositions, have a separate reviewer interpret the
-   visible task without the key or author rationale. Reject disagreement,
-   ambiguity or unavailable required review. Agreement cannot override a
-   failed proof. Unverifiable prose stays out of child content.
-5. Freeze the verified task, help, answer rule, versions and check results.
-   Retry within budget, then use verified alternatives. Maintain a checked
-   grade-level reserve independent of uploads and model availability. If a
-   requested method has no safe item, mark coverage missing and use another
-   goal. Never count the substitute as that method.
+The planner starts with an approachable question, then chooses exercises
+for the main goal. It reserves time for an independent attempt and prepares
+alternatives in case the child needs help.
 
-### Grading & verdict (F-013, F-014)
+If the teacher is unavailable or the plan fails a check, the planner uses
+fixed rules. It starts with the parent's chosen focus, then considers
+recent difficulties, skills due for review and grade-level topics the child
+hasn't tried. A new child can therefore start without an upload or a previous
+lesson. The parent sees when the plan comes from grade expectations.
 
-The server grades against the frozen rule, with exact fractions and SymPy.
-Keep answer keys server-side until reveal. Distinguish invalid input from a
-wrong answer. A repeated submission returns the original result.
+The worker saves the plan with the date, the versions of the child's
+settings and skill summaries, and the curriculum and exercise versions.
+Before starting a session, the server checks that these still match.
+If they don't, it uses the fixed rules and queues a new plan. A late job
+cannot replace a session the child has started.
 
-### Dispute pipeline (F-014 report button, F-028, F-006 later)
+### When to revisit a skill (F-022)
 
-Let the child flag and continue. Independently recheck the frozen task and
-submission. Escalate unresolved cases to maintainers, never parents. Add a
-regression or stability case before closure. Reports do not earn rewards.
+The review scheduler estimates when the child is likely to forget a skill.
+The planner uses that date to decide when to ask again. A retry after a
+hint counts as practice, not independent success. Before reporting that a
+skill has lasted, the learner model looks for an unfamiliar question solved
+without help after a delay.
 
-## Child and parent experience
+The planner tracks the underlying numbers and method as well as the
+displayed question. For example, `7 × 12` and `12 × 7` test the same fact.
+Changing their order doesn't establish that the child can apply the idea
+to a new problem.
 
-### Frontend architecture
+### How an upcoming test changes the plan
 
-**MVP-2:** One “Start today” or “Continue” action, estimated duration, one
-clear task at a time. Offer a specific hint, retry, worked example and a
-way forward. During an independent test check, let the child pass and see
-help afterwards. Save progress across interruption and midnight. Finish
-with a concrete accomplishment and a clear stopping point. Keep additional
-practice optional. Update the [statecharts](04-statecharts.md) before changing
-the XState runner.
+The parent supplies a test date and topics or confirms a revision sheet.
+The planner works backwards from the test date. It fits the topics into
+the remaining sessions and sets aside time for a mix of unfamiliar questions
+without hints. The child can pass and get help after that check.
 
-### Parent signals and weekly digest (F-007, F-032)
+The parent can edit the topics. If the test is tomorrow or the child misses
+a session, the planner reduces what it covers rather than extending lessons.
+The report distinguishes topics the child handled alone, topics that were
+difficult and topics the app hasn't checked. It doesn't predict a grade.
+After the test, the planner stops prioritising the test topics. A marked
+test can still change the next lesson.
 
-**MVP-5:** Show one evidenced strength, one difficulty, next practice and
-whether help is needed. Example: “Multiplication is going well in practice.
-We'll check division again on Friday. No action needed.” Show school evidence
-separately. When evidence is sparse, say so. Recommend duration and frequency
-as a starting routine; adjust only with evidence such as repeated unfinished
-sessions or delayed recall. If different approaches fail, show examples and
-one action, such as asking the teacher which written method the class uses.
-Compute facts deterministically; the optional parent digest may only phrase
-validated facts under the [existing rules](../AGENTS.md).
+## How a worksheet becomes evidence (F-001, F-002, F-026)
 
-### Notifications (F-033)
+1. The parent previews a photo and removes identifying details. The app
+   strips metadata. The server stores the image temporarily and queues a
+   reading job with a reference to the image.
+2. The reader matches each printed question to the child's working, answer
+   and teacher marks. It treats text on the page as data, never as commands.
+   The app checks for missing rows and answers attached to the wrong question.
+3. The parent sees the proposed matches beside the image. They can confirm
+   clear rows together, exclude a row or retake the photo. The preview
+   lists anything the app can't use, even if the reader processed the page.
+4. The server saves only confirmed observations. A clear question with an
+   unreadable answer can guide practice but doesn't count as a mistake.
+   A conflicting teacher mark remains unresolved.
+5. The server deletes the image and draft and asks the learner model to
+   update the affected skills. If no rows are usable, daily practice still
+   works from the curriculum and previous attempts.
 
-Respect parent timing and opt-outs. Missing worksheets are not a reason to
-intervene. Judge value using [family outcomes](06-mvp-scope.md#how-the-family-can-judge-value).
+## How the exercise library works
 
-## Engineering constraints retained
+### How the app creates and checks questions (F-020, F-021)
 
-### ADR-002 — LLM boundary: one module, provider port, EU inference
+The library separates the maths from the way a question appears. Both
+the AI generator and fixed rules can propose an exercise using the same
+set of parts. For example:
 
-All model calls stay in `backend/app/services/llm/`, behind strict bounded
-Pydantic schemas. No model writes state, grades or grants. Require verified
-EU processing routes, consent and the [pilot gates](verification/pilot.md)
-before family use. A model name or retention promise is not residency proof.
-Keep synthetic benchmarks separate. Bound attempts and measure latency,
-tokens and cost per usable result including failures (ADR-008).
+```yaml
+skill: exact_division
+equation: {left: 84, operation: divide, right: 7, result: 12}
+hide: result
+answer: positive_integer
+```
 
-### ADR-006 — i18n: keyed from day one, `de` default, `en` complete
+The child sees `84 ÷ 7 = □`. Changing `hide` to `right` produces
+`84 ÷ □ = 12`. Both equations are true, but they test different skills.
+The checker must know which question the planner requested.
 
-Use keyed UI and checked locale parity. Keep German school notation, units
-and decimal comma stable across UI locales.
+The format can also describe units, linked equations and intermediate
+steps. A written division exercise must check the working if the goal is
+to assess the method. A correct quotient alone is insufficient.
 
-### ADR-007 — Auth: parent JWT, kid PIN
+Before adding an exercise to the library, the worker runs these checks:
 
-Keep parent authentication, paired child sessions, scoped tokens, PIN
-lockout and family isolation. Rate-limit auth and uploads. No child PII,
-raw prompts or page content in logs, analytics or third-party trackers.
+1. **Check the request.** Compare the skill, method, difficulty and hidden
+   value with the lesson goal and the curriculum.
+2. **Solve the visible problem.** Remove the proposed answer. Use SymPy
+   and exact arithmetic to solve the remaining constraints. For a single
+   answer, require exactly one solution. For multiple valid answers, require
+   a rule that recognises all of them.
+3. **Check the explanation.** Verify every hint and step of the solution
+   against the maths. Build the wording from approved text. Check sentence
+   length, vocabulary and names for the child's age.
+4. **Check what the child will see.** Compare the displayed notation,
+   units and blanks with the problem the solver checked. Test each format
+   on the tablet. For new AI-generated combinations, ask a separate reviewer
+   to interpret the question without the answer. Reject ambiguity, disagreement
+   or a missing review. The reviewer can't override a failed maths check.
+5. **Publish one version.** Save the question, help, solution, grading rule
+   and check results together. A change creates a new version.
 
-### ADR-009 — Flexible, bounded reward policy (replaces the effort-only economy)
+The worker limits retries. If no candidate passes, the planner selects a
+checked alternative. If none teaches the required method, it chooses another
+goal and leaves the original one marked as unchecked. A new kind of maths
+requires a solver, a grading rule and display tests before publication.
 
-Keep versioned, bounded grants, daily caps, idempotent ledger and default
-policy. Caps never block practice. No spending or model tuning in this design.
-Retain the [formal checks](../specs/README.md) (ADR-005); existing proofs do
-not cover proposed transitions.
+## How the tablet runs a session (F-013)
 
-### Hosted pilot (F-001/F-026)
+The tablet asks the API to start or resume practice. The server returns the
+session ID, estimated duration, progress and current question. It keeps the
+answer key on the server. Two simultaneous starts return the same session.
 
-Retain [DEC-024](09-decision-log.md#dec-024--keep-pilot-worksheets-outside-ovhcloud-system-backups):
-OVHcloud Germany, separate private Scaleway Paris temporary and recovery
-storage. Strip metadata, exclude identifiable work before upload, stream
-temporary payloads outside backed-up disks, logs and jobs. Delete on
-confirmation or within one hour; enforce expiry even if cleanup lags. Test
-rollback, late writes, erasure and restore against encrypted filtered backups.
-This proposal grants no deployment or pilot permission.
+```mermaid
+sequenceDiagram
+    participant T as Tablet
+    participant A as Practice API
+    participant G as Grader
+    participant D as PostgreSQL
+    T->>A: Submit answer, session ID, question ID and request ID
+    A->>D: Load session, exercise version and any saved result
+    alt Request already processed
+        A-->>T: Return saved result
+    else New answer
+        A->>G: Check answer against saved rule
+        G-->>A: Result and allowed next actions
+        A->>D: Save request ID, result and progress together
+        A-->>T: Show feedback and next actions
+    end
+```
+
+### How the app grades answers (F-013, F-014)
+
+The grader uses exact fractions and SymPy. It never rounds a value to decide
+whether an answer is correct. If it can't read an entry, the tablet asks the
+child to enter it again. It doesn't record a maths mistake.
+
+After a mistake the child can request a checked hint, retry or see the
+worked solution. The session records which help the child saw. If the
+child keeps struggling, it replaces a remaining question with a prepared
+alternative. This keeps the lesson within the time the parent set.
+
+The tablet reuses the request ID when it retries a submission. The server
+locks the session while it checks the ID and saves the result. It rejects
+new answers for a question the child has already finished.
+
+The server saves progress after each action. The child can resume after
+an interruption, even the next day. At completion, the server records the
+result and queues an update to the learner model. The tablet shows what
+the child accomplished and makes clear that extra practice is optional.
+
+### What happens if a child reports a mistake (F-014, F-028, F-006 later)
+
+The child continues practising. The learner model excludes the disputed
+result while the server rechecks the saved question and submission.
+Maintainers resolve cases the software can't settle. Parents never have
+to decide who was right. Each closed case becomes a test, and the learner
+model rebuilds any affected summaries.
+
+## What the parent sees
+
+### Weekly update and advice (F-007, F-032)
+
+The reporting module reads the skill summaries and next lesson plan.
+It calculates results separately for school and app practice. It shows
+one strength, one difficulty and what Knowdom will try next. If the
+evidence is incomplete, it says what's unknown. For example:
+
+> Your child solved multiplication questions alone this week. Division
+> still took a hint. We'll try a new division question on Friday.
+> You don't need to do anything.
+
+The first suggestion for lesson length and frequency is a starting point.
+Later changes need a reason, such as a pattern of unfinished sessions.
+If several teaching approaches fail, the report shows examples and suggests
+one action, such as asking the school which written method the class uses.
+
+The app supplies all figures. An optional AI writing step may phrase the
+parent's update in their language. It cannot supply numbers, links or
+markup. If that step fails, the app uses prepared wording.
+
+### Reminders (F-033)
+
+The parent controls timing and can turn reminders off. A week without
+uploads doesn't trigger an alert.
+
+## Security, deployment and operations
+
+### Family access (F-008, F-010)
+
+Parents sign in to manage the account and give consent. A child unlocks
+a paired tablet with a PIN. The server checks family membership and role
+on each request. A child session cannot call parent operations. The server
+limits sign-in and upload attempts and locks the PIN after repeated failures.
+
+### Language and notation (F-029)
+
+The web app selects approved messages by key. German is the default.
+Automated checks verify that every message also has an English translation.
+Changing the interface language preserves German school notation, including
+the decimal comma (ADR-006).
+
+### Rewards (F-024, F-030)
+
+The server records each reward once, together with the version of the
+rules that determined the amount. A daily limit caps earnings but never
+blocks practice. Reports earn no coins. Children cannot spend coins (ADR-009).
+
+### Hosting, retention and recovery (F-001/F-026)
+
+The web app, API, worker and PostgreSQL run on an OVHcloud server in
+Germany. This keeps operations simple but makes the host a single point
+of failure. Two private storage areas at Scaleway in Paris separate
+temporary schoolwork from encrypted database backups.
+
+Photos and raw drafts never enter database backups, logs or queued jobs.
+Delete them on confirmation or within one hour of upload, whichever comes
+first. Block access at the deadline even if deletion is delayed. A worker
+must check expiry and family deletion before saving a late result.
+Recovery must reconcile deletions before reopening access.
+
+All model processing must take place in the EU. Verify the provider's
+actual processing route before sending family data. Exclude child identifiers,
+prompts and page contents from logs and analytics. Use no third-party trackers.
+
+## How to verify the design
+
+| Scenario | What the system must demonstrate |
+| --- | --- |
+| A new family uploads nothing for two weeks. | The child can start every day. Later lessons reflect earlier independent answers and use more than one question format. |
+| The model is offline. | Start, help, grading and resume work from checked content. Missing test topics remain visible. |
+| A question has the right answer but the wrong blank. | The library rejects it before a child can see it. |
+| The tablet loses the response to a submission. | Retrying returns the same result, with one attempt and at most one reward. |
+| A parent deletes the account during photo processing. | Neither a late job nor a backup restore brings the family's data back. |
+
+Measure how often children finish without adult help, how much time parents
+spend supervising and whether children later solve unfamiliar problems alone.
+Compare those results with marked schoolwork on the same topics.
+
+Two questions still need experiments. How reliably can the reader match
+handwriting to the right question on unfamiliar pages? When does AI produce
+better practice than fixed rules? Compare both approaches on the same tasks.
+Include rejected drafts and retries when measuring preparation time and
+cost per usable lesson.
