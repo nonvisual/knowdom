@@ -80,8 +80,8 @@ export async function requestDailyHelp(id: string, exercise: string, kind: Daily
       body: JSON.stringify(body),
     },
   ));
-  if (result.kind !== kind || result.progress.prompt?.exercise_id !== exercise
-    || result.facts.length !== (kind === "hint" ? 1 : 3)) {
+  // A replay returns the original facts alongside the mission's current progress.
+  if (result.kind !== kind || result.facts.length !== (kind === "hint" ? 1 : 3)) {
     throw new Error("Help does not match the request.");
   }
   return result;

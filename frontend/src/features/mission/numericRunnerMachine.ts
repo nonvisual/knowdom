@@ -32,6 +32,13 @@ function authFailure(error: unknown) {
   return error instanceof RequestError && error.status === 401;
 }
 
+function currentSupport(previous: NumericPrompt | null | undefined, progress: MissionProgress | undefined,
+  support: DailyHelp | undefined) {
+  const prompt = progress?.prompt;
+  return prompt && prompt.exercise_id === previous?.exercise_id && prompt.assistance === support?.kind
+    ? support : undefined;
+}
+
 export const numericRunner = setup({
   types: {
     context: {} as RunnerContext,
@@ -118,10 +125,13 @@ export const numericRunner = setup({
         src: "help", input: ({ context }) => context,
         onDone: {
           target: "RestoreProgress",
-          actions: assign(({ event }) => ({
-            progress: event.output.progress, helpRequest: undefined,
-            support: { kind: event.output.kind, facts: event.output.facts },
-          })),
+          actions: assign(({ context, event }) => {
+            const { progress, kind, facts } = event.output;
+            return {
+              progress, helpRequest: undefined, animateReward: false,
+              support: currentSupport(context.progress?.prompt, progress, { kind, facts }),
+            };
+          }),
         },
         onError: [
           { target: "Locked", guard: ({ event }) => authFailure(event.error) },
@@ -168,8 +178,7 @@ export const numericRunner = setup({
     Advance: {
       entry: assign(({ context }) => ({
         progress: context.verdict?.progress,
-        support: context.verdict?.progress.prompt?.exercise_id === context.pending?.prompt.exercise_id
-          ? context.support : undefined,
+        support: currentSupport(context.pending?.prompt, context.verdict?.progress, context.support),
         animateReward: context.verdict?.created,
         pending: undefined,
         verdict: undefined,

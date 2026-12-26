@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import fc from "fast-check";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createActor, fromPromise, waitFor } from "xstate";
 
 import type { MissionProgress, NumericPrompt, NumericVerdict } from "../../api/numericMission";
@@ -16,6 +16,52 @@ const prompt: NumericPrompt = {
   phase: 1,
   parameters: { layout: "column", operation: "addition", operands: [27, 38], blank_position: "result" },
 };
+
+const original: NumericPrompt = {
+  exercise_id: "00000000-0000-4000-8000-000000000001", phase: 1, assistance: null,
+  parameters: { layout: "inline", operation: "multiplication", operands: [4, 7], blank_position: "result" },
+};
+const started = (prompt: NumericPrompt): MissionProgress => ({ status: "started", reward: null, prompt });
+const hint = { kind: "hint", facts: [[4, 5, 20]] };
+
+test.each([
+  { scenario: "same prompt", progress: started({ ...original, assistance: "hint" }),
+    state: "ExercisePrompt", support: hint },
+  { scenario: "superseded by an example", progress: started({ ...original, assistance: "example" }),
+    state: "ExercisePrompt", support: undefined },
+  { scenario: "another exercise with its own hint", progress: started({
+    ...original, exercise_id: "00000000-0000-4000-8000-000000000002", assistance: "hint",
+    parameters: { layout: "inline", operation: "multiplication", operands: [6, 8], blank_position: "result" },
+  }), state: "ExercisePrompt", support: undefined },
+  { scenario: "completed", progress: { status: "completed", prompt: null, reward: { amount: 5, balance_after: 105 } },
+    state: "MissionComplete", support: undefined },
+  { scenario: "expired", progress: { status: "expired", prompt: null, reward: null },
+    state: "Unavailable", support: undefined },
+])("F-012 lost help response: restore authoritative progress on replay ($scenario)", async ({
+  progress, state, support,
+}) => {
+  const http = vi.fn().mockResolvedValueOnce(Response.json(started(original)))
+    .mockRejectedValueOnce(new TypeError("Lost response"))
+    .mockResolvedValueOnce(Response.json({ ...hint, progress }));
+  vi.stubGlobal("fetch", http);
+  const actor = createActor(numericRunner, { input: { missionId: "daily", daily: true } }).start();
+  try {
+    await waitFor(actor, (snapshot) => snapshot.matches("ExercisePrompt"));
+    actor.send({ type: "HELP", kind: "hint", key: "one" });
+    await waitFor(actor, (snapshot) => snapshot.matches("HelpFailed"));
+    actor.send({ type: "RETRY_REQUEST" });
+    const restored = await waitFor(actor, (snapshot) => !snapshot.matches("HelpPending"));
+    expect(http).toHaveBeenCalledTimes(3);
+    expect(http.mock.calls[2]).toEqual(http.mock.calls[1]);
+    expect(restored.value).toBe(state);
+    expect(restored.context.progress).toEqual(progress);
+    expect(restored.context.support).toEqual(support);
+    expect(restored.context.helpRequest).toBeUndefined();
+  } finally {
+    actor.stop();
+    vi.unstubAllGlobals();
+  }
+});
 
 test("PBT-016 F-012: checked help preserves the phase and retries the same request without submitting", async () => {
   await fc.assert(fc.asyncProperty(
@@ -36,7 +82,7 @@ test("PBT-016 F-012: checked help preserves the phase and retries the same reque
             if (lost && keys.length === 1) throw new Error("Lost response");
             const facts: [number, number, number][] = [[4, 5, 20]];
             if (restoredExample) facts.push([4, 2, 8], [4, 7, 28]);
-            return { kind, facts, progress };
+            return { kind, facts, progress: started({ ...progress.prompt, assistance: kind }) };
           }),
         },
       });
@@ -57,7 +103,7 @@ test("PBT-016 F-012: checked help preserves the phase and retries the same reque
         await waitFor(actor, (state) => state.matches(entry));
         expect(keys).toEqual(lost ? ["one", "one"] : ["one"]);
         const { context } = actor.getSnapshot();
-        expect(context.progress).toEqual(progress);
+        expect(context.progress).toEqual(started({ ...progress.prompt, assistance: kind }));
         expect(context.support?.kind).toBe(kind);
         expect(context.verdict).toBeUndefined();
         expect(context.pending).toBeUndefined();
