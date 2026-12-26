@@ -1,7 +1,8 @@
 # System Design
 
-Status: v1.0 core architecture. The diagram shows the [hosted pilot target](#hosted-pilot-f-001f-026),
-not a live deployment. See [MVP scope](06-mvp-scope.md) for rollout gates.
+Engineering reference for the worksheet-based app. [MVP-1 to MVP-5](06-mvp-scope.md)
+define the product direction. The diagram shows the [hosted pilot target](#hosted-pilot-f-001f-026),
+not a live deployment. See [pilot safeguards](verification/pilot.md) for rollout gates.
 
 ## Context
 
@@ -506,7 +507,7 @@ weekly five-item human audit sample during the pilot.
 Failed verification -> regeneration (<= 2) -> template fallback when LLM drafting
 is enabled; the first pilot uses verified templates only. Every exercise row
 stores the verifier trace (what was checked, with what result). Rejection rate is a
-KPI (docs/06): persistent high rejection means the prompt or difficulty band is wrong,
+KPI (target below 20% for generated drafts): persistent high rejection means the prompt or difficulty band is wrong,
 never that the verifier should loosen.
 
 ### Mission assembly (F-012, F-022, F-023, F-031)
@@ -596,14 +597,11 @@ the client).
 
 ### Parent signals and weekly digest (F-007, F-032)
 
-The MVP parent surface has *intervention signals* with concrete suggested actions
-when something is off: broken ingestion streak, mission
+Parent signals suggest concrete actions when something is off: mission
 completion dropping, a topic not improving despite repeated practice (prerequisite
 gap?), retry/frustration spikes, rising dispute rate. Signals are computed from
 existing structured data by deterministic, versioned thresholds — no model in the
-loop — and rendered through i18n templates in both locales. The loop's own health is
-a signal: if the parent stops photographing, the app says so instead of dying
-silently.
+loop — and rendered through i18n templates in both locales.
 
 The [F-003 dashboard](18-parent-dashboard.md) gives parents advice based on
 verified practice records. Its summaries never drive scheduling or alerts.
@@ -654,7 +652,7 @@ spent photographing). The pipeline:
 
 All closed disputes append to the dispute corpus (docs/05): overturned -> blocking
 regression test; upheld -> stability case. Escapes drive the escape-rate KPI
-(docs/06).
+([pilot safeguards](verification/pilot.md)).
 
 ### Economy (F-024, F-030) and kingdom (F-016..F-018)
 
@@ -742,7 +740,7 @@ access and retention rules:
 - **Temporary content:** Stream approved photos and raw extraction drafts to
   encrypted, non-versioned storage. Keep only opaque references and lifecycle
   metadata in Postgres and jobs until confirmation. Keep payloads out of proxy
-  buffers on disk, temporary files, swap and logs. Under [DEC-020](14-m1-first-photo-contracts.md),
+  buffers on disk, temporary files, swap and logs. Under [DEC-020](09-decision-log.md#dec-020--one-hour-worksheet-review-window-and-local-expiry-notices),
   block reads and commits one hour after upload, even on retry. Purge both
   payloads at that deadline or an earlier scheduled terminal purge. Enforce
   expiry in the app independently of bucket cleanup.

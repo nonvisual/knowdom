@@ -1,11 +1,8 @@
 # Knowdom
 
-A learning companion web app for Grundschule families: photograph what happened in school,
-train the gaps in-app, revisit rusty topics with spaced repetition, and build a kingdom
-worth showing off.
-
-**Status: M1 infrastructure.** The local API, frontend, worker and database can
-start; the photo-to-practice journey is tracked in [the MVP scope](docs/06-mvp-scope.md).
+Knowdom aims to help children practise school mathematics independently and
+prepare for tests with less daily supervision. Start with the [product vision](docs/01-product-vision.md)
+and [five MVP user stories](docs/06-mvp-scope.md).
 
 This is a gen-AI-first repository: agents write the code, a deterministic verification
 layer decides what ships. The verification layer (lint-as-law, property-based testing,
@@ -587,26 +584,24 @@ It ignores the developer database configuration.
 
 ## Documentation index
 
-Start with the [product overview](docs/01-product-vision.md). For a specific
-flow, go directly to [worksheet practice](docs/17-worksheet-practice.md) or
-the [parent dashboard plan](docs/18-parent-dashboard.md). Look up individual
-feature IDs and decisions as needed.
+For current app behavior see [worksheet practice](docs/17-worksheet-practice.md)
+and the [parent dashboard](docs/18-parent-dashboard.md). The running app
+still requires a confirmed photo before first practice.
 
 | Doc | Contents |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Rules for AI coding agents. The codebase is the largest prompt; this file is its grammar. |
-| [docs/01-product-vision.md](docs/01-product-vision.md) | Product definition, personas, principles, legal constraints, non-goals. |
+| [docs/01-product-vision.md](docs/01-product-vision.md) | Family goals and product priorities. |
 | [docs/02-feature-map.md](docs/02-feature-map.md) | Every user-facing feature with a stable ID. Shared vocabulary for code, tests, and agents. |
 | [docs/03-system-design.md](docs/03-system-design.md) | Architecture, stack decisions (ADRs), module boundaries, data model, pipelines. |
 | [docs/04-statecharts.md](docs/04-statecharts.md) | User-visible state machines: mission loop, artifact pipeline, economy ledger, verdict disputes. |
 | [docs/05-verification-charter.md](docs/05-verification-charter.md) | The verification layer: static gates, PBT catalog, runtime verification, TLA+ targets, CI auto-merge tiers, revert-rate north star. |
-| [docs/06-mvp-scope.md](docs/06-mvp-scope.md) | MVP cut, acceptance criteria, KPIs (including the verifier escape rate), pilot plan, risk register. |
+| [docs/06-mvp-scope.md](docs/06-mvp-scope.md) | MVP-1 through MVP-5, family outcomes and pilot safeguards. |
 | [docs/07-curriculum-taxonomy.md](docs/07-curriculum-taxonomy.md) | The frozen grade-4 math topic ontology: schema, versioning, seed outline, Zahlenraum constraints. |
 | [docs/09-decision-log.md](docs/09-decision-log.md) | Human-owned, high-impact decisions and their rationale. |
 | [docs/10-pr-review-agent.md](docs/10-pr-review-agent.md) | Read-only PR review process, evidence requirements, verdicts, and escalation triggers. |
 | [docs/18-review-controller.md](docs/18-review-controller.md) | Automatic post-CI review, isolated reviewer setup and live activation checks. |
 | [docs/11-autonomous-development.md](docs/11-autonomous-development.md) | Issue-to-PR workflow, [milestone authorization and resume](docs/11-autonomous-development.md#milestone-runs-dec-039), and protected merge prerequisites. |
-| [docs/12-mvp-vertical-milestones.md](docs/12-mvp-vertical-milestones.md) | Photo-first vertical MVP checkpoints: integrated demos, feature allocation, recordings, and exit evidence. |
 | [docs/15-staged-answers.md](docs/15-staged-answers.md) | Proposed F-013 guided input for partial quotients and a final answer. |
 | [docs/16-m2-mathematics.md](docs/16-m2-mathematics.md) | M2 mathematics backlog, methods, progression and coverage evidence. |
 
