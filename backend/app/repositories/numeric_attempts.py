@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
@@ -85,11 +85,10 @@ def mission_status(connection: Connection, family: UUID, kid: UUID, mission: UUI
 
 
 def prompt(connection: Connection, mission: UUID) -> Prompt | None:
+    """Select the unresolved exercise using only the original attempt schema."""
     row = connection.execute(text("""
         SELECT e.id, CAST(e.parameters AS text), CASE WHEN a.id IS NULL THEN 1 ELSE 2 END,
-               count(*) OVER (),
-               (SELECT h.kind FROM public.mission_help h WHERE h.exercise_id = e.id
-                ORDER BY (h.kind = 'example') DESC LIMIT 1)
+               count(*) OVER ()
         FROM public.mission_exercises e
         LEFT JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
         WHERE e.mission_id = :mission AND (a.id IS NULL OR a.verdict = 'incorrect')
@@ -99,6 +98,17 @@ def prompt(connection: Connection, mission: UUID) -> Prompt | None:
         ORDER BY e.ordinal LIMIT 1
     """), {"mission": mission}).one_or_none()
     return None if row is None else Prompt(*row)
+
+
+def prompt_with_help(connection: Connection, mission: UUID) -> Prompt | None:
+    current = prompt(connection, mission)
+    if current is None:
+        return None
+    assistance: HelpKind | None = connection.execute(text("""
+        SELECT kind FROM public.mission_help WHERE exercise_id = :exercise
+        ORDER BY (kind = 'example') DESC LIMIT 1
+    """), {"exercise": current.exercise_id}).scalar_one_or_none()
+    return replace(current, assistance=assistance)
 
 
 def help_request(connection: Connection, kid: UUID, key: UUID) -> tuple[UUID, HelpKind] | None:
