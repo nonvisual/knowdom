@@ -25,7 +25,7 @@ test("Ollama rejects a blank image and reads legacy and mixed addition worksheet
   await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
   await page.getByRole("button", { name: "Approve and upload" }).click();
   const review = page.locator(".worksheet-photo");
-  const unavailable = review.getByRole("alert").filter({ hasText: "This draft is no longer available." });
+  const unavailable = review.getByRole("alert").filter({ hasText: "We couldn’t read the worksheet." });
   const ready = review.getByRole("status").filter({ hasText: "Worksheet ready for review" });
   await expect(unavailable.or(ready)).toBeVisible({ timeout: 280_000 });
   await expect(unavailable).toBeVisible();

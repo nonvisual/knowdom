@@ -7,8 +7,8 @@ from urllib.parse import urlsplit
 from pydantic import SecretStr, ValidationError
 
 from app.services.llm.chat_completions import (
-    TIMEOUT_SECONDS,
     ChatCompletionsSchema,
+    TranscriptionSchema,
     post_vision,
     vision_body,
 )
@@ -43,7 +43,11 @@ class RemoteVisionAdapter:
         secret_ref = env.get("KNOWDOM_REMOTE_VISION_SECRET_REF", "")
         model = env.get("KNOWDOM_REMOTE_VISION_MODEL", "")
         key = env.get(secret_ref, "")
-        completion_limit = env.get("KNOWDOM_REMOTE_VISION_MAX_COMPLETION_TOKENS", "4096")
+        timeout = env.get("KNOWDOM_REMOTE_VISION_TIMEOUT_SECONDS", "120")
+        if not re.fullmatch(r"[1-9][0-9]{0,2}", timeout) or int(timeout) > 600:
+            raise ProviderUnavailable("KNOWDOM_REMOTE_VISION_TIMEOUT_SECONDS must be between 1 and 600.")
+        self._timeout = int(timeout)
+        completion_limit = env.get("KNOWDOM_REMOTE_VISION_MAX_COMPLETION_TOKENS", "16384")
         if not re.fullmatch(r"[1-9][0-9]{0,5}", completion_limit):
             raise ProviderUnavailable("KNOWDOM_REMOTE_VISION_MAX_COMPLETION_TOKENS must be a positive integer.")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", model):
@@ -98,13 +102,15 @@ class RemoteVisionAdapter:
     def _transcribe(
         self, page: SanitizedPage, scope: ExtractionScope, instructions: str, *, repair: bool,
     ) -> Transcription:
+        openai = self._host in {"api.openai.com", "eu.api.openai.com"}
         body = vision_body(
             page, scope, model=self._model, repair=repair, instructions=instructions,
-            schema=Transcription, schema_generator=ChatCompletionsSchema,
+            schema=Transcription, schema_generator=TranscriptionSchema if openai else ChatCompletionsSchema,
+            temperature=0 if openai and self._model.startswith("gpt-4.1") else None,
             max_completion_tokens=self._completion_limit,
         )
         raw = post_vision(
-            HTTPSConnection(self._host, timeout=TIMEOUT_SECONDS), self._path, body, self._key,
+            HTTPSConnection(self._host, timeout=self._timeout), self._path, body, self._key,
             provider="Remote", diagnose=True, max_content_bytes=_MAX_TRANSCRIPTION_BYTES,
         )
         return Transcription.model_validate_json(raw)

@@ -37,7 +37,8 @@ rejection, not another stored artifact. After discard, a new capture can reuse
 the hash without changing the prior capture. A slot represents a distinct
 request, so replays cannot allocate a new slot; the runtime tests check the
 exact key-to-result mapping. The two automatic extraction retries share one
-budget across repair and transient failure.
+budget across repair and transient failure. A parent retry after terminal
+failure starts a new bounded run with the same hash and upload deadline.
 
 `Confirmed` plus the gap and plan counters represents `GapsComputed` and
 `MissionPlanUpdated`. `PhotoDeleted` is represented independently of those

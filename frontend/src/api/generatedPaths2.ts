@@ -6,6 +6,23 @@
 import type { operations } from "./generatedOperations";
 
 export interface paths {
+    "/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit */
+        post: operations["submit_api_v1_kid_missions__mission_id__exercises__exercise_id__attempts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kid/missions/{mission_id}/attempts/{attempt_id}/dispute": {
         parameters: {
             query?: never;

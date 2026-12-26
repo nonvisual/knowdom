@@ -274,6 +274,19 @@ def worksheet_review_router(
             ),
         )
 
+    @router.post(
+        "/{document_id}/retry", status_code=202, responses=dict.fromkeys((409, 410), {"model": AuthErrorResponse}),
+    )
+    def retry(
+        document_id: UUID, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)],
+    ) -> Response:
+        try:
+            service.retry(parent, document_id)
+        except ReviewRejected as error:
+            raise AuthError(error.code) from error
+        return Response(status_code=202, headers={"Cache-Control": "no-store"})
+
     @router.post("/{document_id}/discard", responses={409: {"model": AuthErrorResponse}})
     def discard(
         document_id: UUID, response: Response,

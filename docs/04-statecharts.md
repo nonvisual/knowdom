@@ -149,6 +149,7 @@ stateDiagram-v2
     Confirmed --> GapsComputed : deterministic gap + prereq analysis
     GapsComputed --> MissionPlanUpdated
     ExtractionFailed --> Discarded : parent chooses discard/retake, or upload+1 hour
+    ExtractionFailed --> ExtractionQueued : parent retries retained photo before original expiry
     AwaitingRetry --> Extracting
     AwaitingRetry --> Discarded : upload+1 hour
     Confirmed --> PhotoDeleted : retention job
@@ -172,6 +173,8 @@ Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothes
   Replaying an upload request returns its original result, without creating
   another artifact. Derived gaps and grants are idempotent. Bounded automatic
   extraction retries reuse the same artifact and do not extend its deadline.
+  After terminal failure, a parent may start another bounded run on the same
+  retained photo. Only one request can move the failed photo back to queued.
 - Delete photo bytes and raw drafts within 24 hours of confirmation or discard.
   Delete rejected duplicates immediately and auto-discard reviews at one hour
   **from upload**. Temporary photos and drafts have the same hard deadline,
