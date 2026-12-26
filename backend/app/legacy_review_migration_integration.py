@@ -15,7 +15,7 @@ from app.repositories.economy import BERLIN
 from app.services.first_mission import FirstMission
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.numeric_attempts import NumericAttempts
-from app.services.parent_auth import Principal, Role, provision_local_parent
+from app.services.parent_auth import Principal, provision_local_parent
 from app.services.verification.arithmetic import verify
 from app.services.worksheet_review import ConfirmedItem
 from app.taxonomy.catalog import load_taxonomy
@@ -152,10 +152,8 @@ def verify_legacy_review_upgrade(engine: Engine) -> None:
     try:
         replay = attempts.submit(principal, active, failed_exercise, 2, "0", key)
         assert not replay.created and replay.attempt.id == again and replay.attempt.submitted_at == TUESDAY
-        _finish(attempts, principal, active)
-        assert attempts.progress(principal, active).reward == numeric_attempts.Reward(
-            10, reward.balance_after + 10, None,
-        )
+        assert replay.progress.status == "expired"
+        assert replay.progress.prompt is None and replay.progress.reward is None
         daily, created = starts.start(principal, uuid4(), "reinforcement")
         assert created and daily.practice_date == TUESDAY_DATE and daily.sequence == 1
         good = _finish(attempts, principal, daily.id)
@@ -186,23 +184,23 @@ def verify_legacy_review_reupgrade_after_completion(engine: Engine) -> None:
         assert _reviews(connection, kid) == {(MONDAY_DATE, "A4"): ("again", again)}
         command.upgrade(config, "head")
 
-    principal = Principal(kid, family, Role.KID, uuid4())
-    attempts = NumericAttempts(url, lambda: TUESDAY)
-    try:
-        prompt = attempts.progress(principal, monday).prompt
+        # Seed the historical post-midnight finish directly. Today's API closes
+        # yesterday's lesson, but an upgrade must still preserve older finishes.
+        prompt = numeric_attempts.prompt(connection, monday)
         assert prompt is not None and prompt.phase == 1
-        miss = attempts.submit(principal, monday, prompt.exercise_id, 1, "0", uuid4())
-        assert miss.created and miss.attempt.verdict == "incorrect"
-        draft = ArithmeticDraft.model_validate_json(prompt.parameters)
-        answer = str(verify(draft, load_taxonomy(CURRICULUM, TAXONOMY)).answer)
-        hard = attempts.submit(principal, monday, prompt.exercise_id, 2, answer, uuid4())
-        assert hard.created and review_rating(hard.attempt.verdict, hard.attempt.phase) == "hard"
-        assert hard.attempt.submitted_at.astimezone(BERLIN).date() == TUESDAY_DATE
-        _finish(attempts, principal, monday)
-        reward = attempts.progress(principal, monday).reward
+        numeric_attempts.save(connection, prompt.exercise_id, 1, "0", "incorrect", TUESDAY, None)
+        answer = _correct_answer(connection, prompt.exercise_id)
+        hard = numeric_attempts.save(connection, prompt.exercise_id, 2, answer, "correct", TUESDAY, None)
+        assert review_rating(hard.verdict, hard.phase) == "hard"
+        assert hard.submitted_at.astimezone(BERLIN).date() == TUESDAY_DATE
+        while current := numeric_attempts.prompt(connection, monday):
+            answer = _correct_answer(connection, current.exercise_id)
+            numeric_attempts.save(connection, current.exercise_id, 1, answer, "correct", TUESDAY, None)
+        mistakes = numeric_attempts.complete(connection, monday, TUESDAY)
+        economy.apply(connection, TreasuryScope(family, kid), MissionGrant(monday, 1, mistakes),
+                      f"mission_complete:{monday}", lambda: TUESDAY)
+        reward = numeric_attempts.reward(connection, family, kid, monday)
         assert reward == numeric_attempts.Reward(10, 10, None)
-    finally:
-        attempts.close()
 
     with engine.begin() as connection:
         lock_migrations(connection)
@@ -224,7 +222,7 @@ def verify_legacy_review_reupgrade_after_completion(engine: Engine) -> None:
             (MONDAY_DATE, "A4"): ("again", again), (TUESDAY_DATE, "A4"): ("good", good.id),
         }
         assert numeric_attempts.reward(connection, family, kid, monday) == reward
-        assert numeric_attempts.phase_replay(connection, prompt.exercise_id, 2) == hard.attempt
+        assert numeric_attempts.phase_replay(connection, prompt.exercise_id, 2) == hard
         family_data.erase(connection, family)
     print("PASS: F-022 supported rollback after legacy completion keeps assigned dates and owners on re-upgrade")
 

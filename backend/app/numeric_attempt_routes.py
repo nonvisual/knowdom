@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -10,6 +10,7 @@ from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Reason
 from app.core.economy.policy import PracticeMaterial
 from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
+from app.repositories.numeric_attempts import HelpKind
 from app.services.exercise_contracts import read_draft
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
@@ -40,6 +41,7 @@ class NumericPrompt(BaseModel):
     exercise_id: UUID
     phase: int
     remaining: int
+    assistance: HelpKind | None = None
     parameters: ArithmeticDraft | ComparisonPrompt | NeighbourDraft
 
 
@@ -66,12 +68,25 @@ class MissionProgress(BaseModel):
             prompt=None if prompt is None or parameters is None else NumericPrompt(
                 exercise_id=prompt.exercise_id, phase=prompt.phase,
                 remaining=prompt.remaining,
+                assistance=prompt.assistance,
                 parameters=parameters,
             ),
             reward=None if reward is None else CommittedReward(
                 amount=reward.amount, balance_after=reward.balance_after, material=reward.material,
             ),
         )
+
+
+class RequestHelp(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: HelpKind
+
+
+class CheckedHelp(BaseModel):
+    kind: HelpKind
+    facts: tuple[tuple[int, int, int], ...]
+    progress: MissionProgress
 
 
 class NumericAttemptResponse(BaseModel):
@@ -122,6 +137,23 @@ def numeric_attempt_router(
         response.headers["Cache-Control"] = "no-store"
         return MissionProgress.from_progress(result)
 
+    @router.post("/{mission_id}/exercises/{exercise_id}/help", responses={409: {"model": AuthErrorResponse}})
+    def help_step(
+        mission_id: UUID, exercise_id: UUID, body: RequestHelp, response: Response,
+        kid: Annotated[Principal, Depends(kid_principal)],
+        service: Annotated[NumericAttempts, Depends(enabled)],
+        key: Annotated[UUID, Header(alias="Idempotency-Key")],
+        tablet: Annotated[str, Header(alias="X-Knowdom-Tablet")],
+    ) -> CheckedHelp:
+        if tablet != "1":
+            raise AuthError("forbidden")
+        try:
+            facts, current = service.help(kid, mission_id, exercise_id, body.kind, key)
+        except AttemptRejected as error:
+            raise AuthError(error.code) from error
+        response.headers["Cache-Control"] = "no-store"
+        return CheckedHelp(kind=body.kind, facts=facts, progress=MissionProgress.from_progress(current))
+
     @router.post(
         "/{mission_id}/exercises/{exercise_id}/attempts", status_code=201,
         responses={200: {"model": NumericAttemptResponse}, 409: {"model": AuthErrorResponse}},
@@ -145,7 +177,7 @@ def numeric_attempt_router(
         return NumericAttemptResponse(
             attempt_id=attempt.id, mission_id=mission_id, exercise_id=attempt.exercise_id,
             ordinal=attempt.phase, answer=attempt.answer, verdict=attempt.verdict,
-            rule_version=result.rule_version, submitted_at=attempt.submitted_at,
+            rule_version=result.rule_version, submitted_at=attempt.submitted_at.astimezone(UTC),
             reveal_answer=result.reveal, progress=MissionProgress.from_progress(result.progress),
         )
 

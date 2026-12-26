@@ -1,5 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, text
@@ -7,6 +8,8 @@ from sqlalchemy import Connection, text
 from app.core.economy.policy import PracticeMaterial
 from app.core.numeric_grading import ReviewRating, Verdict
 from app.repositories.progress import schedule
+
+HelpKind = Literal["hint", "example"]
 
 
 @dataclass(frozen=True)
@@ -22,6 +25,7 @@ class ExerciseRule:
     practice_date: date
     sequence: int
     has_frozen_source: bool
+    help_facts: str | None = None
 
 
 @dataclass(frozen=True)
@@ -40,6 +44,7 @@ class Prompt:
     parameters: str
     phase: int
     remaining: int
+    assistance: HelpKind | None = None
 
 
 @dataclass(frozen=True)
@@ -57,14 +62,15 @@ def rule(
                  WHEN 'A2' THEN 'A2:' || left(e.parameters->>'operation', 3)
                  WHEN 'A3' THEN CASE WHEN e.answer_key LIKE '%R0' THEN 'A3:exact' ELSE 'A3:remainder' END
                  ELSE COALESCE(e.parameters->>'topic_id', m.topic_id) END,
-               d.curriculum_id, d.taxonomy_version,
+               coalesce(d.curriculum_id, 'DE-BB'), coalesce(d.taxonomy_version, 'taxonomy/v0.1'),
                e.answer_key, CAST(e.acceptance AS text), e.rule_version, m.practice_date, m.sequence,
-               e.source_receipt_id IS NOT NULL
+               e.source_receipt_id IS NOT NULL,
+               CASE WHEN m.source_receipt_id IS NULL THEN CAST(e.help_facts AS text) END
         FROM public.mission_exercises e
         JOIN public.missions m ON m.id = e.mission_id
         JOIN public.kids k ON k.id = m.kid_id
-        JOIN public.worksheet_receipts r ON r.id = m.source_receipt_id
-        JOIN public.documents d ON d.id = r.document_id
+        LEFT JOIN public.worksheet_receipts r ON r.id = m.source_receipt_id
+        LEFT JOIN public.documents d ON d.id = r.document_id
         WHERE k.family_id = :family AND k.id = :kid AND m.id = :mission AND e.id = :exercise
     """), {"family": family, "kid": kid, "mission": mission, "exercise": exercise}).one_or_none()
     return None if row is None else ExerciseRule(*row)
@@ -79,6 +85,7 @@ def mission_status(connection: Connection, family: UUID, kid: UUID, mission: UUI
 
 
 def prompt(connection: Connection, mission: UUID) -> Prompt | None:
+    """Select the unresolved exercise using only the original attempt schema."""
     row = connection.execute(text("""
         SELECT e.id, CAST(e.parameters AS text), CASE WHEN a.id IS NULL THEN 1 ELSE 2 END,
                count(*) OVER ()
@@ -91,6 +98,33 @@ def prompt(connection: Connection, mission: UUID) -> Prompt | None:
         ORDER BY e.ordinal LIMIT 1
     """), {"mission": mission}).one_or_none()
     return None if row is None else Prompt(*row)
+
+
+def prompt_with_help(connection: Connection, mission: UUID) -> Prompt | None:
+    current = prompt(connection, mission)
+    if current is None:
+        return None
+    assistance: HelpKind | None = connection.execute(text("""
+        SELECT kind FROM public.mission_help WHERE exercise_id = :exercise
+        ORDER BY (kind = 'example') DESC LIMIT 1
+    """), {"exercise": current.exercise_id}).scalar_one_or_none()
+    return replace(current, assistance=assistance)
+
+
+def help_request(connection: Connection, kid: UUID, key: UUID) -> tuple[UUID, HelpKind] | None:
+    row = connection.execute(text("""
+        SELECT exercise_id, kind FROM public.mission_help WHERE kid_id = :kid AND request_key = :key
+    """), {"kid": kid, "key": key}).one_or_none()
+    return None if row is None else (row[0], row[1])
+
+
+def record_help(
+    connection: Connection, kid: UUID, key: UUID, exercise: UUID, kind: HelpKind, now: datetime,
+) -> None:
+    connection.execute(text("""
+        INSERT INTO public.mission_help (kid_id, request_key, exercise_id, kind, requested_at)
+        VALUES (:kid, :key, :exercise, :kind, :now)
+    """), {"kid": kid, "key": key, "exercise": exercise, "kind": kind, "now": now})
 
 
 def request_replay(connection: Connection, kid: UUID, key: UUID) -> Attempt | None:

@@ -246,6 +246,23 @@ export interface paths extends More {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/kids/{kid_id}/daily-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daily Result */
+        get: operations["daily_result_api_v1_documents_kids__kid_id__daily_result_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/progress": {
         parameters: {
             query?: never;
@@ -461,23 +478,6 @@ export interface paths extends More {
         get: operations["progress_api_v1_kid_missions__mission_id__progress_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/attempts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Submit */
-        post: operations["submit_api_v1_kid_missions__mission_id__exercises__exercise_id__attempts_post"];
         delete?: never;
         options?: never;
         head?: never;

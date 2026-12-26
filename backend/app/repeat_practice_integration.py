@@ -14,7 +14,6 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api import create_app
 from app.core.arithmetic import answer_for
-from app.core.practice import MissionType
 from app.core.progress import ProgressArchive, SavedProgress
 from app.family_data_integration import ERASE
 from app.first_mission_routes import MissionSummary
@@ -31,6 +30,7 @@ from app.repeat_practice_migration_integration import (
     verify_repeat_practice_downgrade_guard,
 )
 from app.repositories import progress
+from app.services.first_mission import Selection
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.provider import ModelProvider
 from app.services.parent_auth import provision_local_parent
@@ -57,7 +57,7 @@ def _key() -> dict[str, str]:
 
 
 def _start(
-    tablet: TestClient, key: dict[str, str], expected_status: int, mission_type: MissionType = "reinforcement",
+    tablet: TestClient, key: dict[str, str], expected_status: int, mission_type: Selection = "reinforcement",
 ) -> MissionSummary:
     response = tablet.post(MISSIONS, headers={**GUARD, **key}, json={"mission_type": mission_type})
     assert response.status_code == expected_status, response.text
@@ -105,17 +105,19 @@ def _finish(
     return committed, identities
 
 
-def _duplicate_starts(tablet: TestClient) -> tuple[MissionSummary, tuple[dict[str, str], ...]]:
+def _duplicate_starts(
+    tablet: TestClient, choice: Selection = "fresh",
+) -> tuple[MissionSummary, tuple[dict[str, str], ...]]:
     barrier = Barrier(2, timeout=5)
 
-    def start(key: dict[str, str], mission_type: MissionType) -> Response:
+    def start(key: dict[str, str], mission_type: Selection) -> Response:
         barrier.wait()
         return tablet.post(MISSIONS, headers={**GUARD, **key}, json={"mission_type": mission_type})
 
     keys = (_key(), _key())
     with ThreadPoolExecutor(max_workers=2) as pool:
-        first = pool.submit(start, keys[0], "fresh")
-        second = pool.submit(start, keys[1], "fresh")
+        first = pool.submit(start, keys[0], choice)
+        second = pool.submit(start, keys[1], choice)
         results = [first.result(timeout=10), second.result(timeout=10)]
     assert sorted(result.status_code for result in results) == [200, 201]
     assert results[0].json() == results[1].json()
@@ -143,7 +145,7 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert parent.put("/api/v1/parent/kid-pin", headers=owner, json={"pin": pin}).status_code == 204
             assert _pair(tablet, _code(parent, owner)) == 204
             assert _unlock(tablet, pin) == 200
-            assert tablet.get(PRACTICE).json()["status"] == "waiting_for_confirmation"
+            assert tablet.get(PRACTICE).json()["status"] == "ready"
 
             def upload(color: tuple[int, int, int], fixture: bytes) -> str:
                 response = parent.post(f"/api/v1/kids/{kid}/documents", content=synthetic_photo(color), headers={
@@ -162,7 +164,7 @@ def verify_repeat_practice(engine: Engine) -> None:
 
             original = upload((7, 8, 24), FIRST_PAGE)
             first_receipt = confirm(original)
-            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["fresh"]
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily", "fresh"]
             rejected = tablet.post(MISSIONS, headers={**GUARD, **_key()}, json={"mission_type": "reinforcement"})
             assert rejected.status_code == 409 and rejected.json() == {"code": "mission_type_unavailable"}
             daily, first_keys = _duplicate_starts(tablet)
@@ -227,22 +229,25 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert miss.status_code == 201 and miss.json()["verdict"] == "incorrect"
             retry = _prompt(tablet, extra)
             assert retry.phase == 2
-            now += timedelta(minutes=3)
             with TestClient(create_app(auth_clock=lambda: now), base_url=COOKIE_ORIGIN,
                             cookies=tablet.cookies) as reloaded:
                 assert _start(reloaded, _key(), 200) == extra
                 assert _prompt(reloaded, extra) == retry
-                completion, _ = _finish(reloaded, extra)
-            assert completion.progress.reward is not None and completion.progress.reward.amount == 6
-            assert completion.progress.reward.balance_after == 146
+                now += timedelta(minutes=3)
+                assert _answer(reloaded, extra, retry, _key()).json() == {"code": "mission_closed"}
+                assert reloaded.get(PRACTICE).json()["status"] == "ready"
+                assert reloaded.get(f"{MISSIONS}/{extra.mission_id}/progress").json() == {
+                    "status": "expired", "prompt": None, "reward": None,
+                }
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 140}
 
             now += timedelta(hours=23, minutes=58)
             assert _unlock(tablet, pin) == 200
             next_daily = _start(tablet, _key(), 201)
             assert next_daily.sequence == 1 and next_daily.practice_date == daily.practice_date + timedelta(days=1)
-            now += timedelta(minutes=2)
             assert _start(tablet, _key(), 200) == next_daily
             _finish(tablet, next_daily)
+            now += timedelta(minutes=2)
             third_daily = _start(tablet, _key(), 201)
             assert third_daily.sequence == 1 and third_daily.practice_date == daily.practice_date + timedelta(days=2)
             _finish(tablet, third_daily)
@@ -272,7 +277,7 @@ def verify_repeat_practice(engine: Engine) -> None:
             owner = bearer(login(parent, email, password).access_token)
             assert parent.post(ERASE, headers=owner, json={"password": password}).status_code == 204
     print("PASS: F-012/F-022/F-024 concurrent start, start and submission replay, frozen pages, repeat sets, "
-          "latest linked results, shared cap, midnight resume and original-day reviews")
+          "latest linked results, shared cap, midnight expiry and original-day reviews")
 
 
 def _prove_single_active(engine: Engine, kid: UUID, daily: MissionSummary) -> None:

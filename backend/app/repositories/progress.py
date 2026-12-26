@@ -128,7 +128,11 @@ def exercises(connection: Connection, job: Refresh, now: datetime) -> list[Exerc
         SELECT m.id, m.practice_date, extract(hour FROM m.started_at AT TIME ZONE 'Europe/Berlin')::int,
                e.parameters->>'operation', coalesce(e.parameters->>'topic_id', m.topic_id),
                e.ordinal, count(*) OVER (PARTITION BY m.id), a.answer, e.answer_key,
-               a.verdict = 'correct', coalesce(b.verdict, a.verdict) = 'correct',
+               a.verdict = 'correct' AND NOT EXISTS (
+                   SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id
+               ), coalesce(b.verdict, a.verdict) = 'correct' AND NOT EXISTS (
+                   SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id AND h.kind = 'example'
+               ),
                CASE WHEN a.submitted_at > :now - interval '720 hours'
                     THEN a.active_ms + CASE WHEN b.id IS NULL THEN 0 ELSE b.active_ms END END,
                e.parameters->>'layout', e.parameters->'operands',
@@ -154,7 +158,9 @@ def practice_attempts(connection: Connection, job: Refresh, now: datetime) -> li
                CASE WHEN a.submitted_at > :now - interval '720 hours' THEN a.active_ms END,
                CASE WHEN coalesce(e.parameters->>'topic_id', m.topic_id) IN ('A2','A3','A4','A5','A6')
                     THEN coalesce(e.parameters->>'topic_id', m.topic_id) END,
-               CASE WHEN a.phase = 2 THEN 'help' WHEN a.verdict = 'correct' THEN 'first' END
+               CASE WHEN a.phase = 2 OR (a.verdict = 'correct' AND EXISTS (
+                   SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id
+               )) THEN 'help' WHEN a.verdict = 'correct' THEN 'first' END
         FROM public.missions target
         JOIN public.missions m ON m.kid_id = target.kid_id
             AND m.completed_at <= target.completed_at

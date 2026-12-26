@@ -5,6 +5,61 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExportedFrozenExercise */
+        ExportedFrozenExercise: {
+            /** Answer Key */
+            answer_key: string;
+            /** Rule Version */
+            rule_version: string;
+            acceptance: components["schemas"]["NumericConstraints"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /** Ordinal */
+            ordinal: number;
+            parameters: components["schemas"]["ArithmeticDraft"];
+            /**
+             * Key Id
+             * Format: uuid
+             */
+            key_id: string;
+            /** Template Version */
+            template_version: string;
+            /** Verifier Version */
+            verifier_version: string;
+        };
+        /** ExportedHelp */
+        ExportedHelp: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hint" | "example";
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+        };
+        /** ExportedKid */
+        ExportedKid: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kingdom Name */
+            kingdom_name: string;
+            /** Consent */
+            consent: components["schemas"]["ExportedConsent"][];
+        };
         /** ExportedLedgerEntry */
         ExportedLedgerEntry: {
             /** Id */
@@ -45,11 +100,8 @@ export interface Schemas2 {
              * Format: uuid
              */
             kid_id: string;
-            /**
-             * Source Receipt Id
-             * Format: uuid
-             */
-            source_receipt_id: string;
+            /** Source Receipt Id */
+            source_receipt_id: string | null;
             /** Source Receipt Ids */
             source_receipt_ids: string[];
             /**
@@ -323,11 +375,8 @@ export interface Schemas2 {
              * Format: uuid
              */
             mission_id: string;
-            /**
-             * Source Receipt Id
-             * Format: uuid
-             */
-            source_receipt_id: string;
+            /** Source Receipt Id */
+            source_receipt_id: string | null;
             /**
              * Practice Date
              * Format: date
@@ -420,68 +469,5 @@ export interface Schemas2 {
             acceptance_mode: "exact_form" | "value_equivalent" | "canonical_form_required";
             /** Units */
             units: string[];
-        };
-        /** NumericPrompt */
-        NumericPrompt: {
-            /**
-             * Exercise Id
-             * Format: uuid
-             */
-            exercise_id: string;
-            /** Phase */
-            phase: number;
-            /** Remaining */
-            remaining: number;
-            /** Parameters */
-            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonPrompt"] | components["schemas"]["NeighbourDraft"];
-        };
-        /** Observation */
-        Observation: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "solved" | "finished" | "first" | "help" | "offOne" | "offTen" | "remainder" | "improved" | "declined" | "endingUp" | "endingDown" | "days" | "morning" | "afternoon" | "evening" | "seconds";
-            /** Operation */
-            operation?: ("addition" | "subtraction" | "multiplication" | "division") | null;
-            /** Topic Id */
-            topic_id?: ("A2" | "A3" | "A4" | "A5" | "A6") | null;
-            /** Count */
-            count: number;
-            /** Total */
-            total: number;
-            /** Sessions */
-            sessions: number;
-            /** Previous */
-            previous?: number | null;
-            /** Previous Total */
-            previous_total?: number | null;
-            /** Previous Sessions */
-            previous_sessions?: number | null;
-            band?: components["schemas"]["TaskBand"] | null;
-        };
-        /** OnboardingRequest */
-        OnboardingRequest: {
-            /** Kingdom Name */
-            kingdom_name: string;
-            /** Consent */
-            consent: boolean;
-            /** Consent Version */
-            consent_version: number;
-        };
-        /** PairingCode */
-        PairingCode: {
-            /** Code */
-            code: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /** PairingRequest */
-        PairingRequest: {
-            /** Code */
-            code: string;
         };
 }
