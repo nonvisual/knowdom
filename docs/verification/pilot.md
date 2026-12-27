@@ -1,5 +1,21 @@
 # Pilot safeguards
 
+## Private MVP checks
+
+For a quick check on your own machine, use a synthetic example or remove
+identifying details from your own worksheet and use a local model. You
+don't need a hosted environment, EU provider review or family trial paperwork.
+Keep personal pages out of shared fixtures, reports, traces and screenshots.
+Use synthetic inputs for CI, benchmarks and shared demonstrations. Keep
+the app's deletion, access, exercise verification and grading checks on.
+
+The boundary depends on where data goes. Sending a personal worksheet to
+a remote model counts as hosted processing. Verify the EU route first.
+Complete the rollout checklist before hosting the app for families or
+inviting others to a trial. See the [decision](../decisions/DEC-I178-private-mvp-checks.md).
+
+## Evaluating the family pilot
+
 - Every published answer key must be correct. Track disputes (target ≤1% of
   verdicts), total verdicts, audit sample size, audit findings, dispute
   findings and deduplicated confirmed escapes separately. Add a regression
