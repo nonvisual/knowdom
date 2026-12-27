@@ -1,12 +1,12 @@
-"""Teaching rules for daily multiplication and division practice."""
+"""Teaching rules for daily curriculum practice."""
 
 from datetime import date, timedelta
 from typing import Literal
 
 from app.core.arithmetic import FocusTopic
 
-# A single worksheet topic gets 8 questions; the other topic gets the
-# remaining 4. Both topics or no focus use the regular alternating mix.
+# Focused skills share 8 questions, leaving 4 for review when both pools
+# are available. With no split, rotate across the available skills.
 DAILY_LESSON_SIZE = 12
 DAILY_FOCUS_QUESTIONS = 8
 DAILY_FRESHNESS_WINDOW = DAILY_LESSON_SIZE
@@ -14,6 +14,13 @@ DAILY_FRESHNESS_WINDOW = DAILY_LESSON_SIZE
 DAILY_TABLES = range(2, 10)
 DAILY_EASY_GROUPS = range(3, 11)
 DAILY_HARDER_GROUPS = range(11, 20)
+
+# Use shorter numbers on the first comparison, and targets near the start
+# of a number line on the first neighbouring-multiples task.
+DAILY_COMPARISON_EASY_DIGITS = (1, 2)
+DAILY_COMPARISON_HARDER_DIGITS = (3, 4)
+DAILY_NEIGHBOUR_EASY_INTERVALS = 4
+DAILY_NUMBER_SAMPLE_SIZE = 24
 
 CURRICULUM_TOPICS: tuple[FocusTopic, ...] = ("multiplication", "division")
 TOPIC_PAUSE_DAYS = 14
