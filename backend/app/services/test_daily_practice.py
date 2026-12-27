@@ -1,0 +1,92 @@
+import pytest
+
+from app.core.numeric_grading import DIVISION_ANSWER, INTEGER_ANSWER
+from app.services import daily_practice
+from app.services.daily_practice import daily_exercises, daily_help
+from app.services.generation.arithmetic import ArithmeticDraft
+from app.services.verification.arithmetic import VerifiedArithmetic, verify
+from app.taxonomy.catalog import Taxonomy
+
+
+def test_f020_fortnight_from_empty_with_daily_recovery_and_fresh_checks() -> None:
+    history: tuple[str, ...] = ()
+    recent: list[set[tuple[int, int]]] = []
+    for day in range(14):
+        lesson = daily_exercises(seed=str(day), previous=history)
+        assert len(lesson) == 12
+        assert lesson[0].draft.operation == "multiplication"
+        assert max(lesson[0].draft.operands) <= 10
+        today: set[tuple[int, int]] = set()
+        methods: list[tuple[str, bool]] = []
+        for item in lesson:
+            draft = item.draft
+            assert draft.layout == "inline" and draft.blank_position == "result"
+            a, b = draft.operands
+            if draft.operation == "division":
+                assert item.topic_id == "A3" and item.rule_version == DIVISION_ANSWER.version
+                assert a % b == 0 and item.answer == f"{a // b}R0"
+                a = a // b
+            else:
+                assert draft.operation == "multiplication" and item.topic_id == "A2"
+                assert item.rule_version == INTEGER_ANSWER.version and item.answer == a * b
+            family = min(a, b), max(a, b)
+            assert 2 <= family[0] <= 9 and 3 <= family[1] <= 19
+            assert family not in today and all(family not in past for past in recent[-5:])
+            today.add(family)
+            methods.append((draft.operation, max(a, b) > 10))
+            hint, rest, worked = daily_help(draft)
+            assert all(x * y == z for x, y, z in (hint, rest, worked))
+            assert hint[0] == rest[0] == worked[0]
+            assert hint[1] + rest[1] == worked[1]
+            assert hint[2] + rest[2] == worked[2] == a * b
+            assert sorted(worked[:2]) == sorted((a, b))
+            assert hint[1] in (1, 2, 5, 10) and hint[2] < worked[2]
+            if draft.operation == "division":
+                assert hint[1] != a and hint[2] != a
+        assert len(set(methods)) == 4 and methods[:4] == methods[4:8] == methods[8:]
+        recent.append(today)
+        history = tuple(item.draft.model_dump_json() for item in reversed(lesson)) + history
+
+
+def test_f020_retry_and_reversed_pattern() -> None:
+    lesson = daily_exercises(seed="retry")
+    assert lesson == daily_exercises(seed="retry")
+    assert lesson != daily_exercises(seed="other")
+    assert daily_exercises(seed="retry", count=1) == lesson[:1]
+    left, right = lesson[2].draft.operands
+    assert left > 10 > right and lesson[2].answer == left * right
+    assert daily_help(lesson[2].draft)[0] == (right, 10, right * 10)
+
+
+@pytest.mark.parametrize("count", [0, -1, 13, True])
+def test_f020_reject_invalid_size(count: int) -> None:
+    with pytest.raises(ValueError):
+        daily_exercises(seed="bad", count=count)
+
+
+def test_f020_invalid_inputs_and_unsupported_methods() -> None:
+    with pytest.raises(ValueError):
+        daily_exercises(seed=" ")
+    with pytest.raises(ValueError):
+        daily_exercises(seed="bad", previous=("{}",))
+    for draft in (
+        ArithmeticDraft(layout="inline", operation="division", operands=(85, 7), topic_id="A3"),
+        ArithmeticDraft(layout="inline", operation="addition", operands=(7, 8), topic_id="A2"),
+        ArithmeticDraft(layout="inline", operation="multiplication", operands=(7, 20), topic_id="A2"),
+        ArithmeticDraft(layout="column", operation="multiplication", operands=(7, 8), topic_id="A6"),
+    ):
+        with pytest.raises(ValueError):
+            daily_help(draft)
+
+
+def test_f020_no_question_without_checked_support(monkeypatch: pytest.MonkeyPatch) -> None:
+    def reject_support(draft: ArithmeticDraft, catalog: Taxonomy) -> VerifiedArithmetic:
+        if draft.operation == "multiplication" and draft.operands[1] in (1, 2, 5, 10):
+            raise ValueError("Unavailable multiplication facts.")
+        return verify(draft, catalog)
+
+    monkeypatch.setattr(daily_practice, "verify", reject_support)
+    with pytest.raises(ValueError, match="No verified"):
+        daily_exercises(seed="empty")
+    with pytest.raises(ValueError, match="Unavailable"):
+        daily_help(ArithmeticDraft(layout="inline", operation="division", operands=(84, 7), topic_id="A3"))
