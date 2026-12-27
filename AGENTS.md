@@ -6,7 +6,7 @@ You are an AI coding agent working in this repo. Read this file first, every ses
 
 | Task | Read first |
 | --- | --- |
-| What's next? / pick up work / update issue progress | [Backlog and statuses](docs/11-autonomous-development.md#backlog-and-statuses) |
+| Create, triage, pick up or update an issue | [Backlog and statuses](docs/11-autonomous-development.md#backlog-and-statuses) · [Live dashboard](https://github.com/nonvisual/knowdom/issues/236) |
 | Discuss a feature or investigate a regression | [Product discovery, delivery and repair](docs/11-autonomous-development.md#product-discovery-delivery-and-repair) |
 | Plan an issue | [Planning an issue](docs/11-autonomous-development.md#planning-an-issue) · [Issue briefing](docs/11-autonomous-development.md#reuse-the-issue-briefing) |
 | Implement approved scope | [Implementing an issue](docs/11-autonomous-development.md#implementing-an-issue) · [Boundary regressions](docs/05-verification-charter.md#boundary-regressions) |
@@ -18,6 +18,9 @@ You are an AI coding agent working in this repo. Read this file first, every ses
 Use the [feature map](docs/02-feature-map.md) for shared F-IDs and the
 [repository index](docs/repository-index.md) to find relevant design, decisions,
 code and tests. For frontend work, follow [frontend/AGENTS.md](frontend/AGENTS.md).
+
+When filing through the CLI or API, use the same [issue templates](.github/ISSUE_TEMPLATE/)
+and set the hierarchy, labels and dependencies. Read back the live issue.
 
 Start with the user's journey. Challenge missing natural variations and needless
 complexity before coding. When different answers would materially change the outcome,

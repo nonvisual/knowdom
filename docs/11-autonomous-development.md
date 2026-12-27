@@ -19,29 +19,81 @@ repository entry point is [AGENTS.md](../AGENTS.md).
 
 ## Backlog and statuses
 
-GitHub Issues is the queue. For “what's next?” start with the
-[product vision](01-product-vision.md) and [family stories](06-mvp-scope.md).
-Check the relevant tracker, live issues, open PRs and blockers against those
-outcomes. Flag conflicts before selecting work. For “pick up
-the next issue”, resume unfinished delivery or select the first `status:ready`
-item in tracker order with satisfied dependencies. The tracker itself is not a
-delivery task. If none qualify, propose discovery. Labels and milestone membership
-grant no implementation or merge authority.
+Start at the [pinned dashboard](https://github.com/nonvisual/knowdom/issues/236).
+GitHub Issues holds live progress. The [family stories](06-mvp-scope.md)
+define success. Delivery stages explain sequencing. Historical milestones
+and feature IDs preserve context. Neither implies current priority.
 
-The primary maintains exactly one `type:` (`feature`, `bug`, `engineering` or
-`experiment`) and one `status:` on every open issue. Replace only the label
-that changed; preserve risk labels. Link the PR, evidence and next action on the
-issue and summarize pilot progress on the tracker. Use GitHub closure reasons
-for completed or superseded work; link proof or the replacement. Recheck on reopen.
+### File an issue
+
+1. Search open and closed issues for the journey or regression. Update an
+   existing issue when possible. Use the [templates](../.github/ISSUE_TEMPLATE/)
+   in the web UI, CLI and API. Name the visible outcome or observable failure.
+   One sentence is enough at intake. Never include identifiable child data.
+2. Set one `type:` (`feature`, `bug`, `engineering` or `experiment`), one
+   `status:` and one `queue:`. New proposals default to `status:inbox` and
+   `queue:later` until triage. Preserve risk and unrelated labels on updates.
+3. Use **Add sub-issue** on the primary outcome: [setup](https://github.com/nonvisual/knowdom/issues/233),
+   [independence](https://github.com/nonvisual/knowdom/issues/234),
+   [adaptation](https://github.com/nonvisual/knowdom/issues/231),
+   [tests](https://github.com/nonvisual/knowdom/issues/232) or
+   [parent guidance](https://github.com/nonvisual/knowdom/issues/235).
+   Cross-link other affected outcomes. For example, #224 belongs under setup
+   and also informs adaptation. Use `health` for maintenance, reliability or
+   launch safeguards. Standalone engineering health work needs no family parent.
+4. For broad work like #220, add `capability`. Near delivery, split it into
+   independently demonstrable sub-issues. Small changes go directly under
+   the outcome. Use GitHub **Blocked by** for actual prerequisites (#220 needs
+   #225 for scheduled sessions). Mention related work separately.
+5. Read back the issue, native parent, dependencies and labels. Check its
+   dashboard view. Report missing access or conflicting ownership.
+
+The permanent dashboard (`type:index`) and five trackers (`type:outcome`)
+use `status:tracking` without a queue. Never dispatch or auto-close them.
+Keep priority order in the pinned issue, never in comments on temporary work.
+
+### Choose and update work
+
+The maintainer sets priorities: `queue:now` for current objectives,
+`queue:next` for upcoming work, `queue:later` for deferred work and
+`queue:someday` for ideas that need new evidence. The primary updates the
+labels and pinned order together. Keep stage independent of priority.
 
 | Status | When to set it |
 | --- | --- |
-| `status:backlog` | Future idea; a sentence about the desired outcome suffices. |
-| `status:discovery` | Prioritized, but needs a decision, reproduction or scope evidence. |
-| `status:ready` | Clear outcome, examples, proof plan and satisfied prerequisites. Keep the queue small. |
-| `status:active` | Work started or resumed, including repairs; also the current pilot tracker. |
-| `status:review` | PR submitted for checks and independent review. |
-| `status:blocked` | Cannot proceed. Record why, owner and exact unblock action. Restore the appropriate state when resolved. |
+| `status:inbox` | New observation awaiting triage. |
+| `status:backlog` | Triaged and deferred. State the outcome or reason to revisit. |
+| `status:discovery` | Clarify the journey, reproduce a failure or resolve a choice. |
+| `status:ready` | Bounded deliverable with agreed examples, acceptance criteria, exclusions, proof plan, decision links and satisfied prerequisites. |
+| `status:active` | Owner started or resumed work. Record the session or branch and next action in the [handoff](#issue-handoff). |
+| `status:review` | Implementation is ready for verification and independent review. Link the PR and evidence. |
+| `status:human-review` | Required checks and independent review are complete. Request the required human approval with `needs:approval`. |
+
+For “pick up the next issue”, reconcile live PRs, blockers, authority and
+ownership first. Resume your unfinished work before taking the first eligible
+`status:ready` issue in approved order. Exclude capability parents, blocked
+work and work claimed elsewhere. If none qualify, propose discovery. A queue
+position, label or milestone never grants implementation or merge authority.
+
+Trial limits: focus on one or two objectives, at most three discovery items,
+three to five prepared tasks when available, two concurrent implementations
+and two pending human reviews. Count a stack once. Coordinate shared components.
+When at capacity, finish or unblock work before starting more. Record exceptions.
+
+### Ask for human action and close the loop
+
+- When stopped, add `blocked` alongside the current stage. Name the reason,
+  owner and unblock action. Recheck the dependency before clearing the flag.
+- Add `needs:product-decision`, `needs:technical-decision`, `needs:approval`
+  or `needs:external-action` **on the issue** only when action is needed.
+  State the question, recommendation, consequences and evidence. For a stack,
+  request approval once on the final revision. Record the response and any
+  required decision before clearing that request. Silence never grants approval.
+- On delivery, link the merged PR or investigation result, checks and demo.
+  Update the outcome and the dashboard's “Try it yourself” section when
+  behaviour changes. Remove stale requests and queue entries. Close as
+  completed with evidence or as not planned with the reason and replacement.
+  Reconcile dependencies, labels and ownership if reopened.
 
 ## Product discovery, delivery and repair
 

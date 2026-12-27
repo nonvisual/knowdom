@@ -25,9 +25,10 @@ how to reach this design. Codes in headings identify features for engineers.
 
 1. **Set a routine.** The parent gives consent, confirms the grade and
    region, and chooses practice days and a usual lesson length.
-2. **Choose a starting point.** Ask “What are they learning at school?”
-   Offer familiar topics, **I'm not sure**, or a photo of recent work.
-   The parent can confirm topics alone or review individual examples.
+2. **Choose a starting point.** Offer **Share recent schoolwork** or
+   **Let Knowdom choose**. Explain that Knowdom can start from grade
+   expectations. Parents can [share a photo](#how-a-worksheet-becomes-evidence-f-001-f-002-f-026)
+   now or later without having to name the method.
 3. **Hand over the tablet.** The parent pairs it with a one-time code and
    sets a child PIN. The child sees **Start your first practice** and
    the estimated time. Photo processing never blocks this step.
@@ -360,14 +361,17 @@ omissions and mismatched answers. Show uncertainties and exclusions together.
 > We found division with remainder and multiplication. We couldn't read
 > two answers. **Practise these topics** · **Review individual answers**
 
-- **Practise these topics** saves only the parent-selected focus. It
-  creates no school result. Parents can also choose topics without a photo.
+- **Practise these topics** lets the parent confirm some or all supported
+  topics found on the page. Save only that focus for the next eligible
+  lesson. Keep active lessons and completed days unchanged. Parents can
+  replace the focus with another page or clear it with **Let Knowdom choose**.
+  Neither action changes school results.
 - **Review individual answers** lets the parent confirm clear rows together
   and omit others. A confirmed task can guide the method. Only a confirmed
   result informs school performance. Conflicting marks remain unresolved.
 
 Delete the image and draft after either confirmation. If nothing is usable,
-offer a retake or manual topic choice. The child can still practise.
+offer a retake or **Let Knowdom choose**. The child can still practise.
 
 ## What the parent sees
 

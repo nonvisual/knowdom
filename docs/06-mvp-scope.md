@@ -12,11 +12,12 @@ so that I can leave the daily choice of practice to the tutor.**
 - After consent and setup, the child can start with grade-appropriate work
   even if the parent has no worksheet and doesn't know the current topic.
   Knowdom makes clear when it is using grade expectations rather than known schoolwork.
-- At setup the parent can answer “What are they learning at school?” or
-  choose “I'm not sure”. The first lesson finds a comfortable starting
-  point. It doesn't grade the child on everything expected by year end.
-- The parent can change the focus or routine without preparing exercises
-  or approving each session.
+- At setup the parent can **share recent schoolwork** or **let Knowdom
+  choose**. The first lesson finds a comfortable starting point without
+  waiting for photo processing. It doesn't grade the child on everything
+  expected by year end.
+- The parent can change the focus by confirming topics from another page,
+  let Knowdom choose again, or adjust the routine. No daily approval is needed.
 - If no new schoolwork arrives for two weeks, the child still has useful
   practice informed by earlier work and recent performance.
 
@@ -46,8 +47,10 @@ finish feeling that I made progress.**
 **As a parent, I want practice to change as my child learns so I don't have to
 diagnose mistakes or decide what to repeat.**
 
-- A parent can confirm just the topics found on a page. This sets the
-  practice focus without recording any school answers or marks.
+- From one upload, a parent can confirm some or all recognised topics
+  or review individual answers. Confirming topics guides the next lesson
+  without recording school answers or marks. It leaves an active lesson
+  or completed day unchanged.
 - A parent can share a worksheet or marked test. After confirming an example, the child
   can practise similar examples with different numbers. Preserve the method
   when it matters: a correct total alone doesn't show how the child divided.
