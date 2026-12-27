@@ -1,10 +1,11 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
+import { pairTablet } from "../../shared/pairTabletProof";
 import {
   checkAdviceCopy, checkArchivePaging, checkComparisonCopy, checkLegacySummary, checkSavedAdvice,
 } from "./practiceAdviceProof";
@@ -25,39 +26,15 @@ async function signIn(page: Page) {
 async function prepareMission(
   page: Page, context: BrowserContext, testInfo: TestInfo, local = false, tablet = context,
 ) {
-  const pin = String(randomInt(10_000)).padStart(4, "0");
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page);
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
   await expect(page.getByText(/Practice hasn’t started/)).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByText("Set up a tablet", { exact: true }).click();
-  await page.getByLabel("Four-digit PIN").fill(pin);
-  await page.getByLabel("Repeat PIN").fill(pin);
-  await page.getByRole("button", { name: "Save PIN" }).click();
-  await page.getByRole("button", { name: "Create pairing code" }).click();
-  await page.getByRole("button", { name: "Copy code" }).click();
-  await expect(page.getByText("Code copied.")).toBeVisible();
-  const pairingCode = await page.evaluate(() => navigator.clipboard.readText());
-  await page.evaluate(() => navigator.clipboard.writeText(""));
-
-  const kid = await tablet.newPage();
-  await kid.goto("/kid?lang=en");
-  await kid.getByLabel("Pairing code").fill(pairingCode);
-  await kid.getByRole("button", { name: "Pair tablet" }).click();
-  await kid.getByRole("button", { name: "My profile" }).click();
-  await kid.getByLabel("Four-digit PIN").fill(pin);
-  await kid.getByRole("button", { name: "Unlock" }).click();
-  await expect(kid.getByText("Coins: 100")).toBeVisible();
-  await expect(kid.getByText(/practice will be ready when a parent confirms/)).toBeVisible();
+  const { kid, pin } = await pairTablet(page, tablet);
   const start = kid.getByRole("button", { name: "Fresh work" });
   const review = kid.getByRole("button", { name: "Reinforcement" });
-  await expect(start).toBeDisabled();
-  await expect(review).toBeDisabled();
-  await expect(review).toHaveAccessibleDescription("Finish a Fresh work mission to unlock review.");
-  await kid.screenshot({ path: testInfo.outputPath("mission-waiting.png") });
+  await kid.screenshot({ path: testInfo.outputPath("mission-daily.png") });
 
   await page.getByRole("button", { name: "Worksheets" }).click();
   if (local) {
@@ -79,6 +56,7 @@ async function prepareMission(
   await kid.getByRole("button", { name: "Check for practice" }).click();
   await expect(start).toBeEnabled();
   await expect(review).toBeDisabled();
+  await expect(review).toHaveAccessibleDescription("Finish a Fresh work mission to unlock review.");
   await kid.screenshot({ path: testInfo.outputPath("mission-ready.png") });
   return { kid, pin, start };
 }

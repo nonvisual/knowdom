@@ -16,7 +16,14 @@ const reward = z.object({
   amount: z.int().nonnegative(), balance_after: z.int().nonnegative(),
   material: z.enum(["new", "mixed", "review"] satisfies Material[]).nullish(),
 });
+const factor = z.int().min(0).max(99999);
+const help = z.object({
+  kind: z.enum(["hint", "example"]),
+  facts: z.array(z.tuple([factor, factor, z.int().nonnegative()])).min(1).max(3),
+});
+export type DailyHelp = z.infer<typeof help>;
 const prompt = z.object({
+  assistance: help.shape.kind.nullish(),
   exercise_id: z.uuid(),
   remaining: z.int().min(1).max(12).optional(),
   phase,
@@ -61,6 +68,23 @@ function missionPath(id: string) {
 
 export async function readNumericMission(id: string): Promise<MissionProgress> {
   return progress.parse(await request(`${missionPath(id)}/progress`));
+}
+
+export async function requestDailyHelp(id: string, exercise: string, kind: DailyHelp["kind"], key: string) {
+  type Help = paths["/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/help"]["post"];
+  const body: Help["requestBody"]["content"]["application/json"] = { kind };
+  const result = help.extend({ progress }).parse(await request(
+    `${missionPath(id)}/exercises/${encodeURIComponent(exercise)}/help`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Knowdom-Tablet": "1", "Idempotency-Key": key },
+      body: JSON.stringify(body),
+    },
+  ));
+  // A replay returns the original facts alongside the mission's current progress.
+  if (result.kind !== kind || result.facts.length !== (kind === "hint" ? 1 : 3)) {
+    throw new Error("Help does not match the request.");
+  }
+  return result;
 }
 
 export async function submitNumericAnswer(

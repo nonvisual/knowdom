@@ -2,11 +2,13 @@ import type { ComponentType } from "react";
 
 import { t, type Locale } from "../../shared/i18n/messages";
 import { CoinReadout } from "../../shared/ui/CoinReadout";
+import { KingdomFlag } from "../../shared/ui/KingdomFlag";
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { useKidHome } from "./useKidHome";
 
 export type MissionRunner = ComponentType<{
   missionId: string;
+  daily: boolean;
   locale: Locale;
   onHome: () => void;
   onUnauthorized: () => void;
@@ -14,21 +16,63 @@ export type MissionRunner = ComponentType<{
 
 const missionChoices = ["fresh", "reinforcement"] as const;
 
-function HomePractice({ locale, view, busy, error, refresh, start, resume, failedChoice }: {
-  locale: Locale;
-} & Pick<ReturnType<typeof useKidHome>, "view" | "busy" | "error" | "refresh" | "start" | "resume" | "failedChoice">) {
+type HomeProps = ReturnType<typeof useKidHome> & { locale: Locale };
+
+function HomePractice(props: HomeProps) {
+  const { locale, view, busy, error, refresh, failedChoice } = props;
   const status = view?.status;
-  const mission = view?.mission;
-  const active = status === "started";
+  const daily = view?.available_mission_types.includes("daily");
   const retryChoice = view?.available_mission_types.find((choice) => choice === failedChoice);
+  const refreshable = status === "waiting_for_confirmation" || (daily && status !== "started")
+    || view?.daily_completed || view?.mission?.source_receipt_id === null;
   return <>
-    {status === "completed" && <p>{t(locale, "runner.complete")}</p>}
+    <Today {...props} />
+    <SchoolPractice {...props} />
+    {!view && busy && <p role="status">{t(locale, "runner.loading")}</p>}
+    {error && <p className="kd-form-error" role="alert">{t(locale, "practice.error")}</p>}
+    {(error || refreshable) && !retryChoice &&
+      <button className="kd-button kid-secondary" disabled={busy} onClick={refresh}>
+        {t(locale, "practice.refresh")}
+      </button>}
+  </>;
+}
+
+function Today({ locale, view, busy, start, resume, failedChoice }: HomeProps) {
+  if (!view) return null;
+  const { status, mission, available_mission_types: choices } = view;
+  const active = status === "started";
+  const daily = choices.includes("daily");
+  const done = view.daily_completed ?? (status === "completed" && mission?.source_receipt_id === null);
+  const retryChoice = choices.find((choice) => choice === failedChoice);
+  return <>
+    {done && <KingdomFlag locale={locale} />}
+    {!done && status === "completed" && <p>{t(locale, "runner.complete")}</p>}
+    {!active && daily && !done && <div className="kid-mission-resume">
+      <button className="kd-button" aria-describedby="daily-duration"
+        disabled={busy || (retryChoice !== undefined && retryChoice !== "daily")} onClick={() => start("daily")}>
+        {t(locale, "daily.start")}
+      </button>
+      <p id="daily-duration">{t(locale, "daily.duration")}</p>
+    </div>}
     {status === "expired" && <p>{t(locale, "runner.closed")}</p>}
     {active && mission && <div className="kid-mission-resume">
       <button className="kd-button" disabled={busy} onClick={resume}>{t(locale, "practice.resume")}</button>
+      {mission.source_receipt_id === null && <p>{t(locale, "daily.duration")}</p>}
       <p>{t(locale, "practice.saved")} {mission.blocks.flatMap((block) => block.exercise_ids).length}</p>
     </div>}
-    {view && <div className="kid-mission-choices">
+  </>;
+}
+
+function SchoolPractice({ locale, view, busy, start, failedChoice }: HomeProps) {
+  if (!view) return null;
+  const { status, mission, available_mission_types: choices } = view;
+  const active = status === "started";
+  const retryChoice = choices.find((choice) => choice === failedChoice);
+  if (!choices.some((choice) => choice !== "daily") && !mission?.source_receipt_id
+    && status !== "waiting_for_confirmation") return null;
+  return <>
+    <strong>{t(locale, "daily.extra")}</strong>
+    <div className="kid-mission-choices">
       {missionChoices.map((type) => {
         const fresh = type === "fresh";
         const available = !active && view.available_mission_types.includes(type);
@@ -49,13 +93,7 @@ function HomePractice({ locale, view, busy, error, refresh, start, resume, faile
           <p id={descriptionId}>{description}</p>
         </div>;
       })}
-    </div>}
-    {!view && busy && <p role="status">{t(locale, "runner.loading")}</p>}
-    {error && <p className="kd-form-error" role="alert">{t(locale, "practice.error")}</p>}
-    {((error && !retryChoice) || status === "waiting_for_confirmation") &&
-      <button className="kd-button kid-secondary" disabled={busy} onClick={refresh}>
-        {t(locale, "practice.refresh")}
-      </button>}
+    </div>
   </>;
 }
 
@@ -65,10 +103,10 @@ export function KidHome({ locale, onUnauthorized, Runner }: {
   Runner: MissionRunner;
 }) {
   const home = useKidHome(onUnauthorized);
-  const { view, missionId, returnHome } = home;
+  const { view, running, returnHome } = home;
 
-  if (missionId) {
-    return <Runner missionId={missionId} locale={locale}
+  if (running) {
+    return <Runner missionId={running.id} daily={running.daily} locale={locale}
       onUnauthorized={onUnauthorized} onHome={returnHome} />;
   }
 

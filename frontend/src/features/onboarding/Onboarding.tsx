@@ -95,6 +95,7 @@ export function Onboarding({ locale: initialLocale, initial }: {
           )}
           {screen.status === "pending" && (
             <form key="profile" onSubmit={submit}>
+              <p>{t(locale, "daily.grade")}</p>
               <fieldset className="kd-fieldset kd-form-stack" disabled={busy}>
                 <fieldset className="kd-fieldset onboarding-names">
                   <legend className="kd-field-label">{t(locale, "onboarding.kingdomName")}</legend>

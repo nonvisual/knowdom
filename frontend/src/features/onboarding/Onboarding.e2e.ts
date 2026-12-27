@@ -1,4 +1,5 @@
 import { expect, test } from "../../shared/browserProof";
+import { proveDailyLesson } from "./dailyLessonProof";
 
 test("a parent consents, creates a profile and returns to the dashboard @F-005", async ({
   page,
@@ -13,6 +14,7 @@ test("a parent consents, creates a profile and returns to the dashboard @F-005",
   await page.getByLabel("Passwort").fill(password);
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page.getByRole("heading", { name: "Kinderprofil erstellen" })).toBeVisible();
+  await expect(page.getByText(/4\. Klasse.*ohne Arbeitsblatt/)).toBeVisible();
   await page.getByRole("radio", { name: "Wolkenwald" }).check();
   const consent = page.getByRole("checkbox");
   await expect(consent).not.toBeChecked();
@@ -38,4 +40,5 @@ test("a parent consents, creates a profile and returns to the dashboard @F-005",
   const prompt = page.getByRole("heading", { name: "Worksheets" });
   await expect(prompt).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("onboarding-mobile.png") });
+  await proveDailyLesson(page, testInfo);
 });

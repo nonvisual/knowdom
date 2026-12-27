@@ -77,7 +77,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             missions_path = "/api/v1/kid/missions"
             assert client.get(practice_path, headers=owner).status_code == 403
             assert tablet.get(practice_path).json() == {
-                "status": "waiting_for_confirmation", "mission": None, "available_mission_types": [],
+                "status": "ready", "mission": None, "available_mission_types": ["daily"],
             }
             assert tablet.post(missions_path, headers={
                 **GUARD, "Idempotency-Key": str(uuid4()),
@@ -136,7 +136,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             assert client.get(result_path, headers=owner).json() == {"status": "pending"}
             assert tablet.get(result_path).status_code == 403
             assert tablet.get(practice_path).json() == {
-                "status": "ready", "mission": None, "available_mission_types": ["fresh"],
+                "status": "ready", "mission": None, "available_mission_types": ["daily", "fresh"],
             }
 
             def start() -> tuple[int, object]:
@@ -350,7 +350,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             now += timedelta(days=1)
             fresh_owner = bearer(login(client, email, password).access_token)
             assert _unlock(tablet, pin) == 200
-            assert tablet.get(practice_path).json()["status"] == "completed"
+            assert tablet.get(practice_path).json()["status"] == "ready"
             assert start()[0] == 201
             today = tablet.get(practice_path).json()["mission"]
             block_sizes = {b["topic_id"]: len(b["exercise_ids"]) for b in today["blocks"]}

@@ -7,6 +7,10 @@ export function formatMathNumber(value: number): string {
 }
 export const signs = { addition: "+", subtraction: "−", multiplication: "·", division: ":" };
 
+export function formatFact([left, right, product]: [number, number, number]) {
+  return `${formatMathNumber(left)} ${signs.multiplication} ${formatMathNumber(right)} = ${formatMathNumber(product)}`;
+}
+
 export function formatMissingAddend(
   [visible, total]: readonly number[], position: "first_addend" | "second_addend",
 ): string {

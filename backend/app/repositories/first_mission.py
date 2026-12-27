@@ -38,7 +38,7 @@ class MissionSource:
 @dataclass(frozen=True)
 class ExerciseSnapshot:
     id: UUID
-    receipt_id: UUID
+    receipt_id: UUID | None
     key_id: UUID
     parameters: str
     answer: str
@@ -46,12 +46,13 @@ class ExerciseSnapshot:
     rule_version: str
     template_version: str
     verifier_version: str
+    help_facts: str | None = None
 
 
 @dataclass(frozen=True)
 class MissionSnapshot:
     id: UUID
-    receipt_id: UUID
+    receipt_id: UUID | None
     practice_date: date
     sequence: int
     status: MissionStatus
@@ -105,6 +106,13 @@ def sources(
     return available
 
 
+def expire_past(connection: Connection, kid: UUID, today: date) -> None:
+    connection.execute(text("""
+        UPDATE public.missions SET status = 'expired'
+        WHERE kid_id = :kid AND status = 'started' AND practice_date < :today
+    """), {"kid": kid, "today": today})
+
+
 def last(
     connection: Connection, family: UUID, kid: UUID, request_key: UUID | None = None,
 ) -> MissionSnapshot | None:
@@ -145,6 +153,16 @@ def next_sequence(connection: Connection, kid: UUID, day: date) -> int:
     return value
 
 
+def previous_arithmetic(connection: Connection, kid: UUID) -> tuple[str, ...]:
+    rows = connection.execute(text("""
+        SELECT CAST(e.parameters AS text)
+        FROM public.missions m JOIN public.mission_exercises e ON e.mission_id = m.id
+        WHERE m.kid_id = :kid AND e.parameters->>'operation' IN ('multiplication', 'division')
+        ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC
+    """), {"kid": kid})
+    return tuple(rows.scalars())
+
+
 def previous_variants(connection: Connection, kid: UUID) -> tuple[tuple[UUID, str], ...]:
     rows = connection.execute(text("""
         SELECT m.id, CAST(e.parameters AS text)
@@ -178,7 +196,7 @@ def reward_material(connection: Connection, mission: UUID) -> PracticeMaterial:
 
 def save(
     connection: Connection, kid: UUID, mission: MissionSnapshot,
-    started_at: datetime, exercises: tuple[ExerciseSnapshot, ...], source: MissionSource,
+    started_at: datetime, exercises: tuple[ExerciseSnapshot, ...], source: MissionSource | None,
 ) -> None:
     connection.execute(text("""
         INSERT INTO public.missions (
@@ -187,20 +205,22 @@ def save(
     """), {"id": mission.id, "kid": kid, "receipt": mission.receipt_id,
            "day": mission.practice_date, "sequence": mission.sequence, "status": mission.status,
            "topic": mission.topics[0], "started": started_at})
-    selected = {exercise.receipt_id for exercise in exercises}
-    connection.execute(text("""
-        INSERT INTO public.mission_pages (mission_id, receipt_id, is_new) VALUES (:mission, :receipt, :is_new)
-    """), [{"mission": mission.id, "receipt": page.receipt_id, "is_new": not page.used}
-           for page in source.pages if page.receipt_id in selected])
+    if source is not None:
+        selected = {exercise.receipt_id for exercise in exercises}
+        connection.execute(text("""
+            INSERT INTO public.mission_pages (mission_id, receipt_id, is_new) VALUES (:mission, :receipt, :is_new)
+        """), [{"mission": mission.id, "receipt": page.receipt_id, "is_new": not page.used}
+               for page in source.pages if page.receipt_id in selected])
     connection.execute(text("""
         INSERT INTO public.mission_exercises (
             id, mission_id, ordinal, parameters, key_id, answer_key, acceptance, source_receipt_id,
-            rule_version, template_version, verifier_version
+            rule_version, template_version, verifier_version, help_facts
         ) VALUES (:id, :mission, :ordinal, CAST(:parameters AS jsonb), :key, :answer,
-                  CAST(:acceptance AS jsonb), :receipt, :rule, :template, :verifier)
+                  CAST(:acceptance AS jsonb), :receipt, :rule, :template, :verifier, CAST(:facts AS jsonb))
     """), [
         {"id": e.id, "mission": mission.id, "ordinal": ordinal, "parameters": e.parameters,
          "key": e.key_id, "answer": e.answer, "acceptance": e.acceptance, "receipt": e.receipt_id,
-         "rule": e.rule_version, "template": e.template_version, "verifier": e.verifier_version}
+         "rule": e.rule_version, "template": e.template_version, "verifier": e.verifier_version,
+         "facts": e.help_facts}
         for ordinal, e in enumerate(exercises, start=1)
     ])

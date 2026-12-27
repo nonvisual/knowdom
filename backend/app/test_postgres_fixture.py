@@ -5,6 +5,7 @@ from sqlalchemy import Column, Engine, Integer, MetaData, Table, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.comparison_practice_integration import verify_comparison_practice
+from app.daily_practice_integration import verify_daily_practice
 from app.family_data_integration import verify_family_data_postgres
 from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
@@ -75,6 +76,7 @@ def run_postgres_smoke() -> None:
         verify_comparison_practice(first)
         verify_neighbour_practice(first)
         verify_repeat_practice(first)
+        verify_daily_practice(first)
         verify_teacher_start_fences(first)
         verify_teacher_pool_postgres(first)
         verify_teacher_paired_histories(first)

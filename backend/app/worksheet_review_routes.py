@@ -10,7 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.progress import Language, Progress, ProgressArchive
 from app.repositories.first_mission import MissionStatus
-from app.repositories.parent_result import PracticeDay, PracticeRow
+from app.repositories.numeric_attempts import HelpKind
+from app.repositories.parent_result import DailyResult, PracticeDay, PracticeRow
 from app.repositories.worksheet_review import StoredReceipt
 from app.services.exercise_contracts import ExerciseDraft, read_draft
 from app.services.llm.schemas import VisionExtraction
@@ -29,6 +30,7 @@ Outcome = Literal["first", "retry", "revealed", "pending"]
 
 
 class PracticeExercise(BaseModel):
+    assistance: HelpKind | None = None
     active_ms: int | None
     parameters: ExerciseDraft
     answers: tuple[str, ...]
@@ -43,7 +45,7 @@ class PracticeExercise(BaseModel):
         elif row.retry is not None:
             outcome = "revealed"
         return cls(
-            parameters=read_draft(row.parameters),
+            parameters=read_draft(row.parameters), assistance=row.assistance,
             answers=tuple(a for a in (row.first, row.retry) if a is not None),
             outcome=outcome, solution=row.solution, active_ms=row.active_ms,
         )
@@ -150,6 +152,14 @@ def worksheet_review_router(
         if review is None:
             raise AuthError("not_found")
         return review
+
+    @router.get("/kids/{kid_id}/daily-result")
+    def daily_result(
+        kid_id: UUID, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)], response: Response,
+    ) -> DailyResult | None:
+        response.headers["Cache-Control"] = "no-store"
+        return service.daily_result(parent, kid_id)
 
     @router.get("/progress")
     def progress(
