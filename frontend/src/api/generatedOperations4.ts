@@ -395,7 +395,7 @@ export interface operations extends More {
             };
         };
     };
-    submit_api_v1_kid_missions__mission_id__exercises__exercise_id__attempts_post: {
+    defer_api_v1_kid_missions__mission_id__exercises__exercise_id__defer_post: {
         parameters: {
             query?: never;
             header: {
@@ -408,28 +408,15 @@ export interface operations extends More {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitAnswer"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NumericAttemptResponse"];
-                };
-            };
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NumericAttemptResponse"];
+                    "application/json": components["schemas"]["MissionProgress"];
                 };
             };
             /** @description Unauthorized */

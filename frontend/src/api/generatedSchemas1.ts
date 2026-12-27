@@ -467,6 +467,10 @@ export interface Schemas1 {
             template_version: string;
             /** Verifier Version */
             verifier_version: string;
+            /** Retired */
+            retired: boolean;
+            /** Deferred At */
+            deferred_at: string | null;
             /** Help */
             help: components["schemas"]["ExportedHelp"][];
             /** Attempts */

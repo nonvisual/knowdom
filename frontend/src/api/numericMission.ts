@@ -7,6 +7,7 @@ import { neighbourPair, neighbourTask } from "./neighbours";
 import { request, requestResponse } from "./onboarding";
 
 type Submit = paths["/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/attempts"]["post"];
+type Defer = paths["/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/defer"]["post"];
 type Report = paths["/api/v1/kid/missions/{mission_id}/attempts/{attempt_id}/dispute"]["post"];
 type ReportBody = Report["requestBody"]["content"]["application/json"];
 export const reportReason = z.enum(["answer", "wording", "rule"] satisfies ReportBody["reason"][]);
@@ -68,6 +69,14 @@ function missionPath(id: string) {
 
 export async function readNumericMission(id: string): Promise<MissionProgress> {
   return progress.parse(await request(`${missionPath(id)}/progress`));
+}
+
+export async function deferNumericTopic(id: string, exercise: string, key: string): Promise<MissionProgress> {
+  const headers = { "X-Knowdom-Tablet": "1", "Idempotency-Key": key } satisfies Defer["parameters"]["header"];
+  const saved = await request(`${missionPath(id)}/exercises/${encodeURIComponent(exercise)}/defer`, {
+    method: "POST", headers,
+  });
+  return progress.parse(saved);
 }
 
 export async function requestDailyHelp(id: string, exercise: string, kind: DailyHelp["kind"], key: string) {

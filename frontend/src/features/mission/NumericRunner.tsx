@@ -8,7 +8,7 @@ import { formatComparison, formatFact, formatMathNumber, formatNeighbourPair, fo
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { useActiveTime } from "./activeTime";
 import { MissionCompletion } from "./MissionCompletion";
-import { numericRunner } from "./numericRunnerMachine";
+import { canDeferTopic, numericRunner } from "./numericRunnerMachine";
 import { SingleChoice } from "./SingleChoice";
 import { VerdictReport } from "./VerdictReport";
 import "./NumericRunner.css";
@@ -68,6 +68,7 @@ function RunnerStatus({ state, locale, onHome, onUnauthorized }: {
   switch (state.value) {
     case "MissionBriefing":
     case "HelpPending":
+    case "DeferPending":
     case "VerdictPending":
       return <p role="status">{t(locale, "runner.loading")}</p>;
     case "Locked":
@@ -82,15 +83,15 @@ function RunnerStatus({ state, locale, onHome, onUnauthorized }: {
   }
 }
 
-function PracticeCount({ state, locale }: { state: RunnerState; locale: Locale }) {
+function PracticeCount({ state, locale, total }: { state: RunnerState; locale: Locale; total: number }) {
   const saved = state.context.verdict?.progress ?? state.context.progress;
   const left = saved?.status === "completed" ? 0 : saved?.prompt?.remaining;
-  if (left === undefined) return null;
-  const done = 12 - left;
+  if (left === undefined || left > total) return null;
+  const done = total - left;
   return <div className="practice-count">
     <span aria-live="polite">{t(locale, "runner.count")
       .replace("{done}", String(done)).replace("{left}", String(left))}</span>
-    <progress max={12} value={done} aria-label={t(locale, "runner.progress")} />
+    <progress max={total} value={done} aria-label={t(locale, "runner.progress")} />
   </div>;
 }
 
@@ -232,24 +233,41 @@ function Coaching({ locale, prompt, support, ask, pause }: {
   </>;
 }
 
-function requestFailed(state: RunnerState) {
-  return state.matches("LoadFailed") || state.matches("SubmitFailed") || state.matches("HelpFailed");
+function RunnerError({ state, locale, retry, reload }: {
+  state: RunnerState; locale: Locale; retry: () => void; reload: () => void;
+}) {
+  const loadFailed = state.matches("LoadFailed");
+  if (!(loadFailed || state.matches("SubmitFailed") || state.matches("HelpFailed") || state.matches("DeferFailed"))) return null;
+  return <>
+    <p role="alert">{t(locale, "runner.error")}</p>
+    {!loadFailed && <button className="kd-button" onClick={retry}>{t(locale, "runner.retryRequest")}</button>}
+    <button className="kd-button" onClick={reload}>{t(locale, "runner.reload")}</button>
+  </>;
 }
 
 function awaitingHelp(state: RunnerState) {
   return state.matches("HelpPending") || state.matches("HelpFailed");
 }
 
-export function NumericRunner({ missionId, curriculum, locale, onHome, onComplete, onUnauthorized, extraChoice }: {
+function TopicPauseAction({ state, locale, defer }: { state: RunnerState; locale: Locale; defer: () => void }) {
+  if (!state.matches("ExercisePrompt") || !canDeferTopic(state.context)) return null;
+  return <button className="kd-button kid-secondary" onClick={defer}>{t(locale, "daily.deferTopic")}</button>;
+}
+
+export function NumericRunner({ missionId, exerciseCount, curriculum, locale, onHome, onComplete, onUnauthorized, extraChoice }: {
   missionId: string;
+  exerciseCount: number;
   curriculum: boolean;
   locale: Locale;
-  onHome: () => void;
+  onHome: (reason?: "topic-paused") => void;
   onComplete: () => void;
   onUnauthorized: () => void;
   extraChoice: ReactNode;
 }) {
-  const [state, send] = useMachine(numericRunner.provide({ actions: { returnHome: onHome, showResult: onComplete } }), {
+  const [state, send] = useMachine(numericRunner.provide({ actions: {
+    returnHome: ({ context }) => onHome(context.topicDeferred && context.progress?.status === "expired" ? "topic-paused" : undefined),
+    showResult: onComplete,
+  } }), {
     input: { missionId, daily: curriculum },
   });
   const { progress, pending } = state.context;
@@ -262,17 +280,18 @@ export function NumericRunner({ missionId, curriculum, locale, onHome, onComplet
     send({ type: "SUBMIT", answer, key: crypto.randomUUID(), activeMs: timer.measure() });
   }
 
-  const count = <PracticeCount state={state} locale={locale} />;
+  const count = <PracticeCount state={state} locale={locale} total={exerciseCount} />;
   if (state.matches("KingdomHome")) return null;
   if (showsCompletion(state)) {
     return <MissionCompletion locale={locale} curriculum={curriculum} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
-      count={count} onHome={onHome} onAgain={() => send({ type: "PRACTISE_AGAIN" })} extraChoice={extraChoice} />;
+      count={count} onHome={() => onHome()} onAgain={() => send({ type: "PRACTISE_AGAIN" })} extraChoice={extraChoice} />;
   }
 
   return (
     <section className="kd-form-stack numeric-runner">
       <h1>{t(locale, "runner.title")}</h1>
       {count}
+      {canAnswer && state.context.topicDeferred && <p role="status">{t(locale, "daily.topicPaused")}</p>}
       {prompt && <Calculation key={`calculation:${promptKey}`} prompt={prompt} canAnswer={canAnswer} locale={locale} />}
       {prompt && state.matches("RetryWithHint") && <p>{retryHint(prompt.parameters, locale, curriculum)}</p>}
       {prompt && (canAnswer || awaitingHelp(state)) && <>
@@ -283,15 +302,12 @@ export function NumericRunner({ missionId, curriculum, locale, onHome, onComplet
         {curriculum && canAnswer && <Coaching locale={locale} prompt={prompt}
           support={state.context.support} pause={() => send({ type: "PAUSE" })}
           ask={(kind) => send({ type: "HELP", kind, key: crypto.randomUUID() })} />}
+        <TopicPauseAction state={state} locale={locale} defer={() => send({ type: "DEFER", key: crypto.randomUUID() })} />
       </>}
       <RunnerFeedback state={state} locale={locale} onContinue={advance} onUnauthorized={onUnauthorized} />
-      {requestFailed(state) && <>
-        <p role="alert">{t(locale, "runner.error")}</p>
-        {!state.matches("LoadFailed") && <button className="kd-button"
-          onClick={() => send({ type: "RETRY_REQUEST" })}>{t(locale, "runner.retryRequest")}</button>}
-        <button className="kd-button" onClick={() => send({ type: "RELOAD" })}>{t(locale, "runner.reload")}</button>
-      </>}
-      <RunnerStatus state={state} locale={locale} onHome={onHome} onUnauthorized={onUnauthorized} />
+      <RunnerError state={state} locale={locale} retry={() => send({ type: "RETRY_REQUEST" })}
+        reload={() => send({ type: "RELOAD" })} />
+      <RunnerStatus state={state} locale={locale} onHome={() => onHome()} onUnauthorized={onUnauthorized} />
     </section>
   );
 }

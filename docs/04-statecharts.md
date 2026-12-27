@@ -28,6 +28,14 @@ stateDiagram-v2
     WarmUp --> ExercisePrompt
     ExercisePrompt --> ExercisePrompt : confirm or edit staged row
     ExercisePrompt --> HelpPending : hint or worked example
+    ExercisePrompt --> DeferPending : class hasn't covered this topic, before first answer
+    DeferPending --> ExercisePrompt : show saved replacement
+    DeferPending --> DeferFailed : response lost
+    DeferFailed --> DeferPending : repeat the same request
+    DeferFailed --> MissionBriefing : reload saved progress
+    DeferPending --> MissionBriefing : stale request, reload saved progress
+    DeferPending --> KingdomHome : no alternative, stop without completion
+    DeferPending --> KidPinEntry : lock or close
     HelpPending --> ExercisePrompt : assistance saved, show checked help
     HelpPending --> HelpPending : retry lost response with same key
     HelpPending --> KidPinEntry : lock or close
@@ -65,6 +73,13 @@ stateDiagram-v2
 
 Invariants:
 
+- In daily and extra curriculum rounds, the child can pause an unfamiliar
+  topic before answering. Replace only unanswered work on that topic with
+  verified alternatives. Keep resolved work and the original question count.
+  Never score the skipped prompt, carry its help to a replacement or extend
+  a pause on replay. If no topic remains, stop without a completion grant.
+  Home still offers separately available worksheet practice. New parent
+  confirmation and calendar expiry affect future lessons only.
 - After consent, setup, pairing and PIN, `daily` starts with checked curriculum
   work even with no ready questions, upload, worker or model. A curriculum
   question has no school receipt. Optional parent focus does not confirm a

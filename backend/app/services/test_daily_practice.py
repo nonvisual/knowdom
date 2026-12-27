@@ -1,4 +1,5 @@
 from collections import Counter
+from datetime import date
 
 import pytest
 
@@ -83,6 +84,57 @@ def test_worksheet_focus_keeps_four_review_questions_and_a_familiar_start(focus:
 
 def test_both_worksheet_topics_keep_the_default_lesson() -> None:
     assert daily_exercises(seed="both", focus=("multiplication", "division")) == daily_exercises(seed="both")
+
+
+def test_topic_pause_uses_calendar_days_and_beats_old_focus() -> None:
+    returns = lesson_policy.topic_returns_on(date(2026, 10, 18))
+    assert returns == date(2026, 11, 1)
+    modes: dict[FocusTopic, lesson_policy.TopicMode] = {"division": lesson_policy.topic_mode(date(2026, 10, 31), returns)}
+    lesson = daily_exercises(seed="paused", focus=("division",), modes=modes)
+    assert Counter(item.draft.operation for item in lesson) == {"multiplication": 12}
+    modes["division"] = lesson_policy.topic_mode(returns, returns)
+    lesson = daily_exercises(seed="return", focus=("division",), modes=modes)
+    assert Counter(item.draft.operation for item in lesson) == {"multiplication": 11, "division": 1}
+    assert lesson[0].draft.operation == "division"
+    assert lesson[0].draft.operands[0] // lesson[0].draft.operands[1] in lesson_policy.DAILY_EASY_GROUPS
+    assert Counter(item.draft.operation for item in daily_exercises(seed="answered", focus=("division",))) == {
+        "multiplication": 4, "division": 8,
+    }
+
+
+def test_round_with_only_returning_topics_starts_easy_and_keeps_usual_length() -> None:
+    assert daily_exercises(seed="both-paused", modes={"multiplication": "paused", "division": "paused"}) == ()
+    single = daily_exercises(seed="one-due", modes={"multiplication": "paused", "division": "return"})
+    assert Counter(item.draft.operation for item in single) == {"division": 12}
+    both = daily_exercises(seed="both-due", modes={"multiplication": "return", "division": "return"})
+    assert Counter(item.draft.operation for item in both) == {"multiplication": 6, "division": 6}
+    assert [item.draft.operation for item in both[:2]] == ["multiplication", "division"]
+    for item in single[:1] + both[:2]:
+        _, groups, _ = daily_help(item.draft)[2]
+        assert groups in lesson_policy.DAILY_EASY_GROUPS
+    assert any(daily_help(item.draft)[2][1] in lesson_policy.DAILY_HARDER_GROUPS for item in single)
+
+
+def test_pause_duration_return_quota_and_opening_difficulty_can_be_tuned(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lesson_policy, "TOPIC_PAUSE_DAYS", 6)
+    monkeypatch.setattr(lesson_policy, "TOPIC_RETURN_QUESTIONS", 3)
+    monkeypatch.setattr(lesson_policy, "TOPIC_RETURN_GROUPS", range(6, 7))
+    assert lesson_policy.topic_returns_on(date(2026, 10, 30)) == date(2026, 11, 5)
+    lesson = daily_exercises(seed="tuned-return", modes={"division": "return"})
+    assert Counter(item.draft.operation for item in lesson) == {"multiplication": 9, "division": 3}
+    assert [daily_help(item.draft)[2][1] for item in lesson[:3]] == [6, 6, 6]
+
+
+@pytest.mark.parametrize("paused", ["multiplication", "division"])
+def test_replacement_excludes_every_fact_from_the_started_round(paused: FocusTopic) -> None:
+    original = daily_exercises(seed="original", focus=(paused,))
+    seen = tuple(item.draft.model_dump_json() for item in original)
+    replacements = daily_exercises(seed="defer", modes={paused: "paused"}, count=8, exclude=seen)
+    old_families = {tuple(sorted(daily_help(item.draft)[2][:2])) for item in original}
+    new_families = {tuple(sorted(daily_help(item.draft)[2][:2])) for item in replacements}
+    assert len(new_families) == 8 and old_families.isdisjoint(new_families)
+    assert all(item.draft.operation != paused for item in replacements)
+    assert replacements == daily_exercises(seed="defer", modes={paused: "paused"}, count=8, exclude=seen)
 
 
 @pytest.mark.parametrize("quota", [1, 5, 11])

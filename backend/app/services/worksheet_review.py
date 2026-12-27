@@ -9,6 +9,7 @@ from sqlalchemy import Connection
 
 from app.core.arithmetic import BlankPosition, FocusTopic, Layout, Operation, topic_for
 from app.core.comparison import Relation
+from app.core.lesson_policy import CURRICULUM_TOPICS
 from app.core.neighbours import pair_answer
 from app.core.numeric_grading import grade_neighbours, grade_relation
 from app.core.progress import Language, Progress, ProgressArchive
@@ -20,6 +21,7 @@ from app.repositories import (
     photo_upload,
     practice_focus,
     progress,
+    topic_pause,
     worksheet_review,
 )
 from app.repositories.database import make_engine
@@ -194,7 +196,7 @@ class WorksheetReview:
     def confirm_focus(
         self, principal: Principal, kid: UUID, document: UUID, revision: int, topics: tuple[FocusTopic, ...],
     ) -> tuple[FocusTopic, ...]:
-        selected = tuple(topic for topic in _FOCUS_TOPICS if topic in topics)
+        selected = tuple(topic for topic in CURRICULUM_TOPICS if topic in topics)
         with self._locked(principal, document) as (connection, worksheet, now):
             family = principal.family_id
             if worksheet.kid_id != kid:
@@ -219,6 +221,7 @@ class WorksheetReview:
             if not selected or not set(selected).issubset(preview_topics(draft)):
                 raise ReviewRejected("draft_not_confirmable")
             practice_focus.save(connection, kid, focus)
+            topic_pause.clear(connection, kid, selected)
             # Consume the page without creating a school result or retaining its rows.
             worksheet_review.dispose(connection, family, document, worksheet.photo_id, "discarded", now)
             return selected
@@ -252,6 +255,8 @@ class WorksheetReview:
                 connection, family, document, revision, now,
                 day, _items.dump_json(items).decode(), excluded,
             )
+            operations = {item.operation for item in items if isinstance(item, ConfirmedItem)}
+            topic_pause.clear(connection, worksheet.kid_id, tuple(topic for topic in CURRICULUM_TOPICS if topic in operations))
             worksheet_review.dispose(connection, family, document, worksheet.photo_id, "confirmed", now)
             return worksheet, receipt
 
@@ -343,9 +348,6 @@ def preview_items(draft: VisionExtraction) -> Iterator[ConfirmedRow]:
             yield reviewed
 
 
-_FOCUS_TOPICS: tuple[FocusTopic, ...] = ("multiplication", "division")
-
-
 def preview_topics(draft: VisionExtraction) -> tuple[FocusTopic, ...]:
     # V3 blanks and unreadable answers have uncertain legibility even when
     # the printed task was read consistently. Neither answers nor marks
@@ -357,7 +359,7 @@ def preview_topics(draft: VisionExtraction) -> tuple[FocusTopic, ...]:
              or (draft.schema_version == "vision-extraction.v3" and item.observed_answer is None))
         and item.topic_id == topic_for(item.operation, item.layout)
     }
-    return tuple(topic for topic in _FOCUS_TOPICS if topic in operations)
+    return tuple(topic for topic in CURRICULUM_TOPICS if topic in operations)
 
 
 def _worksheet_draft(worksheet: Worksheet) -> VisionExtraction | None:

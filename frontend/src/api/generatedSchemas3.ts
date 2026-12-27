@@ -5,6 +5,20 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** NumericConstraints */
+        NumericConstraints: {
+            /** Zahlraum */
+            zahlraum: number;
+            term_operands: components["schemas"]["IntegerBounds"];
+            digits: components["schemas"]["IntegerBounds"];
+            /**
+             * Acceptance Mode
+             * @enum {string}
+             */
+            acceptance_mode: "exact_form" | "value_equivalent" | "canonical_form_required";
+            /** Units */
+            units: string[];
+        };
         /** NumericPrompt */
         NumericPrompt: {
             /**

@@ -76,8 +76,23 @@ focus split and the difficulty bands for curriculum practice.
 
 The planner reads the routine, test dates, parent focus, confirmed schoolwork
 and recent attempts. It excludes methods the app can't teach and topics the
-child says the class hasn't reached. Reconsider those topics when a parent
-selects them or new schoolwork shows the class has started them.
+child says the class hasn't reached. In daily and extra curriculum rounds
+[pause an unfamiliar topic](decisions/DEC-I223-topic-pause.md) for 14 Berlin
+calendar days. Then include one easy question. Once the child answers it,
+restore the normal mix in the next lesson. They can pause it again.
+If only returning topics are available, begin with an easy example and
+use those topics for a full lesson with the usual completion rules.
+New parent confirmation of that topic or relevant individual work restores
+it sooner. A pending scan, unrelated confirmation or old focus cannot
+override the pause. Separately chosen worksheet rounds stay available.
+
+To adjust these rules, edit the [lesson policy](../backend/app/core/lesson_policy.py).
+`DAILY_FOCUS_QUESTIONS` sets the share of the 12 questions given to a single
+focus. `TOPIC_PAUSE_DAYS` sets the wait for new pauses; saved pauses keep
+their return date. `TOPIC_RETURN_QUESTIONS` and `TOPIC_RETURN_GROUPS` control
+the number and difficulty of returning questions when other work is available.
+The [planner tests](../backend/app/services/test_daily_practice.py) exercise
+these settings. The 12-question workload remains a separate product constraint.
 
 1. Reserve time for urgent test topics. Otherwise use the parent's focus,
    then recent difficulties, due reviews and finally untried curriculum work.

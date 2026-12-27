@@ -154,6 +154,23 @@ def numeric_attempt_router(
         response.headers["Cache-Control"] = "no-store"
         return CheckedHelp(kind=body.kind, facts=facts, progress=MissionProgress.from_progress(current))
 
+    @router.post("/{mission_id}/exercises/{exercise_id}/defer", responses={409: {"model": AuthErrorResponse}})
+    def defer(
+        mission_id: UUID, exercise_id: UUID, response: Response,
+        kid: Annotated[Principal, Depends(kid_principal)],
+        service: Annotated[NumericAttempts, Depends(enabled)],
+        key: Annotated[UUID, Header(alias="Idempotency-Key")],
+        tablet: Annotated[str, Header(alias="X-Knowdom-Tablet")],
+    ) -> MissionProgress:
+        if tablet != "1":
+            raise AuthError("forbidden")
+        try:
+            result = service.defer(kid, mission_id, exercise_id, key)
+        except AttemptRejected as error:
+            raise AuthError(error.code) from error
+        response.headers["Cache-Control"] = "no-store"
+        return MissionProgress.from_progress(result)
+
     @router.post(
         "/{mission_id}/exercises/{exercise_id}/attempts", status_code=201,
         responses={200: {"model": NumericAttemptResponse}, 409: {"model": AuthErrorResponse}},

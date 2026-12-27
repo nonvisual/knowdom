@@ -19,6 +19,7 @@ last == Len(sessions)
 current == sessions[last]
 active == IF last = 0 THEN FALSE ELSE current.phase \in {"Prompt", "Retry"}
 HasDaily(onDay) == \E i \in ids : sessions[i].date = onDay /\ sessions[i].kind = "Daily"
+                                              /\ sessions[i].phase # "Stopped"
 DailyDone(onDay) == \E i \in ids : sessions[i].date = onDay /\ sessions[i].kind = "Daily"
                                                /\ sessions[i].phase = "Complete"
 LatestCompleted(after) ==
@@ -33,7 +34,7 @@ Allocate(kind, after, sources) ==
     /\ \E source \in Inputs("Exercise", sources) :
          sessions' = Append(sessions,
             [date |-> day, kind |-> kind, after |-> after, phase |-> "Prompt", source |-> source,
-             help |-> {}, attempts |-> 0, assessment |-> "None",
+             replaced |-> FALSE, help |-> {}, attempts |-> 0, assessment |-> "None",
              outcome |-> "None", reward |-> "None", grants |-> 0])
     /\ UNCHANGED <<school, day, paused, erased>>
 
@@ -73,6 +74,14 @@ Help ==
     /\ \E kind \in {"Hint", "Example"} :
          Save([current EXCEPT !.help = @ \cup {kind}])
 
+\* Abstract the planner's two possible outcomes at the final prompt.
+\* A second deferral has no other curriculum topic left.
+Defer ==
+    /\ current.source = "Curriculum" /\ current.phase = "Prompt"
+    /\ \/ /\ ~current.replaced
+          /\ Save([current EXCEPT !.replaced = TRUE, !.help = {}])
+       \/ Save([current EXCEPT !.phase = "Stopped"])
+
 Answer ==
     \E evidence \in Inputs("Assessment", {current.source}), correct \in BOOLEAN :
       LET attempt == [current EXCEPT !.attempts = @ + 1, !.assessment = evidence]
@@ -96,7 +105,7 @@ Practice ==
     /\ \/ /\ paused' = ~paused
           /\ UNCHANGED <<school, day, sessions, erased>>
        \/ /\ ~paused
-          /\ (Help \/ Answer)
+          /\ (Help \/ Answer \/ Defer)
 
 Next == Replay \/ ((Start \/ Review \/ ReturnTomorrow \/ Erase \/ Practice) /\ reply' = 0)
 Spec == Init /\ [][Next]_vars
@@ -115,8 +124,10 @@ SessionSafety ==
          LET s == sessions[i] IN
          /\ (s.phase \in {"Prompt", "Retry"} => i = last /\ s.date = day)
          /\ (s.phase = "Interrupted" => s.date < day)
+         /\ (s.replaced \/ s.phase = "Stopped" => s.source = "Curriculum")
+         /\ (s.phase = "Stopped" => s.attempts = 0)
          /\ (s.kind = "Daily" => \A j \in 1..(i-1) :
-                sessions[j].date # s.date \/ sessions[j].kind # "Daily")
+                sessions[j].date # s.date \/ sessions[j].kind # "Daily" \/ sessions[j].phase = "Stopped")
          /\ (s.kind = "Extra" =>
                 /\ s.after = i - 1 /\ s.after > 0
                 /\ sessions[s.after].date = s.date /\ sessions[s.after].phase = "Complete"
@@ -144,12 +155,16 @@ FrozenHistory ==
        /\ \A i \in ids :
             LET a == sessions[i]
                 b == sessions'[i]
-            IN IF a.phase \in {"Complete", "Interrupted"} THEN a = b
+            IN IF a.phase \in {"Complete", "Interrupted", "Stopped"} THEN a = b
                ELSE IF day' # day THEN b = [a EXCEPT !.phase = "Interrupted"]
                ELSE /\ a.source = b.source /\ a.date = b.date /\ a.kind = b.kind /\ a.after = b.after
                     /\ (paused \/ paused' => a = b)
-                    /\ a.help \subseteq b.help
-                    /\ (a.help # b.help => a.phase = "Prompt" /\ b = [a EXCEPT !.help = b.help])
+                    /\ IF a.replaced # b.replaced
+                       THEN a.phase = "Prompt" /\ ~a.replaced /\
+                            b = [a EXCEPT !.replaced = TRUE, !.help = {}]
+                       ELSE /\ a.help \subseteq b.help
+                            /\ (a.help # b.help => a.phase = "Prompt" /\ b = [a EXCEPT !.help = b.help])
+                    /\ (b.phase = "Stopped" => a.phase = "Prompt" /\ b = [a EXCEPT !.phase = "Stopped"])
                     /\ b.attempts \in a.attempts..(a.attempts+1)]_vars
 
 \* A child requests a start and stays on the same day. No upload,

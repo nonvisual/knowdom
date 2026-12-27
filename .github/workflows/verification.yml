@@ -169,7 +169,11 @@ jobs:
           name: F-002-playwright-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             frontend/test-results/F-002/**/worksheet-*.png
+            frontend/test-results/F-002/**/division-focus-selection.png
+            frontend/test-results/F-002/**/focus-preserves-parent-result.png
+            frontend/test-results/F-002/**/topic-pause-*.png
             frontend/test-results/F-002/**/video.webm
+            frontend/test-results/F-002/**/video-1.webm
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-003
         id: parent-results-flow

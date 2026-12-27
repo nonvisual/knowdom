@@ -3,12 +3,12 @@ import { readFile } from "node:fs/promises";
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
-import { provePracticeFocus } from "./practiceFocusProof";
+import { provePracticeFocus, proveTopicPause } from "./practiceFocusProof";
 
 const worksheet = new URL("../../../../docs/fixtures/m1-a4-single-error/worksheet.png", import.meta.url);
 
 test("a parent chooses a worksheet focus or confirms individual answers @F-002", async ({ page }, testInfo) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const { KNOWDOM_TEST_PARENT_EMAIL: email, KNOWDOM_TEST_PARENT_PASSWORD: password } = process.env;
   if (!email || !password) throw new Error("Missing synthetic parent fixture");
   await page.goto("/?lang=en");
@@ -19,7 +19,7 @@ test("a parent chooses a worksheet focus or confirms individual answers @F-002",
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
   await page.getByRole("button", { name: "Share a worksheet photo" }).click();
-  await provePracticeFocus(page, testInfo);
+  const kid = await provePracticeFocus(page, testInfo);
 
   const reviewAnswers = page.getByRole("button", { name: "Review individual answers" });
   const choose = page.getByLabel("Take or choose a worksheet photo");
@@ -86,6 +86,7 @@ test("a parent chooses a worksheet focus or confirms individual answers @F-002",
   await page.getByRole("button", { name: "Previous confirmed worksheets" }).click();
   await page.getByRole("button", { name: /Worksheet 1 ·/ }).click();
   await expect(page.getByRole("listitem")).toContainText(" + ");
+  await proveTopicPause(page, kid, testInfo);
   await checkMixedReview(page, testInfo);
 });
 
@@ -141,7 +142,7 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
     } });
   });
   await page.route(`**${parentPath}/result`, (route) => route.fulfill({ json: { status: "pending" } }));
-  await page.getByRole("button", { name: "Upload another worksheet" }).click();
+  await page.bringToFront();
   await page.getByLabel("Take or choose a worksheet photo").setInputFiles({
     name: "mixed-fixture.png", mimeType: "image/png", buffer: await readFile(worksheet),
   });

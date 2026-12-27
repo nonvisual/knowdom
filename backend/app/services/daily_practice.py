@@ -1,6 +1,7 @@
 """Brandenburg A2/A3 practice, generated on demand from multiplication facts."""
 
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import cycle, islice
 from random import Random
@@ -53,6 +54,28 @@ def _schedule(focus: tuple[FocusTopic, ...]) -> tuple[tuple[_Pattern, range], ..
         for i in range(remaining)
     ))
     return tuple(next(patterns[topic]) for topic in slots)
+
+
+def _topic_slots(topic: FocusTopic) -> tuple[tuple[_Pattern, range], ...]:
+    return tuple(slot for slot in _BLOCK if slot[0].operation == topic)
+
+
+def _available_schedule(
+    focus: tuple[FocusTopic, ...], modes: Mapping[FocusTopic, policy.TopicMode], count: int,
+) -> tuple[tuple[_Pattern, range], ...]:
+    normal = tuple(topic for topic in policy.CURRICULUM_TOPICS if modes.get(topic, "normal") == "normal")
+    if len(normal) == len(policy.CURRICULUM_TOPICS):
+        return _schedule(focus)[:count]
+    returning = tuple(topic for topic in policy.CURRICULUM_TOPICS if modes.get(topic) == "return")
+    returns = tuple(
+        (_topic_slots(topic)[0][0], policy.TOPIC_RETURN_GROUPS)
+        for topic in returning
+        for _ in range(policy.TOPIC_RETURN_QUESTIONS)
+    )[:count]
+    # Returning topics fill the usual round only when there is no normal
+    # topic. Keep the start easy and never fall back to still-paused work.
+    pool = normal or returning
+    return (*returns, *islice(cycle(slot for slot in _BLOCK if slot[0].operation in pool), count - len(returns)))
 
 
 def _family(draft: ArithmeticDraft) -> Family | None:
@@ -141,6 +164,8 @@ def daily_exercises(
     mistakes: tuple[str, ...] = (),
     outcomes: tuple[tuple[str, CurriculumOutcome], ...] = (),
     focus: tuple[FocusTopic, ...] = (),
+    modes: Mapping[FocusTopic, policy.TopicMode] | None = None,
+    exclude: tuple[str, ...] = (),
 ) -> tuple[VerifiedArithmetic, ...]:
     """Choose fresh verified facts, optionally favouring skills that needed help."""
     if not isinstance(seed, str) or not seed.strip() or type(count) is not int or not 1 <= count <= policy.DAILY_LESSON_SIZE:
@@ -155,9 +180,9 @@ def daily_exercises(
     catalog = load_taxonomy("DE-BB", "taxonomy/v0.1")
     struggles = Counter(skill for raw in mistakes if (skill := _draft_skill(raw)) is not None)
     revisits = _revisit_skills(outcomes)
-    used: set[Family] = set()
+    used = {family for raw in exclude if (family := _family(ArithmeticDraft.model_validate_json(raw))) is not None}
     result: list[VerifiedArithmetic] = []
-    for pattern, sizes in _schedule(focus)[:count]:
+    for pattern, sizes in _available_schedule(focus, modes or {}, count):
         candidates = [(a, b) for a in policy.DAILY_TABLES for b in sizes if (min(a, b), max(a, b)) not in used]
         rng.shuffle(candidates)
 

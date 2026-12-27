@@ -36,10 +36,17 @@ class ExportedConsent(BaseModel):
     method: str
 
 
+class ExportedTopicPause(BaseModel):
+    topic: FocusTopic
+    exercise_id: UUID
+    returns_on: date
+
+
 class ExportedKid(BaseModel):
     id: UUID
     kingdom_name: str
     practice_focus: tuple[FocusTopic, ...]
+    topic_pauses: list[ExportedTopicPause]
     consent: list[ExportedConsent]
 
 
@@ -119,6 +126,8 @@ class ExportedExercise(BaseModel):
     rule_version: str
     template_version: str
     verifier_version: str
+    retired: bool
+    deferred_at: datetime | None
     help: list[ExportedHelp]
     attempts: list[ExportedAttempt]
 

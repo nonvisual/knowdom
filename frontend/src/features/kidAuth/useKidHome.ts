@@ -1,10 +1,14 @@
 import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 
-import { clearPendingStart, readKidHome, startPractice, type MissionType } from "../../api/firstMission";
+import { clearPendingStart, missionSize, readKidHome, startPractice, type MissionType, type PracticeMission } from "../../api/firstMission";
 import { RequestError } from "../../api/onboarding";
 
 const homeKey = ["kid-home"] as const;
+
+function runnerInput(mission: PracticeMission) {
+  return { id: mission.mission_id, curriculum: mission.source_receipt_id === null, count: missionSize(mission) };
+}
 
 export function useKidHome(onUnauthorized: () => void) {
   const [client] = useState(() => new QueryClient({
@@ -13,8 +17,9 @@ export function useKidHome(onUnauthorized: () => void) {
       mutations: { gcTime: 0, networkMode: "always" },
     },
   }));
-  const [running, setRunning] = useState<{ id: string; curriculum: boolean }>();
+  const [running, setRunning] = useState<ReturnType<typeof runnerInput>>();
   const [showingResult, setShowingResult] = useState(false);
+  const [topicStopped, setTopicStopped] = useState(false);
   const home = useQuery({
     queryKey: homeKey,
     enabled: !running || showingResult,
@@ -36,8 +41,9 @@ export function useKidHome(onUnauthorized: () => void) {
     if (running?.curriculum) setShowingResult(true);
   }, [running?.curriculum]);
 
-  function returnHome() {
+  function returnHome(reason?: "topic-paused") {
     start.reset();
+    setTopicStopped(reason === "topic-paused");
     setShowingResult(false);
     void client.resetQueries({ queryKey: homeKey });
     setRunning(undefined);
@@ -48,6 +54,7 @@ export function useKidHome(onUnauthorized: () => void) {
     busy: home.isFetching || start.isPending,
     error: home.isError || start.isError,
     running,
+    topicStopped,
     showResult,
     refresh: () => { start.reset(); void home.refetch(); },
     failedChoice: start.isError ? start.variables?.choice : undefined,
@@ -60,7 +67,7 @@ export function useKidHome(onUnauthorized: () => void) {
         onSuccess: (mission) => {
           if (mission.status === "started") {
             setShowingResult(false);
-            setRunning({ id: mission.mission_id, curriculum: mission.source_receipt_id === null });
+            setRunning(runnerInput(mission));
           }
           else void client.resetQueries({ queryKey: homeKey });
         },
@@ -79,8 +86,7 @@ export function useKidHome(onUnauthorized: () => void) {
     resume: () => {
       if (home.data?.status === "started" && home.data.mission?.status === "started") {
         clearPendingStart();
-        const mission = home.data.mission;
-        setRunning({ id: mission.mission_id, curriculum: mission.source_receipt_id === null });
+        setRunning(runnerInput(home.data.mission));
       }
     },
     returnHome,
