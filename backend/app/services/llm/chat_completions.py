@@ -50,6 +50,15 @@ class ChatCompletionsSchema(GenerateJsonSchema):
         return result
 
 
+class TranscriptionSchema(ChatCompletionsSchema):
+    """Keep local validation bounds on providers supporting these schema keywords."""
+
+    class ValidationsMapping(ChatCompletionsSchema.ValidationsMapping):
+        numeric = GenerateJsonSchema.ValidationsMapping.numeric
+        string = GenerateJsonSchema.ValidationsMapping.string
+        array = GenerateJsonSchema.ValidationsMapping.array
+
+
 class _Message(BaseModel):
     model_config = ConfigDict(strict=True, hide_input_in_errors=True)
     role: Literal["assistant"]
@@ -88,6 +97,7 @@ def vision_body(
     schema_generator: type[GenerateJsonSchema] = GenerateJsonSchema,
     max_completion_tokens: int = VISION_MAX_COMPLETION_TOKENS,
     user_context: str | None = None,
+    temperature: int | None = None,
 ) -> bytes:
     if page.media_type not in _MEDIA_TYPES or not 0 < len(page.content) <= _MAX_IMAGE_BYTES:
         raise ProviderUnavailable("Unsupported sanitized worksheet image.")
@@ -104,6 +114,7 @@ def vision_body(
     return json.dumps({
         "model": model,
         "store": False,
+        **({"temperature": temperature} if temperature is not None else {}),
         "n": 1,
         "max_completion_tokens": max_completion_tokens,
         **({"service_tier": service_tier} if service_tier is not None else {}),
@@ -156,6 +167,8 @@ def post_vision(
         if diagnose:
             raise
         return b""
+    except TimeoutError:
+        raise TransientProviderError(f"{provider} vision timed out.") from None
     except (OSError, HTTPException):
         pass
     finally:

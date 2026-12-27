@@ -2,7 +2,7 @@ import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/re
 import { useState } from "react";
 
 import { RequestError } from "../../api/onboarding";
-import { confirmWorksheet, discardWorksheet, readWorksheet, type Receipt } from "../../api/worksheetReview";
+import { confirmWorksheet, discardWorksheet, readWorksheet, retryWorksheet, type Receipt } from "../../api/worksheetReview";
 
 export function useWorksheetReview(
   documentId: string, token: () => string | null, onUnauthorized: () => void, onRetake: () => void,
@@ -45,6 +45,11 @@ export function useWorksheetReview(
       && state.data.photo_status !== "extraction_failed" ? 2000 : false,
     refetchIntervalInBackground: true,
   }, client);
+  const retry = useMutation({
+    mutationFn: () => authorized((access) => retryWorksheet(access, documentId)),
+    gcTime: 0,
+    onSettled: async () => { await read.refetch(); },
+  }, client);
   const document = read.data;
   const confirmed = write.data ?? document?.receipt;
   const revision = document?.draft_revision;
@@ -71,9 +76,11 @@ export function useWorksheetReview(
   }
 
   return {
-    document, confirmed, items, excluded, toggle, canConfirm, busy: write.isPending,
-    error: read.isError || write.isError, confirm: () => write.mutate("confirm"),
+    document, confirmed, items, excluded, toggle, canConfirm, busy: write.isPending || retry.isPending,
+    retry: () => retry.mutate(),
+    error: read.isError || write.isError || (retry.isError && document?.photo_status === "extraction_failed"),
+    confirm: () => write.mutate("confirm"),
     discard: () => write.mutate("discard"),
-    refresh: () => { setExcluded([]); write.reset(); void read.refetch(); },
+    refresh: () => { setExcluded([]); write.reset(); retry.reset(); void read.refetch(); },
   };
 }

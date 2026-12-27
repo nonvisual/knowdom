@@ -50,6 +50,13 @@ Enqueue(id, a) ==
     /\ a.phase = "Uploaded"
     /\ Update(id, [a EXCEPT !.phase = "ExtractionQueued"])
 
+ParentRetry(id, a) ==
+    /\ a.phase = "ExtractionFailed"
+    /\ PhotoReadable(a)
+    /\ issued' = [issued EXCEPT ![id] = 0]
+    /\ artifacts' = [artifacts EXCEPT ![id].phase = "ExtractionQueued"]
+    /\ UNCHANGED <<hour, erased>>
+
 StartAttempt(id, a) ==
     /\ a.phase \in {"ExtractionQueued", "AwaitingRetry", "Extracting"}
     /\ PhotoReadable(a)
@@ -140,6 +147,7 @@ Next ==
          LET a == artifacts[id] IN
          \/ \E hash \in Hashes : Receive(id, hash)
          \/ Enqueue(id, a)
+         \/ ParentRetry(id, a)
          \/ StartAttempt(id, a)
          \/ \E ticket \in 1..issued[id] :
               \/ FailAttempt(id, a, ticket)
@@ -201,6 +209,8 @@ ValidTransitions ==
                  ~erased /\ before.phase = "Extracting" /\ PhotoReadable(before))
            /\ ((after.phase \in {"AwaitingRetry", "ExtractionFailed"} /\ after.phase # before.phase) =>
                  ~erased /\ before.phase = "Extracting" /\ PhotoReadable(before))
+           /\ ((before.phase = "ExtractionFailed" /\ after.phase = "ExtractionQueued") =>
+                 PhotoReadable(before) /\ issued'[id] = 0 /\ after.hash = before.hash)
            /\ ((before.phase = "Discarded") => after.phase \in {"Discarded", "Empty"})]_vars
 
 ================================================================================

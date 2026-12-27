@@ -24,7 +24,7 @@ export async function reviewLocalWorksheet(page: Page, testInfo: TestInfo) {
   await expect(review.getByRole("progressbar")).toBeVisible();
   await review.screenshot({ path: testInfo.outputPath("ollama-worksheet-progress.png") });
   const outcome = review.getByRole("heading", { name: "Review the extracted calculation" })
-    .or(review.getByText("This draft is no longer available.", { exact: false }));
+    .or(review.getByText("We couldn’t read the worksheet.", { exact: false }));
   await expect(outcome).toBeVisible({ timeout: 280_000 });
   await expect(review.getByRole("status")).toContainText("Worksheet ready for review");
   await expect(review.getByRole("progressbar")).toHaveCount(0);

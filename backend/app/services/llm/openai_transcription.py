@@ -8,10 +8,9 @@ from http.client import HTTPSConnection
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
-from pydantic.json_schema import GenerateJsonSchema
 
 from app.services.llm.chat_completions import (
-    ChatCompletionsSchema,
+    TranscriptionSchema,
     post_vision,
     vision_body,
 )
@@ -40,14 +39,6 @@ class ChatProfile(BaseModel):
     def options(self) -> dict[str, int | str]:
         return {"service_tier": "default", "max_completion_tokens": self.max_completion_tokens,
                 **({} if self.temperature is None else {"temperature": self.temperature})}
-
-
-class TranscriptionSchema(ChatCompletionsSchema):
-    # Preserve the actual numeric, string and array constraints for Structured Outputs.
-    class ValidationsMapping(ChatCompletionsSchema.ValidationsMapping):
-        numeric = GenerateJsonSchema.ValidationsMapping.numeric
-        string = GenerateJsonSchema.ValidationsMapping.string
-        array = GenerateJsonSchema.ValidationsMapping.array
 
 
 class OpenAITranscriptionAdapter:

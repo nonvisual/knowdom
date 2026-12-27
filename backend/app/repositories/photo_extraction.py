@@ -65,6 +65,16 @@ def take_input(
     return PhotoInput(*row)
 
 
+def requeue_failed(connection: Connection, family: UUID, photo: UUID, now: datetime) -> bool:
+    return connection.execute(text("""
+        UPDATE public.photos p SET status = 'extraction_queued', extraction_attempt = 0
+        WHERE p.id = :photo AND p.family_id = :family AND p.status = 'extraction_failed'
+          AND p.purged_at IS NULL AND :now < LEAST(p.expires_at, p.purge_at)
+          AND EXISTS (SELECT 1 FROM public.temporary_photo_bytes b WHERE b.photo_id = p.id)
+        RETURNING p.id
+    """), {"family": family, "photo": photo, "now": now}).scalar_one_or_none() is not None
+
+
 def set_status(connection: Connection, photo: UUID, status: str) -> None:
     connection.execute(text("UPDATE public.photos SET status = :status WHERE id = :photo"),
                        {"photo": photo, "status": status})
