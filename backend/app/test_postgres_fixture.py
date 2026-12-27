@@ -18,6 +18,8 @@ from app.legacy_review_migration_integration import (
 )
 from app.neighbour_practice_integration import verify_neighbour_practice
 from app.onboarding_integration import verify_onboarding_postgres
+from app.optional_rounds_integration import verify_optional_rounds
+from app.optional_rounds_migration_integration import verify_optional_rounds_migration
 from app.photo_extraction_integration import (
     verify_photo_extraction_postgres,
     verify_photo_retention_upgrade,
@@ -77,6 +79,7 @@ def run_postgres_smoke() -> None:
         verify_neighbour_practice(first)
         verify_repeat_practice(first)
         verify_daily_practice(first)
+        verify_optional_rounds(first)
         verify_teacher_start_fences(first)
         verify_teacher_pool_postgres(first)
         verify_teacher_paired_histories(first)
@@ -97,5 +100,6 @@ def run_postgres_smoke() -> None:
         verify_practice_advice(second)
         verify_resumed_practice_advice(second)
         verify_photo_retry_migration(second)
+        verify_optional_rounds_migration(second)
         verify_photo_backup(first, first_env, second, second_env)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")

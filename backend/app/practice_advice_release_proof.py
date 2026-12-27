@@ -31,7 +31,7 @@ def _migration(engine: Engine, *, upgrade: bool) -> None:
         lock_migrations(connection)
         config.attributes["connection"] = connection
         if upgrade:
-            command.upgrade(config, "0017_practice_advice")
+            command.upgrade(config, "head")
         else:
             command.downgrade(config, PRIOR_REVISION)
 

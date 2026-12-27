@@ -58,10 +58,18 @@ def _key() -> dict[str, str]:
 
 def _start(
     tablet: TestClient, key: dict[str, str], expected_status: int, mission_type: Selection = "reinforcement",
+    *, after: UUID | None = None,
 ) -> MissionSummary:
-    response = tablet.post(MISSIONS, headers={**GUARD, **key}, json={"mission_type": mission_type})
+    response = tablet.post(MISSIONS, headers={**GUARD, **key}, json=_start_body(mission_type, after))
     assert response.status_code == expected_status, response.text
     return MissionSummary.model_validate_json(response.content)
+
+
+def _start_body(mission_type: Selection, after: UUID | None) -> dict[str, str]:
+    choice: dict[str, str] = {"mission_type": mission_type}
+    if after is not None:
+        choice["after_mission_id"] = str(after)
+    return choice
 
 
 def _prompt(tablet: TestClient, mission: MissionSummary) -> NumericPrompt:
@@ -106,13 +114,13 @@ def _finish(
 
 
 def _duplicate_starts(
-    tablet: TestClient, choice: Selection = "fresh",
+    tablet: TestClient, choice: Selection = "fresh", *, after: UUID | None = None,
 ) -> tuple[MissionSummary, tuple[dict[str, str], ...]]:
     barrier = Barrier(2, timeout=5)
 
     def start(key: dict[str, str], mission_type: Selection) -> Response:
         barrier.wait()
-        return tablet.post(MISSIONS, headers={**GUARD, **key}, json={"mission_type": mission_type})
+        return tablet.post(MISSIONS, headers={**GUARD, **key}, json=_start_body(mission_type, after))
 
     keys = (_key(), _key())
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -176,7 +184,7 @@ def verify_repeat_practice(engine: Engine) -> None:
             first, first_problems = _finish(tablet, daily)
             assert first.progress.reward is not None and first.progress.reward.amount == 15
             assert tablet.get(PRACTICE).json()["status"] == "completed"
-            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["reinforcement"]
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily", "reinforcement"]
             pending = upload((21, 13, 1), SECOND_PAGE)
             second_key = _key()
             review = _start(tablet, second_key, 201)
@@ -197,7 +205,7 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert prior_result["mission_id"] == str(review.mission_id)
             assert prior_result["committed_reward_summary"]["mission_completion_amount"] == 8
 
-            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["fresh", "reinforcement"]
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily", "fresh", "reinforcement"]
             mixed = _start(tablet, _key(), 201, "fresh")
             assert mixed.sequence == 3 and {block.topic_id for block in mixed.blocks} == {"A2", "A4"}
             for key in first_keys:
@@ -206,7 +214,7 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert _start(tablet, second_key, 200).mission_id == review.mission_id
             assert parent.get(original + "/result", headers=owner).json() == prior_result
             third, _ = _finish(tablet, mixed, active_ms=None)
-            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["reinforcement"]
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily", "reinforcement"]
             assert third.progress.reward is not None and third.progress.reward.amount == 11
             assert third.progress.reward.material == "mixed"
             for worksheet in (original, pending):
@@ -256,7 +264,7 @@ def verify_repeat_practice(engine: Engine) -> None:
             waiting = upload((15, 25, 35), SECOND_PAGE)
             pending_receipt = confirm(waiting)
             both = tablet.get(PRACTICE).json()
-            assert both["available_mission_types"] == ["fresh", "reinforcement"]
+            assert both["available_mission_types"] == ["daily", "fresh", "reinforcement"]
             choice_key = _key()
             for payload in (None, {}, {"mission_type": "unknown"}):
                 invalid = tablet.post(MISSIONS, headers={**GUARD, **choice_key}, json=payload)
@@ -267,13 +275,26 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert completed.progress.reward is not None
             assert completed.progress.reward.material == "review" and completed.progress.reward.amount == 8
             assert parent.get(waiting + "/result", headers=owner).json() == {"status": "pending"}
-            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["fresh", "reinforcement"]
+            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily", "fresh", "reinforcement"]
             fresh = _start(tablet, _key(), 201, "fresh")
             assert fresh.source_receipt_id == pending_receipt.receipt_id
             _finish(tablet, fresh)
             assert parent.get(waiting + "/result", headers=owner).json()["mission_id"] == str(fresh.mission_id)
-            assert tablet.get(PRACTICE).json()["available_mission_types"] == ["reinforcement"]
             verify_repeat_practice_downgrade_guard(engine)
+            state = tablet.get(PRACTICE).json()
+            assert not state["daily_completed"] and state["available_mission_types"] == ["daily", "reinforcement"]
+            assert parent.get(f"/api/v1/documents/kids/{kid}/daily-result", headers=owner).json() is None
+            lesson = _start(tablet, _key(), 201, "daily")
+            assert lesson.sequence == fresh.sequence + 1 and lesson.source_receipt_id is None
+            _finish(tablet, lesson)
+            state = tablet.get(PRACTICE).json()
+            assert state["daily_completed"] and state["available_mission_types"] == ["extra", "reinforcement"]
+            extra = _start(tablet, _key(), 201, "extra", after=lesson.mission_id)
+            _finish(tablet, extra)
+            assert parent.get(f"/api/v1/documents/kids/{kid}/daily-result", headers=owner).json()["mission_id"] == str(
+                lesson.mission_id,
+            )
+            _verify_review_dates(engine, UUID(kid), daily, next_daily, third_daily, lesson)
             owner = bearer(login(parent, email, password).access_token)
             assert parent.post(ERASE, headers=owner, json={"password": password}).status_code == 204
     print("PASS: F-012/F-022/F-024 concurrent start, start and submission replay, frozen pages, repeat sets, "

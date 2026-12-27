@@ -57,7 +57,7 @@ def verify_daily_practice(engine: Engine) -> None:
             assert parent.put("/api/v1/parent/kid-pin", headers=owner, json={"pin": "2473"}).status_code == 204
             assert _pair(tablet, _code(parent, owner)) == 204
             assert _unlock(tablet, "2473") == 200
-            ready = {"status": "ready", "mission": None, "available_mission_types": ["daily"]}
+            ready = {"status": "ready", "mission": None, "available_mission_types": ["daily"], "daily_completed": False}
             assert tablet.get(PRACTICE).json() == ready
             lesson, keys = _duplicate_starts(tablet, "daily")
             assert lesson.source_receipt_id is None and lesson.sequence == 1

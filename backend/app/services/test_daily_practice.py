@@ -5,7 +5,7 @@ from app.services import daily_practice
 from app.services.daily_practice import daily_exercises, daily_help
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.verification.arithmetic import VerifiedArithmetic, verify
-from app.taxonomy.catalog import Taxonomy
+from app.taxonomy.catalog import Taxonomy, load_taxonomy
 
 
 def test_f020_fortnight_from_empty_with_daily_recovery_and_fresh_checks() -> None:
@@ -56,6 +56,39 @@ def test_f020_retry_and_reversed_pattern() -> None:
     left, right = lesson[2].draft.operands
     assert left > 10 > right and lesson[2].answer == left * right
     assert daily_help(lesson[2].draft)[0] == (right, 10, right * 10)
+
+
+def test_f012_optional_round_prefers_the_struggling_skill_with_fresh_families() -> None:
+    missed = ArithmeticDraft(layout="inline", operation="multiplication", operands=(9, 2), topic_id="A2")
+    other = ArithmeticDraft(layout="inline", operation="addition", operands=(7, 8), topic_id="A2")
+    recent = (missed.model_dump_json(),)
+    mistakes = (other.model_dump_json(), *recent)
+    normal = daily_exercises(seed="extra", previous=recent)
+    adapted = daily_exercises(seed="extra", previous=recent, mistakes=mistakes)
+    assert adapted == daily_exercises(seed="extra", previous=recent, mistakes=mistakes)
+    assert normal != adapted
+    catalog = load_taxonomy("DE-BB", "taxonomy/v0.1")
+    for candidate in adapted[::4]:
+        assert candidate.draft.operands[0] == 2
+        assert candidate.draft.normalized_operands != missed.normalized_operands
+        assert candidate == verify(candidate.draft, catalog)
+
+
+def test_f012_optional_rounds_reuse_older_facts_without_immediate_repetition() -> None:
+    history: tuple[str, ...] = ()
+    prior: set[tuple[int, int]] = set()
+    seen: set[tuple[int, int]] = set()
+    reused = False
+    for sequence in range(14):
+        lesson = daily_exercises(seed=f"extra:{sequence}", previous=history, mistakes=history[:12])
+        facts = [daily_help(item.draft)[2] for item in lesson]
+        families = {(min(table, groups), max(table, groups)) for table, groups, _ in facts}
+        assert len(families) == 12 and not prior & families
+        reused |= bool(seen & families)
+        seen |= families
+        prior = families
+        history = tuple(item.draft.model_dump_json() for item in reversed(lesson)) + history
+    assert reused
 
 
 @pytest.mark.parametrize("count", [0, -1, 13, True])

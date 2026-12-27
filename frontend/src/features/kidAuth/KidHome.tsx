@@ -68,7 +68,7 @@ function SchoolPractice({ locale, view, busy, start, failedChoice }: HomeProps) 
   const { status, mission, available_mission_types: choices } = view;
   const active = status === "started";
   const retryChoice = choices.find((choice) => choice === failedChoice);
-  if (!choices.some((choice) => choice !== "daily") && !mission?.source_receipt_id
+  if (!missionChoices.some((type) => choices.includes(type)) && !mission?.source_receipt_id
     && status !== "waiting_for_confirmation") return null;
   return <>
     <strong>{t(locale, "daily.extra")}</strong>

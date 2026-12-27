@@ -29,7 +29,7 @@ def daily_result(connection: Connection, family: UUID, kid: UUID) -> DailyResult
                 SELECT m.id, m.practice_date FROM public.missions m
                 JOIN public.kids k ON k.id = m.kid_id
                 WHERE k.family_id = :family AND k.id = :kid
-                  AND m.source_receipt_id IS NULL AND m.status = 'completed'
+                  AND m.lesson_kind = 'daily' AND m.status = 'completed'
                 ORDER BY m.practice_date DESC LIMIT 1
             ) m
             JOIN public.mission_exercises e ON e.mission_id = m.id
