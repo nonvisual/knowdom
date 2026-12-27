@@ -49,6 +49,8 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   await expect(task).toHaveAttribute("aria-label", first ?? "");
   await expect(kid.getByRole("button", { name: "Show me an example" })).toBeEnabled();
   await answer(kid, true);
+  await expect(task).toHaveAttribute("aria-label", /^\d+ : \d+$/);
+  await kid.screenshot({ path: info.outputPath("daily-division.png"), fullPage: true });
   await answer(kid, false);
   await answer(kid, false);
   await kid.getByRole("button", { name: "Give me a hint" }).click();

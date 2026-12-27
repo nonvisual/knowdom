@@ -3,10 +3,12 @@ import { readFile } from "node:fs/promises";
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
+import { proveDailyLesson } from "./dailyLessonProof";
 
 const worksheet = new URL("../../../../docs/fixtures/m1-a4-single-error/worksheet.png", import.meta.url);
 
 test("a parent confirms a reviewed worksheet and sees the committed receipt @F-002", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
   const { KNOWDOM_TEST_PARENT_EMAIL: email, KNOWDOM_TEST_PARENT_PASSWORD: password } = process.env;
   if (!email || !password) throw new Error("Missing synthetic parent fixture");
   await page.goto("/?lang=en");
@@ -16,6 +18,7 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
+  await proveDailyLesson(page, testInfo);
   await page.getByRole("button", { name: "Worksheets" }).click();
 
   const choose = page.getByLabel("Take or choose a worksheet photo");
@@ -30,11 +33,15 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   });
   await choose.setInputFiles({ name: "retake.png", mimeType: "image/png", buffer: Buffer.from(otherImage, "base64") });
   await attest.check();
+  const uploaded = page.waitForResponse((response) =>
+    response.request().method() === "POST" && response.url().endsWith("/documents"));
   await approve.click();
+  const { document_id } = await (await uploaded).json();
   const failed = page.getByText("We couldn’t read the worksheet.", { exact: false });
   await expect(failed).toBeVisible({ timeout: 10_000 });
+  await page.screenshot({ path: testInfo.outputPath("worksheet-retry.png"), fullPage: true });
   const retry = page.waitForResponse((response) =>
-    response.request().method() === "POST" && response.url().endsWith("/retry"));
+    response.request().method() === "POST" && response.url().endsWith(`/documents/${document_id}/retry`));
   await page.getByRole("button", { name: "Read photo again" }).click();
   expect((await retry).status()).toBe(202);
   await expect(failed).toBeVisible({ timeout: 10_000 });

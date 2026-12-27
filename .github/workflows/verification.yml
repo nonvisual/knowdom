@@ -162,6 +162,17 @@ jobs:
       - run: uv run --locked knowdom e2e --flow F-002
         id: worksheet-review-flow
         if: ${{ !cancelled() && env.BROWSER_GROUP == 'review-and-login' && steps.python.outcome == 'success' && steps.chromium.outcome == 'success' }}
+      - name: Require recordings of both tabs in the combined family journey
+        if: ${{ !cancelled() && steps.worksheet-review-flow.outcome == 'success' }}
+        shell: bash
+        run: |
+          retry=$(find frontend/test-results/F-002 -name worksheet-retry.png -type f -size +0c -print -quit)
+          test -n "$retry"
+          journey=$(dirname "$retry")
+          test "$(find "$journey" -name '*.webm' -type f -size +0c | wc -l)" -ge 2
+          for file in daily-guidance.png daily-division.png daily-done.png daily-result.png worksheet-receipt.png; do
+            test -s "$journey/$file"
+          done
       - name: Retain F-002 worksheet review recording and screenshots
         if: ${{ !cancelled() && steps.worksheet-review-flow.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -169,7 +180,8 @@ jobs:
           name: F-002-playwright-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             frontend/test-results/F-002/**/worksheet-*.png
-            frontend/test-results/F-002/**/video.webm
+            frontend/test-results/F-002/**/daily-*.png
+            frontend/test-results/F-002/**/*.webm
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-003
         id: parent-results-flow
@@ -203,7 +215,8 @@ jobs:
             frontend/test-results/F-005/**/onboarding-consent.png
             frontend/test-results/F-005/**/onboarding-photo-prompt.png
             frontend/test-results/F-005/**/onboarding-mobile.png
-            frontend/test-results/F-005/**/video.webm
+            frontend/test-results/F-005/**/daily-*.png
+            frontend/test-results/F-005/**/*.webm
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-010
         id: kid-login-flow
