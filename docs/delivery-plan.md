@@ -13,9 +13,9 @@ or inviting other families.
 
 ## 1. Let a child practise independently
 
-Today the [tablet](04-statecharts.md#1-kid-mission-loop-f-010-f-011-f-012-f-013-f-014-f-015)
-waits for a confirmed worksheet. The planner also needs a page to choose
-questions. Changing the button alone would leave the child unable to start.
+The [tablet](04-statecharts.md#1-kid-mission-loop-f-010-f-011-f-012-f-013-f-014-f-015)
+can start daily multiplication and exact division without a worksheet.
+Keep that path available while adding optional schoolwork at setup.
 
 1. **Define the rules first.** Update the statecharts for starting without
    a photo, asking for help, pausing and returning on a later day. Revise
@@ -30,7 +30,7 @@ questions. Changing the button alone would leave the child unable to start.
    before offering each method.
 3. **Connect one complete journey.** Keep account setup, consent, PIN and
    pairing. Let the planner accept a curriculum goal without a photo or
-   invented worksheet. Offer optional parent focus. Replace the child's
+   invented worksheet. Replace the child's
    choice of worksheet modes with one daily action. Keep confirmed
    schoolwork available as optional context.
 4. **Finish the loop.** Add help before submission, guided recovery,
@@ -46,6 +46,11 @@ fresh checked questions remain available, retries don't duplicate work
 and the parent can see what happened.
 
 ## 2. Adapt the next lesson
+
+Alongside adaptation, prioritise [topic confirmation](https://github.com/nonvisual/knowdom/issues/224)
+for the next round of discovery. At setup and later, let parents share a
+page or let Knowdom choose. Reuse the same upload for topic confirmation
+and detailed review. [Defer manual topic entry](decisions/DEC-I224-schoolwork-first.md).
 
 Record independent, assisted and revealed steps separately. Update each
 affected skill and method with the attempt. Test the [teaching rules](03-system-design.md#when-to-revisit-a-skill-f-022)
@@ -70,8 +75,7 @@ check the school's format in the next lesson.
 
 ## 4. Make schoolwork worth the parent's time
 
-Extend the worksheet reader and confirmation screen with **Practise these
-topics**. Keep the detailed route for methods and marks. Match confirmed
+Build on **Practise these topics** and detailed review. Match confirmed
 examples to reviewed patterns and count missing capabilities by code.
 
 **Evidence:** time active parent review separately from processing. Topic-only

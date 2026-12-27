@@ -4,6 +4,9 @@ Knowdom aims to help children practise school mathematics independently and
 prepare for tests with less daily supervision. Start with the [product vision](docs/01-product-vision.md)
 and [five MVP user stories](docs/06-mvp-scope.md).
 
+**[Open the GitHub dashboard](https://github.com/nonvisual/knowdom/issues/236)** for
+the roadmap, decisions waiting for you, delivery queue, local demos and engineering health.
+
 This is a gen-AI-first repository: agents write the code, a deterministic verification
 layer decides what ships. The verification layer (lint-as-law, property-based testing,
 TLA+ model checking, runtime verification with artifact review, tiered auto-merge) is a
