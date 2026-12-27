@@ -75,6 +75,7 @@ export const numericRunner = setup({
   actions: {
     saveHelp: assign({ helpRequest: ({ event }) => event.type === "HELP" ? { kind: event.kind, key: event.key } : undefined }),
     returnHome: () => undefined,
+    showResult: () => undefined,
     savePending: assign(({ context, event }) => {
       if (event.type !== "SUBMIT" || context.progress?.status !== "started") return {};
       return { pending: { prompt: context.progress.prompt, answer: event.answer,
@@ -192,6 +193,7 @@ export const numericRunner = setup({
     LoadFailed: { on: { RELOAD: "MissionBriefing" } },
     RewardMoment: { on: { PRACTISE_AGAIN: "KingdomHome" } },
     MissionComplete: {
+      entry: "showResult",
       always: { target: "RewardMoment", guard: "hasReward" },
       on: { PRACTISE_AGAIN: "KingdomHome" },
     },

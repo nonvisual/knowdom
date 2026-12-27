@@ -17,7 +17,7 @@ from app.repositories.database import lock_migrations
 from app.services.parent_auth import provision_local_parent
 
 PRIOR = "0018_teacher_pool"
-HEAD = "0020_daily_practice"
+HEAD = "0021_optional_rounds"
 VERSION = table("alembic_version", column("version_num"), schema="public")
 PARENTS = table("parents", column("id"), column("family_id"), schema="public")
 

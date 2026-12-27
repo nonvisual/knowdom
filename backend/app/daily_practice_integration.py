@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from secrets import token_hex
+from uuid import UUID
 
 from alembic import command
 from fastapi.testclient import TestClient
@@ -31,6 +32,7 @@ from app.repeat_practice_integration import (
     _start,
 )
 from app.repositories.database import lock_migrations
+from app.repositories.first_mission import recent_curriculum_outcomes
 from app.services.parent_auth import provision_local_parent
 from app.services.test_photo_sanitization import synthetic_photo
 from app.test_api import bearer, login
@@ -39,7 +41,7 @@ from app.test_api import bearer, login
 def verify_daily_practice(engine: Engine) -> None:
     url = engine.url.render_as_string(hide_password=False)
     email, password = "daily@example.test", "synthetic-password"
-    provision_local_parent(url, email, password)
+    family = provision_local_parent(url, email, password)
     other = "daily-other@example.test"
     provision_local_parent(url, other, password)
     now = datetime(2026, 7, 1, 21, 59, tzinfo=UTC)
@@ -57,7 +59,7 @@ def verify_daily_practice(engine: Engine) -> None:
             assert parent.put("/api/v1/parent/kid-pin", headers=owner, json={"pin": "2473"}).status_code == 204
             assert _pair(tablet, _code(parent, owner)) == 204
             assert _unlock(tablet, "2473") == 200
-            ready = {"status": "ready", "mission": None, "available_mission_types": ["daily"]}
+            ready = {"status": "ready", "mission": None, "available_mission_types": ["daily"], "daily_completed": False}
             assert tablet.get(PRACTICE).json() == ready
             lesson, keys = _duplicate_starts(tablet, "daily")
             assert lesson.source_receipt_id is None and lesson.sequence == 1
@@ -146,6 +148,13 @@ def verify_daily_practice(engine: Engine) -> None:
             assert late_hint.status_code == 200
             now += timedelta(days=1)
             assert _unlock(tablet, "2473") == 200
+            with engine.connect() as connection:
+                # The worked example counts as a reveal even when the retry
+                # was correct. Yesterday's unfinished encounter is not used.
+                outcomes = recent_curriculum_outcomes(
+                    connection, family, UUID(kid), interrupted.practice_date + timedelta(days=1),
+                )
+                assert [outcome for _, outcome in outcomes] == ["independent"] * 10 + ["reveal", "hint"]
             replay = tablet.post(late_path, headers=late_headers, json=hint)
             assert replay.status_code == 200
             assert replay.json() == {

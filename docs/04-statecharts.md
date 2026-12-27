@@ -20,7 +20,7 @@ stateDiagram-v2
     KingdomHome --> MissionBriefing : continue today's saved step
     KingdomHome --> StartingPractice : start daily practice
     KingdomHome --> Done : today's daily lesson complete
-    Done --> StartingPractice : choose extra practice
+    Done --> StartingPractice : choose another round or available school practice
     Done --> MissionBriefing : continue optional practice
     Done --> KidPinEntry : lock
     MissionBriefing --> WarmUp : begin with due topics
@@ -46,13 +46,16 @@ stateDiagram-v2
     VerdictCorrect --> MissionComplete : final exercise resolved
     Reveal --> MissionComplete : final exercise resolved
     MissionComplete --> RewardMoment : coins granted (ledger entry)
-    MissionComplete --> KingdomHome : Practise again or return home
-    RewardMoment --> KingdomHome : Practise again or return home
+    MissionComplete --> StartingPractice : explicitly choose an extra after this curriculum round
+    RewardMoment --> StartingPractice : explicitly choose an extra after this curriculum round
+    MissionComplete --> KingdomHome : return home or view school practice
+    RewardMoment --> KingdomHome : return home or view school practice
     StartingPractice --> MissionBriefing : start or replay returns active mission
     StartingPractice --> KingdomHome : closed replay; refresh current practice and balance
     StartingPractice --> StartFailed : request failed
     StartFailed --> StartingPractice : retry with the same mission type and request key
     StartingPractice --> KingdomHome : choice unavailable, refresh choices
+    StartingPractice --> MissionComplete : a result-screen start is stale; refresh choices without discarding the result
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
     ExercisePrompt --> KidPinEntry : lock or close
     RetryWithHint --> KidPinEntry : lock or close
@@ -73,8 +76,15 @@ Invariants:
   (kid, date, sequence) identity and re-entry resumes it without regeneration.
   At most one mission is active per kid at a time; per-mission workload caps and
   daily economy caps apply across the sequence.
-- Home offers one daily action. Done survives optional practice, including
-  a paused extra. Never start an extra automatically. Same-day resume restores
+- Home offers one daily action. After the daily lesson finishes, offer another
+  12-question curriculum round on the result and home screens. The runner
+  signals completion so the app can read available choices. A child can stop
+  there or return home, where available school choices remain visible. Another
+  round requires an explicit choice tied to the latest completed mission. A
+  choice from an older result cannot start a new round. Done reflects the daily
+  lesson on the server and survives optional practice, including a paused extra.
+  Keep the original result and record each extra separately in practice history.
+  Same-day resume restores
   the saved exercise ID, step, assistance and retry phase, including legacy work.
   At the first visit on a later Europe/Berlin date, before accepting new work,
   close any old active session as interrupted. Return to today's home. Keep
@@ -88,9 +98,11 @@ Invariants:
   enforces unique sequence allocation and at most one active mission. A retried submit returns
   the persisted verdict for (mission, exercise, phase) without a second attempt or
   ledger grant. Reject new answers or help for closed steps. A late reply
-  cannot replace today's plan. Only the default (sequence 1) advances
-  FSRS, at most once per skill on its original mission day. The completion-day
-  cap is shared by all missions. Worksheet rewards and
+  cannot replace today's plan. Only the daily lesson advances FSRS, at most
+  once per skill on its original mission day. An extra prefers fresh verified
+  questions in skills that caused difficulty and can revisit older facts
+  as needed. Its reward is 5 base coins plus existing bonuses, subject to the
+  shared completion-day cap. Worksheet rewards and
   worksheet links use frozen page provenance: a page is new the first mission
   that uses it (10 coins all-new, 7 mixed, 5 review before bonuses). Newly
   confirmed pages join the Fresh queue without altering active work.

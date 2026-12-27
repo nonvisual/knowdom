@@ -38,10 +38,11 @@ that reviewed, eligible source. A curriculum start needs no artifact.
 | No draft supplies a question, assessment or reward | `TrustedSources` checks each effect against frozen provenance. `FrozenHistory` checks eligibility before allocation. `check-daily-traces.sh` injects a draft separately at each boundary and requires exit 12, the named invariant and the corresponding draft field. |
 | Same-day lock and resume, duplicate starts, late replies | `FrozenHistory` preserves saved work across pause and replay. No second allocation while active; completed and interrupted records never change except on family erasure. |
 | Help before submission, guided retry and reveal | `FrozenHistory` preserves help without counting an answer. `SessionSafety` separates assisted and independent success and bounds attempts. |
-| First visit on a later Berlin day, done and optional practice | `FrozenHistory` changes only the old phase to interrupted. `SessionSafety` checks grant and completion markers, one active ID, and an extra only after same-day completion. |
+| First visit on a later Berlin day, done and optional practice | `FrozenHistory` changes only the old phase to interrupted. `SessionSafety` checks grant and completion markers, one active ID, and an extra only after same-day daily completion and from the latest completed mission. |
 
 One child, two dates, at most two session IDs and one representative final
-question per session cover either an extra or a new day's start. One grant
+question per session cover either an extra or a new day's start. The runtime
+browser flow covers choosing another extra after the first one. One grant
 marker represents the completion cause, not a guaranteed positive payment.
 The ledger separately checks amounts and caps. The model assumes a verified
 curriculum supply and serialized requests. It checks provenance labels, not

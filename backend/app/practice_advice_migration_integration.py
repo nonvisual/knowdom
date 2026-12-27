@@ -68,7 +68,7 @@ def verify_practice_advice_migration(engine: Engine) -> None:
             mission_id=legacy, locale="en", day=unexpired.date(), created_at=unexpired, requested_at=unexpired,
         ))
 
-        command.upgrade(config, "0017_practice_advice")
+        command.upgrade(config, "head")
         prior, = progress.archive(connection, family, kid, "de", now, 0).entries
         assert prior.mission_id == legacy and prior.observations == facts and prior.advice is None
         pending = progress.claim(connection, now)

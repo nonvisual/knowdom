@@ -32,7 +32,7 @@ def schedule(connection: Connection, mission: UUID, now: datetime) -> None:
             WHERE prev.kid_id = m.kid_id AND p.created_at > :now - interval '720 hours'
             ORDER BY p.requested_at DESC, prev.practice_date DESC, prev.sequence DESC, p.locale LIMIT 1
         ), 'de'), (:now AT TIME ZONE 'Europe/Berlin')::date, :now, :now, 'null'::jsonb
-        FROM public.missions m WHERE m.id = :mission AND m.completed_at = :now
+        FROM public.missions m WHERE m.id = :mission AND m.completed_at = :now AND m.lesson_kind <> 'extra'
         ON CONFLICT DO NOTHING
     """), {"mission": mission, "now": now})
 
@@ -52,7 +52,7 @@ def read(connection: Connection, family: UUID, kid: UUID, locale: Language, now:
                 AND origin.advice IS NOT NULL
             ) AS advice
         ) eligible
-        WHERE k.family_id = :family AND k.id = :kid AND m.status = 'completed'
+        WHERE k.family_id = :family AND k.id = :kid AND m.status = 'completed' AND m.lesson_kind <> 'extra'
           AND (m.practice_date >= (:now AT TIME ZONE 'Europe/Berlin')::date - 29
                OR (eligible.advice AND
                    (m.completed_at AT TIME ZONE 'Europe/Berlin')::date = (:now AT TIME ZONE 'Europe/Berlin')::date))
@@ -167,7 +167,7 @@ def practice_attempts(connection: Connection, job: Refresh, now: datetime) -> li
             AND (m.practice_date, m.sequence) <= (target.practice_date, target.sequence)
         JOIN public.mission_exercises e ON e.mission_id = m.id
         JOIN public.mission_attempts a ON a.exercise_id = e.id
-        WHERE target.id = :mission AND m.status = 'completed'
+        WHERE target.id = :mission AND m.status = 'completed' AND m.lesson_kind <> 'extra'
           AND (m.started_at AT TIME ZONE 'Europe/Berlin')::date <= :day
           AND ((a.submitted_at AT TIME ZONE 'Europe/Berlin')::date BETWEEN :day - 29 AND :day
                OR (m.started_at AT TIME ZONE 'Europe/Berlin')::date >= :day - 29)

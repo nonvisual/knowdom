@@ -6,7 +6,7 @@ import { request } from "./onboarding";
 type Start = paths["/api/v1/kid/missions"]["post"];
 type StartBody = Start["requestBody"]["content"]["application/json"];
 export type MissionType = StartBody["mission_type"];
-const missionType = z.enum(["daily", "fresh", "reinforcement"] satisfies MissionType[]);
+const missionType = z.enum(["daily", "extra", "fresh", "reinforcement"] satisfies MissionType[]);
 const topic = z.enum(["A2", "A3", "A4", "A5", "A6", "A9"]);
 const mission = z.object({
   mission_id: z.uuid(),
@@ -44,7 +44,7 @@ export function clearPendingStart() {
   sessionStorage.removeItem(pendingStart);
 }
 
-const pending = z.object({ key: z.uuid(), type: missionType });
+const pending = z.object({ key: z.uuid(), type: missionType, afterMissionId: z.uuid().optional() });
 
 function readPending(): unknown {
   try {
@@ -54,13 +54,15 @@ function readPending(): unknown {
   }
 }
 
-export async function startPractice(type: MissionType) {
+export async function startPractice(type: MissionType, afterMissionId?: string) {
   const saved = pending.safeParse(readPending());
-  const key = saved.success && saved.data.type === type ? saved.data.key : crypto.randomUUID();
-  const entry = JSON.stringify({ key, type });
+  const predecessor = type === "extra" ? afterMissionId : undefined;
+  const key = saved.success && saved.data.type === type && saved.data.afterMissionId === predecessor
+    ? saved.data.key : crypto.randomUUID();
+  const entry = JSON.stringify({ key, type, afterMissionId: predecessor });
   sessionStorage.setItem(pendingStart, entry);
   const headers = { "X-Knowdom-Tablet": "1", "Idempotency-Key": key } satisfies Start["parameters"]["header"];
-  const body: StartBody = { mission_type: type };
+  const body: StartBody = { mission_type: type, after_mission_id: predecessor };
   const result = mission.parse(await request("/api/v1/kid/missions", {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },

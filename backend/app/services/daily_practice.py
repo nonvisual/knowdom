@@ -1,16 +1,19 @@
 """Brandenburg A2/A3 practice, generated on demand from multiplication facts."""
 
+from collections import Counter
 from dataclasses import dataclass
 from random import Random
 from typing import Literal
 
 from app.core.arithmetic import topic_for
+from app.core.practice import CurriculumOutcome
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.verification.arithmetic import VerifiedArithmetic, verify
 from app.taxonomy.catalog import Taxonomy, load_taxonomy
 
 Fact = tuple[int, int, int]
 Family = tuple[int, int]
+Skill = tuple[str, int, bool]
 
 
 @dataclass(frozen=True)
@@ -40,6 +43,40 @@ def _family(draft: ArithmeticDraft) -> Family | None:
     elif draft.operation != "multiplication":
         return None
     return min(a, b), max(a, b)
+
+
+def _skill(operation: str, table: int, groups: int) -> Skill:
+    return operation, table, groups > 10
+
+
+def _draft_skill(raw: str, *, curriculum: bool = False) -> Skill | None:
+    try:
+        draft = ArithmeticDraft.model_validate_json(raw)
+    except ValueError:
+        return None  # Other exercise types have no multiplication-table skill.
+    family = _family(draft)
+    if family is None or (curriculum and draft.layout != "inline"):
+        return None
+    table, groups = family
+    if draft.operation == "division":
+        table = draft.operands[1]
+        groups = draft.operands[0] // table
+    return _skill(draft.operation, table, groups) if table in _TABLES and groups in (*_SMALL, *_SPLIT) else None
+
+
+def _revisit_skills(outcomes: tuple[tuple[str, CurriculumOutcome], ...]) -> Counter[Skill]:
+    """Revisit help since the latest first-try success in the same band."""
+    revisits: Counter[Skill] = Counter()
+    checked: set[Skill] = set()
+    for raw, outcome in outcomes:  # Newest first.
+        skill = _draft_skill(raw, curriculum=True)
+        if skill is None or skill in checked:
+            continue
+        if outcome == "independent":
+            checked.add(skill)
+        else:
+            revisits[skill] += 1
+    return revisits
 
 
 def _checked(draft: ArithmeticDraft, catalog: Taxonomy) -> tuple[VerifiedArithmetic, tuple[Fact, ...]]:
@@ -77,9 +114,10 @@ def daily_help(draft: ArithmeticDraft) -> tuple[Fact, ...]:
 
 
 def daily_exercises(
-    *, seed: str, previous: tuple[str, ...] = (), count: int = 12,
+    *, seed: str, previous: tuple[str, ...] = (), count: int = 12, mistakes: tuple[str, ...] = (),
+    outcomes: tuple[tuple[str, CurriculumOutcome], ...] = (),
 ) -> tuple[VerifiedArithmetic, ...]:
-    """Use a caller-supplied day seed and newest-first serialized drafts."""
+    """Choose fresh verified facts, optionally favouring skills that needed help."""
     if not isinstance(seed, str) or not seed.strip() or type(count) is not int or not 1 <= count <= 12:
         raise ValueError("Expected a daily seed and 1–12 questions.")
     recency: dict[Family, int] = {}
@@ -90,14 +128,31 @@ def daily_exercises(
 
     rng = Random(seed)
     catalog = load_taxonomy("DE-BB", "taxonomy/v0.1")
+    struggles = Counter(skill for raw in mistakes if (skill := _draft_skill(raw)) is not None)
+    revisits = _revisit_skills(outcomes)
     used: set[Family] = set()
     result: list[VerifiedArithmetic] = []
     for index in range(count):
         pattern, sizes = _BLOCK[index % len(_BLOCK)]
         candidates = [(a, b) for a in _TABLES for b in sizes if (min(a, b), max(a, b)) not in used]
         rng.shuffle(candidates)
-        # Prefer unseen facts, then the least recent family across both operations.
-        candidates.sort(key=lambda pair: recency.get((min(pair), max(pair)), len(previous)), reverse=True)
+
+        def rank(pair: tuple[int, int], operation: str = pattern.operation) -> tuple[bool, bool, int, int]:
+            table, groups = pair
+            family = min(table, groups), max(table, groups)
+            age = recency.get(family, len(previous))
+            if operation == "multiplication":
+                table, groups = family
+            # Never trade immediate freshness for a preferred skill. Unseen
+            # families win first, then older ones, and recent facts last.
+            skill = _skill(operation, table, groups)
+            if family not in recency:
+                weight = struggles[skill] + revisits[skill]
+            else:
+                weight = struggles[skill] if age >= 12 else 0
+            return family not in recency, age >= 12, weight, age
+
+        candidates.sort(key=rank, reverse=True)
         for a, b in candidates:
             fact = (a, b, a * b)
             left, right = pattern.visible
