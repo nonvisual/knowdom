@@ -42,6 +42,19 @@ test("daily history never labels a helped first submission as independent", asyn
   expect(session.exercises.map((row) => row.outcome)).toEqual(["first", "assisted", "revealed", "pending"]);
 });
 
+test("a separate worked example counts as help unless the answer was actually revealed", async () => {
+  vi.stubGlobal("fetch", () => Response.json([{
+    mission_id: id, practice_date: "2026-12-18", sequence: 1, status: "started", active_ms: null, coins: null,
+    exercises: [
+      { ...comparison, answers: ["<"], outcome: "first", assistance: "example" },
+      { ...neighbour, answers: ["9900|10000"], outcome: "first", assistance: "example" },
+      { ...neighbour, assistance: "example" },
+    ],
+  }]));
+  const [session] = await readSessions("synthetic-token", id, true);
+  expect(session.exercises.map((row) => row.outcome)).toEqual(["assisted", "assisted", "revealed"]);
+});
+
 test("a daily result must account for every exercise exactly once", async () => {
   const result = { mission_id: id, practice_date: "2026-12-18", independent: 9, assisted: 1, revealed: 2 };
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(result))

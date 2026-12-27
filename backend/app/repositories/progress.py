@@ -131,7 +131,8 @@ def exercises(connection: Connection, job: Refresh, now: datetime) -> list[Exerc
                a.verdict = 'correct' AND NOT EXISTS (
                    SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id
                ), coalesce(b.verdict, a.verdict) = 'correct' AND NOT EXISTS (
-                   SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id AND h.kind = 'example'
+                    SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id AND h.kind = 'example'
+                      AND jsonb_typeof(e.help_facts) = 'array'
                ),
                CASE WHEN a.submitted_at > :now - interval '720 hours'
                     THEN a.active_ms + CASE WHEN b.id IS NULL THEN 0 ELSE b.active_ms END END,

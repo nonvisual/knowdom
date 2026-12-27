@@ -159,7 +159,8 @@ def verify_curriculum(engine: Engine) -> None:
         first_result = family.daily_result()
         assert first_result == {
             "mission_id": str(first.mission_id), "practice_date": first.practice_date.isoformat(),
-            "independent": 8, "assisted": 0, "revealed": 4,
+            # Only the division example showed the active answer.
+            "independent": 8, "assisted": 3, "revealed": 1,
         }
 
         family.advance(family.now + timedelta(days=1))

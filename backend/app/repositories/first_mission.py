@@ -183,12 +183,13 @@ def recent_curriculum_outcomes(
         SELECT CAST(e.parameters AS text),
                CASE WHEN b.verdict = 'incorrect' OR EXISTS (
                        SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id
-                         AND h.kind = 'example' AND h.requested_at <= coalesce(b.submitted_at, a.submitted_at)
+                         AND h.kind = 'example' AND jsonb_typeof(e.help_facts) = 'array'
+                         AND h.requested_at <= coalesce(b.submitted_at, a.submitted_at)
                     ) THEN 'reveal'
                     WHEN b.id IS NOT NULL THEN 'retry'
                     WHEN EXISTS (
                        SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id
-                         AND h.kind = 'hint' AND h.requested_at <= a.submitted_at
+                         AND h.requested_at <= a.submitted_at
                     ) THEN 'hint'
                     ELSE 'independent' END
         FROM public.kids k
