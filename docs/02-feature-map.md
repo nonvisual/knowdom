@@ -16,8 +16,10 @@ Rules:
   `src/features/<kebab-name>/`, E2E golden flows are
   named `--flow <F-ID>`, commits reference the ID (`feat(F-013): ...`).
 
-Status labels refer to the v1 engineering contracts, not the new story scope
-or implementation progress.
+Status labels describe contracts, not implementation progress. The
+[Stage 1 contract](delivery-plan.md#1-let-a-child-practise-independently)
+below precedes the server and tablet changes. Worksheet recipes remain
+regression cases for confirmed sources.
 
 ## Feature IDs
 
@@ -39,9 +41,9 @@ or implementation progress.
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
 | F-010 | KidLogin | MVP | Avatar + 4-digit PIN on a shared tablet; rate-limited with lockout; PIN-lockout recovery via parent re-auth (F-008); German UI. |
-| F-011 | KingdomHome | MVP | On the loaded kingdom home, show the saved balance and both mission cards. Explain how to unlock unavailable choices. Put Resume first during an unfinished mission and disable both choices until completion. No customizable kingdom or visual kingdom scene in MVP. |
-| F-012 | DailyMission | MVP | Short, verified practice. Concurrent starts share one active mission; retries preserve their original identities. Unfinished missions resume across midnight. The earn cap never blocks practice. See [current mission rules](17-worksheet-practice.md#child). |
-| F-013 | ExerciseRunner | MVP | Renders multiple choice, numeric, fraction keypad or value+unit. [Staged numeric layout](15-staged-answers.md) requires intermediate entries before the final answer. Records attempts and latency per exercise submission. |
+| F-011 | KingdomHome | MVP | Show saved progress and one daily action: start, continue, or done with optional extra practice. A missing or pending photo never blocks practice. |
+| F-012 | DailyMission | MVP | Start checked Grade 4 work without an upload, AI or worker. Only confirmed schoolwork may supply school context. Concurrent starts share one session. Resume on the same Berlin day; interrupt unfinished work on a later visit without awarding completion. The earn cap never blocks practice. |
+| F-013 | ExerciseRunner | MVP | Renders multiple choice, numeric, fraction keypad or value+unit. [Staged numeric layout](15-staged-answers.md) requires intermediate entries before the final answer. Save checked hints and examples before submission, attempts and latency; distinguish help, independent answers and reveals. |
 | F-014 | VerdictFeedback | MVP | Correct/incorrect verdict with one guided retry, then a step-by-step reveal; **Report Verdict button** files a dispute (reason picker, rate-limited) with full context attached. |
 | F-015 | RewardMoment | MVP | Show coins earned and the saved balance separately at mission completion. Animate new positive grants without replaying on reload, and respect reduced motion. Weekly streak milestones count scheduled school days and freeze during vacation/illness; adaptive reward tuning is deferred (ADR-009). |
 
@@ -51,7 +53,7 @@ or implementation progress.
 | --- | --- | --- | --- |
 | F-020 | ExerciseGeneration | MVP | Verified parameterized drills and vetted word-problem templates in the first pilot. The [local synthetic trial](19-ai-teacher.md) exercises numeric model drafts; pilot model drafting and scenario slot filling are deferred pending separate evidence. Every item passes the verifier. |
 | F-021 | VerificationCore | MVP | SymPy-based exact-arithmetic verifier: answer keys derived only here (generators emit operands and structure — the draft schema has no key field), per-exercise acceptance-policy checks, MCQ well-formedness with near-miss distractor classes, Zahlenraum bounds, unit checks, deterministic readability gates. The trust anchor of the product. |
-| F-022 | SpacedScheduler | MVP | Deterministic FSRS scheduling on topic mastery, with at most one block per topic and a per-mission exercise cap. Only the first mission on a Europe/Berlin date advances FSRS, at most once per skill on its original date, even if completed later. Extra missions can reuse topics without changing due dates. |
+| F-022 | SpacedScheduler | MVP | Deterministic FSRS scheduling on topic mastery, with at most one block per topic and a per-mission exercise cap. Only the first mission on a Europe/Berlin date advances FSRS, at most once per skill on its original date. Extra missions can reuse topics without changing due dates. |
 | F-023 | PrereqDiagnosis | MVP | Deterministic prerequisite analysis over the taxonomy DAG: failed topic + weak prerequisite => schedule the basic. |
 | F-024 | EconomyLedger | MVP | Deterministic, idempotent, event-sourced ledger executing the active bounded RewardPolicy; hard daily earn caps. TLA+-specified invariants; PBT-mirrored in code. |
 | F-025 | TaxonomyService | MVP | Serves the active versioned taxonomy (topics, prerequisite edges, Zahlenraum constraints) to prompts, generators, and the scheduler. |
@@ -101,7 +103,8 @@ These features are designed for but do not ship in v1.
 ## Golden E2E flows (runtime verification drives these)
 
 - `--flow F-001` Whole loop: synthetic photo -> usable extraction draft -> parent confirms and sees topic/timing receipt -> kid completes next targeted practice -> parent sees linked result. Also exercise incomplete-draft/retake path and M2 local crop/mask before upload.
-- `--flow F-012` Mission: kid PIN login -> choose Fresh -> reload and resume -> complete -> reward -> return to choices -> choose Reinforcement without uploading -> home stats updated.
+- `--flow F-012` Keep the Fresh and Reinforcement recipe regressions for confirmed work alongside the daily journey below.
 - `--flow F-014` M1 exercise feedback: verdict -> report -> confirmation -> continue practicing. A fourth distinct report is accepted.
 - `--flow F-024` Economy: complete mission -> earn -> treasury updates (earning and treasury in v1).
-- `--flow F-005` Onboarding: consent -> kid profile -> PIN -> starter grant -> identifier-free schoolwork photo prompt -> waiting state until parent confirms that photo; unsuitable photos require retake.
+- `--flow F-005` Onboarding: consent -> kid profile -> PIN -> starter grant -> paired tablet -> start without a photo. Optional schoolwork still requires safe capture and confirmation.
+- `--flow F-012` Stage 1 target: start from an empty question pool, ask for help, retry, resume, return on a new day, finish and see saved progress and the parent result. Extra practice is optional.

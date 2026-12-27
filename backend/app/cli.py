@@ -110,9 +110,14 @@ def main() -> int:
     postgres = commands.add_parser("test-postgres", help="verify isolated Postgres test fixtures")
     postgres.add_argument("--prior-release", type=Path, help="run the F-003 rollout proof against extracted 0016 source")
     commands.add_parser("test-summary-ollama", help="verify live local summary ordering on isolated synthetic practice")
-    model = commands.add_parser("tlc", help="model-check the bounded artifact and ledger specs")
-    model.add_argument(
-        "--negative", nargs="?", const="artifact", choices=["artifact", "ledger", "compensation"],
+    model = commands.add_parser("tlc", help="model-check artifacts, daily practice and the ledger")
+    checks = model.add_mutually_exclusive_group()
+    checks.add_argument(
+        "--daily", choices=["safety", "liveness"], help="run one daily practice check",
+    )
+    checks.add_argument(
+        "--negative", nargs="?", const="artifact",
+        choices=["artifact", "ledger", "compensation", "exercise", "assessment", "reward"],
         help="run one deliberate counterexample (default: artifact)",
     )
     args, unknown = parser.parse_known_args()
@@ -187,9 +192,10 @@ def main() -> int:
             case "frontend":
                 os.chdir(Path("frontend"))
                 host = os.environ.get("KNOWDOM_FRONTEND_HOST", "127.0.0.1")
-                if os.environ.get("VITE_KNOWDOM_SYNTHETIC_ONBOARDING") == "1" and host not in (
-                    "127.0.0.1", "::1", "localhost",
-                ):
+                loopback = host in ("127.0.0.1", "::1", "localhost")
+                if loopback and not os.environ.get("KNOWDOM_E2E_FLOW"):
+                    os.environ.setdefault("VITE_KNOWDOM_SYNTHETIC_ONBOARDING", "1")
+                if os.environ.get("VITE_KNOWDOM_SYNTHETIC_ONBOARDING") == "1" and not loopback:
                     raise ValueError("Synthetic onboarding requires a loopback frontend host.")
                 os.execvp(
                     "node",
@@ -273,7 +279,7 @@ def main() -> int:
 
                 export_logs(args.logs, args.port, follow=args.follow)
             case "tlc":
-                tlc(args.negative)
+                tlc(args.negative, args.daily)
             case "audit":
                 audit()
             case "api-types":
