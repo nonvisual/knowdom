@@ -1,5 +1,6 @@
 """Repeatable startup integration proof, invoked by knowdom smoke."""
 
+import os
 import signal
 import subprocess
 import sys
@@ -8,6 +9,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryFile
 from time import monotonic, sleep
+from unittest import TestCase
+from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
@@ -19,6 +22,32 @@ from app.repositories.database import QUEUE_SCHEMA, make_engine
 from app.services.llm.trace import Event
 
 COMMAND = [sys.executable, "-m", "app.cli"]
+
+
+class FrontendStartup(TestCase):
+    def test_f005_frontend_startup(self) -> None:
+        from app.cli import main
+
+        flag = "VITE_KNOWDOM_SYNTHETIC_ONBOARDING"
+        cases: list[tuple[dict[str, str], str | None, int]] = [
+            ({}, "1", 0),
+            ({flag: "0"}, "0", 0),
+            ({"KNOWDOM_E2E_FLOW": "F-029"}, None, 0),
+            ({"KNOWDOM_E2E_FLOW": "F-010", flag: "1"}, "1", 0),
+            ({"KNOWDOM_FRONTEND_HOST": "0.0.0.0"}, None, 0),
+            ({"KNOWDOM_FRONTEND_HOST": "0.0.0.0", flag: "1"}, "1", 1),
+        ]
+        for settings, expected, exit_code in cases:
+            with (
+                self.subTest(settings=settings),
+                patch.dict(os.environ, settings, clear=True),
+                patch("sys.argv", ["knowdom", "frontend"]),
+                patch("os.chdir"),
+                patch("os.execvp") as launch,
+            ):
+                self.assertEqual(main(), exit_code)
+                self.assertEqual(os.environ.get(flag), expected)
+                self.assertEqual(launch.called, exit_code == 0)
 
 
 def wait_for(description: str, predicate: Callable[[], bool], *, timeout: int = 15) -> None:

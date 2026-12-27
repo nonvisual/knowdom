@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
+from pydantic import TypeAdapter
 from sqlalchemy import Connection
 
 from app.core.disputes import Reason
@@ -16,16 +17,24 @@ from app.core.numeric_grading import (
     review_rating,
 )
 from app.determinism import Clock
-from app.repositories import economy, first_mission, numeric_attempts, onboarding
+from app.repositories import (
+    economy,
+    first_mission,
+    kid_auth,
+    numeric_attempts,
+    onboarding,
+)
 from app.repositories.database import make_engine
-from app.repositories.numeric_attempts import Attempt, Prompt, Reward
+from app.repositories.numeric_attempts import Attempt, HelpKind, Prompt, Reward
+from app.services.daily_practice import Fact
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import file_report
 from app.taxonomy.catalog import NumericConstraints
 
 AttemptFailure = Literal[
-    "not_found", "idempotency_conflict", "mission_closed", "invalid_answer", "exercise_not_current",
+    "not_found", "idempotency_conflict", "mission_closed", "invalid_answer", "exercise_not_current", "unauthorized",
 ]
+_facts = TypeAdapter(tuple[Fact, Fact, Fact])
 
 
 class AttemptRejected(Exception):
@@ -63,7 +72,12 @@ class NumericAttempts:
         with self._engine.begin() as connection:
             if not onboarding.lock_family(connection, kid.family_id):
                 raise AttemptRejected("not_found")
-            yield connection, self._clock()
+            expiry = kid_auth.lock_session_expiry(connection, kid.family_id, kid.id, kid.session_id)
+            now = self._clock()
+            if expiry is None or expiry <= now:
+                raise AttemptRejected("unauthorized")
+            first_mission.expire_past(connection, kid.id, now.astimezone(economy.BERLIN).date())
+            yield connection, now
 
     def progress(self, kid: Principal, mission: UUID) -> Progress:
         with self._locked(kid) as (connection, _):
@@ -72,6 +86,29 @@ class NumericAttempts:
     def report(self, kid: Principal, mission: UUID, attempt: UUID, reason: Reason) -> tuple[UUID, bool]:
         with self._locked(kid) as (connection, now):
             return file_report(connection, kid, mission, attempt, reason, now)
+
+    def help(
+        self, kid: Principal, mission: UUID, exercise: UUID, kind: HelpKind, key: UUID,
+    ) -> tuple[tuple[Fact, ...], Progress]:
+        with self._locked(kid) as (connection, now):
+            rule = numeric_attempts.rule(connection, kid.family_id, kid.id, mission, exercise)
+            if rule is None or rule.help_facts is None:
+                raise AttemptRejected("not_found")
+            prior = numeric_attempts.help_request(connection, kid.id, key)
+            if prior is None:
+                if rule.status != "started":
+                    raise AttemptRejected("mission_closed")
+                prompt = numeric_attempts.prompt(connection, mission)
+                if prompt is None or prompt.exercise_id != exercise:
+                    raise AttemptRejected("exercise_not_current")
+                numeric_attempts.record_help(connection, kid.id, key, exercise, kind, now)
+            elif prior != (exercise, kind):
+                raise AttemptRejected("idempotency_conflict")
+            # Replay the original exercise's frozen facts, never its old progress.
+            facts: tuple[Fact, ...] = _facts.validate_json(rule.help_facts, strict=True)
+            if kind == "hint":
+                facts = facts[:1]
+            return facts, self._progress(connection, kid, mission)
 
     def submit(
         self, kid: Principal, mission: UUID, exercise: UUID, phase: int, answer: str, key: UUID,
@@ -101,7 +138,7 @@ class NumericAttempts:
                 raise AttemptRejected("exercise_not_current")
             if rule.status != "started":
                 raise AttemptRejected("mission_closed")
-            prompt = numeric_attempts.prompt(connection, mission)
+            prompt = numeric_attempts.prompt_with_help(connection, mission)
             if prompt is None or (prompt.exercise_id, prompt.phase) != (exercise, phase):
                 raise AttemptRejected("exercise_not_current")
 
@@ -112,7 +149,7 @@ class NumericAttempts:
             attempt = numeric_attempts.save(connection, exercise, phase, canonical, verdict, now, active_ms)
             numeric_attempts.record_request(connection, kid.id, key, attempt.id)
             if resolved(verdict, phase):
-                if rule.sequence == 1:
+                if rule.sequence == 1 and prompt.assistance is None:
                     numeric_attempts.record_daily_review(
                         connection, kid.id, rule, rule.practice_date, attempt.id, review_rating(verdict, phase),
                     )
@@ -131,7 +168,7 @@ class NumericAttempts:
         status = numeric_attempts.mission_status(connection, kid.family_id, kid.id, mission)
         if status is None:
             raise AttemptRejected("not_found")
-        prompt = numeric_attempts.prompt(connection, mission) if status == "started" else None
+        prompt = numeric_attempts.prompt_with_help(connection, mission) if status == "started" else None
         reward = numeric_attempts.reward(connection, kid.family_id, kid.id, mission)
         return Progress(prompt, status, reward)
 

@@ -277,7 +277,7 @@ Use 15-minute access tokens and single-use refresh tokens within seven days. Log
 
 ### DEC-014 — Accept the exact M1.01 handoff
 
-Pin the [first-photo contract](14-m1-first-photo-contracts.md) to PR #55.
+Pin the [first-photo contract](https://github.com/nonvisual/knowdom/pull/55) to PR #55.
 
 ### DEC-013 — Brandenburg for MVP, with future parent curriculum selection
 

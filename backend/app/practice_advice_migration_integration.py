@@ -106,4 +106,5 @@ def verify_practice_advice_migration(engine: Engine) -> None:
         assert latest_after.mission_id == latest and latest_after.observations == facts and latest_after.advice is None
         assert earlier_after == prior
         assert _stage_three_export(connection, latest) == older_export
+        command.upgrade(config, "head")
     print("PASS: F-003 0016/0017 migration preserves observations and same-day repeats on upgrade and rollback")

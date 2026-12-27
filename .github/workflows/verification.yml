@@ -319,9 +319,12 @@ jobs:
           echo "KNOWDOM_TLA2TOOLS_JAR=$RUNNER_TEMP/tla2tools.jar" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/knowdom-tlc"
           uv sync --locked --no-dev --project "$GITHUB_WORKSPACE"
-      - name: Check the artifact lifecycle and economy ledger
+      - name: Check the artifact lifecycle, economy ledger and daily practice
         shell: bash
         run: uv run --locked --no-dev knowdom tlc 2>&1 | tee "$RUNNER_TEMP/knowdom-tlc/valid.log"
+      - name: Require daily practice to reject draft exercises, assessments and rewards
+        shell: bash
+        run: sh specs/check-daily-traces.sh 2>&1 | tee "$RUNNER_TEMP/knowdom-tlc/daily-draft-traces.log"
       - name: Require a stale-worker counterexample
         shell: bash
         run: |

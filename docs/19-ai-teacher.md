@@ -1,4 +1,4 @@
-# AI teacher: independent roles, evaluation and observability
+# Local AI teacher experiment
 
 Design proposal for [#132](https://github.com/nonvisual/knowdom/issues/132).
 [Decision and scope](decisions/DEC-I132-ai-teacher.md). Local synthetic M1.
@@ -288,24 +288,6 @@ path, reproduce with a synthetic case, add a regression and rerun the affected
 role plus the full journey. On a timeout spike inspect queue/load vs inference
 before changing prompts. Telemetry failure must neither bypass a required
 check nor change a child's grade.
-
-## Delivery and decisions still needed
-
-1. #132: agree role isolation proof, permitted context, measurable release
-   thresholds, trace retention/access and budgets. Reconcile F-031 and the
-   deferred drafting text in the feature map and system design.
-2. Establish role routing, fixture runner, privacy checks and trace contract
-   before optimizing prompts. Extend #45/#46 evidence with parser negatives.
-3. #133/#143/#144 and #134/#135: evaluate each producer and the independent
-   reviewer. #136/#137: integrate bounded selection, recovery and publication.
-4. #138/#145: run independent numeric and pedagogical evaluations. #139:
-   prove real local execution, not just fallback. #108: device proof.
-   #113/#114: recovery and privacy; #106: reuse local metrics in M3.
-
-Open choices: which local model builds fit the Mac, whether to require
-different model families in addition to distinct instances, which V findings
-must veto publication, and quantitative limits. Decide from blinded evidence
-before activation. No hosted inference or new telemetry vendor is assumed.
 
 ## Design references
 

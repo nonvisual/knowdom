@@ -18,10 +18,10 @@ repository entry point is [AGENTS.md](../AGENTS.md).
 
 ## Backlog and statuses
 
-GitHub Issues is the queue. For “what's next?” read the [family pilot tracker](https://github.com/nonvisual/knowdom/issues/178),
-[current milestone](https://github.com/nonvisual/knowdom/milestone/7) and
-[agreed journey](decisions/DEC-I178-family-pilot.md). Reconcile live issues,
-open PRs and blockers first. Recommend one outcome with evidence. For “pick up
+GitHub Issues is the queue. For “what's next?” start with the
+[product vision](01-product-vision.md) and [family stories](06-mvp-scope.md).
+Check the relevant tracker, live issues, open PRs and blockers against those
+outcomes. Flag conflicts before selecting work. For “pick up
 the next issue”, resume unfinished delivery or select the first `status:ready`
 item in tracker order with satisfied dependencies. The tracker itself is not a
 delivery task. If none qualify, propose discovery. Labels and milestone membership

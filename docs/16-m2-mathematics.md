@@ -1,11 +1,10 @@
 # M2 mathematics backlog and exit criteria
 
 [M2 #14](https://github.com/nonvisual/knowdom/issues/14) expands the
-[M1 addition journey](14-m1-first-photo-contracts.md). Under [DEC-022](09-decision-log.md#dec-022--require-explicit-m2-mathematics-coverage)
+addition journey. Under [DEC-022](09-decision-log.md#dec-022--require-explicit-m2-mathematics-coverage)
 each target below needs a path from confirmed work to verified practice.
 These are planning IDs for splitting work into issues, not GitHub issue numbers.
-Keep the [integrated M2 journey](12-mvp-vertical-milestones.md#m2--realistic-schoolwork-still-produces-trustworthy-practice)
-as a separate exit requirement.
+Keep the integrated M2 journey as a separate exit requirement.
 
 ## What should happen after a photo?
 

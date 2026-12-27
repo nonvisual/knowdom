@@ -1,8 +1,7 @@
 # Parent dashboard · F-003
 
 [Decision DEC-033](09-decision-log.md#dec-033--give-parents-session-results-and-progress-advice) · [Plan #86](https://github.com/nonvisual/knowdom/issues/86).
-These are planned stages. Parents should quickly see how practice went,
-what deserves praise and how to help tomorrow.
+Dashboard reference for the worksheet-based app.
 
 ## 1. Find and understand a session · [#89](https://github.com/nonvisual/knowdom/issues/89)
 

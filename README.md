@@ -1,11 +1,8 @@
 # Knowdom
 
-A learning companion web app for Grundschule families: photograph what happened in school,
-train the gaps in-app, revisit rusty topics with spaced repetition, and build a kingdom
-worth showing off.
-
-**Status: M1 infrastructure.** The local API, frontend, worker and database can
-start; the photo-to-practice journey is tracked in [the MVP scope](docs/06-mvp-scope.md).
+Knowdom aims to help children practise school mathematics independently and
+prepare for tests with less daily supervision. Start with the [product vision](docs/01-product-vision.md)
+and [five MVP user stories](docs/06-mvp-scope.md).
 
 This is a gen-AI-first repository: agents write the code, a deterministic verification
 layer decides what ships. The verification layer (lint-as-law, property-based testing,
@@ -14,6 +11,10 @@ product feature of this repo, not overhead. See [AGENTS.md](AGENTS.md) and
 [docs/05-verification-charter.md](docs/05-verification-charter.md).
 
 ## Local development
+
+For [private MVP checks](docs/verification/pilot.md#private-mvp-checks),
+try synthetic data or your own identifier-free worksheet with a local model.
+You can do this before setting up hosting or reviewing an EU provider.
 
 Install `uv`, Node.js 22.13+ (LTS) with npm, and Docker with Compose v2.
 The [temporary Pillow pin](docs/decisions/DEC-I186-pillow-pin.md) builds from
@@ -39,7 +40,13 @@ uv run --locked knowdom worker
 uv run --locked knowdom frontend
 ```
 
-Open the frontend at <http://127.0.0.1:5173>. The API listens on
+Open [parent sign-in](http://127.0.0.1:5173/) or [tablet pairing](http://127.0.0.1:5173/kid).
+On loopback, `knowdom frontend` enables both screens and proxies `/api/v1` by default.
+To sign in, follow the synthetic parent and onboarding setup below, including
+`KNOWDOM_SYNTHETIC_ONBOARDING=1` on the API. To see the bootstrap screen instead,
+run `VITE_KNOWDOM_SYNTHETIC_ONBOARDING=0 uv run --locked knowdom frontend`.
+
+The API listens on
 <http://127.0.0.1:8000>; `/health` confirms the HTTP process is alive and
 `/ready` returns 200 once Postgres and the required migrations are available.
 A 503 reports `database_unavailable`, `migration_required`, or
@@ -459,7 +466,7 @@ for foreign and absent families.
 
 After provisioning a synthetic parent as above, start the API with
 `KNOWDOM_SYNTHETIC_ONBOARDING=1` and the existing signing key. In another terminal,
-run `VITE_KNOWDOM_SYNTHETIC_ONBOARDING=1 uv run --locked knowdom frontend` and open
+run `uv run --locked knowdom frontend` and open
 the loopback URL printed by Vite. If the API uses a non-default port, set
 `KNOWDOM_API_PORT` in both terminals. Sign in with the synthetic parent account.
 The tab remembers the short-lived access token until it expires. This consent
@@ -619,26 +626,25 @@ It ignores the developer database configuration.
 
 ## Documentation index
 
-Start with the [product overview](docs/01-product-vision.md). For a specific
-flow, go directly to [worksheet practice](docs/17-worksheet-practice.md) or
-the [parent dashboard plan](docs/18-parent-dashboard.md). Look up individual
-feature IDs and decisions as needed.
+For current app behavior see [worksheet practice](docs/17-worksheet-practice.md)
+and the [parent dashboard](docs/18-parent-dashboard.md). The running app
+still requires a confirmed photo before first practice.
 
 | Doc | Contents |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Rules for AI coding agents. The codebase is the largest prompt; this file is its grammar. |
-| [docs/01-product-vision.md](docs/01-product-vision.md) | Product definition, personas, principles, legal constraints, non-goals. |
+| [docs/01-product-vision.md](docs/01-product-vision.md) | Family goals and product priorities. |
 | [docs/02-feature-map.md](docs/02-feature-map.md) | Every user-facing feature with a stable ID. Shared vocabulary for code, tests, and agents. |
-| [docs/03-system-design.md](docs/03-system-design.md) | Architecture, stack decisions (ADRs), module boundaries, data model, pipelines. |
+| [docs/03-system-design.md](docs/03-system-design.md) | Proposed school-aligned tutor and [local feasibility results](docs/tutor-feasibility.md). |
+| [docs/delivery-plan.md](docs/delivery-plan.md) | First working lesson, migration steps and how to judge the family trial. |
 | [docs/04-statecharts.md](docs/04-statecharts.md) | User-visible state machines: mission loop, artifact pipeline, economy ledger, verdict disputes. |
 | [docs/05-verification-charter.md](docs/05-verification-charter.md) | The verification layer: static gates, PBT catalog, runtime verification, TLA+ targets, CI auto-merge tiers, revert-rate north star. |
-| [docs/06-mvp-scope.md](docs/06-mvp-scope.md) | MVP cut, acceptance criteria, KPIs (including the verifier escape rate), pilot plan, risk register. |
+| [docs/06-mvp-scope.md](docs/06-mvp-scope.md) | MVP-1 through MVP-5, family outcomes and pilot safeguards. |
 | [docs/07-curriculum-taxonomy.md](docs/07-curriculum-taxonomy.md) | The frozen grade-4 math topic ontology: schema, versioning, seed outline, Zahlenraum constraints. |
 | [docs/09-decision-log.md](docs/09-decision-log.md) | Human-owned, high-impact decisions and their rationale. |
 | [docs/10-pr-review-agent.md](docs/10-pr-review-agent.md) | Read-only PR review process, evidence requirements, verdicts, and escalation triggers. |
 | [docs/18-review-controller.md](docs/18-review-controller.md) | Automatic post-CI review, isolated reviewer setup and live activation checks. |
 | [docs/11-autonomous-development.md](docs/11-autonomous-development.md) | Issue-to-PR workflow, [milestone authorization and resume](docs/11-autonomous-development.md#milestone-runs-dec-039), and protected merge prerequisites. |
-| [docs/12-mvp-vertical-milestones.md](docs/12-mvp-vertical-milestones.md) | Photo-first vertical MVP checkpoints: integrated demos, feature allocation, recordings, and exit evidence. |
 | [docs/15-staged-answers.md](docs/15-staged-answers.md) | Proposed F-013 guided input for partial quotients and a final answer. |
 | [docs/16-m2-mathematics.md](docs/16-m2-mathematics.md) | M2 mathematics backlog, methods, progression and coverage evidence. |
 
@@ -649,7 +655,7 @@ feature IDs and decisions as needed.
 - **Verification:** ruff + mypy strict + import-linter + custom AST checks, Hypothesis and
   fast-check (PBT), Playwright (CDP) runtime verification, TLA+ / TLC in CI, custom
   `knowdom` CLI driver
-- **Hosted pilot target:** OVHcloud VPS-1 (Germany) with separate private Scaleway Paris buckets for temporary worksheets and encrypted database backups. [Design and pre-launch checks](docs/03-system-design.md#hosted-pilot-f-001f-026)
+- **Hosted pilot target:** OVHcloud VPS-1 (Germany) with separate private Scaleway Paris buckets for temporary worksheets and encrypted database backups. [Design and pre-launch checks](docs/03-system-design.md#hosting-retention-and-recovery-f-001f-026)
 
 ## License
 

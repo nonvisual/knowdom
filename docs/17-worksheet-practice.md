@@ -1,4 +1,4 @@
-# From a worksheet to daily practice
+# Worksheet practice in the current app
 
 Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](https://github.com/nonvisual/knowdom/issues/84) and [#88](https://github.com/nonvisual/knowdom/issues/88).
 
@@ -112,7 +112,7 @@ priority until they actually supply an exercise. Older grants stay unchanged,
 and an unfinished legacy mission can finish with its frozen exercises and
 original reward policy.
 
-For planned parent results and advice, see the [dashboard](18-parent-dashboard.md).
+For parent results and advice, see the [dashboard](18-parent-dashboard.md).
 
 Drain old writers before upgrading to `0016_repeat_practice`. The migration
 moves resolved work from unfinished legacy missions to their original Berlin

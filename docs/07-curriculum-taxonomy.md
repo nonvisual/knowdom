@@ -1,7 +1,6 @@
 # Curriculum Taxonomy
 
-Status: v1.0 — schema and process of record. The v0.1 dataset is authored in Phase 0
-(see docs/06). This is the unglamorous core of the product: the join point between the
+Status: v1.0 — schema and process of record. The taxonomy connects the
 LLM (proposes), the deterministic core (schedules), and content (generates).
 
 ## Why a frozen ontology
