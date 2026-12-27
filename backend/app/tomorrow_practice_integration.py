@@ -11,6 +11,7 @@ from pytest import MonkeyPatch
 from sqlalchemy import Engine, MetaData, Table, Text, cast, select
 
 from app.api import create_app
+from app.family_data_integration import ERASE
 from app.first_mission_routes import MissionSummary
 from app.kid_auth_integration import (
     COOKIE_ORIGIN,
@@ -35,6 +36,7 @@ from app.repositories.numeric_attempts import HelpKind
 from app.services.daily_practice import daily_exercises
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.parent_auth import provision_local_parent
+from app.test_api import bearer, login
 
 
 def _help(tablet: TestClient, mission: MissionSummary, prompt: NumericPrompt, kind: HelpKind) -> None:
@@ -94,10 +96,10 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         app = create_app(auth_clock=lambda: now)
         parent = stack.enter_context(TestClient(app))
         tablets = tuple(stack.enter_context(TestClient(app, base_url=COOKIE_ORIGIN)) for _ in range(3))
+        emails = tuple(f"tomorrow-{i}@example.test" for i in range(len(tablets)))
         keys = tuple(_key() for _ in tablets)
         original, reports, scopes = [], [], []
-        for i, (tablet, key, helped) in enumerate(zip(tablets, keys, (3, 7, 3), strict=True)):
-            email = f"tomorrow-{i}@example.test"
+        for email, tablet, key, helped in zip(emails, tablets, keys, (3, 7, 3), strict=True):
             family = provision_local_parent(url, email, password)
             owner, kid = _onboard(parent, email, password, pin)
             scopes.append((family, UUID(kid)))
@@ -171,7 +173,23 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         assert b_third_plan == tuple(e.draft for e in daily_exercises(seed=a_day.isoformat(),
                                                                      previous=_previous(b_plan, first)))
         assert _division_tables(b_third_plan) != (3, 3, 3)
+
+        for email in emails:
+            owner = bearer(login(parent, email, password).access_token)
+            assert parent.post(ERASE, headers=owner, json={"password": password}).status_code == 204
+        _assert_erased(engine, scopes)
     print("PASS: real API and Postgres paired histories, extra evidence, rollover and capture-only reports")
+
+
+def _assert_erased(engine: Engine, scopes: list[tuple[UUID, UUID]]) -> None:
+    family_ids, kid_ids = zip(*scopes, strict=True)
+    with engine.connect() as connection:
+        metadata = MetaData()
+        families = Table("families", metadata, autoload_with=connection, schema="public")
+        missions = Table("missions", metadata, autoload_with=connection, schema="public")
+        assert connection.execute(select(families.c.id).where(families.c.id.in_(family_ids))).first() is None
+        remaining = select(missions.c.id).where(missions.c.kid_id.in_(kid_ids))
+        assert connection.execute(remaining).first() is None, "Tomorrow's fixture left missions on the shared database"
 
 
 def _partial_extra(
