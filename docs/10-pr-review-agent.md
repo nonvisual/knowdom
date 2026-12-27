@@ -156,6 +156,12 @@ as blockers; label uncertainty and escalate where warranted.
 
 ## Mandatory human escalation
 
+For [stacked PRs](11-autonomous-development.md#stacked-pull-requests), review each
+layer against its immediate base. On the final PR, check the cumulative diff against
+`main`, layer revisions and evidence, interactions, and all outstanding escalations.
+Report human-review triggers on the affected layers and carry them into the final
+report for one maintainer review. Never waive a blocker because another layer passed.
+
 Return `NEEDS_HUMAN_REVIEW` for changes touching authentication/authorization,
 billing/payments, database schema migrations, CI/CD secrets, or more than 800 changed
 lines; also escalate a 300–800-line refactor spanning three or more modules, or a new

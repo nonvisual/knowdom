@@ -13,6 +13,7 @@ You are an AI coding agent working in this repo. Read this file first, every ses
 | Verify changes | [Required local checks](#required-checks-before-you-say-done) · [PR evidence checklist](docs/05-verification-charter.md#pr-evidence-checklist-artifact-review) |
 | Review evidence | [Review procedure](docs/10-pr-review-agent.md#review-procedure) · [Review modes](docs/10-pr-review-agent.md#manual-and-unattended-review) |
 | Prepare or ship a PR | [PR writing guide](docs/11-autonomous-development.md#write-the-pull-request-description) · [Merge and escalation policy](docs/11-autonomous-development.md#merge-and-escalation-policy) |
+| Ship related changes together | [Stack atomic PRs](docs/11-autonomous-development.md#stacked-pull-requests), request one human review on the cumulative PR, then squash-merge the approved stack without another prompt. |
 
 Use the [feature map](docs/02-feature-map.md) for shared F-IDs and the
 [repository index](docs/repository-index.md) to find relevant design, decisions,

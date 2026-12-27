@@ -6,8 +6,9 @@ repository entry point is [AGENTS.md](../AGENTS.md).
 
 ## Operating principles
 
-- One issue and one reviewable PR at a time by default. Parallelize only after interfaces
-  are stable and tasks are independently implementable and verifiable.
+- Split related work into [stacked pull requests](#stacked-pull-requests) when it
+  has independently testable steps. Keep a single atomic change in one PR.
+  Parallelize only when interfaces are stable and tasks are independently verifiable.
 - The implementer is not the sole judge of correctness. Prefer deterministic checks;
   use the read-only reviewer for intent, scope, and risks automation cannot fully assess.
 - Keep PRs small, focused, and traceable to an issue and feature ID where applicable.
@@ -333,6 +334,45 @@ only when available. Compare the final totals with the retrospective:
 These targets never limit findings or required reviews. The two-round pause
 controls who decides the next action, not whether verification is complete.
 
+## Stacked pull requests
+
+Under [DEC-I216-stack-review](decisions/DEC-I216-stack-review.md),
+the final PR is the only one submitted for human review and the only one merged.
+
+1. **Plan the layers.** Map each to approved criteria, tests and dependencies.
+   Keep each change working with its own tests. Resolve human-owned decisions before
+   implementing the affected work. Keep unrelated issues out of the stack.
+2. **Open atomic PRs in order.** For example, open `api` against `main`, then
+   `ui` against `api`. Mark both as draft, link them in order and state that they
+   land together. Use issue references here; reserve closing keywords for the
+   final PR. Continue building while CI runs. Never merge a layer separately.
+3. **Verify each layer.** Follow [verification and shipping](#verification-and-shipping-sequence)
+   through independent review for each incremental diff. After
+   fixing a lower layer, update its descendants in order and repeat affected
+   checks and reviews. Fix blockers before requesting human review. Collect
+   `NEEDS_HUMAN_REVIEW` findings for the final PR unless a decision blocks work.
+4. **Open the final PR.** Create a separate branch at the exact tip of `ui` and
+   target `main`. This gives the maintainer the entire diff in Files changed.
+   Verify each layer tip is an ancestor of the next. List the ordered PR links,
+   base and head SHAs, criteria, evidence, verdicts and escalations. Include
+   closing references for completed issues. Link back from every layer.
+5. **Check the combined result.** Run the full applicable gates and independent
+   review again against `main`, including interactions between layers. Apply the
+   highest tier across the layers and cumulative diff, plus all applicable proof
+   and cooldowns. Present the required artifacts and decisions in the final PR.
+6. **Ask once.** Request explicit maintainer approval for the entire stack and
+   any escalations on that final revision. Accept a GitHub approval or direct
+   maintainer instruction identifying the reviewed PR and head (including when
+   the maintainer owns the PR). Record the approval reference. Silence, CI success
+   and an agent's own comments cannot authorize a merge.
+7. **Land together.** Recheck the stack, current checks, reviews, resolved threads,
+   cooldowns and branch rules. If `main` moved, update and reverify before landing;
+   refresh approval for a changed final head, scope or diff. Squash-merge the
+   final PR with an expected-head SHA guard, without asking again or bypassing
+   protections. Confirm the merge on `main` before closing the unchanged draft
+   PRs with a link to the final PR and commit. Leave changed layers open and
+   report discrepancies. If merging fails, leave the stack intact.
+
 ## Write the pull request description
 
 Use the [template](../.github/PULL_REQUEST_TEMPLATE.md) for every PR. If your tool
@@ -389,8 +429,12 @@ Use the tiers and path lists in [the verification charter](05-verification-chart
 - **Tier 1:** Eligible for automatic merge only after all required deterministic checks,
   required proof, and an independent reviewer `APPROVE` pass on the current head SHA.
 - **Tier 2:** Human review of the required CI artifacts before merge.
-- **Tier 3:** Human approval is mandatory. Agents may prepare the change and evidence but
-  may not merge it autonomously.
+- **Tier 3:** Human approval is mandatory. Agents may prepare the change and evidence
+  but may not merge it autonomously.
+
+At every tier, explicit approval of the cumulative PR authorizes the agent to execute
+that human-approved merge. The unattended auto-merge rules below still apply to work
+without human approval.
 
 Fail closed if tier classification, reviewer status, check freshness, or merge eligibility
 cannot be established. A PR comment is not itself a GitHub required status check. Tier 1

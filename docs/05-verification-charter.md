@@ -189,6 +189,10 @@ never from the PR description:
 
 Additional rules:
 
+- For [stacked PRs](11-autonomous-development.md#stacked-pull-requests), assess
+  each layer and the cumulative diff. Preserve every applicable evidence requirement
+  and cooldown. One explicit human approval on the final PR covers the included
+  revisions and their disclosed escalations. Only that PR may land.
 - A [milestone grant](11-autonomous-development.md#milestone-runs-dec-039) can
   replace separate Tier 2 artifact approval only for
   its frozen scope after protected activation. Preserve evidence, independent
