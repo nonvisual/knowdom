@@ -18,9 +18,28 @@ const reward = z.object({
   material: z.enum(["new", "mixed", "review"] satisfies Material[]).nullish(),
 });
 const factor = z.int().min(0).max(99999);
+const whole = z.int().min(0).max(10_000);
+const order = z.union([z.literal(-1), z.literal(0), z.literal(1)]);
+const comparisonExample = z.tuple([whole, whole, order])
+  .refine(([left, right, sign]) => Math.sign(left - right) === sign);
+function neighbourGuide<S extends "hundreds" | "thousands">(skill: S, step: 100 | 1000) {
+  return z.strictObject({
+    skill: z.literal(skill),
+    example: z.tuple([whole, z.int().min(1).max(9999), whole])
+      .refine(([lower, target, upper]) => lower % step === 0 && upper % step === 0
+        && lower < target && target <= lower + step && upper > target && target >= upper - step)
+      .nullable(),
+  });
+}
+const checkedGuide = z.discriminatedUnion("skill", [
+  z.strictObject({ skill: z.literal("comparison"), example: comparisonExample.nullable() }),
+  neighbourGuide("hundreds", 100), neighbourGuide("thousands", 1000),
+]);
+export type DailyGuide = z.infer<typeof checkedGuide>;
 const help = z.object({
   kind: z.enum(["hint", "example"]),
-  facts: z.array(z.tuple([factor, factor, z.int().nonnegative()])).min(1).max(3),
+  facts: z.array(z.tuple([factor, factor, z.int().nonnegative()])).max(3),
+  guide: checkedGuide.nullish(),
 });
 export type DailyHelp = z.infer<typeof help>;
 const prompt = z.object({
@@ -79,18 +98,35 @@ export async function deferNumericTopic(id: string, exercise: string, key: strin
   return progress.parse(saved);
 }
 
-export async function requestDailyHelp(id: string, exercise: string, kind: DailyHelp["kind"], key: string) {
+function matchesHelp(parameters: NumericPrompt["parameters"], { kind, facts, guide }: DailyHelp): boolean {
+  if (!guide) {
+    return parameters.kind === undefined && facts.length === (kind === "hint" ? 1 : 3);
+  }
+  if (facts.length !== 0 || (guide.example !== null) !== (kind === "example")) return false;
+  if (guide.skill === "comparison") {
+    if (parameters.kind !== "compare_natural") return false;
+    if (!guide.example) return true;
+    const [left, right] = guide.example;
+    return !(left === parameters.left && right === parameters.right)
+      && !(left === parameters.right && right === parameters.left);
+  }
+  return parameters.kind === "neighbouring_multiples"
+    && parameters.step === (guide.skill === "hundreds" ? 100 : 1000)
+    && guide.example?.[1] !== parameters.target;
+}
+
+export async function requestDailyHelp(id: string, exercise: NumericPrompt, kind: DailyHelp["kind"], key: string) {
   type Help = paths["/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/help"]["post"];
   const body: Help["requestBody"]["content"]["application/json"] = { kind };
   const result = help.extend({ progress }).parse(await request(
-    `${missionPath(id)}/exercises/${encodeURIComponent(exercise)}/help`, {
+    `${missionPath(id)}/exercises/${encodeURIComponent(exercise.exercise_id)}/help`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Knowdom-Tablet": "1", "Idempotency-Key": key },
       body: JSON.stringify(body),
     },
   ));
-  // A replay returns the original facts alongside the mission's current progress.
-  if (result.kind !== kind || result.facts.length !== (kind === "hint" ? 1 : 3)) {
+  // Replay can include later progress. The help still belongs to the requested exercise.
+  if (result.kind !== kind || !matchesHelp(exercise.parameters, result)) {
     throw new Error("Help does not match the request.");
   }
   return result;

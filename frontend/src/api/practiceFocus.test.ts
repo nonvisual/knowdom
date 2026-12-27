@@ -16,19 +16,21 @@ const preview = {
 afterEach(() => vi.unstubAllGlobals());
 
 test("the parent selects displayed topics by document revision and clears with an empty object", async () => {
+  const detected = ["multiplication", "division", "comparison", "hundreds", "thousands"];
+  const chosen = ["division", "comparison", "thousands"] as const;
   const fetch = vi.fn()
-    .mockResolvedValueOnce(Response.json({ ...preview, topics: ["multiplication", "division"] }))
-    .mockResolvedValueOnce(Response.json({ topics: ["division"] }))
-    .mockResolvedValueOnce(Response.json({ topics: ["division"] }))
+    .mockResolvedValueOnce(Response.json({ ...preview, topics: detected }))
+    .mockResolvedValueOnce(Response.json({ topics: chosen }))
+    .mockResolvedValueOnce(Response.json({ topics: chosen }))
     .mockResolvedValueOnce(Response.json({ topics: [] }));
   vi.stubGlobal("fetch", fetch);
   const worksheet = await readWorksheet("parent", document);
-  expect(worksheet.topics).toEqual(["multiplication", "division"]);
-  const selection = { document_id: worksheet.document_id, draft_revision: 3, topics: ["division"] } as const;
+  expect(worksheet.topics).toEqual(detected);
+  const selection = { document_id: worksheet.document_id, draft_revision: 3, topics: chosen } as const;
   expect(await writePracticeFocus("parent", kid, { ...selection, topics: [...selection.topics] }))
-    .toEqual({ topics: ["division"] });
+    .toEqual({ topics: chosen });
   const signal = new AbortController().signal;
-  expect(await readPracticeFocus("parent", kid, signal)).toEqual({ topics: ["division"] });
+  expect(await readPracticeFocus("parent", kid, signal)).toEqual({ topics: chosen });
   expect(await writePracticeFocus("parent", kid, null)).toEqual({ topics: [] });
   expect(fetch.mock.calls.slice(1)).toEqual([
     [path, { method: "PUT", cache: "no-store",

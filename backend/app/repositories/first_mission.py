@@ -161,13 +161,13 @@ def next_sequence(connection: Connection, kid: UUID, day: date) -> int:
     return value
 
 
-def previous_arithmetic(
+def previous_curriculum(
     connection: Connection, kid: UUID, *, curriculum_before: date | None = None,
 ) -> tuple[str, ...]:
     rows = connection.execute(text("""
         SELECT CAST(e.parameters AS text)
         FROM public.missions m JOIN public.mission_exercises e ON e.mission_id = m.id
-        WHERE m.kid_id = :kid AND e.parameters->>'operation' IN ('multiplication', 'division')
+        WHERE m.kid_id = :kid
           AND (CAST(:before AS date) IS NULL OR (m.lesson_kind IN ('daily', 'extra') AND m.practice_date < :before))
         ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC NULLS LAST, e.id
     """), {"kid": kid, "before": curriculum_before})

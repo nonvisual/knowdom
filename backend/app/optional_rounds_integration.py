@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
-from sqlalchemy import Engine, MetaData, Table, select
+from sqlalchemy import Engine, MetaData, Table, Text, cast, select
 
 from app.api import create_app
 from app.family_data_integration import ERASE
@@ -29,6 +29,9 @@ from app.repeat_practice_integration import (
     _start,
     _start_body,
 )
+from app.services.exercise_contracts import read_draft
+from app.services.generation.arithmetic import ArithmeticDraft
+from app.services.generation.comparison import ComparisonDraft
 from app.services.parent_auth import provision_local_parent
 
 
@@ -37,17 +40,23 @@ def _unavailable(tablet: TestClient, after: UUID | None) -> None:
     assert response.status_code == 409 and response.json() == {"code": "mission_type_unavailable"}
 
 
-def _families(engine: Engine, mission: UUID) -> set[tuple[int, int]]:
-    families: set[tuple[int, int]] = set()
+def _families(engine: Engine, mission: UUID) -> set[tuple[str, tuple[int, ...]]]:
     with engine.connect() as connection:
         exercises = Table("mission_exercises", MetaData(), autoload_with=connection, schema="public")
-        query = select(exercises.c.parameters).where(exercises.c.mission_id == mission)
-        for parameters in connection.scalars(query):
-            left, right = parameters["operands"]
-            if parameters["operation"] == "division":
-                left //= right
-            families.add((min(left, right), max(left, right)))
-    return families
+        query = select(cast(exercises.c.parameters, Text)).where(exercises.c.mission_id == mission)
+        families: set[tuple[str, tuple[int, ...]]] = set()
+        for raw in connection.scalars(query):
+            draft = read_draft(raw)
+            if isinstance(draft, ArithmeticDraft):
+                left, right = draft.operands
+                if draft.operation == "division":
+                    left //= right
+                families.add(("fact_family", tuple(sorted((left, right)))))
+            elif isinstance(draft, ComparisonDraft):
+                families.add(("comparison", tuple(sorted((draft.left, draft.right)))))
+            else:
+                families.add(("neighbours", (draft.step, draft.target)))
+        return families
 
 
 def verify_optional_rounds(engine: Engine) -> None:

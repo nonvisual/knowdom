@@ -3,14 +3,14 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from app.core.arithmetic import FocusTopic
+from app.core.curriculum import SkillId
 
 
 @dataclass(frozen=True)
 class StoredFocus:
     document: UUID
     revision: int
-    topics: tuple[FocusTopic, ...]
+    topics: tuple[SkillId, ...]
 
 
 def load(connection: Connection, family: UUID, kid: UUID) -> tuple[bool, StoredFocus | None]:

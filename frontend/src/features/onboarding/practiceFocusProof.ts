@@ -3,13 +3,14 @@ import type { Page, Route, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
 import { pairTablet } from "../../shared/pairTabletProof";
+import { answer, proveNumberSkills, visibleTask } from "./curriculumProof";
 
 const mixedPage = new URL("../../../../docs/fixtures/lesson-focus.png", import.meta.url);
 const focusRoute = "**/api/v1/kids/*/practice-focus";
 
-async function upload(page: Page) {
+async function upload(page: Page, file = mixedPage) {
   await page.getByLabel("Take or choose a worksheet photo").setInputFiles({
-    name: "lesson-focus.png", mimeType: "image/png", buffer: await readFile(mixedPage),
+    name: "lesson-focus.png", mimeType: "image/png", buffer: await readFile(file),
   });
   await expect(page.getByRole("img", { name: "Worksheet photo to approve" })).toBeVisible();
   await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
@@ -26,27 +27,13 @@ function nextFocusWrite(page: Page) {
     response.request().method() === "PUT" && response.url().endsWith("/practice-focus"));
 }
 
-async function answerCurrent(kid: Page) {
-  const calculation = kid.locator(".numeric-calculation");
-  await expect(calculation).toBeVisible();
-  const parts = (await calculation.getAttribute("aria-label"))?.match(/^(\d+) ([·:]) (\d+)$/);
-  if (!parts) throw new Error("Expected an arithmetic question");
-  const [, left, sign, right] = parts;
-  const answer = sign === "·" ? Number(left) * Number(right) : Number(left) / Number(right);
-  await kid.getByLabel("Your answer", { exact: true }).fill(String(answer));
-  await kid.getByRole("button", { name: "Check answer" }).click();
-  await expect(kid.getByText(/Correct!/)).toBeVisible();
-  await kid.getByRole("button", { name: "Continue", exact: true }).click();
-  return sign === ":";
-}
-
 async function finishLesson(kid: Page) {
   const count = kid.getByRole("progressbar");
   const total = Number(await count.getAttribute("max"));
   const done = Number(await count.getAttribute("value"));
   let division = 0;
   for (let step = done; step < total; step++) {
-    if (await answerCurrent(kid)) division++;
+    if ((await answer(kid)).skill === "division") division++;
   }
   return division;
 }
@@ -99,7 +86,7 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   await kid.getByRole("button", { name: "Start today’s practice" }).click();
   const task = kid.locator(".numeric-calculation");
   await expect(task).toBeVisible();
-  const first = await task.getAttribute("aria-label");
+  const first = await visibleTask(kid);
 
   await page.bringToFront();
   const cleared = nextFocusWrite(page);
@@ -112,8 +99,21 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   await kid.getByRole("button", { name: "Take a break" }).click();
   await kid.reload();
   await kid.getByRole("button", { name: "Continue practice" }).click();
-  await expect(task).toHaveAttribute("aria-label", first ?? "");
+  expect(await visibleTask(kid)).toBe(first);
   expect(await finishLesson(kid)).toBe(8);
+
+  await page.bringToFront();
+  await upload(page, new URL("../../../../docs/fixtures/curriculum-numbers.png", import.meta.url));
+  await expect(topics.getByRole("checkbox")).toHaveCount(3);
+  await page.getByRole("button", { name: "Review individual answers" }).click();
+  await expect(page.locator(".worksheet-rows li").first()).toContainText("Unsupported task");
+  await page.getByRole("button", { name: "Back to detected topics" }).click();
+  await topics.screenshot({ path: info.outputPath("worksheet-number-skills.png") });
+  const numbers = nextFocusWrite(page);
+  await useTopics.click();
+  expect((await (await numbers).json()).topics.sort()).toEqual(["comparison", "hundreds", "thousands"]);
+  await expect(page.getByText("No worksheets confirmed yet.")).toBeVisible();
+  await proveNumberSkills(kid, info);
 
   await page.bringToFront();
   await upload(page);
@@ -143,7 +143,7 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   const defer = kid.getByRole("button", { name: "We haven’t learned this yet" });
   await kid.bringToFront();
   await extra.click();
-  expect(await answerCurrent(kid)).toBe(false);
+  expect((await answer(kid)).skill).toBe("multiplication");
   await expect(task).toHaveAttribute("aria-label", / : /);
   const division = await task.getAttribute("aria-label");
   const total = await count.getAttribute("max");
@@ -164,7 +164,7 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   expect(sent.status()).toBe(200);
   expect(sent.request().postData()).toBeNull();
   expect(committed).toMatchObject({
-    status: "started", prompt: { phase: 1, assistance: null, parameters: { operation: "multiplication" } }, reward: null,
+    status: "started", prompt: { phase: 1, assistance: null, parameters: expect.any(Object) }, reward: null,
   });
   await expect(kid.getByRole("alert")).toBeVisible();
   const retry = nextDeferral(kid);
@@ -180,13 +180,13 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   await expect(kid.getByText("Start with this fact.")).toHaveCount(0);
   await expect(count).toHaveAttribute("max", total ?? "");
   await expect(count).toHaveAttribute("value", "1");
-  await expect(task).toHaveAttribute("aria-label", / · /);
-  const replacement = await task.getAttribute("aria-label");
+  const replacement = await visibleTask(kid);
+  expect(replacement).not.toContain(" : ");
   expect(replacement).not.toBe(division);
   await kid.screenshot({ path: info.outputPath("topic-pause-replaced.png") });
   await kid.reload();
   await kid.getByRole("button", { name: "Continue practice" }).click();
-  await expect(task).toHaveAttribute("aria-label", replacement ?? "");
+  expect(await visibleTask(kid)).toBe(replacement);
   await expect(count).toHaveAttribute("value", "1");
   expect(await finishLesson(kid)).toBe(0);
 
@@ -205,8 +205,18 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   const started = kid.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/kid/missions"));
   await extra.click();
-  expect((await (await started).json()).blocks.map((block: { topic_id: string }) => block.topic_id)).toEqual(["A2"]);
-  await expect(task).toHaveAttribute("aria-label", / · /);
+  expect((await (await started).json()).blocks.map((block: { topic_id: string }) => block.topic_id).sort())
+    .toEqual(["A2", "A9"]);
+  const remaining = new Set(["multiplication", "comparison", "hundreds", "thousands"]);
+  while (remaining.size > 1) {
+    const text = await visibleTask(kid);
+    const skill = text.startsWith("Compare ") ? "comparison" : text.match(/Neighbouring (\w+)/)?.[1] ?? "multiplication";
+    expect(remaining.delete(skill)).toBe(true);
+    const change = nextDeferral(kid);
+    await defer.click();
+    expect(await (await change).json()).toMatchObject({ status: "started", prompt: { remaining: 12 } });
+    await expect.poll(() => visibleTask(kid)).not.toBe(text);
+  }
   await kid.getByRole("button", { name: "Deutsch" }).click();
   const stopped = nextDeferral(kid);
   await kid.getByRole("button", { name: "Das hatten wir noch nicht" }).click();

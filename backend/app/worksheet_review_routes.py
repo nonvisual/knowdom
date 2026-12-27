@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.auth_errors import AuthError, AuthErrorResponse
-from app.core.arithmetic import FocusTopic
+from app.core.curriculum import SkillId
 from app.core.progress import Language, Progress, ProgressArchive
 from app.repositories.first_mission import MissionStatus
 from app.repositories.numeric_attempts import HelpKind
@@ -103,7 +103,7 @@ class WorksheetResponse(BaseModel):
     coverage_allows_confirmation: bool
     usable: tuple[int, ...]
     conflicts: tuple[int, ...]
-    topics: tuple[FocusTopic, ...]
+    topics: tuple[SkillId, ...]
     arithmetic_checks: tuple[ArithmeticCheck, ...] = ()
     receipt: WorksheetReceipt | None
     expires_at: datetime
@@ -123,7 +123,7 @@ class ConfirmPracticeFocus(BaseModel):
 
     document_id: UUID
     draft_revision: Annotated[int, Field(ge=1, strict=True)]
-    topics: Annotated[tuple[FocusTopic, ...], Field(min_length=1, max_length=2)]
+    topics: Annotated[tuple[SkillId, ...], Field(min_length=1, max_length=5)]
 
     @model_validator(mode="after")
     def unique_topics(self) -> "ConfirmPracticeFocus":
@@ -133,7 +133,7 @@ class ConfirmPracticeFocus(BaseModel):
 
 
 class PracticeFocusResponse(BaseModel):
-    topics: tuple[FocusTopic, ...]
+    topics: tuple[SkillId, ...]
 
 
 class PendingResult(BaseModel):
@@ -201,7 +201,7 @@ def practice_focus_router(
         try:
             if isinstance(payload, ClearPracticeFocus):
                 service.clear_focus(parent, kid_id)
-                topics: tuple[FocusTopic, ...] = ()
+                topics: tuple[SkillId, ...] = ()
             else:
                 topics = service.confirm_focus(parent, kid_id, payload.document_id, payload.draft_revision, payload.topics)
         except ReviewRejected as error:

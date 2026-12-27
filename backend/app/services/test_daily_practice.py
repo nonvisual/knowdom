@@ -1,17 +1,45 @@
 from collections import Counter
+from collections.abc import Mapping
 from datetime import date
 
 import pytest
 
 from app.core import lesson_policy
 from app.core.arithmetic import FocusTopic
+from app.core.curriculum import SkillId
 from app.core.numeric_grading import DIVISION_ANSWER, INTEGER_ANSWER
 from app.core.practice import CurriculumOutcome
 from app.services import daily_practice
-from app.services.daily_practice import daily_exercises, daily_help
+from app.services.curriculum import SKILLS, curriculum_exercises
+from app.services.daily_practice import daily_help
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.verification.arithmetic import VerifiedArithmetic, verify
 from app.taxonomy.catalog import Taxonomy, load_taxonomy
+
+
+def daily_exercises(
+    *, seed: str, previous: tuple[str, ...] = (), count: int = lesson_policy.DAILY_LESSON_SIZE,
+    mistakes: tuple[str, ...] = (),
+    outcomes: tuple[tuple[str, CurriculumOutcome], ...] = (),
+    focus: tuple[FocusTopic, ...] = (),
+    modes: Mapping[FocusTopic, lesson_policy.TopicMode] | None = None,
+    exclude: tuple[str, ...] = (),
+) -> tuple[VerifiedArithmetic, ...]:
+    """Run the production planner with only multiplication and division available."""
+    arithmetic_modes: dict[SkillId, lesson_policy.TopicMode] = {
+        skill: "paused" for skill in SKILLS if skill not in ("multiplication", "division")
+    }
+    if modes is not None:
+        arithmetic_modes.update(modes.items())
+    lesson = curriculum_exercises(
+        seed=seed, previous=previous, count=count, mistakes=mistakes, outcomes=outcomes,
+        focus=focus, modes=arithmetic_modes, exclude=exclude,
+    )
+    arithmetic: list[VerifiedArithmetic] = []
+    for item in lesson:
+        assert isinstance(item, VerifiedArithmetic)
+        arithmetic.append(item)
+    return tuple(arithmetic)
 
 
 def test_f020_fortnight_from_empty_with_daily_recovery_and_fresh_checks() -> None:

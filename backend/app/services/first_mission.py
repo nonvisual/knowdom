@@ -12,9 +12,8 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, make_url
 
-from app.core.arithmetic import Operation
+from app.core.curriculum import SkillId
 from app.core.economy.ledger import TreasuryScope
-from app.core.lesson_policy import CURRICULUM_TOPICS
 from app.core.practice import DailyReview, MissionType
 from app.determinism import Clock
 from app.repositories import (
@@ -40,7 +39,13 @@ from app.services.adaptive_practice import (
     adaptive_block,
     practice_contract,
 )
-from app.services.daily_practice import daily_exercises, daily_help
+from app.services.curriculum import (
+    SKILLS,
+    SkillGuide,
+    checked_help,
+    curriculum_exercises,
+    skill_for,
+)
 from app.services.exercise_contracts import VerifiedExercise
 from app.services.llm.teacher import LocalTeacher, TeacherRun, TeacherUnavailable
 from app.services.llm.trace import document_links
@@ -49,7 +54,6 @@ from app.services.practice_plan import PracticeExercise, arithmetic_plan, plan_b
 from app.services.prepared_practice import encode, reverify
 from app.services.synthetic_teacher_scope import trial_family
 from app.services.teacher_evidence import build_evidence
-from app.services.verification.arithmetic import VerifiedArithmetic
 
 PracticeStatus = Literal["waiting_for_confirmation", "ready", "started", "completed", "expired"]
 Selection = MissionType | Literal["daily", "extra"]
@@ -98,12 +102,13 @@ class PracticeInputs:
 
 
 def freeze_exercise(
-    receipt: UUID | None, exercise: VerifiedExercise, returns: dict[Operation, UUID],
+    receipt: UUID | None, exercise: VerifiedExercise, returns: dict[SkillId, UUID],
 ) -> ExerciseSnapshot:
     facts, return_for_pause = None, None
-    if receipt is None and isinstance(exercise, VerifiedArithmetic):
-        facts = dumps(daily_help(exercise.draft))
-        return_for_pause = returns.get(exercise.draft.operation)
+    if receipt is None and (skill := skill_for(exercise.draft)) is not None:
+        help_content = checked_help(exercise.draft)
+        facts = help_content.model_dump_json() if isinstance(help_content, SkillGuide) else dumps(help_content)
+        return_for_pause = returns.get(skill)
     return ExerciseSnapshot(
         uuid4(), receipt, uuid4(), exercise.draft.model_dump_json(), str(exercise.answer),
         exercise.acceptance.model_dump_json(), exercise.rule_version,
@@ -177,7 +182,7 @@ class FirstMission:
                 return PracticeView("started", current, (), done)
             modes = topic_pause.modes(topic_pause.load(connection, kid.id), day)
             curriculum: tuple[Selection, ...] = ("extra" if done else "daily",) if any(
-                modes.get(topic) != "paused" for topic in CURRICULUM_TOPICS
+                modes.get(skill) != "paused" for skill in SKILLS
             ) else ()
             available = (*curriculum, *first_mission.sources(connection, kid.family_id, kid.id, now))
             if done and current and current.status == "expired":
@@ -258,21 +263,21 @@ class FirstMission:
         _, focus = practice_focus.load(connection, kid.family_id, kid.id)
         topics = focus.topics if focus else ()
         if kind == "daily":
-            previous = first_mission.previous_arithmetic(connection, kid.id, curriculum_before=day)
+            previous = first_mission.previous_curriculum(connection, kid.id, curriculum_before=day)
             outcomes = first_mission.recent_curriculum_outcomes(connection, kid.family_id, kid.id, day)
-            exercises = daily_exercises(
+            exercises = curriculum_exercises(
                 seed=day.isoformat(), previous=previous, outcomes=outcomes, focus=topics, modes=modes,
             )
         else:
-            previous = first_mission.previous_arithmetic(connection, kid.id)
+            previous = first_mission.previous_curriculum(connection, kid.id)
             attempts = first_mission.recent_attempts(connection, kid.family_id, kid.id)
             mistakes = tuple(attempt.parameters for attempt in attempts if attempt.verdict == "incorrect")
-            exercises = daily_exercises(
+            exercises = curriculum_exercises(
                 seed=f"{kid.id}:{day}:{sequence}", previous=previous, mistakes=mistakes, focus=topics, modes=modes,
             )
         if not exercises:
             raise MissionTypeUnavailable
-        returns: dict[Operation, UUID] = {topic: pause.exercise_id for topic, pause in pauses.items()}
+        returns = {topic: pause.exercise_id for topic, pause in pauses.items()}
         return self._freeze(connection, kid, key, now, day, sequence, None,
                             tuple((None, exercise) for exercise in exercises), kind=kind, returns=returns)
 
@@ -464,7 +469,7 @@ class FirstMission:
         self, connection: Connection, kid: Principal, key: UUID, now: datetime, day: date, sequence: int,
         source: MissionSource | None, items: tuple[tuple[UUID | None, VerifiedExercise], ...], *,
         kind: LessonKind = "worksheet",
-        returns: dict[Operation, UUID] | None = None,
+        returns: dict[SkillId, UUID] | None = None,
     ) -> MissionSnapshot:
         snapshots = tuple(freeze_exercise(receipt, exercise, returns or {}) for receipt, exercise in items)
         mission = MissionSnapshot(

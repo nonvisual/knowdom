@@ -11,6 +11,7 @@ from app.core.disputes import Reason
 from app.core.economy.policy import PracticeMaterial
 from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
 from app.repositories.numeric_attempts import HelpKind
+from app.services.curriculum import SkillGuide
 from app.services.exercise_contracts import read_draft
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
@@ -86,6 +87,7 @@ class RequestHelp(BaseModel):
 class CheckedHelp(BaseModel):
     kind: HelpKind
     facts: tuple[tuple[int, int, int], ...]
+    guide: SkillGuide | None
     progress: MissionProgress
 
 
@@ -148,11 +150,11 @@ def numeric_attempt_router(
         if tablet != "1":
             raise AuthError("forbidden")
         try:
-            facts, current = service.help(kid, mission_id, exercise_id, body.kind, key)
+            facts, guide, current = service.help(kid, mission_id, exercise_id, body.kind, key)
         except AttemptRejected as error:
             raise AuthError(error.code) from error
         response.headers["Cache-Control"] = "no-store"
-        return CheckedHelp(kind=body.kind, facts=facts, progress=MissionProgress.from_progress(current))
+        return CheckedHelp(kind=body.kind, facts=facts, guide=guide, progress=MissionProgress.from_progress(current))
 
     @router.post("/{mission_id}/exercises/{exercise_id}/defer", responses={409: {"model": AuthErrorResponse}})
     def defer(

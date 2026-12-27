@@ -65,7 +65,7 @@ def _schedule(focus: tuple[SkillId, ...], modes: Mapping[SkillId, policy.TopicMo
     # A returning question already used one place in its pool. If return
     # openings filled that pool, reserve the rest for the other pool.
     target = max(focused, min(quota, size - (len(slots) - focused)))
-    for skill in policy.CURRICULUM_TOPICS:
+    for skill in policy.DAILY_OPENING_SKILLS:
         if len(slots) == size:
             break
         if skill not in pool or seen[skill]:

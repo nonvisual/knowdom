@@ -7,16 +7,16 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
-from app.core.arithmetic import FocusTopic
+from app.core.curriculum import SkillId
 from app.core.disputes import Disposition, Reason
 from app.core.practice_advice import PracticeAdvice
 from app.core.progress import Language, Observation
 from app.repositories.numeric_attempts import HelpKind
+from app.services.exercise_contracts import ExerciseDraft
 from app.services.family_data import FamilyData, ReauthenticationFailed
-from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import FrozenRule
-from app.services.worksheet_review import ConfirmedItem
+from app.services.worksheet_review import ConfirmedRow
 
 
 class Reauthenticate(BaseModel):
@@ -37,7 +37,7 @@ class ExportedConsent(BaseModel):
 
 
 class ExportedTopicPause(BaseModel):
-    topic: FocusTopic
+    topic: SkillId
     exercise_id: UUID
     returns_on: date
 
@@ -45,7 +45,7 @@ class ExportedTopicPause(BaseModel):
 class ExportedKid(BaseModel):
     id: UUID
     kingdom_name: str
-    practice_focus: tuple[FocusTopic, ...]
+    practice_focus: tuple[SkillId, ...]
     topic_pauses: list[ExportedTopicPause]
     consent: list[ExportedConsent]
 
@@ -59,7 +59,7 @@ class ExportedReceipt(BaseModel):
     id: UUID
     confirmed_at: datetime
     next_practice_date: date
-    confirmed_item: ConfirmedItem | tuple[ConfirmedItem, ...]
+    confirmed_item: ConfirmedRow | tuple[ConfirmedRow, ...]
     excluded: tuple[int, ...]
 
 
@@ -88,7 +88,7 @@ class ExportedFrozenExercise(FrozenRule):
     id: UUID
     mission_id: UUID
     ordinal: int
-    parameters: ArithmeticDraft
+    parameters: ExerciseDraft
     key_id: UUID
     template_version: str
     verifier_version: str
@@ -122,7 +122,7 @@ class ExportedHelp(BaseModel):
 
 class ExportedExercise(BaseModel):
     id: UUID
-    parameters: ArithmeticDraft
+    parameters: ExerciseDraft
     rule_version: str
     template_version: str
     verifier_version: str

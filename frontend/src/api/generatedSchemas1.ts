@@ -73,6 +73,7 @@ export interface Schemas1 {
                 number,
                 number
             ][];
+            guide: components["schemas"]["SkillGuide"] | null;
             progress: components["schemas"]["MissionProgress"];
         };
         /** ClearPracticeFocus */
@@ -181,7 +182,7 @@ export interface Schemas1 {
             /** Draft Revision */
             draft_revision: number;
             /** Topics */
-            topics: ("multiplication" | "division")[];
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
         };
         /** ConfirmWorksheet */
         ConfirmWorksheet: {
@@ -460,7 +461,8 @@ export interface Schemas1 {
              * Format: uuid
              */
             id: string;
-            parameters: components["schemas"]["ArithmeticDraft"];
+            /** Parameters */
+            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonDraft"] | components["schemas"]["NeighbourDraft"];
             /** Rule Version */
             rule_version: string;
             /** Template Version */

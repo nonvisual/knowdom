@@ -8,10 +8,10 @@ from uuid import UUID
 from pydantic import TypeAdapter
 from sqlalchemy import Connection
 
-from app.core.arithmetic import FocusTopic, Operation
+from app.core.curriculum import SkillId
 from app.core.disputes import Reason
 from app.core.economy.ledger import MissionGrant, TreasuryScope
-from app.core.lesson_policy import topic_returns_on
+from app.core.lesson_policy import TopicMode, topic_returns_on
 from app.core.numeric_grading import (
     InvalidAnswer,
     frozen_numeric_rule,
@@ -29,9 +29,10 @@ from app.repositories import (
 )
 from app.repositories.database import make_engine
 from app.repositories.numeric_attempts import Attempt, HelpKind, Prompt, Reward
-from app.services.daily_practice import Fact, daily_exercises
+from app.services.curriculum import SKILLS, SkillGuide, curriculum_exercises, skill_for
+from app.services.daily_practice import Fact
+from app.services.exercise_contracts import read_draft
 from app.services.first_mission import freeze_exercise
-from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import file_report
 from app.taxonomy.catalog import NumericConstraints
@@ -39,7 +40,14 @@ from app.taxonomy.catalog import NumericConstraints
 AttemptFailure = Literal[
     "not_found", "idempotency_conflict", "mission_closed", "invalid_answer", "exercise_not_current", "unauthorized",
 ]
-_facts = TypeAdapter(tuple[Fact, Fact, Fact])
+_checked_help = TypeAdapter(tuple[Fact, Fact, Fact] | SkillGuide)
+
+
+def _help_content(raw: str, kind: HelpKind) -> tuple[tuple[Fact, ...], SkillGuide | None]:
+    content = _checked_help.validate_json(raw, strict=True)
+    if isinstance(content, SkillGuide):
+        return (), content.model_copy(update={"example": None}) if kind == "hint" else content
+    return content[:1] if kind == "hint" else content, None
 
 
 class AttemptRejected(Exception):
@@ -94,7 +102,7 @@ class NumericAttempts:
 
     def help(
         self, kid: Principal, mission: UUID, exercise: UUID, kind: HelpKind, key: UUID,
-    ) -> tuple[tuple[Fact, ...], Progress]:
+    ) -> tuple[tuple[Fact, ...], SkillGuide | None, Progress]:
         with self._locked(kid) as (connection, now):
             rule = numeric_attempts.rule(connection, kid.family_id, kid.id, mission, exercise)
             if rule is None or rule.help_facts is None:
@@ -109,11 +117,9 @@ class NumericAttempts:
                 numeric_attempts.record_help(connection, kid.id, key, exercise, kind, now)
             elif prior != (exercise, kind):
                 raise AttemptRejected("idempotency_conflict")
-            # Replay the original exercise's frozen facts, never its old progress.
-            facts: tuple[Fact, ...] = _facts.validate_json(rule.help_facts, strict=True)
-            if kind == "hint":
-                facts = facts[:1]
-            return facts, self._progress(connection, kid, mission)
+            # Replay the original exercise's frozen help, never its old progress.
+            facts, guide = _help_content(rule.help_facts, kind)
+            return facts, guide, self._progress(connection, kid, mission)
 
     def defer(self, kid: Principal, mission: UUID, exercise: UUID, key: UUID) -> Progress:
         with self._locked(kid) as (connection, now):
@@ -130,31 +136,49 @@ class NumericAttempts:
             prompt = numeric_attempts.prompt(connection, mission)
             if rule.lesson_kind == "worksheet" or prompt is None or (prompt.exercise_id, prompt.phase) != (exercise, 1):
                 raise AttemptRejected("exercise_not_current")
-            draft = ArithmeticDraft.model_validate_json(prompt.parameters)
-            topic = draft.operation
-            if topic not in ("multiplication", "division"):
+            topic = skill_for(read_draft(prompt.parameters))
+            if topic is None:
                 raise AttemptRejected("exercise_not_current")
-            alternate: FocusTopic = "multiplication" if topic == "division" else "division"
             day = now.astimezone(economy.BERLIN).date()
             topic_pause.record(connection, kid.id, key, topic, exercise, now, topic_returns_on(day))
-            seen = numeric_attempts.lesson_parameters(connection, mission)
-            slots = numeric_attempts.retire_topic(connection, mission, topic)
-            replacement = numeric_attempts.replacement_topic(connection, mission, alternate)
-            if replacement is not None:
-                token = replacement.return_for_pause
-                returns: dict[Operation, UUID] = {alternate: token} if token is not None else {}
-                replacements = daily_exercises(
-                    seed=f"{mission}:{exercise}", count=len(slots), exclude=seen,
-                    previous=first_mission.previous_arithmetic(connection, kid.id),
-                    modes={topic: "paused", alternate: "return" if token is not None else "normal"},
-                )
-                first_mission.save_exercises(connection, mission, tuple(
-                    (ordinal, freeze_exercise(None, item, returns))
-                    for ordinal, item in zip(slots, replacements, strict=True)
-                ))
-            else:
-                numeric_attempts.stop(connection, mission)
+            self._replace_paused(connection, kid.id, mission, exercise, topic)
             return self._progress(connection, kid, mission)
+
+    @staticmethod
+    def _replace_paused(connection: Connection, kid: UUID, mission: UUID, exercise: UUID, topic: SkillId) -> None:
+        # A new focus or a cleared pause cannot rewrite this round's mix. A
+        # skill retired earlier in the round stays retired, even if a few
+        # answered exercises with that skill are still present.
+        original = numeric_attempts.lesson_slots(connection, mission)
+        classified = tuple((slot, skill_for(read_draft(slot.parameters))) for slot in original)
+        excluded = {topic, *(skill for slot, skill in classified if slot.ordinal is None)}
+        targets = tuple((slot.ordinal, slot.id) for slot, skill in classified
+                        if skill == topic and slot.ordinal is not None and not slot.attempted)
+        modes: dict[SkillId, TopicMode] = dict.fromkeys(SKILLS, "paused")
+        returns: dict[SkillId, UUID] = {}
+        for slot, skill in classified:
+            if skill is not None and skill not in excluded:
+                token = slot.return_for_pause
+                modes[skill] = "return" if token is not None else "normal"
+                if token is not None:
+                    returns[skill] = token
+        if "normal" in modes.values():
+            # The easy return is already in a slot that we are keeping.
+            modes.update(dict.fromkeys(returns, "paused"))
+        numeric_attempts.retire_slots(connection, mission, tuple(id_ for _, id_ in targets))
+        if all(mode == "paused" for mode in modes.values()):
+            numeric_attempts.stop(connection, mission)
+            return
+        replacements = curriculum_exercises(
+            seed=f"{mission}:{exercise}", count=len(targets),
+            exclude=tuple(slot.parameters for slot in original),
+            previous=first_mission.previous_curriculum(connection, kid),
+            modes=modes,
+        )
+        first_mission.save_exercises(connection, mission, tuple(
+            (ordinal, freeze_exercise(None, item, returns))
+            for (ordinal, _), item in zip(targets, replacements, strict=True)
+        ))
 
     def submit(
         self, kid: Principal, mission: UUID, exercise: UUID, phase: int, answer: str, key: UUID,

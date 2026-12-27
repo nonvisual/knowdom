@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from pydantic import TypeAdapter
 from pytest import MonkeyPatch
-from sqlalchemy import Engine, MetaData, Table
+from sqlalchemy import Engine, MetaData, Table, Text, cast, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api import create_app
@@ -30,9 +30,12 @@ from app.repeat_practice_migration_integration import (
     verify_repeat_practice_downgrade_guard,
 )
 from app.repositories import first_mission, progress
-from app.services.daily_practice import daily_exercises
+from app.services.curriculum import curriculum_exercises
+from app.services.exercise_contracts import ExerciseDraft, read_draft
 from app.services.first_mission import Selection
 from app.services.generation.arithmetic import ArithmeticDraft
+from app.services.generation.comparison import ComparisonDraft
+from app.services.generation.neighbours import NeighbourDraft
 from app.services.llm.provider import ModelProvider
 from app.services.parent_auth import provision_local_parent
 from app.services.photo_extraction import PhotoExtraction
@@ -79,15 +82,32 @@ def _prompt(tablet: TestClient, mission: MissionSummary) -> NumericPrompt:
     return prompt
 
 
+def _drafts(engine: Engine, mission: MissionSummary) -> tuple[ExerciseDraft, ...]:
+    with engine.connect() as connection:
+        exercises = Table("mission_exercises", MetaData(), autoload_with=connection, schema="public")
+        query = select(cast(exercises.c.parameters, Text)).where(exercises.c.mission_id == mission.mission_id)
+        return tuple(read_draft(raw) for raw in connection.scalars(query.order_by(exercises.c.ordinal)))
+
+
 def _answer(
     tablet: TestClient, mission: MissionSummary, prompt: NumericPrompt, key: dict[str, str], *, wrong: bool = False,
     active_ms: int | None = 2000,
 ) -> Response:
     draft = prompt.parameters
-    assert isinstance(draft, ArithmeticDraft)
-    answer = answer_for(draft.operation, draft.operands)
-    if wrong:
-        answer = "0R0" if draft.operation == "division" else str(int(answer) + 1)
+    if isinstance(draft, ComparisonDraft):
+        answer = "<" if draft.left < draft.right else ">" if draft.left > draft.right else "="
+        if wrong:
+            answer = "=" if answer != "=" else "<"
+    elif isinstance(draft, NeighbourDraft):
+        lower = (draft.target - 1) // draft.step * draft.step
+        upper = (draft.target // draft.step + 1) * draft.step
+        answer = f"{lower}|{upper + int(wrong)}"
+    else:
+        assert isinstance(draft, ArithmeticDraft)
+        answer = (str(draft.operands[1] - draft.operands[0]) if draft.blank_position != "result"
+                  else answer_for(draft.operation, draft.operands))
+        if wrong:
+            answer = "0R0" if draft.operation == "division" else str(int(answer) + 1)
     return tablet.post(
         f"{MISSIONS}/{mission.mission_id}/exercises/{prompt.exercise_id}/attempts", headers={**GUARD, **key},
         json={"phase": prompt.phase, "answer": answer, "active_ms": active_ms},
@@ -290,7 +310,9 @@ def verify_repeat_practice(engine: Engine) -> None:
             with engine.connect() as connection:
                 assert first_mission.recent_curriculum_outcomes(connection, family, UUID(kid), lesson.practice_date) == ()
             _, identities = _finish(tablet, lesson)
-            assert identities == {item.draft.identity for item in daily_exercises(seed=lesson.practice_date.isoformat())}
+            assert identities == {
+                item.draft.identity for item in curriculum_exercises(seed=lesson.practice_date.isoformat())
+            }
             state = tablet.get(PRACTICE).json()
             assert state["daily_completed"] and state["available_mission_types"] == ["extra", "reinforcement"]
             extra = _start(tablet, _key(), 201, "extra", after=lesson.mission_id)

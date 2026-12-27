@@ -20,6 +20,7 @@ from app.kid_auth_integration import (
     _unlock,
 )
 from app.migrations import migration_config
+from app.numeric_attempt_routes import NumericPrompt
 from app.onboarding_integration import PATH, PAYLOAD
 from app.repeat_practice_integration import (
     MISSIONS,
@@ -33,9 +34,25 @@ from app.repeat_practice_integration import (
 )
 from app.repositories.database import lock_migrations
 from app.repositories.first_mission import recent_curriculum_outcomes
+from app.services.curriculum import skill_for
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.parent_auth import provision_local_parent
 from app.services.test_photo_sanitization import synthetic_photo
 from app.test_api import bearer, login
+
+
+def _assert_help(body: dict[str, object], prompt: NumericPrompt, *, example: bool = False) -> None:
+    if isinstance(prompt.parameters, ArithmeticDraft):
+        assert isinstance(facts := body["facts"], list)
+        assert len(facts) == (3 if example else 1) and body["guide"] is None
+    else:
+        assert body["facts"] == []
+        assert isinstance(guide := body["guide"], dict)
+        assert guide["skill"] == skill_for(prompt.parameters)
+        if example:
+            assert isinstance(guide["example"], list) and len(guide["example"]) == 3
+        else:
+            assert guide["example"] is None
 
 
 def verify_daily_practice(engine: Engine) -> None:
@@ -79,7 +96,7 @@ def verify_daily_practice(engine: Engine) -> None:
                 assert outsider.post(path, headers=headers, json=hint).status_code == 404
             assert tablet.post(path, headers=headers, json=hint).json() == response.json()
             assert tablet.post(path, headers=headers, json={"kind": "example"}).status_code == 409
-            assert len(response.json()["facts"]) == 1
+            _assert_help(response.json(), prompt)
             assert _prompt(tablet, lesson).assistance == "hint"
             assert tablet.get(PRACTICE).json()["status"] == "started"
             assert _start(tablet, keys[1], 200, "daily") == lesson
@@ -99,7 +116,8 @@ def verify_daily_practice(engine: Engine) -> None:
             assert retry.phase == 2 and retry.exercise_id == prompt.exercise_id
             example_headers = {**GUARD, **_key()}
             example = tablet.post(example_path, headers=example_headers, json={"kind": "example"}).json()
-            assert len(example["facts"]) == 3 and _prompt(tablet, lesson).assistance == "example"
+            _assert_help(example, retry, example=True)
+            assert _prompt(tablet, lesson).assistance == "example"
             assert _answer(tablet, lesson, retry, _key()).status_code == 201
             for remaining in range(10, 0, -1):
                 prompt = _prompt(tablet, lesson)

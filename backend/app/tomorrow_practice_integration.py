@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
-from sqlalchemy import Engine, MetaData, Table, Text, cast, select
+from sqlalchemy import Engine, MetaData, Table, select
 
 from app.api import create_app
 from app.family_data_integration import ERASE
@@ -26,6 +26,7 @@ from app.repeat_practice_integration import (
     MISSIONS,
     PRACTICE,
     _answer,
+    _drafts,
     _finish,
     _key,
     _prompt,
@@ -33,10 +34,12 @@ from app.repeat_practice_integration import (
 )
 from app.repositories.first_mission import recent_curriculum_outcomes
 from app.repositories.numeric_attempts import HelpKind
-from app.services.daily_practice import daily_exercises
+from app.services.curriculum import curriculum_exercises
+from app.services.exercise_contracts import ExerciseDraft
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.parent_auth import provision_local_parent
 from app.test_api import bearer, login
+from app.topic_pause_integration import ARITHMETIC_MODES, _arithmetic_modes
 
 
 def _help(tablet: TestClient, mission: MissionSummary, prompt: NumericPrompt, kind: HelpKind) -> None:
@@ -45,23 +48,19 @@ def _help(tablet: TestClient, mission: MissionSummary, prompt: NumericPrompt, ki
     assert response.status_code == 200 and _prompt(tablet, mission).assistance == kind
 
 
-def _drafts(engine: Engine, mission: MissionSummary) -> tuple[ArithmeticDraft, ...]:
-    with engine.connect() as connection:
-        exercises = Table("mission_exercises", MetaData(), autoload_with=connection, schema="public")
-        query = select(cast(exercises.c.parameters, Text)).where(exercises.c.mission_id == mission.mission_id)
-        return tuple(ArithmeticDraft.model_validate_json(raw)
-                     for raw in connection.scalars(query.order_by(exercises.c.ordinal)))
-
-
-def _previous(*latest_first: tuple[ArithmeticDraft, ...]) -> tuple[str, ...]:
+def _previous(*latest_first: tuple[ExerciseDraft, ...]) -> tuple[str, ...]:
     return tuple(draft.model_dump_json() for lesson in latest_first for draft in reversed(lesson))
 
 
-def _division_tables(lesson: tuple[ArithmeticDraft, ...]) -> tuple[int, ...]:
-    assert len(lesson) == 12 and lesson[0].operation == "multiplication" and max(lesson[0].operands) <= 10
-    split = lesson[3::4]
-    assert all(draft.operation == "division" and draft.operands[0] // draft.operands[1] > 10 for draft in split)
-    return tuple(draft.operands[1] for draft in split)
+def _division_tables(lesson: tuple[ExerciseDraft, ...]) -> dict[int, int]:
+    opening = lesson[0]
+    assert len(lesson) == 12 and isinstance(opening, ArithmeticDraft)
+    assert opening.operation == "multiplication" and max(opening.operands) <= 10
+    split = {index: draft.operands[1] for index, draft in enumerate(lesson)
+             if isinstance(draft, ArithmeticDraft) and draft.operation == "division"
+             and draft.operands[0] // draft.operands[1] > 10}
+    assert len(split) == 3
+    return split
 
 
 def _first_day(tablet: TestClient, initial: MissionSummary, helped: int) -> str:
@@ -90,6 +89,7 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         config.setenv("KNOWDOM_DATABASE_URL", url)
         config.setenv("KNOWDOM_PARENT_AUTH_KEY", token_hex(32))
         config.setenv("KNOWDOM_SYNTHETIC_ONBOARDING", "1")
+        _arithmetic_modes(config)
         # Optional-round seeds include the kid ID. Keep the synthetic facts stable.
         ids = count(219_000)
         config.setattr("app.repositories.onboarding.uuid4", lambda: UUID(int=next(ids)))
@@ -99,13 +99,19 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         emails = tuple(f"tomorrow-{i}@example.test" for i in range(len(tablets)))
         keys = tuple(_key() for _ in tablets)
         original, reports, scopes = [], [], []
-        for email, tablet, key, helped in zip(emails, tablets, keys, (3, 7, 3), strict=True):
+        bands: dict[int, int] = {}
+        for i, (email, tablet, key) in enumerate(zip(emails, tablets, keys, strict=True)):
             family = provision_local_parent(url, email, password)
             owner, kid = _onboard(parent, email, password, pin)
             scopes.append((family, UUID(kid)))
             assert _pair(tablet, _code(parent, owner)) == 204 and _unlock(tablet, pin) == 200
             today = _start(tablet, key, 201, "daily")
             original.append(today)
+            if not bands:
+                bands = _division_tables(_drafts(engine, today))
+                first_slot = next(iter(bands))
+                other_slot = next(slot for slot, divisor in bands.items() if divisor != bands[first_slot])
+            helped = other_slot if i == 1 else first_slot
             reports.append(_first_day(tablet, today, helped))
             result = parent.get(f"/api/v1/documents/kids/{kid}/daily-result", headers=owner).json()
             assert (result["independent"], result["assisted"], result["revealed"]) == (11, 1, 0)
@@ -114,7 +120,7 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         a, b, control = tablets
         first = _drafts(engine, original[0])
         assert first == _drafts(engine, original[1]) == _drafts(engine, original[2])
-        assert _division_tables(first) == (7, 3, 4)
+        assert _division_tables(first) == bands
         report = {"reason": "wording"}
         assert b.post(reports[0], headers=GUARD, json=report).status_code == 404
         assert b.get(f"{MISSIONS}/{original[0].mission_id}/progress").status_code == 404
@@ -133,9 +139,11 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         assert all(m.practice_date == original[0].practice_date + timedelta(days=1)
                    and m.sequence == 1 and m.source_receipt_id is None for m in (a_next, b_next, c_next))
         a_plan, b_plan, c_plan = (_drafts(engine, mission) for mission in (a_next, b_next, c_next))
-        assert _division_tables(a_plan) == (7, 7, 7)
-        assert _division_tables(b_plan) == (3, 3, 3)
-        assert c_plan == tuple(e.draft for e in daily_exercises(seed="2026-07-02", previous=_previous(first)))
+        assert set(_division_tables(a_plan).values()) == {bands[first_slot]}
+        assert set(_division_tables(b_plan).values()) == {bands[other_slot]}
+        assert c_plan == tuple(e.draft for e in curriculum_exercises(
+            seed="2026-07-02", previous=_previous(first), modes=ARITHMETIC_MODES,
+        ))
         for plan in (a_plan, b_plan):
             assert not {draft.identity for draft in plan} & {draft.identity for draft in first}
 
@@ -148,7 +156,7 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         assert _prompt(a, a_next) == prompt and _drafts(engine, a_next) == a_plan
         _finish(a, a_next)
         _finish(b, b_next)  # A fresh first-try success closes the earlier request for help.
-        extra, retry_report, drafts = _partial_extra(a, a_next)
+        extra, retry_report, drafts = _partial_extra(engine, a, a_next)
 
         now += timedelta(days=1)
         assert _unlock(a, pin) == _unlock(b, pin) == 200
@@ -169,10 +177,11 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         b_third = _start(b, _key(), 201, "daily")
         assert a_third.sequence == b_third.sequence == 1 and a_third.practice_date == b_third.practice_date == a_day
         a_third_plan, b_third_plan = _drafts(engine, a_third), _drafts(engine, b_third)
-        assert _division_tables(a_third_plan)[0] == drafts[2].operands[1]
-        assert b_third_plan == tuple(e.draft for e in daily_exercises(seed=a_day.isoformat(),
-                                                                     previous=_previous(b_plan, first)))
-        assert _division_tables(b_third_plan) != (3, 3, 3)
+        assert next(iter(_division_tables(a_third_plan).values())) == drafts[2].operands[1]
+        assert b_third_plan == tuple(e.draft for e in curriculum_exercises(
+            seed=a_day.isoformat(), previous=_previous(b_plan, first), modes=ARITHMETIC_MODES,
+        ))
+        assert set(_division_tables(b_third_plan).values()) != {bands[other_slot]}
 
         for email in emails:
             owner = bearer(login(parent, email, password).access_token)
@@ -193,15 +202,16 @@ def _assert_erased(engine: Engine, scopes: list[tuple[UUID, UUID]]) -> None:
 
 
 def _partial_extra(
-    tablet: TestClient, daily: MissionSummary,
+    engine: Engine, tablet: TestClient, daily: MissionSummary,
 ) -> tuple[MissionSummary, str, tuple[ArithmeticDraft, ...]]:
     extra = _start(tablet, _key(), 201, "extra", after=daily.mission_id)
     drafts = []
     report_path = None
-    for slot in range(5):
+    help_slot = next(iter(_division_tables(_drafts(engine, extra))))
+    for slot in range(help_slot + 2):
         prompt = _prompt(tablet, extra)
         assert isinstance(prompt.parameters, ArithmeticDraft)
-        if slot != 2:
+        if slot < 2 or slot >= help_slot:
             drafts.append(prompt.parameters)
         if slot < 2:
             assert _answer(tablet, extra, prompt, _key(), wrong=True).status_code == 201
@@ -212,9 +222,9 @@ def _partial_extra(
             if slot == 0:
                 report_path = f"{MISSIONS}/{extra.mission_id}/attempts/{attempt.json()['attempt_id']}/dispute"
         else:
-            if slot >= 3:
-                _help(tablet, extra, prompt, "hint" if slot == 3 else "example")
-            if slot < 4:
+            if slot >= help_slot:
+                _help(tablet, extra, prompt, "hint" if slot == help_slot else "example")
+            if slot <= help_slot:
                 assert _answer(tablet, extra, prompt, _key()).status_code == 201
     assert report_path is not None
     return extra, report_path, tuple(drafts)
