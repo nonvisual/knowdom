@@ -13,7 +13,8 @@ export function Onboarding({ locale: initialLocale, initial }: {
   locale: Locale; initial: ReturnType<typeof restoreOnboarding>;
 }) {
   const { locale, change } = useLanguage(initialLocale);
-  const { screen, busy, error, submit, loadScreen, requireSignIn, kingdomNames, token } = useOnboarding(initial);
+  const { screen, busy, error, submit, loadScreen, requireSignIn, kingdomNames, token, offerSchoolwork } =
+    useOnboarding(initial);
   const names: Record<typeof kingdomNames[number], string> = {
     "amber-castle": t(locale, "onboarding.name.amber-castle"),
     cloudwood: t(locale, "onboarding.name.cloudwood"),
@@ -21,7 +22,8 @@ export function Onboarding({ locale: initialLocale, initial }: {
   };
   if (screen.status === "photo_prompt") {
     return <ParentHome key={screen.kid_id} kidId={screen.kid_id} name={names[screen.kingdom_name]}
-      locale={locale} change={change} token={token} onUnauthorized={requireSignIn} />;
+      locale={locale} change={change} token={token} onUnauthorized={requireSignIn}
+      offerSchoolwork={offerSchoolwork} />;
   }
   const steps = [
     t(locale, "onboarding.stepAccount"),

@@ -5,9 +5,10 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.auth_errors import AuthError, AuthErrorResponse
+from app.core.arithmetic import FocusTopic
 from app.core.progress import Language, Progress, ProgressArchive
 from app.repositories.first_mission import MissionStatus
 from app.repositories.numeric_attempts import HelpKind
@@ -23,6 +24,7 @@ from app.services.worksheet_review import (
     ReviewRejected,
     WorksheetReview,
     preview_items,
+    preview_topics,
     receipt_items,
 )
 
@@ -101,6 +103,7 @@ class WorksheetResponse(BaseModel):
     coverage_allows_confirmation: bool
     usable: tuple[int, ...]
     conflicts: tuple[int, ...]
+    topics: tuple[FocusTopic, ...]
     arithmetic_checks: tuple[ArithmeticCheck, ...] = ()
     receipt: WorksheetReceipt | None
     expires_at: datetime
@@ -109,6 +112,28 @@ class WorksheetResponse(BaseModel):
 class DiscardedWorksheet(BaseModel):
     document_id: UUID
     status: Literal["discarded"] = "discarded"
+
+
+class ClearPracticeFocus(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConfirmPracticeFocus(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: UUID
+    draft_revision: Annotated[int, Field(ge=1, strict=True)]
+    topics: Annotated[tuple[FocusTopic, ...], Field(min_length=1, max_length=2)]
+
+    @model_validator(mode="after")
+    def unique_topics(self) -> "ConfirmPracticeFocus":
+        if len(set(self.topics)) != len(self.topics):
+            raise ValueError("Select each detected topic at most once.")
+        return self
+
+
+class PracticeFocusResponse(BaseModel):
+    topics: tuple[FocusTopic, ...]
 
 
 class PendingResult(BaseModel):
@@ -138,6 +163,53 @@ def _receipt(record: StoredReceipt, document: UUID, kid: UUID) -> WorksheetRecei
         confirmed_at=record.confirmed_at, next_practice_date=record.next_practice_date,
         confirmed_items=receipt_items(record.item),
     )
+
+
+def practice_focus_router(
+    review: WorksheetReview | None, parent_principal: Callable[..., Principal],
+) -> APIRouter:
+    router = APIRouter(
+        prefix="/api/v1/kids",
+        responses=dict.fromkeys((401, 403, 404, 422), {"model": AuthErrorResponse}),
+    )
+
+    def enabled() -> WorksheetReview:
+        if review is None:
+            raise AuthError("not_found")
+        return review
+
+    @router.get("/{kid_id}/practice-focus")
+    def read_practice_focus(
+        kid_id: UUID, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)], response: Response,
+    ) -> PracticeFocusResponse:
+        try:
+            topics = service.practice_focus(parent, kid_id)
+        except ReviewRejected as error:
+            raise AuthError(error.code) from error
+        response.headers["Cache-Control"] = "no-store"
+        return PracticeFocusResponse(topics=topics)
+
+    @router.put(
+        "/{kid_id}/practice-focus", responses=dict.fromkeys((409, 410), {"model": AuthErrorResponse}),
+    )
+    def write_practice_focus(
+        kid_id: UUID, parent: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[WorksheetReview, Depends(enabled)], response: Response,
+        payload: ConfirmPracticeFocus | ClearPracticeFocus,
+    ) -> PracticeFocusResponse:
+        try:
+            if isinstance(payload, ClearPracticeFocus):
+                service.clear_focus(parent, kid_id)
+                topics: tuple[FocusTopic, ...] = ()
+            else:
+                topics = service.confirm_focus(parent, kid_id, payload.document_id, payload.draft_revision, payload.topics)
+        except ReviewRejected as error:
+            raise AuthError(error.code) from error
+        response.headers["Cache-Control"] = "no-store"
+        return PracticeFocusResponse(topics=topics)
+
+    return router
 
 
 def worksheet_review_router(
@@ -229,6 +301,7 @@ def worksheet_review_router(
         return WorksheetResponse(
             coverage_allows_confirmation=draft is not None and draft.coverage_allows_confirmation,
             usable=tuple(row.ordinal for row in usable),
+            topics=preview_topics(draft) if draft is not None else (),
             conflicts=tuple(row.ordinal for row in usable
                              if row.observed_mark in ("correct", "incorrect") and row.observed_mark != row.verdict),
             arithmetic_checks=tuple(

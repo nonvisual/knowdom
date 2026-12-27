@@ -1,6 +1,7 @@
 from typing import Literal
 
 Operation = Literal["addition", "subtraction", "multiplication", "division"]
+FocusTopic = Literal["multiplication", "division"]
 Layout = Literal["inline", "column"]
 BlankPosition = Literal["result", "first_addend", "second_addend"]
 PracticeTopic = Literal["A2", "A3", "A4", "A5", "A6"]

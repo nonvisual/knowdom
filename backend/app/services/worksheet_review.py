@@ -7,8 +7,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sqlalchemy import Connection
 
-from app.core.arithmetic import BlankPosition, Layout, Operation, topic_for
+from app.core.arithmetic import BlankPosition, FocusTopic, Layout, Operation, topic_for
 from app.core.comparison import Relation
+from app.core.lesson_policy import CURRICULUM_TOPICS
 from app.core.neighbours import pair_answer
 from app.core.numeric_grading import grade_neighbours, grade_relation
 from app.core.progress import Language, Progress, ProgressArchive
@@ -18,7 +19,9 @@ from app.repositories import (
     parent_result,
     photo_extraction,
     photo_upload,
+    practice_focus,
     progress,
+    topic_pause,
     worksheet_review,
 )
 from app.repositories.database import make_engine
@@ -174,6 +177,55 @@ class WorksheetReview:
                 raise ReviewRejected("not_found")
             return result
 
+    def practice_focus(self, principal: Principal, kid: UUID) -> tuple[FocusTopic, ...]:
+        with self._engine.connect() as connection:
+            owns_kid, focus = practice_focus.load(connection, principal.family_id, kid)
+            if not owns_kid:
+                raise ReviewRejected("not_found")
+            return focus.topics if focus else ()
+
+    def clear_focus(self, principal: Principal, kid: UUID) -> None:
+        with self._engine.begin() as connection:
+            if not onboarding.lock_family(connection, principal.family_id):
+                raise ReviewRejected("not_found")
+            owns_kid, _ = practice_focus.load(connection, principal.family_id, kid)
+            if not owns_kid:
+                raise ReviewRejected("not_found")
+            practice_focus.clear(connection, kid)
+
+    def confirm_focus(
+        self, principal: Principal, kid: UUID, document: UUID, revision: int, topics: tuple[FocusTopic, ...],
+    ) -> tuple[FocusTopic, ...]:
+        selected = tuple(topic for topic in CURRICULUM_TOPICS if topic in topics)
+        with self._locked(principal, document) as (connection, worksheet, now):
+            family = principal.family_id
+            if worksheet.kid_id != kid:
+                raise ReviewRejected("not_found")
+            _, current = practice_focus.load(connection, family, kid)
+            focus = practice_focus.StoredFocus(document, revision, selected)
+            if current is not None and current.document == document:
+                if current.revision != revision:
+                    raise ReviewRejected("stale_draft")
+                if current != focus:
+                    raise ReviewRejected("idempotency_conflict")
+                return current.topics
+            if worksheet.status == "confirmed":
+                raise ReviewRejected("already_confirmed")
+            if now >= worksheet.upload_expiry:
+                raise ReviewRejected("photo_expired")
+            draft = _worksheet_draft(worksheet)
+            if draft is None:
+                raise ReviewRejected("draft_not_confirmable")
+            if worksheet.revision != revision:
+                raise ReviewRejected("stale_draft")
+            if not selected or not set(selected).issubset(preview_topics(draft)):
+                raise ReviewRejected("draft_not_confirmable")
+            practice_focus.save(connection, kid, focus)
+            topic_pause.clear(connection, kid, selected)
+            # Consume the page without creating a school result or retaining its rows.
+            worksheet_review.dispose(connection, family, document, worksheet.photo_id, "discarded", now)
+            return selected
+
     def confirm(
         self, principal: Principal, document: UUID, key: UUID, revision: int,
         excluded: tuple[int, ...] = (),
@@ -203,6 +255,8 @@ class WorksheetReview:
                 connection, family, document, revision, now,
                 day, _items.dump_json(items).decode(), excluded,
             )
+            operations = {item.operation for item in items if isinstance(item, ConfirmedItem)}
+            topic_pause.clear(connection, worksheet.kid_id, tuple(topic for topic in CURRICULUM_TOPICS if topic in operations))
             worksheet_review.dispose(connection, family, document, worksheet.photo_id, "confirmed", now)
             return worksheet, receipt
 
@@ -294,13 +348,32 @@ def preview_items(draft: VisionExtraction) -> Iterator[ConfirmedRow]:
             yield reviewed
 
 
-def _confirmed_items(worksheet: Worksheet, excluded: tuple[int, ...] = ()) -> tuple[ConfirmedRow, ...]:
+def preview_topics(draft: VisionExtraction) -> tuple[FocusTopic, ...]:
+    # V3 blanks and unreadable answers have uncertain legibility even when
+    # the printed task was read consistently. Neither answers nor marks
+    # are evidence for the topic.
+    operations = {
+        item.operation for item in draft.items
+        if isinstance(item, ExtractedItem)
+        and (item.legibility == "clear"
+             or (draft.schema_version == "vision-extraction.v3" and item.observed_answer is None))
+        and item.topic_id == topic_for(item.operation, item.layout)
+    }
+    return tuple(topic for topic in CURRICULUM_TOPICS if topic in operations)
+
+
+def _worksheet_draft(worksheet: Worksheet) -> VisionExtraction | None:
     if worksheet.draft is None:
-        raise ReviewRejected("draft_not_confirmable")
+        return None
     draft = VisionExtraction.model_validate_json(worksheet.draft)
-    if (not draft.coverage_allows_confirmation
-            or draft.curriculum_id != worksheet.curriculum_id
-            or draft.taxonomy_version != worksheet.taxonomy_version
+    if draft.curriculum_id != worksheet.curriculum_id or draft.taxonomy_version != worksheet.taxonomy_version:
+        return None
+    return draft
+
+
+def _confirmed_items(worksheet: Worksheet, excluded: tuple[int, ...] = ()) -> tuple[ConfirmedRow, ...]:
+    draft = _worksheet_draft(worksheet)
+    if (draft is None or not draft.coverage_allows_confirmation
             or not set(excluded).issubset(item.ordinal for item in draft.items)):
         raise ReviewRejected("draft_not_confirmable")
     included = tuple(item for item in preview_items(draft) if item.ordinal not in excluded)

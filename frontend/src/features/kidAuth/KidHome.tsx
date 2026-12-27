@@ -8,9 +8,10 @@ import { useKidHome } from "./useKidHome";
 
 export type MissionRunner = ComponentType<{
   missionId: string;
+  exerciseCount: number;
   curriculum: boolean;
   locale: Locale;
-  onHome: () => void;
+  onHome: (reason?: "topic-paused") => void;
   onComplete: () => void;
   onUnauthorized: () => void;
   extraChoice: ReactNode;
@@ -40,26 +41,29 @@ function ResultChoice(props: HomeProps) {
   </>;
 }
 
+function mayRefreshPractice(view: HomeProps["view"]) {
+  if (!view) return false;
+  const { status, mission, available_mission_types: choices } = view;
+  return status === "waiting_for_confirmation" || status === "ready" || view.daily_completed
+    || mission?.source_receipt_id === null || (status !== "started" && choices.includes("daily"));
+}
+
 function HomePractice(props: HomeProps) {
   const { locale, view, busy, error, refresh, failedChoice } = props;
-  const status = view?.status;
-  const daily = view?.available_mission_types.includes("daily");
   const retryChoice = view?.available_mission_types.find((choice) => choice === failedChoice);
-  const refreshable = status === "waiting_for_confirmation" || (daily && status !== "started")
-    || view?.daily_completed || view?.mission?.source_receipt_id === null;
   return <>
     <Today {...props} />
     <SchoolPractice {...props} />
     {!view && busy && <p role="status">{t(locale, "runner.loading")}</p>}
     {error && <p className="kd-form-error" role="alert">{t(locale, "practice.error")}</p>}
-    {(error || refreshable) && !retryChoice &&
+    {(error || mayRefreshPractice(view)) && !retryChoice &&
       <button className="kd-button kid-secondary" disabled={busy} onClick={refresh}>
         {t(locale, "practice.refresh")}
       </button>}
   </>;
 }
 
-function Today({ locale, view, busy, start, resume, failedChoice }: HomeProps) {
+function Today({ locale, view, busy, start, resume, failedChoice, topicStopped }: HomeProps) {
   if (!view) return null;
   const { status, mission, available_mission_types: choices } = view;
   const active = status === "started";
@@ -77,6 +81,8 @@ function Today({ locale, view, busy, start, resume, failedChoice }: HomeProps) {
       </button>
       <p id="daily-duration">{t(locale, "daily.duration")}</p>
     </div>}
+    {!topicStopped && status !== "expired" && !active && !daily && !choices.includes("extra") &&
+      <p>{t(locale, "daily.noneAvailable")}</p>}
     {status === "expired" && <p>{t(locale, "runner.closed")}</p>}
     {active && mission && <div className="kid-mission-resume">
       <button className="kd-button" disabled={busy} onClick={resume}>{t(locale, "practice.resume")}</button>
@@ -129,7 +135,8 @@ export function KidHome({ locale, onUnauthorized, Runner }: {
   const { view, running, returnHome, showResult } = home;
 
   if (running) {
-    return <Runner key={running.id} missionId={running.id} curriculum={running.curriculum} locale={locale}
+    return <Runner key={running.id} missionId={running.id} exerciseCount={running.count}
+      curriculum={running.curriculum} locale={locale}
       onUnauthorized={onUnauthorized} onHome={returnHome} onComplete={showResult}
       extraChoice={running.curriculum ? <ResultChoice locale={locale} {...home} /> : null} />;
   }
@@ -148,6 +155,7 @@ export function KidHome({ locale, onUnauthorized, Runner }: {
         </h1>
       </header>
       <div className="kid-home-body kd-form-stack">
+        {home.topicStopped && <p role="status">{t(locale, "daily.topicStopped")}</p>}
         {view && <CoinReadout locale={locale} label={t(locale, "practice.balance")} amount={view.balance} />}
         <HomePractice locale={locale} {...home} />
       </div>

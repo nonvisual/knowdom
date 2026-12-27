@@ -12,10 +12,20 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, make_url
 
+from app.core.arithmetic import Operation
 from app.core.economy.ledger import TreasuryScope
+from app.core.lesson_policy import CURRICULUM_TOPICS
 from app.core.practice import DailyReview, MissionType
 from app.determinism import Clock
-from app.repositories import economy, first_mission, kid_auth, onboarding, teacher_pool
+from app.repositories import (
+    economy,
+    first_mission,
+    kid_auth,
+    onboarding,
+    practice_focus,
+    teacher_pool,
+    topic_pause,
+)
 from app.repositories.database import make_engine
 from app.repositories.economy import BERLIN
 from app.repositories.first_mission import (
@@ -87,6 +97,20 @@ class PracticeInputs:
         return sha256(f"{bundle}:{self!r}".encode()).hexdigest()
 
 
+def freeze_exercise(
+    receipt: UUID | None, exercise: VerifiedExercise, returns: dict[Operation, UUID],
+) -> ExerciseSnapshot:
+    facts, return_for_pause = None, None
+    if receipt is None and isinstance(exercise, VerifiedArithmetic):
+        facts = dumps(daily_help(exercise.draft))
+        return_for_pause = returns.get(exercise.draft.operation)
+    return ExerciseSnapshot(
+        uuid4(), receipt, uuid4(), exercise.draft.model_dump_json(), str(exercise.answer),
+        exercise.acceptance.model_dump_json(), exercise.rule_version,
+        exercise.template_version, exercise.verifier_version, facts, return_for_pause,
+    )
+
+
 class FirstMission:
     @classmethod
     def local(cls, url: str, clock: Clock) -> "FirstMission":
@@ -151,9 +175,13 @@ class FirstMission:
             done = daily is not None and daily.status == "completed"
             if current and current.status == "started":
                 return PracticeView("started", current, (), done)
-            available: tuple[Selection, ...] = (
-                "extra" if done else "daily", *first_mission.sources(connection, kid.family_id, kid.id, now),
-            )
+            modes = topic_pause.modes(topic_pause.load(connection, kid.id), day)
+            curriculum: tuple[Selection, ...] = ("extra" if done else "daily",) if any(
+                modes.get(topic) != "paused" for topic in CURRICULUM_TOPICS
+            ) else ()
+            available = (*curriculum, *first_mission.sources(connection, kid.family_id, kid.id, now))
+            if done and current and current.status == "expired":
+                current = first_mission.last(connection, kid.family_id, kid.id, completed_on=day)
             if current and current.status == "completed" and current.practice_date == day:
                 return PracticeView("completed", current, available, done)
             return PracticeView("ready", None, available, done)
@@ -225,17 +253,28 @@ class FirstMission:
         kind: Literal["daily", "extra"],
     ) -> MissionSnapshot:
         sequence = first_mission.next_sequence(connection, kid.id, day)
+        pauses = topic_pause.load(connection, kid.id)
+        modes = topic_pause.modes(pauses, day)
+        _, focus = practice_focus.load(connection, kid.family_id, kid.id)
+        topics = focus.topics if focus else ()
         if kind == "daily":
             previous = first_mission.previous_arithmetic(connection, kid.id, curriculum_before=day)
             outcomes = first_mission.recent_curriculum_outcomes(connection, kid.family_id, kid.id, day)
-            exercises = daily_exercises(seed=day.isoformat(), previous=previous, outcomes=outcomes)
+            exercises = daily_exercises(
+                seed=day.isoformat(), previous=previous, outcomes=outcomes, focus=topics, modes=modes,
+            )
         else:
             previous = first_mission.previous_arithmetic(connection, kid.id)
             attempts = first_mission.recent_attempts(connection, kid.family_id, kid.id)
             mistakes = tuple(attempt.parameters for attempt in attempts if attempt.verdict == "incorrect")
-            exercises = daily_exercises(seed=f"{kid.id}:{day}:{sequence}", previous=previous, mistakes=mistakes)
+            exercises = daily_exercises(
+                seed=f"{kid.id}:{day}:{sequence}", previous=previous, mistakes=mistakes, focus=topics, modes=modes,
+            )
+        if not exercises:
+            raise MissionTypeUnavailable
+        returns: dict[Operation, UUID] = {topic: pause.exercise_id for topic, pause in pauses.items()}
         return self._freeze(connection, kid, key, now, day, sequence, None,
-                            tuple((None, exercise) for exercise in exercises), kind=kind)
+                            tuple((None, exercise) for exercise in exercises), kind=kind, returns=returns)
 
     def _start_adaptive(
         self, kid: Principal, request_key: UUID, mission_type: MissionType, teacher: LocalTeacher,
@@ -425,13 +464,9 @@ class FirstMission:
         self, connection: Connection, kid: Principal, key: UUID, now: datetime, day: date, sequence: int,
         source: MissionSource | None, items: tuple[tuple[UUID | None, VerifiedExercise], ...], *,
         kind: LessonKind = "worksheet",
+        returns: dict[Operation, UUID] | None = None,
     ) -> MissionSnapshot:
-        snapshots = tuple(ExerciseSnapshot(
-            uuid4(), receipt, uuid4(), exercise.draft.model_dump_json(), str(exercise.answer),
-            exercise.acceptance.model_dump_json(), exercise.rule_version,
-            exercise.template_version, exercise.verifier_version,
-            dumps(daily_help(exercise.draft)) if receipt is None and isinstance(exercise, VerifiedArithmetic) else None,
-        ) for receipt, exercise in items)
+        snapshots = tuple(freeze_exercise(receipt, exercise, returns or {}) for receipt, exercise in items)
         mission = MissionSnapshot(
             uuid4(), snapshots[0].receipt_id, day, sequence, "started",
             tuple(e.topic_id for _, e in items), tuple(exercise.id for exercise in snapshots), kind,

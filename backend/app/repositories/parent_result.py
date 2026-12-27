@@ -81,7 +81,7 @@ def history(
             ORDER BY m.practice_date DESC, m.sequence DESC
             LIMIT :limit
         ) m
-        JOIN public.mission_exercises e ON e.mission_id = m.id
+        JOIN public.mission_exercises e ON e.mission_id = m.id AND e.ordinal IS NOT NULL
         LEFT JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
         LEFT JOIN public.mission_attempts b ON b.exercise_id = e.id AND b.phase = 2
         LEFT JOIN public.economy_entry l ON l.family_id = :family AND l.kid_id = m.kid_id

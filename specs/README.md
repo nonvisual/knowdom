@@ -30,7 +30,10 @@ The [Stage 1 contract](../docs/04-statecharts.md#1-kid-mission-loop-f-010-f-011-
 changes which sources can start a lesson. `ArtifactPipeline` still checks
 every school-derived path. Its `StartFirstMission` means the first mission
 from an artifact. `DailyPractice` consumes `Confirmed` as the abstraction of
-that reviewed, eligible source. A curriculum start needs no artifact.
+that reviewed, eligible source. `TopicsOnly` represents a discarded page
+with a saved curriculum focus. Clearing the focus leaves the page discarded.
+Neither state authorizes school-derived questions, assessments or grants.
+A curriculum start needs no artifact.
 
 | Behaviour | Check |
 | --- | --- |
@@ -38,6 +41,7 @@ that reviewed, eligible source. A curriculum start needs no artifact.
 | No draft supplies a question, assessment or reward | `TrustedSources` checks each effect against frozen provenance. `FrozenHistory` checks eligibility before allocation. `check-daily-traces.sh` injects a draft separately at each boundary and requires exit 12, the named invariant and the corresponding draft field. |
 | Same-day lock and resume, duplicate starts, late replies | `FrozenHistory` preserves saved work across pause and replay. No second allocation while active; completed and interrupted records never change except on family erasure. |
 | Help before submission, guided retry and reveal | `FrozenHistory` preserves help without counting an answer. `SessionSafety` separates assisted and independent success and bounds attempts. |
+| Unfamiliar topic before answering | `Defer` replaces the representative curriculum prompt or stops. `FrozenHistory` clears help only for a replacement. `SessionSafety` prevents grading or granting completion on a stop. The PostgreSQL tests cover the calendar and parent confirmation rules. |
 | First visit on a later Berlin day, done and optional practice | `FrozenHistory` changes only the old phase to interrupted. `SessionSafety` checks grant and completion markers, one active ID, and an extra only after same-day daily completion and from the latest completed mission. |
 
 One child, two dates, at most two session IDs and one representative final
@@ -50,7 +54,7 @@ the content behind them. PBT-008 must compare plans with and without draft
 inputs. PBT-023 checks actual key mapping, concurrent writes and time-zone
 conversion. The model does not promise that a child returns or completes.
 
-Reproduction on Java 21 with the pinned jar: 31,682 distinct daily safety
+Reproduction on Java 21 with the pinned jar: 158,404 distinct daily safety
 states and four liveness states; all three draft mutations violated
 `TrustedSources`. The script expects failure from each individual
 `knowdom tlc --negative exercise`, `assessment` and `reward` run, and exits

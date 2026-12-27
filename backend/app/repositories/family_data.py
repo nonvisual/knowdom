@@ -39,14 +39,21 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
                 FROM public.parents WHERE family_id = :family ORDER BY id
             ),
             'kids', ARRAY(
-                SELECT jsonb_build_object('id', k.id, 'kingdom_name', k.kingdom_name, 'consent',
+                SELECT jsonb_build_object('id', k.id, 'kingdom_name', k.kingdom_name,
+                    'practice_focus', COALESCE(f.topics, ARRAY[]::text[]),
+                    'topic_pauses', ARRAY(
+                        SELECT jsonb_build_object('topic', topic, 'exercise_id', exercise_id, 'returns_on', returns_on)
+                        FROM public.topic_pauses WHERE kid_id = k.id ORDER BY topic
+                    ),
+                    'consent',
                     ARRAY(
                         SELECT jsonb_build_object(
                             'version', version, 'granted_at', granted_at, 'method', method
                         )
                         FROM public.consent_records WHERE kid_id = k.id ORDER BY granted_at, id
                     ))
-                FROM public.kids k WHERE family_id = :family ORDER BY k.id
+                FROM public.kids k LEFT JOIN public.practice_focus f ON f.kid_id = k.id
+                WHERE k.family_id = :family ORDER BY k.id
             ),
             'documents', ARRAY(
                 SELECT jsonb_build_object(
@@ -97,6 +104,9 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
                         SELECT jsonb_build_object(
                             'id', e.id, 'parameters', e.parameters, 'rule_version', e.rule_version,
                             'template_version', e.template_version, 'verifier_version', e.verifier_version,
+                            'retired', e.ordinal IS NULL, 'deferred_at', (
+                                SELECT requested_at FROM public.mission_defers q WHERE q.exercise_id = e.id
+                            ),
                             'help', ARRAY(
                                 SELECT jsonb_build_object('kind', h.kind, 'requested_at', h.requested_at)
                                 FROM public.mission_help h WHERE h.exercise_id = e.id
@@ -119,7 +129,7 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
                                 WHERE a.exercise_id = e.id ORDER BY a.phase
                             )
                         )
-                        FROM public.mission_exercises e WHERE e.mission_id = m.id ORDER BY e.ordinal
+                        FROM public.mission_exercises e WHERE e.mission_id = m.id ORDER BY e.ordinal, e.id
                     )
                 )
                 FROM public.missions m JOIN public.kids k ON k.id = m.kid_id

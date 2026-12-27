@@ -23,6 +23,106 @@ const original: NumericPrompt = {
 };
 const started = (prompt: NumericPrompt): MissionProgress => ({ status: "started", reward: null, prompt });
 const hint = { kind: "hint", facts: [[4, 5, 20]] };
+const replacement = { ...prompt, exercise_id: "00000000-0000-4000-8000-000000000002" };
+const expired = { status: "expired", prompt: null, reward: null } as const;
+const topicKey = "00000000-0000-4000-8000-000000000003";
+
+test("PBT-016 #223: only unanswered curriculum topics pause, without grading or carrying help", async () => {
+  await fc.assert(fc.asyncProperty(
+    fc.boolean(), fc.constantFrom<1 | 2>(1, 2), fc.boolean(), fc.boolean(), fc.boolean(),
+    async (daily, phase, withHint, lost, stop) => {
+      const current = { ...original, phase, remaining: 2 };
+      const result = stop ? expired : started({ ...replacement, remaining: 2 });
+      const request = vi.fn().mockResolvedValueOnce(Response.json(started(current)));
+      if (withHint) request.mockResolvedValueOnce(Response.json({
+        ...hint, progress: started({ ...current, assistance: "hint" }),
+      }));
+      if (lost) request.mockRejectedValueOnce(new TypeError("Lost response"));
+      request.mockResolvedValueOnce(Response.json(result));
+      vi.stubGlobal("fetch", request);
+      const returnHome = vi.fn();
+      const showResult = vi.fn();
+      const actor = createActor(numericRunner.provide({ actions: { returnHome, showResult } }), {
+        input: { missionId: "mission", daily },
+      }).start();
+      try {
+        const entry = phase === 1 ? "ExercisePrompt" : "RetryWithHint";
+        await waitFor(actor, (state) => state.matches(entry));
+        if (withHint && daily) {
+          actor.send({ type: "HELP", kind: "hint", key: "help" });
+          await waitFor(actor, (state) => state.matches(entry));
+          expect(actor.getSnapshot().context.support).toEqual(hint);
+        }
+        const callsBefore = request.mock.calls.length;
+        actor.send({ type: "DEFER", key: topicKey });
+        if (!daily || phase !== 1) {
+          expect(request).toHaveBeenCalledTimes(callsBefore);
+          expect(actor.getSnapshot().value).toBe(entry);
+          return;
+        }
+        expect(actor.getSnapshot().value).toBe("DeferPending");
+        expect(edges.has(`${entry}:DeferPending`)).toBe(true);
+        actor.send({ type: "SUBMIT", answer: "0", key: "ignored" });
+        actor.send({ type: "DEFER", key: "ignored" });
+        if (lost) {
+          await waitFor(actor, (state) => state.matches("DeferFailed"));
+          expect(edges.has("DeferPending:DeferFailed")).toBe(true);
+          actor.send({ type: "RETRY_REQUEST" });
+          expect(actor.getSnapshot().value).toBe("DeferPending");
+          expect(edges.has("DeferFailed:DeferPending")).toBe(true);
+        }
+        const next = stop ? "KingdomHome" : "ExercisePrompt";
+        const restored = await waitFor(actor, (state) => state.matches(next));
+        expect(edges.has(`DeferPending:${next}`)).toBe(true);
+        const expected = [
+          `/api/v1/kid/missions/mission/exercises/${original.exercise_id}/defer`,
+          { method: "POST", cache: "no-store", headers: { "X-Knowdom-Tablet": "1", "Idempotency-Key": topicKey } },
+        ];
+        expect(request.mock.calls.slice(callsBefore)).toEqual(lost ? [expected, expected] : [expected]);
+        expect(restored.context).toMatchObject({ progress: result, topicDeferred: true });
+        for (const field of ["deferKey", "pending", "support", "verdict"] as const) {
+          expect(restored.context[field]).toBeUndefined();
+        }
+        expect(showResult).not.toHaveBeenCalled();
+        expect(returnHome).toHaveBeenCalledTimes(Number(stop));
+      } finally {
+        actor.stop();
+        vi.unstubAllGlobals();
+      }
+    },
+  ), { seed: Number(process.env.KNOWDOM_PROPERTY_SEED ?? 23), numRuns: 100 });
+});
+
+test.each(["lost/reload", "stale", "locked"])("#223: reconcile defer after %s", async (scenario) => {
+  const saved = started(replacement);
+  const request = vi.fn().mockResolvedValueOnce(Response.json(started(original)));
+  if (scenario === "lost/reload") request.mockRejectedValueOnce(new TypeError("Lost response"));
+  else request.mockResolvedValueOnce(Response.json({}, { status: scenario === "stale" ? 409 : 401 }));
+  request.mockResolvedValueOnce(Response.json(saved));
+  vi.stubGlobal("fetch", request);
+  const actor = createActor(numericRunner, { input: { missionId: "mission", daily: true } }).start();
+  try {
+    await waitFor(actor, (state) => state.matches("ExercisePrompt"));
+    actor.send({ type: "DEFER", key: topicKey });
+    if (scenario === "lost/reload") {
+      await waitFor(actor, (state) => state.matches("DeferFailed"));
+      actor.send({ type: "RELOAD" });
+    }
+    const restored = await waitFor(actor, (state) => state.matches(scenario === "locked" ? "Locked" : "ExercisePrompt"));
+    expect(restored.context.deferKey).toBeUndefined();
+    expect(restored.context.topicDeferred).toBeUndefined();
+    if (scenario === "locked") {
+      expect(restored.context.progress).toBeUndefined();
+      expect(request).toHaveBeenCalledTimes(2);
+    } else {
+      expect(restored.context.progress).toEqual(saved);
+      expect(request.mock.calls[2]?.[0]).toBe("/api/v1/kid/missions/mission/progress");
+    }
+  } finally {
+    actor.stop();
+    vi.unstubAllGlobals();
+  }
+});
 
 test.each([
   { scenario: "same prompt", progress: started({ ...original, assistance: "hint" }),

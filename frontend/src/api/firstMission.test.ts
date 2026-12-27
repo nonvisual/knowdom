@@ -1,8 +1,44 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { startPractice } from "./firstMission";
+import { missionSize, readKidHome, startPractice } from "./firstMission";
 
 afterEach(() => vi.unstubAllGlobals());
+
+test.each([
+  { curriculum: true, status: "expired", count: 0, accepted: true },
+  { curriculum: true, status: "expired", count: 1, accepted: true },
+  { curriculum: true, status: "expired", count: 12, accepted: true },
+  { curriculum: true, status: "expired", count: 13, accepted: false },
+  { curriculum: true, status: "started", count: 1, accepted: false },
+  { curriculum: true, status: "started", count: 12, accepted: true },
+  { curriculum: true, status: "completed", count: 1, accepted: false },
+  { curriculum: false, status: "expired", count: 1, accepted: false },
+])("only an expired curriculum plan may be shorter ($curriculum $status $count)", async ({
+  curriculum, status, count, accepted,
+}) => {
+  const ids = Array.from({ length: count }, () => crypto.randomUUID());
+  const mission = {
+    mission_id: crypto.randomUUID(),
+    source_receipt_id: curriculum ? null : crypto.randomUUID(),
+    practice_date: "2026-12-27",
+    sequence: 1,
+    status,
+    blocks: [
+      { topic_id: "A3", exercise_ids: ids.slice(0, 12) },
+      { topic_id: "A2", exercise_ids: ids.slice(12) },
+    ].filter(({ exercise_ids }) => exercise_ids.length > 0),
+  };
+  vi.stubGlobal("fetch", (path: string) => Response.json(path.endsWith("/treasury")
+    ? { balance: 100 } : { status, mission, available_mission_types: [] }));
+  const home = readKidHome(new AbortController().signal);
+  if (!accepted) {
+    await expect(home).rejects.toThrow();
+    return;
+  }
+  const saved = (await home).mission;
+  expect(saved).toEqual(mission);
+  expect(saved && missionSize(saved)).toBe(count);
+});
 
 test("retries an extra under the same key only for the same completed round", async () => {
   const first = crypto.randomUUID();

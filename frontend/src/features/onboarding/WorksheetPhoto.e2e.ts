@@ -40,6 +40,7 @@ test("a parent only sends the exact locally approved preview @F-001", async ({ p
   const approve = page.getByRole("button", { name: "Approve and upload" });
   const attest = page.getByRole("checkbox", { name: /whole page is visible and legible/ });
   await expect(choose).toBeVisible();
+  await expect(page.getByText("Knowdom is choosing from Grade 4 topics.")).toBeVisible();
   const requests: string[] = [];
   page.on("request", (request) => {
     if (/^https?:/.test(request.url())) requests.push(request.url());

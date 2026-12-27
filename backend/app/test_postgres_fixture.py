@@ -36,6 +36,10 @@ from app.practice_advice_integration import (
     verify_resumed_practice_advice,
 )
 from app.practice_advice_migration_integration import verify_practice_advice_migration
+from app.practice_focus_integration import (
+    verify_practice_focus,
+    verify_practice_focus_migration,
+)
 from app.progress_integration import verify_progress_upgrade, verify_progress_window
 from app.remote_vision_integration import verify_remote_vision_postgres
 from app.repeat_practice_integration import verify_repeat_practice
@@ -46,6 +50,12 @@ from app.teacher_pool_integration import verify_teacher_pool_postgres
 from app.teacher_start_integration import verify_teacher_start_fences
 from app.test_api import verify_parent_auth_postgres
 from app.tomorrow_practice_integration import verify_tomorrow_practice
+from app.topic_pause_integration import (
+    verify_topic_pause_calendar,
+    verify_topic_pause_return_only,
+    verify_topic_pause_schoolwork,
+)
+from app.topic_pause_migration_integration import verify_topic_pause_migration
 from app.worksheet_review_integration import verify_worksheet_review_postgres
 
 
@@ -76,11 +86,15 @@ def run_postgres_smoke() -> None:
         verify_kid_auth_postgres(first)
         verify_family_data_postgres(first)
         verify_worksheet_review_postgres(first)
+        verify_practice_focus(first)
         verify_comparison_practice(first)
         verify_neighbour_practice(first)
         verify_repeat_practice(first)
         verify_daily_practice(first)
         verify_optional_rounds(first)
+        verify_topic_pause_calendar(first)
+        verify_topic_pause_schoolwork(first)
+        verify_topic_pause_return_only(first)
         verify_tomorrow_practice(first)
         verify_teacher_start_fences(first)
         verify_teacher_pool_postgres(first)
@@ -103,5 +117,7 @@ def run_postgres_smoke() -> None:
         verify_resumed_practice_advice(second)
         verify_photo_retry_migration(second)
         verify_optional_rounds_migration(second)
+        verify_practice_focus_migration(second)
+        verify_topic_pause_migration(second)
         verify_photo_backup(first, first_env, second, second_env)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")

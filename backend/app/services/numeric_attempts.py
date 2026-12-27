@@ -8,8 +8,10 @@ from uuid import UUID
 from pydantic import TypeAdapter
 from sqlalchemy import Connection
 
+from app.core.arithmetic import FocusTopic, Operation
 from app.core.disputes import Reason
 from app.core.economy.ledger import MissionGrant, TreasuryScope
+from app.core.lesson_policy import topic_returns_on
 from app.core.numeric_grading import (
     InvalidAnswer,
     frozen_numeric_rule,
@@ -23,10 +25,13 @@ from app.repositories import (
     kid_auth,
     numeric_attempts,
     onboarding,
+    topic_pause,
 )
 from app.repositories.database import make_engine
 from app.repositories.numeric_attempts import Attempt, HelpKind, Prompt, Reward
-from app.services.daily_practice import Fact
+from app.services.daily_practice import Fact, daily_exercises
+from app.services.first_mission import freeze_exercise
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import file_report
 from app.taxonomy.catalog import NumericConstraints
@@ -110,6 +115,47 @@ class NumericAttempts:
                 facts = facts[:1]
             return facts, self._progress(connection, kid, mission)
 
+    def defer(self, kid: Principal, mission: UUID, exercise: UUID, key: UUID) -> Progress:
+        with self._locked(kid) as (connection, now):
+            rule = numeric_attempts.rule(connection, kid.family_id, kid.id, mission, exercise)
+            if rule is None:
+                raise AttemptRejected("not_found")
+            prior = topic_pause.replay(connection, kid.id, key)
+            if prior is not None:
+                if prior != exercise:
+                    raise AttemptRejected("idempotency_conflict")
+                return self._progress(connection, kid, mission)
+            if rule.status != "started":
+                raise AttemptRejected("mission_closed")
+            prompt = numeric_attempts.prompt(connection, mission)
+            if rule.lesson_kind == "worksheet" or prompt is None or (prompt.exercise_id, prompt.phase) != (exercise, 1):
+                raise AttemptRejected("exercise_not_current")
+            draft = ArithmeticDraft.model_validate_json(prompt.parameters)
+            topic = draft.operation
+            if topic not in ("multiplication", "division"):
+                raise AttemptRejected("exercise_not_current")
+            alternate: FocusTopic = "multiplication" if topic == "division" else "division"
+            day = now.astimezone(economy.BERLIN).date()
+            topic_pause.record(connection, kid.id, key, topic, exercise, now, topic_returns_on(day))
+            seen = numeric_attempts.lesson_parameters(connection, mission)
+            slots = numeric_attempts.retire_topic(connection, mission, topic)
+            replacement = numeric_attempts.replacement_topic(connection, mission, alternate)
+            if replacement is not None:
+                token = replacement.return_for_pause
+                returns: dict[Operation, UUID] = {alternate: token} if token is not None else {}
+                replacements = daily_exercises(
+                    seed=f"{mission}:{exercise}", count=len(slots), exclude=seen,
+                    previous=first_mission.previous_arithmetic(connection, kid.id),
+                    modes={topic: "paused", alternate: "return" if token is not None else "normal"},
+                )
+                first_mission.save_exercises(connection, mission, tuple(
+                    (ordinal, freeze_exercise(None, item, returns))
+                    for ordinal, item in zip(slots, replacements, strict=True)
+                ))
+            else:
+                numeric_attempts.stop(connection, mission)
+            return self._progress(connection, kid, mission)
+
     def submit(
         self, kid: Principal, mission: UUID, exercise: UUID, phase: int, answer: str, key: UUID,
         active_ms: int | None = None,
@@ -148,6 +194,8 @@ class NumericAttempts:
             verdict = answer_rule.grade_canonical(canonical, rule.key)
             attempt = numeric_attempts.save(connection, exercise, phase, canonical, verdict, now, active_ms)
             numeric_attempts.record_request(connection, kid.id, key, attempt.id)
+            if phase == 1 and rule.lesson_kind != "worksheet":
+                topic_pause.answered_return(connection, kid.id, exercise)
             if resolved(verdict, phase):
                 reviews = rule.lesson_kind == "daily" or (rule.lesson_kind == "worksheet" and rule.sequence == 1)
                 if reviews and prompt.assistance is None:

@@ -85,6 +85,8 @@ export interface Schemas4 {
             usable: number[];
             /** Conflicts */
             conflicts: number[];
+            /** Topics */
+            topics: ("multiplication" | "division")[];
             /**
              * Arithmetic Checks
              * @default []

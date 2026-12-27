@@ -27,6 +27,7 @@ export function useOnboarding(initial: Promise<Screen>) {
   const [screen, setScreen] = useState(restored);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FormError>();
+  const [offerSchoolwork, setOfferSchoolwork] = useState(false);
   const retry = useRef<{ kingdomName: string; key: string }>(null);
 
   async function loadScreen() {
@@ -35,6 +36,7 @@ export function useOnboarding(initial: Promise<Screen>) {
 
   function requireSignIn() {
     sessionStorage.removeItem(accessKey);
+    setOfferSchoolwork(false);
     setScreen({ status: "sign_in" });
   }
 
@@ -66,6 +68,7 @@ export function useOnboarding(initial: Promise<Screen>) {
           consent: form.has("consent"),
           consent_version: 1,
         }, retry.current.key));
+        setOfferSchoolwork(true);
       }
     } catch (failure) {
       if (failure instanceof RequestError && failure.status === 401) {
@@ -81,6 +84,6 @@ export function useOnboarding(initial: Promise<Screen>) {
     }
   }
 
-  return { screen, busy, error, submit, loadScreen, requireSignIn, kingdomNames,
+  return { screen, busy, error, submit, loadScreen, requireSignIn, kingdomNames, offerSchoolwork,
     token: () => sessionStorage.getItem(accessKey) };
 }

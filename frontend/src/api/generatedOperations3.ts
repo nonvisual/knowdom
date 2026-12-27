@@ -408,11 +408,13 @@ export interface operations extends More {
             };
         };
     };
-    practice_api_v1_kid_practice_get: {
+    read_practice_focus_api_v1_kids__kid_id__practice_focus_get: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                kid_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -423,7 +425,7 @@ export interface operations extends More {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Practice"];
+                    "application/json": components["schemas"]["PracticeFocusResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -446,6 +448,15 @@ export interface operations extends More {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

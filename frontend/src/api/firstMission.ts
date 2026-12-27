@@ -16,12 +16,18 @@ const mission = z.object({
   status: z.enum(["started", "completed", "expired"]),
   blocks: z.array(z.object({
     topic_id: topic, exercise_ids: z.array(z.uuid()).min(1).max(12),
-  })).min(1).max(topic.options.length).refine((blocks) => {
-    const ids = blocks.flatMap((block) => block.exercise_ids);
-    return ids.length === 12 && new Set(ids).size === 12
-      && new Set(blocks.map((block) => block.topic_id)).size === blocks.length;
-  }),
+  })).max(topic.options.length),
+}).refine(({ blocks, source_receipt_id, status }) => {
+  const ids = blocks.flatMap((block) => block.exercise_ids);
+  const validCount = source_receipt_id === null && status === "expired" ? ids.length <= 12 : ids.length === 12;
+  return validCount
+    && new Set(ids).size === ids.length && new Set(blocks.map((block) => block.topic_id)).size === blocks.length;
 });
+export type PracticeMission = z.infer<typeof mission>;
+
+export function missionSize({ blocks }: PracticeMission) {
+  return blocks.reduce((total, block) => total + block.exercise_ids.length, 0);
+}
 const practice = z.object({
   daily_completed: z.boolean().optional(),
   status: z.enum(["waiting_for_confirmation", "ready", "started", "completed", "expired"]),

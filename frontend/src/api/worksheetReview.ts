@@ -5,6 +5,7 @@ import { comparison, relation } from "./comparison";
 import type { paths } from "./generated";
 import { neighbourStep, neighbourTask, observedNumber, observedPair } from "./neighbours";
 import { request, requestResponse } from "./onboarding";
+import { practiceTopic } from "./practiceFocus";
 
 type DocumentRoute = paths["/api/v1/documents/{document_id}"]["get"];
 type RetryRoute = paths["/api/v1/documents/{document_id}/retry"]["post"];
@@ -62,6 +63,7 @@ const worksheet = z.object({
   coverage_allows_confirmation: z.boolean(),
   usable: z.array(z.int()),
   conflicts: z.array(z.int()),
+  topics: z.array(practiceTopic),
   arithmetic_checks: z.array(z.object({
     ordinal, expected_answer: z.int().min(0).max(99999), verdict: z.enum(["correct", "incorrect"]),
   })).default([]),

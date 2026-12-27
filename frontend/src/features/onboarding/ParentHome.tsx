@@ -134,13 +134,14 @@ function Results({ parent, history, openHistory, empty }: {
   </div>;
 }
 
-export function ParentHome({ name, change, ...parent }: Parent & {
-  name: string; change: (locale: Locale) => void;
+export function ParentHome({ name, change, offerSchoolwork, ...parent }: Parent & {
+  name: string; change: (locale: Locale) => void; offerSchoolwork: boolean;
 }) {
   const { locale } = parent;
   const [client] = useState(() => new QueryClient());
   const [section, navigate] = useState<Section>("dashboard");
   const [previous, showPrevious] = useState(false);
+  const [showSchoolwork, setShowSchoolwork] = useState(offerSchoolwork);
   const titles = {
     dashboard: t(locale, "parent.dashboard"), worksheets: t(locale, "parent.worksheets"),
     history: t(locale, "parent.history"), settings: t(locale, "parent.settings"),
@@ -164,7 +165,6 @@ export function ParentHome({ name, change, ...parent }: Parent & {
         </section>}
         {section === "worksheets" && <div className="parent-column">
           <section className="parent-panel">
-            <p>{t(locale, "onboarding.photoInstructions")}</p>
             <WorksheetPhoto {...parent} />
           </section>
           <section className="parent-panel">
@@ -174,8 +174,24 @@ export function ParentHome({ name, change, ...parent }: Parent & {
             {previous && <PreviousWorksheets parent={parent} />}
           </section>
         </div>}
-        {section === "dashboard" &&
-          <Dashboard parent={parent} openHistory={() => navigate("history")} />}
+        {section === "dashboard" && <>
+          {showSchoolwork && <section className="parent-panel" aria-labelledby="schoolwork-setup">
+            <h2 id="schoolwork-setup">{t(locale, "focus.setup")}</h2>
+            <p>{t(locale, "daily.grade")}</p>
+            <p>{t(locale, "focus.optional")}</p>
+            <div className="worksheet-actions">
+              <button type="button" className="kd-button"
+                onClick={() => { setShowSchoolwork(false); navigate("worksheets"); }}>
+                {t(locale, "focus.share")}
+              </button>
+              <button type="button" className="kd-button worksheet-secondary"
+                onClick={() => { setShowSchoolwork(false); navigate("settings"); }}>
+                {t(locale, "focus.chooseDefault")}
+              </button>
+            </div>
+          </section>}
+          <Dashboard parent={parent} openHistory={() => navigate("history")} />
+        </>}
         {section === "history" && <>
           <ProgressArchive key={`${parent.kidId}-${locale}`} parent={parent} />
           <Results key={section} parent={parent} history empty={t(locale, "parent.noEarlier")}

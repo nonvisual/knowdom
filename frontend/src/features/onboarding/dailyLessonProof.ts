@@ -20,7 +20,10 @@ async function answer(kid: Page, correct: boolean) {
   await expect(kid.getByText(correct ? /Correct!/ : /Try once more|The answer is:/)).toBeVisible();
   if (sign === ":") await expect(kid.locator(".numeric-runner")).not.toContainText(/R\s*0/);
   await kid.getByRole("button", { name: "Continue", exact: true }).click();
-  return [sign === "·" ? a : value, b].sort((x, y) => x - y).join("×");
+  return {
+    fact: [sign === "·" ? a : value, b].sort((x, y) => x - y).join("×"),
+    division: sign === ":",
+  };
 }
 
 function nextStart(kid: Page) {
@@ -73,8 +76,8 @@ async function proveExtraRound(kid: Page, dailyId: string, dailyFacts: string[],
   expect(await (await restored).json()).toMatchObject({ prompt: { phase: 2, assistance: "hint" } });
   await expect(task).toHaveAttribute("aria-label", first ?? "");
   await expect(kid.getByLabel("Your answer", { exact: true })).toHaveValue("");
-  const extraFacts = [await answer(kid, true)];
-  for (let step = 1; step < 12; step++) extraFacts.push(await answer(kid, true));
+  const extraFacts = [(await answer(kid, true)).fact];
+  for (let step = 1; step < 12; step++) extraFacts.push((await answer(kid, true)).fact);
   expect(new Set(extraFacts).size).toBe(12);
   expect(extraFacts.filter((fact) => dailyFacts.includes(fact))).toEqual([]);
   await expect(done).toBeVisible();
@@ -129,12 +132,13 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   await kid.getByRole("button", { name: "Continue practice" }).click();
   await expect(task).toHaveAttribute("aria-label", first ?? "");
   await expect(kid.getByRole("button", { name: "Show me an example" })).toBeEnabled();
-  const dailyFacts = [await answer(kid, true)];
+  const dailyExercises = [await answer(kid, true)];
   await answer(kid, false);
-  dailyFacts.push(await answer(kid, false));
+  dailyExercises.push(await answer(kid, false));
   await kid.getByRole("button", { name: "Give me a hint" }).click();
   await expect(kid.getByText("Start with this fact.")).toBeVisible();
-  for (let step = 2; step < 12; step++) dailyFacts.push(await answer(kid, true));
+  for (let step = 2; step < 12; step++) dailyExercises.push(await answer(kid, true));
+  expect(dailyExercises.filter(({ division }) => division)).toHaveLength(6);
   const done = kid.getByText(/Done for today!/);
   await expect(done).toBeVisible();
   await expect(again).toBeEnabled();
@@ -148,7 +152,7 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   await expect(start).toHaveCount(0);
   await expect(again).toBeEnabled();
   await kid.screenshot({ path: info.outputPath("daily-done.png") });
-  await proveExtraRound(kid, dailyMission.mission_id, dailyFacts, info);
+  await proveExtraRound(kid, dailyMission.mission_id, dailyExercises.map(({ fact }) => fact), info);
   await checkParentResult(page, info);
   await kid.bringToFront();
   const next = nextStart(kid);

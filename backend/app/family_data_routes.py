@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
+from app.core.arithmetic import FocusTopic
 from app.core.disputes import Disposition, Reason
 from app.core.practice_advice import PracticeAdvice
 from app.core.progress import Language, Observation
@@ -35,9 +36,17 @@ class ExportedConsent(BaseModel):
     method: str
 
 
+class ExportedTopicPause(BaseModel):
+    topic: FocusTopic
+    exercise_id: UUID
+    returns_on: date
+
+
 class ExportedKid(BaseModel):
     id: UUID
     kingdom_name: str
+    practice_focus: tuple[FocusTopic, ...]
+    topic_pauses: list[ExportedTopicPause]
     consent: list[ExportedConsent]
 
 
@@ -117,6 +126,8 @@ class ExportedExercise(BaseModel):
     rule_version: str
     template_version: str
     verifier_version: str
+    retired: bool
+    deferred_at: datetime | None
     help: list[ExportedHelp]
     attempts: list[ExportedAttempt]
 

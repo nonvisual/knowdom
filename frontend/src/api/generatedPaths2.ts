@@ -6,6 +6,23 @@
 import type { operations } from "./generatedOperations";
 
 export interface paths {
+    "/api/v1/kid/treasury": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Treasury */
+        get: operations["treasury_api_v1_kid_treasury_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kid/missions/{mission_id}/progress": {
         parameters: {
             query?: never;
@@ -34,6 +51,23 @@ export interface paths {
         put?: never;
         /** Help Step */
         post: operations["help_step_api_v1_kid_missions__mission_id__exercises__exercise_id__help_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/defer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Defer */
+        post: operations["defer_api_v1_kid_missions__mission_id__exercises__exercise_id__defer_post"];
         delete?: never;
         options?: never;
         head?: never;

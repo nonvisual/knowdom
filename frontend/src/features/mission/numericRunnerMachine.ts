@@ -1,7 +1,7 @@
 import { assign, fromPromise, setup } from "xstate";
 
 import {
-  readNumericMission, requestDailyHelp, submitNumericAnswer, type DailyHelp,
+  deferNumericTopic, readNumericMission, requestDailyHelp, submitNumericAnswer, type DailyHelp,
   type MissionProgress, type NumericPrompt, type NumericVerdict,
 } from "../../api/numericMission";
 import { RequestError } from "../../api/onboarding";
@@ -13,6 +13,8 @@ type RunnerContext = {
   missionId: string;
   daily?: boolean;
   helpRequest?: HelpRequest;
+  deferKey?: string;
+  topicDeferred?: boolean;
   support?: DailyHelp;
   progress?: MissionProgress;
   verdict?: NumericVerdict;
@@ -21,6 +23,7 @@ type RunnerContext = {
 };
 type RunnerEvent =
   | ({ type: "HELP" } & HelpRequest)
+  | { type: "DEFER"; key: string }
   | { type: "PAUSE" }
   | ({ type: "SUBMIT" } & Submission)
   | { type: "CONTINUE" }
@@ -30,6 +33,10 @@ type RunnerEvent =
 
 function authFailure(error: unknown) {
   return error instanceof RequestError && error.status === 401;
+}
+
+export function canDeferTopic({ daily, progress }: RunnerContext) {
+  return daily === true && progress?.prompt?.phase === 1;
 }
 
 function currentSupport(previous: NumericPrompt | null | undefined, progress: MissionProgress | undefined,
@@ -47,6 +54,11 @@ export const numericRunner = setup({
   },
   actors: {
     load: fromPromise(({ input }: { input: string }) => readNumericMission(input)),
+    defer: fromPromise(({ input }: { input: RunnerContext }) => {
+      const { missionId, progress, deferKey } = input;
+      if (!progress?.prompt || !deferKey) throw new Error("Missing topic pause request.");
+      return deferNumericTopic(missionId, progress.prompt.exercise_id, deferKey);
+    }),
     help: fromPromise(({ input }: { input: RunnerContext }) => {
       const { missionId, progress, helpRequest } = input;
       if (!progress?.prompt || !helpRequest) throw new Error("Missing help request.");
@@ -59,6 +71,7 @@ export const numericRunner = setup({
     }),
   },
   guards: {
+    canDefer: ({ context }) => canDeferTopic(context),
     canHelp: ({ context, event }) => {
       const prompt = context.progress?.prompt;
       if (!context.daily || !prompt || event.type !== "HELP") return false;
@@ -73,6 +86,9 @@ export const numericRunner = setup({
       && context.progress?.status === "started",
   },
   actions: {
+    applyDeferral: assign((_, progress: MissionProgress) => ({
+      progress, topicDeferred: true, deferKey: undefined, support: undefined, animateReward: false,
+    })),
     saveHelp: assign({ helpRequest: ({ event }) => event.type === "HELP" ? { kind: event.kind, key: event.key } : undefined }),
     returnHome: () => undefined,
     showResult: () => undefined,
@@ -89,7 +105,7 @@ export const numericRunner = setup({
   initial: "MissionBriefing",
   states: {
     MissionBriefing: {
-      entry: assign({ support: undefined, helpRequest: undefined }),
+      entry: assign({ support: undefined, helpRequest: undefined, deferKey: undefined, topicDeferred: undefined }),
       invoke: {
         src: "load", input: ({ context }) => context.missionId,
         onDone: { target: "RestoreProgress", actions: assign({ progress: ({ event }) => event.output }) },
@@ -111,6 +127,9 @@ export const numericRunner = setup({
       on: {
         SUBMIT: { target: "VerdictPending", guard: "hasAnswer", actions: "savePending" },
         HELP: { target: "HelpPending", guard: "canHelp", actions: "saveHelp" },
+        DEFER: { target: "DeferPending", guard: "canDefer", actions: assign({
+          deferKey: ({ event }) => event.key, topicDeferred: undefined,
+        }) },
         PAUSE: "KingdomHome",
       },
     },
@@ -144,6 +163,31 @@ export const numericRunner = setup({
     },
     HelpFailed: {
       on: { RETRY_REQUEST: "HelpPending", RELOAD: "MissionBriefing" },
+    },
+    DeferPending: {
+      invoke: {
+        src: "defer", input: ({ context }) => context,
+        onDone: [
+          {
+            target: "KingdomHome",
+            guard: ({ event }) => event.output.status === "expired",
+            actions: { type: "applyDeferral", params: ({ event }) => event.output },
+          },
+          {
+            target: "RestoreProgress",
+            actions: { type: "applyDeferral", params: ({ event }) => event.output },
+          },
+        ],
+        onError: [
+          { target: "Locked", guard: ({ event }) => authFailure(event.error) },
+          { target: "MissionBriefing", guard: ({ event }) =>
+            event.error instanceof RequestError && event.error.status === 409 },
+          { target: "DeferFailed" },
+        ],
+      },
+    },
+    DeferFailed: {
+      on: { RETRY_REQUEST: "DeferPending", RELOAD: "MissionBriefing" },
     },
     VerdictPending: {
       invoke: {
@@ -181,6 +225,7 @@ export const numericRunner = setup({
         progress: context.verdict?.progress,
         support: currentSupport(context.pending?.prompt, context.verdict?.progress, context.support),
         animateReward: context.verdict?.created,
+        topicDeferred: undefined,
         pending: undefined,
         verdict: undefined,
       })),
@@ -200,6 +245,6 @@ export const numericRunner = setup({
     KingdomHome: { type: "final", entry: "returnHome" },
     Unavailable: {},
     Locked: { entry: assign({ progress: undefined, verdict: undefined, pending: undefined,
-      support: undefined, helpRequest: undefined }) },
+      support: undefined, helpRequest: undefined, deferKey: undefined, topicDeferred: undefined }) },
   },
 });

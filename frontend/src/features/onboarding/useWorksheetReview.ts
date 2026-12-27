@@ -53,8 +53,7 @@ export function useWorksheetReview(
   const document = read.data;
   const confirmed = write.data ?? document?.receipt;
   const revision = document?.draft_revision;
-  const items = document?.draft?.items ?? [];
-  const canConfirm = revision != null && document?.coverage_allows_confirmation
+  const canConfirm = revision != null && document?.coverage_allows_confirmation === true
     && document.usable.some((id) => !excluded.includes(id));
 
   function toggle(id: number) {
@@ -76,7 +75,7 @@ export function useWorksheetReview(
   }
 
   return {
-    document, confirmed, items, excluded, toggle, canConfirm, busy: write.isPending || retry.isPending,
+    document, confirmed, excluded, toggle, canConfirm, busy: write.isPending || retry.isPending,
     retry: () => retry.mutate(),
     error: read.isError || write.isError || (retry.isError && document?.photo_status === "extraction_failed"),
     confirm: () => write.mutate("confirm"),

@@ -48,6 +48,7 @@ class ExerciseSnapshot:
     template_version: str
     verifier_version: str
     help_facts: str | None = None
+    return_for_pause: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -122,15 +123,16 @@ def last(
     row = connection.execute(text("""
         SELECT m.id, m.source_receipt_id, m.practice_date, m.sequence, m.status, ARRAY(
             SELECT COALESCE(e.parameters->>'topic_id', m.topic_id) FROM public.mission_exercises e
-            WHERE e.mission_id = m.id ORDER BY e.ordinal
+            WHERE e.mission_id = m.id AND e.ordinal IS NOT NULL ORDER BY e.ordinal
         ), ARRAY(
             SELECT e.id FROM public.mission_exercises e
-            WHERE e.mission_id = m.id ORDER BY e.ordinal
+            WHERE e.mission_id = m.id AND e.ordinal IS NOT NULL ORDER BY e.ordinal
         ), m.lesson_kind
         FROM public.missions m
         JOIN public.kids k ON k.id = m.kid_id
         WHERE k.family_id = :family AND k.id = :kid
-          AND (CAST(:daily_on AS date) IS NULL OR (m.practice_date = :daily_on AND m.lesson_kind = 'daily'))
+          AND (CAST(:daily_on AS date) IS NULL OR
+               (m.practice_date = :daily_on AND m.lesson_kind = 'daily' AND m.status <> 'expired'))
           AND (CAST(:completed_on AS date) IS NULL OR (m.practice_date = :completed_on AND m.status = 'completed'))
           AND (CAST(:key AS uuid) IS NULL OR EXISTS (
               SELECT 1 FROM public.mission_start_requests q
@@ -167,7 +169,7 @@ def previous_arithmetic(
         FROM public.missions m JOIN public.mission_exercises e ON e.mission_id = m.id
         WHERE m.kid_id = :kid AND e.parameters->>'operation' IN ('multiplication', 'division')
           AND (CAST(:before AS date) IS NULL OR (m.lesson_kind IN ('daily', 'extra') AND m.practice_date < :before))
-        ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC
+        ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC NULLS LAST, e.id
     """), {"kid": kid, "before": curriculum_before})
     return tuple(rows.scalars())
 
@@ -210,7 +212,7 @@ def previous_variants(connection: Connection, kid: UUID) -> tuple[tuple[UUID, st
     rows = connection.execute(text("""
         SELECT m.id, CAST(e.parameters AS text)
         FROM public.missions m JOIN public.mission_exercises e ON e.mission_id = m.id
-        WHERE m.kid_id = :kid ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal
+        WHERE m.kid_id = :kid AND e.ordinal IS NOT NULL ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal
     """), {"kid": kid})
     return tuple((row[0], row[1]) for row in rows)
 
@@ -254,16 +256,24 @@ def save(
             INSERT INTO public.mission_pages (mission_id, receipt_id, is_new) VALUES (:mission, :receipt, :is_new)
         """), [{"mission": mission.id, "receipt": page.receipt_id, "is_new": not page.used}
                for page in source.pages if page.receipt_id in selected])
+    save_exercises(connection, mission.id, tuple(enumerate(exercises, start=1)))
+
+
+def save_exercises(
+    connection: Connection, mission: UUID, slots: tuple[tuple[int, ExerciseSnapshot], ...],
+) -> None:
+    if not slots:
+        return
     connection.execute(text("""
         INSERT INTO public.mission_exercises (
             id, mission_id, ordinal, parameters, key_id, answer_key, acceptance, source_receipt_id,
-            rule_version, template_version, verifier_version, help_facts
+            rule_version, template_version, verifier_version, help_facts, return_for_pause
         ) VALUES (:id, :mission, :ordinal, CAST(:parameters AS jsonb), :key, :answer,
-                  CAST(:acceptance AS jsonb), :receipt, :rule, :template, :verifier, CAST(:facts AS jsonb))
+                  CAST(:acceptance AS jsonb), :receipt, :rule, :template, :verifier, CAST(:facts AS jsonb), :return)
     """), [
-        {"id": e.id, "mission": mission.id, "ordinal": ordinal, "parameters": e.parameters,
+        {"id": e.id, "mission": mission, "ordinal": ordinal, "parameters": e.parameters,
          "key": e.key_id, "answer": e.answer, "acceptance": e.acceptance, "receipt": e.receipt_id,
          "rule": e.rule_version, "template": e.template_version, "verifier": e.verifier_version,
-         "facts": e.help_facts}
-        for ordinal, e in enumerate(exercises, start=1)
+         "facts": e.help_facts, "return": e.return_for_pause}
+        for ordinal, e in slots
     ])

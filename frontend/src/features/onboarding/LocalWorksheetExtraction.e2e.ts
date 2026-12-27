@@ -91,6 +91,7 @@ test("Ollama rejects a blank image and reads legacy and mixed addition worksheet
   await page.getByRole("button", { name: "Approve and upload" }).click();
   await expect(unavailable.or(ready)).toBeVisible({ timeout: 280_000 });
   await expect(ready).toBeVisible();
+  await review.getByRole("button", { name: "Review individual answers" }).click();
   const resultBlank = review.getByText("34 + 16 = □", { exact: true });
   const missingAddend = review.getByRole("listitem").filter({ hasText: "34 + □ = 50" });
   await expect(missingAddend).toContainText("Written answer: 17");

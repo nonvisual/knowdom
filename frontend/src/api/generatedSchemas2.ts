@@ -57,6 +57,10 @@ export interface Schemas2 {
             id: string;
             /** Kingdom Name */
             kingdom_name: string;
+            /** Practice Focus */
+            practice_focus: ("multiplication" | "division")[];
+            /** Topic Pauses */
+            topic_pauses: components["schemas"]["ExportedTopicPause"][];
             /** Consent */
             consent: components["schemas"]["ExportedConsent"][];
         };
@@ -190,6 +194,24 @@ export interface Schemas2 {
             confirmed_item: components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedItem"][];
             /** Excluded */
             excluded: number[];
+        };
+        /** ExportedTopicPause */
+        ExportedTopicPause: {
+            /**
+             * Topic
+             * @enum {string}
+             */
+            topic: "multiplication" | "division";
+            /**
+             * Exercise Id
+             * Format: uuid
+             */
+            exercise_id: string;
+            /**
+             * Returns On
+             * Format: date
+             */
+            returns_on: string;
         };
         /** ExtractedComparison */
         ExtractedComparison: {
@@ -455,19 +477,5 @@ export interface Schemas2 {
             /** Reveal Answer */
             reveal_answer: string | null;
             progress: components["schemas"]["MissionProgress"];
-        };
-        /** NumericConstraints */
-        NumericConstraints: {
-            /** Zahlraum */
-            zahlraum: number;
-            term_operands: components["schemas"]["IntegerBounds"];
-            digits: components["schemas"]["IntegerBounds"];
-            /**
-             * Acceptance Mode
-             * @enum {string}
-             */
-            acceptance_mode: "exact_form" | "value_equivalent" | "canonical_form_required";
-            /** Units */
-            units: string[];
         };
 }

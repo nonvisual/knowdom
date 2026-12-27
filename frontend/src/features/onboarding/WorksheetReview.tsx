@@ -1,18 +1,23 @@
+import { useState } from "react";
+
+import type { Worksheet } from "../../api/worksheetReview";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatComparison, formatMathNumber, formatMissingAddend, neighbourLabel, signs } from "../../shared/mathNotation";
+import { WorksheetTopics } from "./PracticeFocus";
 import { PracticeResult } from "./PracticeResult";
+import type { PracticeFocus } from "./usePracticeFocus";
 import { useWorksheetReview } from "./useWorksheetReview";
 import { WorksheetProgress } from "./WorksheetProgress";
 
-export function WorksheetReview({ documentId, locale, token, onUnauthorized, onRetake }: {
-  documentId: string;
+function IndividualAnswers({ document, locale, excluded, busy, toggle, canConfirm }: {
+  document: Worksheet;
   locale: Locale;
-  token: () => string | null;
-  onUnauthorized: () => void;
-  onRetake: () => void;
+  excluded: number[];
+  busy: boolean;
+  toggle: (ordinal: number) => void;
+  canConfirm: boolean;
 }) {
-  const { document, confirmed, items, excluded, toggle, canConfirm, busy, error, confirm, refresh, discard, retry } =
-    useWorksheetReview(documentId, token, onUnauthorized, onRetake);
+  const items = document.draft?.items ?? [];
   const heading = items.length > 1 ? `${t(locale, "review.multiple")} (${items.length})` : t(locale, "review.title");
   const signStatus = {
     blank: t(locale, "review.signBlank"),
@@ -38,7 +43,7 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
     uncertain: t(locale, "review.mark.uncertain"),
     unmarked: t(locale, "review.mark.unmarked"),
   };
-  const checks = new Map(document?.arithmetic_checks.map((check) => [check.ordinal, check]));
+  const checks = new Map(document.arithmetic_checks.map((check) => [check.ordinal, check]));
   function arithmeticFeedback(item: typeof items[number]) {
     if (item.kind !== undefined || item.blank_position === "result") return null;
     const check = checks.get(item.ordinal);
@@ -49,8 +54,8 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
     </>;
   }
   function coverageWarning() {
-    const draft = document?.draft;
-    if (!document || draft?.coverage !== "incomplete") return null;
+    const draft = document.draft;
+    if (draft?.coverage !== "incomplete") return null;
     if (!document.coverage_allows_confirmation) return t(locale, "review.coverageUncertain");
     if (draft.schema_version !== "vision-extraction.v3") return t(locale, "review.partial");
     if (draft.issues.includes("missing_item")) return t(locale, "review.coverageAdvisory");
@@ -58,6 +63,46 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
     return t(locale, "review.rowsSkipped");
   }
   const warning = coverageWarning();
+  return <>
+    <h2>{heading}</h2>
+    {warning && <p role="alert">{warning}</p>}
+    <ol className="worksheet-rows">
+      {items.map((item, index) => <li key={index}>
+        <strong>{calculation(item)}</strong>
+        {arithmeticFeedback(item)}
+        {item.kind === "compare_natural" && item.sign_status !== "visible"
+          && <span>{signStatus[item.sign_status]}</span>}
+        {item.kind === "neighbouring_multiples" && <>
+          {(item.target === 0 || item.target >= 10_000) && <span>{t(locale, "neighbours.outside")}</span>}
+          {(item.observed_left === null || item.observed_right === null)
+            && <span>{t(locale, "neighbours.incomplete")}</span>}
+        </>}
+        {item.kind !== "excluded" && <span>{marks[item.observed_mark]}</span>}
+        {document.conflicts.includes(item.ordinal) && <span>{t(locale, "review.conflict")}</span>}
+        {document.usable.includes(item.ordinal) ? <label>
+          <input type="checkbox" checked={excluded.includes(item.ordinal)} disabled={busy}
+            onChange={() => toggle(item.ordinal)} />
+          {t(locale, "review.exclude")}
+        </label> : <span>{t(locale, "review.skipped")}</span>}
+      </li>)}
+    </ol>
+    {document.coverage_allows_confirmation &&
+      <p>{canConfirm ? t(locale, "review.check") : t(locale, "review.incomplete")}</p>}
+  </>;
+}
+
+export function WorksheetReview({ documentId, locale, token, onUnauthorized, onRetake, focus }: {
+  documentId: string;
+  locale: Locale;
+  token: () => string | null;
+  onUnauthorized: () => void;
+  onRetake: () => void;
+  focus: PracticeFocus;
+}) {
+  const [detailed, setDetailed] = useState(false);
+  const { document, confirmed, excluded, toggle, canConfirm, busy: reviewBusy, error, confirm, refresh, discard, retry } =
+    useWorksheetReview(documentId, token, onUnauthorized, onRetake);
+  const busy = reviewBusy || focus.mutation.isPending;
 
   if (confirmed) {
     return (
@@ -82,39 +127,22 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
       {document?.draft ? (
         <>
           <strong className="worksheet-ready" role="status">{t(locale, "photo.ready")}</strong>
-          <h2>{heading}</h2>
-          {warning && <p role="alert">{warning}</p>}
-          <ol className="worksheet-rows">
-            {items.map((item, index) => <li key={index}>
-              <strong>{calculation(item)}</strong>
-              {arithmeticFeedback(item)}
-              {item.kind === "compare_natural" && item.sign_status !== "visible"
-                && <span>{signStatus[item.sign_status]}</span>}
-              {item.kind === "neighbouring_multiples" && <>
-                {(item.target === 0 || item.target >= 10_000) && <span>{t(locale, "neighbours.outside")}</span>}
-                {(item.observed_left === null || item.observed_right === null)
-                  && <span>{t(locale, "neighbours.incomplete")}</span>}
-              </>}
-              {item.kind !== "excluded" && <span>{marks[item.observed_mark]}</span>}
-              {document.conflicts.includes(item.ordinal) && <span>{t(locale, "review.conflict")}</span>}
-              {document.usable.includes(item.ordinal) ? <label>
-                <input type="checkbox" checked={excluded.includes(item.ordinal)} disabled={busy}
-                  onChange={() => toggle(item.ordinal)} />
-                {t(locale, "review.exclude")}
-              </label> : <span>{t(locale, "review.skipped")}</span>}
-            </li>)}
-          </ol>
-          {document.coverage_allows_confirmation &&
-            <p>{canConfirm ? t(locale, "review.check") : t(locale, "review.incomplete")}</p>}
+          {detailed
+            ? <IndividualAnswers document={document} locale={locale} excluded={excluded}
+              toggle={toggle} canConfirm={canConfirm} busy={busy} />
+            : <WorksheetTopics key={document.draft_revision} document={document} locale={locale}
+              focus={focus} busy={busy} onReview={() => setDetailed(true)} />}
         </>
       ) : (
         !error && <WorksheetProgress worksheet={document} locale={locale} busy={busy} onRetry={retry} />
       )}
       <div className="worksheet-actions">
-        {canConfirm && <button type="button" className="kd-button" disabled={busy}
+        {detailed && canConfirm && <button type="button" className="kd-button" disabled={busy}
           onClick={confirm}>{t(locale, "review.confirm")}</button>}
         {error && <button type="button" className="kd-button worksheet-secondary" disabled={busy}
           onClick={refresh}>{t(locale, "review.checkStatus")}</button>}
+        {detailed && document?.draft && <button type="button" className="kd-button worksheet-secondary"
+          disabled={busy} onClick={() => setDetailed(false)}>{t(locale, "focus.backToTopics")}</button>}
         <button type="button" className="kd-button worksheet-secondary" disabled={busy}
           onClick={discard}>{t(locale, "review.discard")}</button>
       </div>
