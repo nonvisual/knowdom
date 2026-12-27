@@ -31,7 +31,13 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   await choose.setInputFiles({ name: "retake.png", mimeType: "image/png", buffer: Buffer.from(otherImage, "base64") });
   await attest.check();
   await approve.click();
-  await expect(page.getByText("This draft is no longer available.", { exact: false })).toBeVisible({ timeout: 10_000 });
+  const failed = page.getByText("We couldn’t read the worksheet.", { exact: false });
+  await expect(failed).toBeVisible({ timeout: 10_000 });
+  const retry = page.waitForResponse((response) =>
+    response.request().method() === "POST" && response.url().endsWith("/retry"));
+  await page.getByRole("button", { name: "Read photo again" }).click();
+  expect((await retry).status()).toBe(202);
+  await expect(failed).toBeVisible({ timeout: 10_000 });
   await expect(confirm).toHaveCount(0);
   await page.getByRole("button", { name: "Discard and take a new photo" }).click();
 

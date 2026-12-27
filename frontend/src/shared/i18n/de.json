@@ -187,6 +187,8 @@
   "review.exclude": "Vom Üben ausschließen",
   "review.skipped": "Übersprungen: unklar oder nicht unterstützt",
   "review.unavailable": "Der Entwurf ist nicht mehr verfügbar. Du kannst ein neues Foto machen.",
+  "review.readFailed": "Das Arbeitsblatt konnte nicht gelesen werden. Du kannst es mit demselben Foto erneut versuchen.",
+  "review.retryRead": "Foto erneut lesen",
   "review.confirm": "Arbeitsblatt bestätigen",
   "review.checkStatus": "Entwurf abrufen",
   "review.discard": "Verwerfen und neues Foto machen",

@@ -11,7 +11,7 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
   onUnauthorized: () => void;
   onRetake: () => void;
 }) {
-  const { document, confirmed, items, excluded, toggle, canConfirm, busy, error, confirm, refresh, discard } =
+  const { document, confirmed, items, excluded, toggle, canConfirm, busy, error, confirm, refresh, discard, retry } =
     useWorksheetReview(documentId, token, onUnauthorized, onRetake);
   const heading = items.length > 1 ? `${t(locale, "review.multiple")} (${items.length})` : t(locale, "review.title");
   const signStatus = {
@@ -108,7 +108,7 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
             <p>{canConfirm ? t(locale, "review.check") : t(locale, "review.incomplete")}</p>}
         </>
       ) : (
-        !error && <WorksheetProgress worksheet={document} locale={locale} />
+        !error && <WorksheetProgress worksheet={document} locale={locale} busy={busy} onRetry={retry} />
       )}
       <div className="worksheet-actions">
         {canConfirm && <button type="button" className="kd-button" disabled={busy}

@@ -4,9 +4,10 @@ import { blankPosition, numericResult, operands, operation } from "./arithmetic"
 import { comparison, relation } from "./comparison";
 import type { paths } from "./generated";
 import { neighbourStep, neighbourTask, observedNumber, observedPair } from "./neighbours";
-import { request } from "./onboarding";
+import { request, requestResponse } from "./onboarding";
 
 type DocumentRoute = paths["/api/v1/documents/{document_id}"]["get"];
+type RetryRoute = paths["/api/v1/documents/{document_id}/retry"]["post"];
 type ConfirmRoute = paths["/api/v1/documents/{document_id}/confirm"]["post"];
 type ResultRoute = paths["/api/v1/documents/{document_id}/result"]["get"];
 
@@ -107,6 +108,12 @@ export async function confirmWorksheet(
     },
     body: JSON.stringify(body),
   }));
+}
+
+export async function retryWorksheet(token: string, id: RetryRoute["parameters"]["path"]["document_id"]) {
+  await requestResponse(`${documentPath(id)}/retry`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 export async function discardWorksheet(token: string, id: string, key: string): Promise<void> {
