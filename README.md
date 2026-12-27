@@ -36,7 +36,13 @@ uv run --locked knowdom worker
 uv run --locked knowdom frontend
 ```
 
-Open the frontend at <http://127.0.0.1:5173>. The API listens on
+Open [parent sign-in](http://127.0.0.1:5173/) or [tablet pairing](http://127.0.0.1:5173/kid).
+On loopback, `knowdom frontend` enables both screens and proxies `/api/v1` by default.
+To sign in, follow the synthetic parent and onboarding setup below, including
+`KNOWDOM_SYNTHETIC_ONBOARDING=1` on the API. To see the bootstrap screen instead,
+run `VITE_KNOWDOM_SYNTHETIC_ONBOARDING=0 uv run --locked knowdom frontend`.
+
+The API listens on
 <http://127.0.0.1:8000>; `/health` confirms the HTTP process is alive and
 `/ready` returns 200 once Postgres and the required migrations are available.
 A 503 reports `database_unavailable`, `migration_required`, or
@@ -424,7 +430,7 @@ for foreign and absent families.
 
 After provisioning a synthetic parent as above, start the API with
 `KNOWDOM_SYNTHETIC_ONBOARDING=1` and the existing signing key. In another terminal,
-run `VITE_KNOWDOM_SYNTHETIC_ONBOARDING=1 uv run --locked knowdom frontend` and open
+run `uv run --locked knowdom frontend` and open
 the loopback URL printed by Vite. If the API uses a non-default port, set
 `KNOWDOM_API_PORT` in both terminals. Sign in with the synthetic parent account.
 The tab remembers the short-lived access token until it expires. This consent

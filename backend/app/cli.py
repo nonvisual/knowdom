@@ -187,9 +187,10 @@ def main() -> int:
             case "frontend":
                 os.chdir(Path("frontend"))
                 host = os.environ.get("KNOWDOM_FRONTEND_HOST", "127.0.0.1")
-                if os.environ.get("VITE_KNOWDOM_SYNTHETIC_ONBOARDING") == "1" and host not in (
-                    "127.0.0.1", "::1", "localhost",
-                ):
+                loopback = host in ("127.0.0.1", "::1", "localhost")
+                if loopback and not os.environ.get("KNOWDOM_E2E_FLOW"):
+                    os.environ.setdefault("VITE_KNOWDOM_SYNTHETIC_ONBOARDING", "1")
+                if os.environ.get("VITE_KNOWDOM_SYNTHETIC_ONBOARDING") == "1" and not loopback:
                     raise ValueError("Synthetic onboarding requires a loopback frontend host.")
                 os.execvp(
                     "node",
