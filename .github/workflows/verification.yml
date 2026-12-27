@@ -190,7 +190,9 @@ jobs:
         if: ${{ !cancelled() && steps.onboarding-flow.outcome == 'success' }}
         shell: bash
         run: |
-          for file in onboarding-sign-in.png onboarding-consent.png onboarding-photo-prompt.png onboarding-mobile.png video.webm; do
+          for file in onboarding-sign-in.png onboarding-consent.png onboarding-photo-prompt.png onboarding-mobile.png \
+            daily-guidance.png daily-complete.png daily-done.png daily-result.png extra-paused.png extra-complete.png \
+            extra-parent-history.png video.webm video-1.webm; do
             test -n "$(find frontend/test-results/F-005 -name "$file" -type f -size +0c -print -quit)"
           done
       - name: Retain F-005 Playwright recording and screenshots
@@ -203,7 +205,10 @@ jobs:
             frontend/test-results/F-005/**/onboarding-consent.png
             frontend/test-results/F-005/**/onboarding-photo-prompt.png
             frontend/test-results/F-005/**/onboarding-mobile.png
+            frontend/test-results/F-005/**/daily-*.png
+            frontend/test-results/F-005/**/extra-*.png
             frontend/test-results/F-005/**/video.webm
+            frontend/test-results/F-005/**/video-1.webm
           if-no-files-found: error
       - run: uv run --locked knowdom e2e --flow F-010
         id: kid-login-flow

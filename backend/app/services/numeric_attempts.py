@@ -149,7 +149,8 @@ class NumericAttempts:
             attempt = numeric_attempts.save(connection, exercise, phase, canonical, verdict, now, active_ms)
             numeric_attempts.record_request(connection, kid.id, key, attempt.id)
             if resolved(verdict, phase):
-                if rule.sequence == 1 and prompt.assistance is None:
+                reviews = rule.lesson_kind == "daily" or (rule.lesson_kind == "worksheet" and rule.sequence == 1)
+                if reviews and prompt.assistance is None:
                     numeric_attempts.record_daily_review(
                         connection, kid.id, rule, rule.practice_date, attempt.id, review_rating(verdict, phase),
                     )

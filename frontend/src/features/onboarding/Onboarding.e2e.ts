@@ -4,6 +4,7 @@ import { proveDailyLesson } from "./dailyLessonProof";
 test("a parent consents, creates a profile and returns to the dashboard @F-005", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(90_000);
   const { KNOWDOM_TEST_PARENT_EMAIL: email, KNOWDOM_TEST_PARENT_PASSWORD: password } = process.env;
   if (!email || !password) throw new Error("Missing synthetic parent fixture");
 

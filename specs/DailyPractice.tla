@@ -18,19 +18,31 @@ ids == 1..Len(sessions)
 last == Len(sessions)
 current == sessions[last]
 active == IF last = 0 THEN FALSE ELSE current.phase \in {"Prompt", "Retry"}
-done == \E i \in ids : sessions[i].date = day /\ sessions[i].phase = "Complete"
+HasDaily(onDay) == \E i \in ids : sessions[i].date = onDay /\ sessions[i].kind = "Daily"
+DailyDone(onDay) == \E i \in ids : sessions[i].date = onDay /\ sessions[i].kind = "Daily"
+                                               /\ sessions[i].phase = "Complete"
+LatestCompleted(after) ==
+    /\ after \in ids
+    /\ sessions[after].date = day /\ sessions[after].phase = "Complete"
+    /\ \A i \in (after+1)..last : sessions[i].date # day \/ sessions[i].phase # "Complete"
 allowed == IF school = "Confirmed" THEN {"Curriculum", "School"} ELSE {"Curriculum"}
 Inputs(effect, normal) ==
     IF Fault = effect /\ school = "Pending" THEN normal \cup {"Draft"} ELSE normal
 
-Start ==
-    /\ ~erased /\ ~active /\ last < 2
-    /\ \E source \in Inputs("Exercise", allowed) :
+Allocate(kind, after, sources) ==
+    /\ \E source \in Inputs("Exercise", sources) :
          sessions' = Append(sessions,
-            [date |-> day, extra |-> done, phase |-> "Prompt", source |-> source,
+            [date |-> day, kind |-> kind, after |-> after, phase |-> "Prompt", source |-> source,
              help |-> {}, attempts |-> 0, assessment |-> "None",
              outcome |-> "None", reward |-> "None", grants |-> 0])
     /\ UNCHANGED <<school, day, paused, erased>>
+
+CanAllocate == ~erased /\ ~active /\ last < 2
+StartDaily == CanAllocate /\ ~HasDaily(day) /\ Allocate("Daily", 0, {"Curriculum"})
+StartExtra(after) == CanAllocate /\ DailyDone(day) /\ LatestCompleted(after)
+                                /\ Allocate("Extra", after, {"Curriculum"})
+StartSchool == CanAllocate /\ school = "Confirmed" /\ Allocate("School", 0, {"School"})
+Start == StartDaily \/ StartSchool \/ (\E after \in ids : StartExtra(after))
 
 Review ==
     /\ ~erased
@@ -102,8 +114,12 @@ SessionSafety ==
          LET s == sessions[i] IN
          /\ (s.phase \in {"Prompt", "Retry"} => i = last /\ s.date = day)
          /\ (s.phase = "Interrupted" => s.date < day)
-         /\ s.extra = (\E j \in 1..(i-1) :
-                sessions[j].date = s.date /\ sessions[j].phase = "Complete")
+         /\ (s.kind = "Daily" => \A j \in 1..(i-1) :
+                sessions[j].date # s.date \/ sessions[j].kind # "Daily")
+         /\ (s.kind = "Extra" =>
+                /\ s.after = i - 1 /\ s.after > 0
+                /\ sessions[s.after].date = s.date /\ sessions[s.after].phase = "Complete"
+                /\ DailyDone(s.date))
          /\ s.attempts \in 0..2
          /\ (s.phase = "Prompt" => s.attempts = 0)
          /\ (s.phase = "Retry" => s.attempts = 1)
@@ -121,13 +137,15 @@ FrozenHistory ==
        /\ Len(sessions') >= last
        /\ (active => Len(sessions') = last)
        /\ (Len(sessions') > last =>
-             Len(sessions') = last + 1 /\ sessions'[last+1].source \in allowed)
+             LET added == sessions'[last+1] IN
+                 (Len(sessions') = last + 1 /\ added.source \in allowed /\
+                  (added.kind = "Extra" => LatestCompleted(added.after))))
        /\ \A i \in ids :
             LET a == sessions[i]
                 b == sessions'[i]
             IN IF a.phase \in {"Complete", "Interrupted"} THEN a = b
                ELSE IF day' # day THEN b = [a EXCEPT !.phase = "Interrupted"]
-               ELSE /\ a.source = b.source /\ a.date = b.date
+               ELSE /\ a.source = b.source /\ a.date = b.date /\ a.kind = b.kind /\ a.after = b.after
                     /\ (paused \/ paused' => a = b)
                     /\ a.help \subseteq b.help
                     /\ (a.help # b.help => a.phase = "Prompt" /\ b = [a EXCEPT !.help = b.help])
@@ -135,7 +153,7 @@ FrozenHistory ==
 
 \* A child requests a start and stays on the same day. No upload,
 \* confirmation, clock advance or erasure is required for progress.
-Request == Start /\ reply' = 0
+Request == StartDaily /\ reply' = 0
 Upload == school = "Absent" /\ Review /\ reply' = 0
 Independent == Init /\ [][Request \/ Upload]_vars /\ WF_vars(Request)
 CanStart == <>(last = 1 /\ active /\ current.source = "Curriculum")

@@ -50,10 +50,12 @@ class Practice(BaseModel):
     status: PracticeStatus
     mission: MissionSummary | None
     available_mission_types: tuple[Selection, ...]
+    daily_completed: bool
 
 
 class StartMission(BaseModel):
     mission_type: Selection
+    after_mission_id: UUID | None = None
 
 
 class TreasuryBalance(BaseModel):
@@ -78,15 +80,16 @@ def first_mission_router(
         service: Annotated[FirstMission, Depends(enabled)], response: Response,
     ) -> Practice:
         try:
-            status, mission, available = service.practice(kid)
+            view = service.practice(kid)
         except TabletSessionEnded as error:
             raise AuthError("unauthorized") from error
         except FirstMissionUnavailable as error:
             raise AuthError("not_found") from error
         response.headers["Cache-Control"] = "no-store"
         return Practice(
-            status=status, mission=None if mission is None else MissionSummary.from_snapshot(mission),
-            available_mission_types=available,
+            status=view.status,
+            mission=None if view.mission is None else MissionSummary.from_snapshot(view.mission),
+            available_mission_types=view.available, daily_completed=view.daily_completed,
         )
 
     @router.post(
@@ -103,7 +106,8 @@ def first_mission_router(
         if tablet != "1":
             raise AuthError("forbidden")
         try:
-            mission, created = service.start(kid, request_key, selection.mission_type)
+            mission, created = service.start(kid, request_key, selection.mission_type,
+                                             after_mission_id=selection.after_mission_id)
         except TabletSessionEnded as error:
             raise AuthError("unauthorized") from error
         except FirstMissionUnavailable as error:

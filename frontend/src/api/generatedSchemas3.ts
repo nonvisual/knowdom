@@ -139,7 +139,9 @@ export interface Schemas3 {
             status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
             mission: components["schemas"]["MissionSummary"] | null;
             /** Available Mission Types */
-            available_mission_types: (("fresh" | "reinforcement") | "daily")[];
+            available_mission_types: (("fresh" | "reinforcement") | ("daily" | "extra"))[];
+            /** Daily Completed */
+            daily_completed: boolean;
         };
         /** PracticeAdvice */
         PracticeAdvice: {
@@ -368,7 +370,9 @@ export interface Schemas3 {
         /** StartMission */
         StartMission: {
             /** Mission Type */
-            mission_type: ("fresh" | "reinforcement") | "daily";
+            mission_type: ("fresh" | "reinforcement") | ("daily" | "extra");
+            /** After Mission Id */
+            after_mission_id?: string | null;
         };
         /** SubmitAnswer */
         SubmitAnswer: {
@@ -460,26 +464,5 @@ export interface Schemas3 {
              * Format: uuid
              */
             dispute_id: string;
-        };
-        /** VisionExtraction */
-        VisionExtraction: {
-            /**
-             * Schema Version
-             * @enum {string}
-             */
-            schema_version: "vision-extraction.v1" | "vision-extraction.v2" | "vision-extraction.v3";
-            /** Curriculum Id */
-            curriculum_id: string;
-            /** Taxonomy Version */
-            taxonomy_version: string;
-            /**
-             * Coverage
-             * @enum {string}
-             */
-            coverage: "complete" | "incomplete";
-            /** Items */
-            items: (components["schemas"]["ExtractedItem"] | components["schemas"]["ExtractedComparison"] | components["schemas"]["ExtractedNeighbour"] | components["schemas"]["ExcludedRow"])[];
-            /** Issues */
-            issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
         };
 }

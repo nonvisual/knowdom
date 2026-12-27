@@ -77,7 +77,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             missions_path = "/api/v1/kid/missions"
             assert client.get(practice_path, headers=owner).status_code == 403
             assert tablet.get(practice_path).json() == {
-                "status": "ready", "mission": None, "available_mission_types": ["daily"],
+                "status": "ready", "mission": None, "available_mission_types": ["daily"], "daily_completed": False,
             }
             assert tablet.post(missions_path, headers={
                 **GUARD, "Idempotency-Key": str(uuid4()),
@@ -135,9 +135,9 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
             result_path = f"{path}/result"
             assert client.get(result_path, headers=owner).json() == {"status": "pending"}
             assert tablet.get(result_path).status_code == 403
-            assert tablet.get(practice_path).json() == {
-                "status": "ready", "mission": None, "available_mission_types": ["daily", "fresh"],
-            }
+            assert tablet.get(practice_path).json() == dict(
+                status="ready", mission=None, available_mission_types=["daily", "fresh"], daily_completed=False,
+            )
 
             def start() -> tuple[int, object]:
                 result = tablet.post(

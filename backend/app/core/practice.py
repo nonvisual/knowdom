@@ -8,6 +8,7 @@ from app.core.numeric_grading import ReviewRating
 
 T = TypeVar("T")
 MissionType = Literal["fresh", "reinforcement"]
+CurriculumOutcome = Literal["independent", "hint", "retry", "reveal"]
 Pool = Literal["new_mistakes", "new_correct", "used_mistakes", "used_correct", "due"]
 PENDING_PAGE_LIMIT = 8
 

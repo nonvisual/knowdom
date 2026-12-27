@@ -6,12 +6,13 @@ import { CoinReadout } from "../../shared/ui/CoinReadout";
 import { KingdomFlag } from "../../shared/ui/KingdomFlag";
 import { focusScreen } from "../../shared/ui/focusScreen";
 
-export function MissionCompletion({ locale, daily, reward, celebrate, count, onHome, onAgain }: {
-  daily: boolean;
+export function MissionCompletion({ locale, curriculum, reward, celebrate, count, onHome, onAgain, extraChoice }: {
+  curriculum: boolean;
   locale: Locale;
   reward: MissionProgress["reward"] | undefined;
   celebrate: boolean;
   count: ReactNode;
+  extraChoice: ReactNode;
   onHome: () => void;
   onAgain: () => void;
 }) {
@@ -23,7 +24,7 @@ export function MissionCompletion({ locale, daily, reward, celebrate, count, onH
   return <section className="kd-form-stack numeric-runner mission-completion">
     <h1 className="kd-display-heading" tabIndex={-1} ref={focusScreen}>{t(locale, "runner.complete")}</h1>
     {count}
-    {daily && <KingdomFlag locale={locale} />}
+    {curriculum && <KingdomFlag locale={locale} />}
     {reward ? <>
       <div className="completion-coins">
         <div className={`completion-coin${celebrate ? " numeric-reward" : ""}`}>
@@ -36,7 +37,8 @@ export function MissionCompletion({ locale, daily, reward, celebrate, count, onH
       {basis && <p>{basis}</p>}
       {reward.amount === 0 && <p>{basis ? t(locale, "practice.capReached") : t(locale, "runner.zeroReward")}</p>}
     </> : <p>{t(locale, "runner.missingReward")}</p>}
-    {!daily && <button className="kd-button" onClick={onAgain}>{t(locale, "practice.again")}</button>}
+    {!curriculum && <button className="kd-button" onClick={onAgain}>{t(locale, "practice.again")}</button>}
     <button className="kd-button" onClick={onHome}>{t(locale, "runner.home")}</button>
+    {extraChoice}
   </section>;
 }

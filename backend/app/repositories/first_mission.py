@@ -6,9 +6,10 @@ from uuid import UUID
 from sqlalchemy import Connection, text
 
 from app.core.economy.policy import PracticeMaterial
-from app.core.practice import DailyReview, MissionType
+from app.core.practice import CurriculumOutcome, DailyReview, MissionType
 
 MissionStatus = Literal["started", "completed", "expired"]
+LessonKind = Literal["worksheet", "daily", "extra"]
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ class MissionSnapshot:
     status: MissionStatus
     topics: tuple[str, ...]
     exercise_ids: tuple[UUID, ...]
+    lesson_kind: LessonKind = "worksheet"
 
 
 def history(
@@ -115,6 +117,7 @@ def expire_past(connection: Connection, kid: UUID, today: date) -> None:
 
 def last(
     connection: Connection, family: UUID, kid: UUID, request_key: UUID | None = None,
+    *, daily_on: date | None = None, completed_on: date | None = None,
 ) -> MissionSnapshot | None:
     row = connection.execute(text("""
         SELECT m.id, m.source_receipt_id, m.practice_date, m.sequence, m.status, ARRAY(
@@ -123,20 +126,23 @@ def last(
         ), ARRAY(
             SELECT e.id FROM public.mission_exercises e
             WHERE e.mission_id = m.id ORDER BY e.ordinal
-        )
+        ), m.lesson_kind
         FROM public.missions m
         JOIN public.kids k ON k.id = m.kid_id
         WHERE k.family_id = :family AND k.id = :kid
+          AND (CAST(:daily_on AS date) IS NULL OR (m.practice_date = :daily_on AND m.lesson_kind = 'daily'))
+          AND (CAST(:completed_on AS date) IS NULL OR (m.practice_date = :completed_on AND m.status = 'completed'))
           AND (CAST(:key AS uuid) IS NULL OR EXISTS (
               SELECT 1 FROM public.mission_start_requests q
               WHERE q.kid_id = k.id AND q.request_key = :key AND q.mission_id = m.id
           ))
         ORDER BY (m.status = 'started') DESC, m.practice_date DESC, m.sequence DESC LIMIT 1
-    """), {"family": family, "kid": kid, "key": request_key}).one_or_none()
+    """), {"family": family, "kid": kid, "key": request_key, "daily_on": daily_on,
+           "completed_on": completed_on}).one_or_none()
     if row is None:
         return None
-    mission_id, receipt_id, day, sequence, status, topics, exercises = row
-    return MissionSnapshot(mission_id, receipt_id, day, sequence, status, tuple(topics), tuple(exercises))
+    mission_id, receipt_id, day, sequence, status, topics, exercises, kind = row
+    return MissionSnapshot(mission_id, receipt_id, day, sequence, status, tuple(topics), tuple(exercises), kind)
 
 
 def record_request(connection: Connection, kid: UUID, key: UUID, mission: UUID) -> None:
@@ -153,14 +159,51 @@ def next_sequence(connection: Connection, kid: UUID, day: date) -> int:
     return value
 
 
-def previous_arithmetic(connection: Connection, kid: UUID) -> tuple[str, ...]:
+def previous_arithmetic(
+    connection: Connection, kid: UUID, *, curriculum_before: date | None = None,
+) -> tuple[str, ...]:
     rows = connection.execute(text("""
         SELECT CAST(e.parameters AS text)
         FROM public.missions m JOIN public.mission_exercises e ON e.mission_id = m.id
         WHERE m.kid_id = :kid AND e.parameters->>'operation' IN ('multiplication', 'division')
+          AND (CAST(:before AS date) IS NULL OR (m.lesson_kind IN ('daily', 'extra') AND m.practice_date < :before))
         ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC
-    """), {"kid": kid})
+    """), {"kid": kid, "before": curriculum_before})
     return tuple(rows.scalars())
+
+
+def recent_curriculum_outcomes(
+    connection: Connection, family: UUID, kid: UUID, today: date,
+) -> tuple[tuple[str, CurriculumOutcome], ...]:
+    # Like recent_attempts, use at most two rounds of evidence. Unlike that
+    # feed, each row here describes an answered, resolved curriculum encounter.
+    rows = connection.execute(text("""
+        SELECT CAST(e.parameters AS text),
+               CASE WHEN b.verdict = 'incorrect' OR EXISTS (
+                       SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id
+                         AND h.kind = 'example' AND h.requested_at <= coalesce(b.submitted_at, a.submitted_at)
+                    ) THEN 'reveal'
+                    WHEN b.id IS NOT NULL THEN 'retry'
+                    WHEN EXISTS (
+                       SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id
+                         AND h.kind = 'hint' AND h.requested_at <= a.submitted_at
+                    ) THEN 'hint'
+                    ELSE 'independent' END
+        FROM public.kids k
+        JOIN public.missions m ON m.kid_id = k.id
+        JOIN public.mission_exercises e ON e.mission_id = m.id
+        JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
+        LEFT JOIN public.mission_attempts b ON b.exercise_id = e.id AND b.phase = 2
+        WHERE k.family_id = :family AND k.id = :kid AND m.practice_date < :today
+          AND m.lesson_kind IN ('daily', 'extra') AND e.help_facts IS NOT NULL
+          AND (a.verdict = 'correct' OR b.id IS NOT NULL)
+          AND NOT EXISTS (
+              SELECT 1 FROM public.verdict_disputes d WHERE d.attempt_id IN (a.id, b.id)
+          )
+        ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC
+        LIMIT 24
+    """), {"family": family, "kid": kid, "today": today})
+    return tuple((row[0], row[1]) for row in rows)
 
 
 def previous_variants(connection: Connection, kid: UUID) -> tuple[tuple[UUID, str], ...]:
@@ -200,11 +243,11 @@ def save(
 ) -> None:
     connection.execute(text("""
         INSERT INTO public.missions (
-            id, kid_id, source_receipt_id, practice_date, sequence, status, topic_id, started_at
-        ) VALUES (:id, :kid, :receipt, :day, :sequence, :status, :topic, :started)
+            id, kid_id, source_receipt_id, practice_date, sequence, status, topic_id, started_at, lesson_kind
+        ) VALUES (:id, :kid, :receipt, :day, :sequence, :status, :topic, :started, :kind)
     """), {"id": mission.id, "kid": kid, "receipt": mission.receipt_id,
            "day": mission.practice_date, "sequence": mission.sequence, "status": mission.status,
-           "topic": mission.topics[0], "started": started_at})
+           "topic": mission.topics[0], "started": started_at, "kind": mission.lesson_kind})
     if source is not None:
         selected = {exercise.receipt_id for exercise in exercises}
         connection.execute(text("""
