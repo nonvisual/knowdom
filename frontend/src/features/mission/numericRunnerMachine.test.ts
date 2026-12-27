@@ -143,7 +143,9 @@ test("PBT-016 F-013: numeric feedback, retry, reveal and completion follow the m
         progress,
         created,
       };
+      let resultSignals = 0;
       const machine = numericRunner.provide({
+        actions: { showResult: () => { resultSignals++; } },
         actors: {
           load: fromPromise(async () => started(current)),
           submit: fromPromise(async () => submitted),
@@ -169,8 +171,10 @@ test("PBT-016 F-013: numeric feedback, retry, reveal and completion follow the m
         actor.send({ type: "SUBMIT", answer: correct ? "65" : "0", key: "request" });
         await waitFor(actor, (state) => state.matches(feedback));
         expect(actor.getSnapshot().context.verdict).toEqual(submitted);
+        expect(resultSignals).toBe(0);
         actor.send({ type: "CONTINUE" });
         expect(visited).toEqual(["MissionBriefing", entry, "VerdictPending", feedback, animate ? "RewardMoment" : next]);
+        expect(resultSignals).toBe(Number(progress.status === "completed"));
 
         // Practice and MissionComplete can be traversed without a separate screen.
         const path = ["MissionBriefing", ...(startingPhase === 1 ? ["Practice"] : []),

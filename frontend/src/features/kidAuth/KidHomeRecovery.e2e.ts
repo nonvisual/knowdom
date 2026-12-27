@@ -334,6 +334,44 @@ function routeSavedProgress(page: Page, mission: ReturnType<typeof savedMission>
   });
 }
 
+test("a stale extra choice refreshes to today's lesson without replacing school choices @F-012", async ({ page }) => {
+  await routeSession(page);
+  const completed = { ...savedMission("completed"), source_receipt_id: null };
+  const schoolChoices = ["fresh", "reinforcement"];
+  let rolledOver = false;
+  await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 110 } }));
+  await page.route("**/api/v1/kid/practice", (route) => route.fulfill({
+    json: rolledOver
+      ? { ...ready, available_mission_types: ["daily", ...schoolChoices], daily_completed: false }
+      : { status: "completed", mission: completed, available_mission_types: ["extra", ...schoolChoices], daily_completed: true },
+  }));
+  await page.route("**/api/v1/kid/missions", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ mission_type: "extra", after_mission_id: completed.mission_id });
+    rolledOver = true;
+    return route.fulfill({ status: 409, json: { code: "mission_type_unavailable" } });
+  });
+
+  await page.goto("/kid?lang=en");
+  const another = page.getByRole("button", { name: "Another round" });
+  const daily = page.getByRole("button", { name: "Start today’s practice" });
+  const done = page.getByText(/^Done for today!/);
+  const fresh = page.getByRole("button", { name: "Fresh work" });
+  const reinforcement = page.getByRole("button", { name: "Reinforcement" });
+  await expect(done).toBeVisible();
+  await expect(fresh).toBeEnabled();
+  await expect(reinforcement).toBeEnabled();
+  await expect(daily).toHaveCount(0);
+
+  await another.click();
+  await expect(daily).toBeEnabled();
+  await expect(another).toHaveCount(0);
+  await expect(done).toHaveCount(0);
+  await expect(fresh).toBeEnabled();
+  await expect(reinforcement).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "Arithmetic practice" })).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("knowdom.pendingPracticeStart"))).toBeNull();
+});
+
 for (const failRead of [false, true]) {
   test(`stale mission choice refreshes availability ${failRead ? "after read retry" : "directly"} @F-012`, async ({ page }) => {
     await routeSession(page);

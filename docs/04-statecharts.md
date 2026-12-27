@@ -77,7 +77,8 @@ Invariants:
   At most one mission is active per kid at a time; per-mission workload caps and
   daily economy caps apply across the sequence.
 - Home offers one daily action. After the daily lesson finishes, offer another
-  12-question curriculum round on the result and home screens. A child can stop
+  12-question curriculum round on the result and home screens. The runner
+  signals completion so the app can read available choices. A child can stop
   there or return home, where available school choices remain visible. Another
   round requires an explicit choice tied to the latest completed mission. A
   choice from an older result cannot start a new round. Done reflects the daily
