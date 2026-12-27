@@ -17,7 +17,8 @@ FAST_CHECK_LIMIT_SECONDS = 90
 M1_FLOW = "F-001-m1"
 OLLAMA_FLOWS = {"F-027-ollama", M1_FLOW}
 FAKE_WORKER_FLOWS = {"F-002", "F-003", "F-012", "F-013", "F-014"}
-ONBOARDING_FLOWS = {"F-001", "F-005", "F-010"} | OLLAMA_FLOWS | FAKE_WORKER_FLOWS
+RELEASE_FLOW = "F-027-release"
+ONBOARDING_FLOWS = {"F-001", "F-005", "F-010", RELEASE_FLOW} | OLLAMA_FLOWS | FAKE_WORKER_FLOWS
 CHECK_FIRST = (
     ("Repository hygiene", [sys.executable, "-m", "tools.repository_hygiene"]),
     ("Ruff", ["ruff", "check", "backend", "tools"]),
@@ -213,7 +214,9 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
             if key in os.environ:
                 api_env[key] = os.environ[key]
     worker_env = None
-    if flow in OLLAMA_FLOWS:
+    release_provider = os.environ.get("KNOWDOM_VISION_PROVIDER") if flow == RELEASE_FLOW else None
+    local = flow in OLLAMA_FLOWS or release_provider in {"local", "ollama"}
+    if local:
         from app.services.llm.ollama import OllamaVisionAdapter
 
         worker_env = {
@@ -224,6 +227,10 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
         adapter = OllamaVisionAdapter(worker_env)
         identity = adapter.identity()
         print(f"Ollama {identity.version}; model {identity.model}; digest {identity.digest}", flush=True)
+    elif flow == RELEASE_FLOW:
+        from app.worksheet_release import remote_worker
+
+        worker_env = remote_worker(os.environ)
     elif flow in FAKE_WORKER_FLOWS:
         worker_env = {"KNOWDOM_VISION_PROVIDER": "fake", "KNOWDOM_SUMMARY_PROVIDER": "templates"}
     if api_env is not None and worker_env is not None:
@@ -250,6 +257,7 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
         from app.onboarding_browser import onboarding_browser
 
         with onboarding_browser(
+            native_postgres=flow == RELEASE_FLOW and os.environ.get("KNOWDOM_E2E_NATIVE_POSTGRES") == "1",
             worker_env=worker_env, m1=flow == M1_FLOW, second_family=flow == "F-003",
             progress_cache=Path(cache) if flow == "F-003" else None,
             api_env=api_env,
@@ -278,7 +286,7 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
                         raise RuntimeError("M1 browser proof failed after restart")
             else:
                 subprocess.run(command, env=env, check=True)
-    if flow in OLLAMA_FLOWS and adapter.identity() != identity:
+    if local and adapter.identity() != identity:
         raise RuntimeError("The Ollama installation changed during the browser run.")
 
 

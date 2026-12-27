@@ -1,10 +1,20 @@
 import type { Worksheet } from "../../api/worksheetReview";
 import { t, type Locale } from "../../shared/i18n/messages";
 
-export function WorksheetProgress({ worksheet, locale }: { worksheet?: Worksheet; locale: Locale }) {
+export function WorksheetProgress({ worksheet, locale, busy, onRetry }: {
+  worksheet?: Worksheet; locale: Locale; busy: boolean; onRetry: () => void;
+}) {
   if (!worksheet) return <p role="status">{t(locale, "photo.checking")}</p>;
-  if (worksheet.status !== "pending" || worksheet.photo_status === "extraction_failed") {
+  if (worksheet.status !== "pending") {
     return <p role="alert">{t(locale, "review.unavailable")}</p>;
+  }
+  if (worksheet.photo_status === "extraction_failed") {
+    return <>
+      <p role="alert">{t(locale, "review.readFailed")}</p>
+      <button type="button" className="kd-button" disabled={busy} onClick={onRetry}>
+        {t(locale, "review.retryRead")}
+      </button>
+    </>;
   }
   const stage = worksheet.photo_status === "extracting" ? t(locale, "photo.reading")
     : worksheet.photo_status === "awaiting_retry" ? t(locale, "photo.retrying") : t(locale, "photo.queued");
