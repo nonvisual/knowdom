@@ -1,21 +1,27 @@
 import { assign, fromPromise, setup } from "xstate";
 
 import {
-  readNumericMission, submitNumericAnswer,
+  readNumericMission, requestDailyHelp, submitNumericAnswer, type DailyHelp,
   type MissionProgress, type NumericPrompt, type NumericVerdict,
 } from "../../api/numericMission";
 import { RequestError } from "../../api/onboarding";
 
 type Submission = { answer: string; key: string; activeMs?: number | undefined };
 type Pending = Submission & { prompt: NumericPrompt };
+type HelpRequest = { kind: DailyHelp["kind"]; key: string };
 type RunnerContext = {
   missionId: string;
+  daily?: boolean;
+  helpRequest?: HelpRequest;
+  support?: DailyHelp;
   progress?: MissionProgress;
   verdict?: NumericVerdict;
   pending?: Pending;
   animateReward?: boolean;
 };
 type RunnerEvent =
+  | ({ type: "HELP" } & HelpRequest)
+  | { type: "PAUSE" }
   | ({ type: "SUBMIT" } & Submission)
   | { type: "CONTINUE" }
   | { type: "PRACTISE_AGAIN" }
@@ -26,14 +32,26 @@ function authFailure(error: unknown) {
   return error instanceof RequestError && error.status === 401;
 }
 
+function currentSupport(previous: NumericPrompt | null | undefined, progress: MissionProgress | undefined,
+  support: DailyHelp | undefined) {
+  const prompt = progress?.prompt;
+  return prompt && prompt.exercise_id === previous?.exercise_id && prompt.assistance === support?.kind
+    ? support : undefined;
+}
+
 export const numericRunner = setup({
   types: {
     context: {} as RunnerContext,
     events: {} as RunnerEvent,
-    input: {} as { missionId: string },
+    input: {} as { missionId: string; daily?: boolean },
   },
   actors: {
     load: fromPromise(({ input }: { input: string }) => readNumericMission(input)),
+    help: fromPromise(({ input }: { input: RunnerContext }) => {
+      const { missionId, progress, helpRequest } = input;
+      if (!progress?.prompt || !helpRequest) throw new Error("Missing help request.");
+      return requestDailyHelp(missionId, progress.prompt.exercise_id, helpRequest.kind, helpRequest.key);
+    }),
     submit: fromPromise(({ input }: { input: { missionId: string; pending?: Pending } }) => {
       if (!input.pending) throw new Error("Missing pending answer.");
       const { prompt, answer, key } = input.pending;
@@ -41,6 +59,12 @@ export const numericRunner = setup({
     }),
   },
   guards: {
+    canHelp: ({ context, event }) => {
+      const prompt = context.progress?.prompt;
+      if (!context.daily || !prompt || event.type !== "HELP") return false;
+      if (context.support) return context.support.kind === "hint" && event.kind === "example";
+      return event.kind === (prompt.assistance ?? "hint");
+    },
     retryPrompt: ({ context }) => context.progress?.prompt?.phase === 2,
     hasPrompt: ({ context }) => context.progress?.status === "started",
     hasReward: ({ context }) => context.animateReward === true && (context.progress?.reward?.amount ?? 0) > 0,
@@ -49,6 +73,7 @@ export const numericRunner = setup({
       && context.progress?.status === "started",
   },
   actions: {
+    saveHelp: assign({ helpRequest: ({ event }) => event.type === "HELP" ? { kind: event.kind, key: event.key } : undefined }),
     returnHome: () => undefined,
     savePending: assign(({ context, event }) => {
       if (event.type !== "SUBMIT" || context.progress?.status !== "started") return {};
@@ -59,10 +84,11 @@ export const numericRunner = setup({
   },
 }).createMachine({
   id: "numericRunner",
-  context: ({ input }) => ({ missionId: input.missionId }),
+  context: ({ input }) => input,
   initial: "MissionBriefing",
   states: {
     MissionBriefing: {
+      entry: assign({ support: undefined, helpRequest: undefined }),
       invoke: {
         src: "load", input: ({ context }) => context.missionId,
         onDone: { target: "RestoreProgress", actions: assign({ progress: ({ event }) => event.output }) },
@@ -81,10 +107,42 @@ export const numericRunner = setup({
       ],
     },
     ExercisePrompt: {
-      on: { SUBMIT: { target: "VerdictPending", guard: "hasAnswer", actions: "savePending" } },
+      on: {
+        SUBMIT: { target: "VerdictPending", guard: "hasAnswer", actions: "savePending" },
+        HELP: { target: "HelpPending", guard: "canHelp", actions: "saveHelp" },
+        PAUSE: "KingdomHome",
+      },
     },
     RetryWithHint: {
-      on: { SUBMIT: { target: "VerdictPending", guard: "hasAnswer", actions: "savePending" } },
+      on: {
+        SUBMIT: { target: "VerdictPending", guard: "hasAnswer", actions: "savePending" },
+        HELP: { target: "HelpPending", guard: "canHelp", actions: "saveHelp" },
+        PAUSE: "KingdomHome",
+      },
+    },
+    HelpPending: {
+      invoke: {
+        src: "help", input: ({ context }) => context,
+        onDone: {
+          target: "RestoreProgress",
+          actions: assign(({ context, event }) => {
+            const { progress, kind, facts } = event.output;
+            return {
+              progress, helpRequest: undefined, animateReward: false,
+              support: currentSupport(context.progress?.prompt, progress, { kind, facts }),
+            };
+          }),
+        },
+        onError: [
+          { target: "Locked", guard: ({ event }) => authFailure(event.error) },
+          { target: "MissionBriefing", guard: ({ event }) =>
+            event.error instanceof RequestError && event.error.status === 409 },
+          { target: "HelpFailed" },
+        ],
+      },
+    },
+    HelpFailed: {
+      on: { RETRY_REQUEST: "HelpPending", RELOAD: "MissionBriefing" },
     },
     VerdictPending: {
       invoke: {
@@ -120,6 +178,7 @@ export const numericRunner = setup({
     Advance: {
       entry: assign(({ context }) => ({
         progress: context.verdict?.progress,
+        support: currentSupport(context.pending?.prompt, context.verdict?.progress, context.support),
         animateReward: context.verdict?.created,
         pending: undefined,
         verdict: undefined,
@@ -138,6 +197,7 @@ export const numericRunner = setup({
     },
     KingdomHome: { type: "final", entry: "returnHome" },
     Unavailable: {},
-    Locked: { entry: assign({ progress: undefined, verdict: undefined, pending: undefined }) },
+    Locked: { entry: assign({ progress: undefined, verdict: undefined, pending: undefined,
+      support: undefined, helpRequest: undefined }) },
   },
 });

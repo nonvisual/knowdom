@@ -2,9 +2,9 @@ import { useMachine } from "@xstate/react";
 import { type FormEvent, type RefCallback } from "react";
 import type { SnapshotFrom } from "xstate";
 
-import type { NumericPrompt } from "../../api/numericMission";
+import type { DailyHelp, NumericPrompt } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, formatMathNumber, formatNeighbourPair, formatMissingAddend, neighbourPrompt, signs } from "../../shared/mathNotation";
+import { formatComparison, formatFact, formatMathNumber, formatNeighbourPair, formatMissingAddend, neighbourPrompt, signs } from "../../shared/mathNotation";
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { useActiveTime } from "./activeTime";
 import { MissionCompletion } from "./MissionCompletion";
@@ -39,7 +39,7 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
         <p role={state.value === "InvalidAnswer" ? "alert" : "status"} tabIndex={-1} ref={focusScreen}>
           {feedbackMessages[state.value]}
           {state.value === "Reveal" && revealed && <> <strong>
-            {formatReveal(revealed, state.context.pending?.prompt.parameters.kind)}
+            {formatReveal(revealed, state.context.pending?.prompt.parameters.kind, state.context.daily)}
           </strong></>}
         </p>
         <button className="kd-button" onClick={onContinue}>{t(locale, "runner.continue")}</button>
@@ -52,10 +52,11 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
   }
 }
 
-function formatReveal(answer: string, kind: NumericPrompt["parameters"]["kind"]) {
+function formatReveal(answer: string, kind: NumericPrompt["parameters"]["kind"], daily = false) {
   if (kind === "compare_natural") return answer;
   if (kind === "neighbouring_multiples") return formatNeighbourPair(answer);
-  return answer.split("R").map((part) => formatMathNumber(Number(part))).join(" R ");
+  const display = daily ? answer.replace(/R0$/, "") : answer;
+  return display.split("R").map((part) => formatMathNumber(Number(part))).join(" R ");
 }
 
 function RunnerStatus({ state, locale, onHome, onUnauthorized }: {
@@ -66,6 +67,7 @@ function RunnerStatus({ state, locale, onHome, onUnauthorized }: {
 }) {
   switch (state.value) {
     case "MissionBriefing":
+    case "HelpPending":
     case "VerdictPending":
       return <p role="status">{t(locale, "runner.loading")}</p>;
     case "Locked":
@@ -92,8 +94,8 @@ function PracticeCount({ state, locale }: { state: RunnerState; locale: Locale }
   </div>;
 }
 
-function AnswerFields({ division, locale }: { division: boolean; locale: Locale }) {
-  if (division) return (
+function AnswerFields({ withRemainder, locale }: { withRemainder: boolean; locale: Locale }) {
+  if (withRemainder) return (
     <>
       <div className="division-answer">
         <input aria-label={t(locale, "runner.answer")} name="answer" required maxLength={6}
@@ -147,7 +149,8 @@ function Calculation({ prompt, canAnswer, locale }: { prompt: NumericPrompt; can
   </div>;
 }
 
-function AnswerControls({ prompt, locale, attach, onAnswer }: {
+function AnswerControls({ prompt, daily, locale, attach, onAnswer }: {
+  daily: boolean;
   prompt: NumericPrompt; locale: Locale; attach: RefCallback<HTMLElement>; onAnswer: (answer: string) => void;
 }) {
   const { parameters } = prompt;
@@ -163,12 +166,14 @@ function AnswerControls({ prompt, locale, attach, onAnswer }: {
     const data = new FormData(event.currentTarget);
     const answer = data.get("answer");
     if (typeof answer === "string" && answer.trim()) {
-      onAnswer(neighbours ? `${answer}|${data.get("upper")}` : division ? `${answer}R${data.get("remainder")}` : answer);
+      if (neighbours) onAnswer(`${answer}|${data.get("upper")}`);
+      else if (division) onAnswer(`${answer}R${daily ? "0" : data.get("remainder")}`);
+      else onAnswer(answer);
     }
   }
 
   return <form ref={attach} className="kd-form-stack" onSubmit={submit}>
-    {neighbours ? <NeighbourFields locale={locale} /> : <AnswerFields division={division} locale={locale} />}
+    {neighbours ? <NeighbourFields locale={locale} /> : <AnswerFields withRemainder={division && !daily} locale={locale} />}
     <button className="kd-button">{t(locale, "runner.submit")}</button>
   </form>;
 }
@@ -188,13 +193,13 @@ function NeighbourFields({ locale }: { locale: Locale }) {
   </>;
 }
 
-function retryHint(parameters: NumericPrompt["parameters"], locale: Locale) {
+function retryHint(parameters: NumericPrompt["parameters"], locale: Locale, daily: boolean) {
   if (parameters.kind === "compare_natural") return t(locale, "runner.compareHint");
   if (parameters.kind === "neighbouring_multiples") return t(locale, "neighbours.hint");
   if (parameters.blank_position !== "result") return t(locale, "runner.missingAddend");
   return {
     addition: t(locale, "runner.hint"), subtraction: t(locale, "runner.subtract"),
-    multiplication: t(locale, "runner.multiply"), division: t(locale, "runner.divide"),
+    multiplication: t(locale, "runner.multiply"), division: daily ? t(locale, "daily.divide") : t(locale, "runner.divide"),
   }[parameters.operation];
 }
 
@@ -202,13 +207,47 @@ function showsCompletion(state: RunnerState) {
   return state.matches("RewardMoment") || state.matches("MissionComplete");
 }
 
-export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
+function Coaching({ locale, prompt, support, ask, pause }: {
+  locale: Locale; prompt: NumericPrompt; support: DailyHelp | null | undefined;
+  ask: (kind: DailyHelp["kind"]) => void; pause: () => void;
+}) {
+  const division = !prompt.parameters.kind && prompt.parameters.operation === "division";
+  return <>
+    {support && <div className="kid-mission-resume" role="status" tabIndex={-1} ref={focusScreen}>
+      <strong>{support.kind === "hint" ? t(locale, "daily.hint") : t(locale, "daily.example")}</strong>
+      {support.facts.slice(0, 2).map((fact, i) => <div key={i}>{formatFact(fact)}</div>)}
+      {support.kind === "example" ? <>
+        <p>{division ? t(locale, "daily.groups") : t(locale, "daily.combine")}</p>
+        <strong>{formatFact(support.facts[2])}</strong>
+        <p>{t(locale, "daily.finish")}</p>
+      </> : <p>{division ? t(locale, "daily.divide") : t(locale, "daily.multiply")}</p>}
+    </div>}
+    {!support && <button className="kd-button kid-secondary" onClick={() => ask(prompt.assistance ?? "hint")}>
+      {prompt.assistance === "example" ? t(locale, "daily.show") : t(locale, "daily.ask")}
+    </button>}
+    {support?.kind === "hint" && <button className="kd-button kid-secondary" onClick={() => ask("example")}>
+      {t(locale, "daily.show")}
+    </button>}
+    <button className="kd-button kid-secondary" onClick={pause}>{t(locale, "daily.pause")}</button>
+  </>;
+}
+
+function requestFailed(state: RunnerState) {
+  return state.matches("LoadFailed") || state.matches("SubmitFailed") || state.matches("HelpFailed");
+}
+
+function awaitingHelp(state: RunnerState) {
+  return state.matches("HelpPending") || state.matches("HelpFailed");
+}
+
+export function NumericRunner({ missionId, daily, locale, onHome, onUnauthorized }: {
   missionId: string;
+  daily: boolean;
   locale: Locale;
   onHome: () => void;
   onUnauthorized: () => void;
 }) {
-  const [state, send] = useMachine(numericRunner.provide({ actions: { returnHome: onHome } }), { input: { missionId } });
+  const [state, send] = useMachine(numericRunner.provide({ actions: { returnHome: onHome } }), { input: { missionId, daily } });
   const { progress, pending } = state.context;
   const prompt = pending?.prompt ?? progress?.prompt;
   const promptKey = `${prompt?.exercise_id}:${prompt?.phase}`;
@@ -222,7 +261,7 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
   const count = <PracticeCount state={state} locale={locale} />;
   if (state.matches("KingdomHome")) return null;
   if (showsCompletion(state)) {
-    return <MissionCompletion locale={locale} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
+    return <MissionCompletion locale={locale} daily={daily} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
       count={count} onHome={onHome} onAgain={() => send({ type: "PRACTISE_AGAIN" })} />;
   }
 
@@ -231,13 +270,19 @@ export function NumericRunner({ missionId, locale, onHome, onUnauthorized }: {
       <h1>{t(locale, "runner.title")}</h1>
       {count}
       {prompt && <Calculation key={`calculation:${promptKey}`} prompt={prompt} canAnswer={canAnswer} locale={locale} />}
-      {prompt && state.matches("RetryWithHint") && <p>{retryHint(prompt.parameters, locale)}</p>}
-      {prompt && canAnswer && <AnswerControls key={promptKey} prompt={prompt} locale={locale}
-        attach={timer.attach} onAnswer={choose} />}
+      {prompt && state.matches("RetryWithHint") && <p>{retryHint(prompt.parameters, locale, daily)}</p>}
+      {prompt && (canAnswer || awaitingHelp(state)) && <>
+        <div inert={!canAnswer}>
+          <AnswerControls key={promptKey} prompt={prompt} daily={daily} locale={locale} attach={timer.attach} onAnswer={choose} />
+        </div>
+        {daily && canAnswer && <Coaching locale={locale} prompt={prompt}
+          support={state.context.support} pause={() => send({ type: "PAUSE" })}
+          ask={(kind) => send({ type: "HELP", kind, key: crypto.randomUUID() })} />}
+      </>}
       <RunnerFeedback state={state} locale={locale} onContinue={advance} onUnauthorized={onUnauthorized} />
-      {(state.matches("LoadFailed") || state.matches("SubmitFailed")) && <>
+      {requestFailed(state) && <>
         <p role="alert">{t(locale, "runner.error")}</p>
-        {state.matches("SubmitFailed") && <button className="kd-button"
+        {!state.matches("LoadFailed") && <button className="kd-button"
           onClick={() => send({ type: "RETRY_REQUEST" })}>{t(locale, "runner.retryRequest")}</button>}
         <button className="kd-button" onClick={() => send({ type: "RELOAD" })}>{t(locale, "runner.reload")}</button>
       </>}

@@ -3,9 +3,11 @@ import type { ReactNode } from "react";
 import type { MissionProgress } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { CoinReadout } from "../../shared/ui/CoinReadout";
+import { KingdomFlag } from "../../shared/ui/KingdomFlag";
 import { focusScreen } from "../../shared/ui/focusScreen";
 
-export function MissionCompletion({ locale, reward, celebrate, count, onHome, onAgain }: {
+export function MissionCompletion({ locale, daily, reward, celebrate, count, onHome, onAgain }: {
+  daily: boolean;
   locale: Locale;
   reward: MissionProgress["reward"] | undefined;
   celebrate: boolean;
@@ -21,6 +23,7 @@ export function MissionCompletion({ locale, reward, celebrate, count, onHome, on
   return <section className="kd-form-stack numeric-runner mission-completion">
     <h1 className="kd-display-heading" tabIndex={-1} ref={focusScreen}>{t(locale, "runner.complete")}</h1>
     {count}
+    {daily && <KingdomFlag locale={locale} />}
     {reward ? <>
       <div className="completion-coins">
         <div className={`completion-coin${celebrate ? " numeric-reward" : ""}`}>
@@ -33,7 +36,7 @@ export function MissionCompletion({ locale, reward, celebrate, count, onHome, on
       {basis && <p>{basis}</p>}
       {reward.amount === 0 && <p>{basis ? t(locale, "practice.capReached") : t(locale, "runner.zeroReward")}</p>}
     </> : <p>{t(locale, "runner.missingReward")}</p>}
-    <button className="kd-button" onClick={onAgain}>{t(locale, "practice.again")}</button>
+    {!daily && <button className="kd-button" onClick={onAgain}>{t(locale, "practice.again")}</button>}
     <button className="kd-button" onClick={onHome}>{t(locale, "runner.home")}</button>
   </section>;
 }

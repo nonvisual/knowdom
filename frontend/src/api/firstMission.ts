@@ -23,6 +23,7 @@ const mission = z.object({
   }),
 });
 const practice = z.object({
+  daily_completed: z.boolean().optional(),
   status: z.enum(["waiting_for_confirmation", "ready", "started", "completed", "expired"]),
   mission: mission.nullable(),
   available_mission_types: z.array(missionType),
@@ -34,10 +35,7 @@ export async function readKidHome(signal: AbortSignal) {
     request("/api/v1/kid/practice", { signal }).then((value) => practice.parse(value)),
     request("/api/v1/kid/treasury", { signal }).then((value) => treasury.parse(value)),
   ]);
-  // Temporary for the worksheet-only home. Remove when #203 adds the daily action.
-  const visible: MissionType[] = view.available_mission_types.filter((type) => type !== "daily");
-  const status = view.status === "ready" && visible.length === 0 ? "waiting_for_confirmation" : view.status;
-  return { ...view, status, available_mission_types: visible, balance: funds.balance };
+  return { ...view, balance: funds.balance };
 }
 
 const pendingStart = "knowdom.pendingPracticeStart";

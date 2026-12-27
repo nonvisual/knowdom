@@ -13,10 +13,10 @@ export function useKidHome(onUnauthorized: () => void) {
       mutations: { gcTime: 0, networkMode: "always" },
     },
   }));
-  const [missionId, setMissionId] = useState<string>();
+  const [running, setRunning] = useState<{ id: string; daily: boolean }>();
   const home = useQuery({
     queryKey: homeKey,
-    enabled: missionId === undefined,
+    enabled: !running,
     retry: false,
     queryFn: async ({ signal }) => {
       try {
@@ -32,21 +32,23 @@ export function useKidHome(onUnauthorized: () => void) {
   function returnHome() {
     start.reset();
     void client.resetQueries({ queryKey: homeKey });
-    setMissionId(undefined);
+    setRunning(undefined);
   }
 
   return {
     view: home.isError ? undefined : home.data,
     busy: home.isFetching || start.isPending,
     error: home.isError || start.isError,
-    missionId,
+    running,
     refresh: () => { start.reset(); void home.refetch(); },
     failedChoice: start.isError ? start.variables : undefined,
     start: (choice: MissionType) => {
       if (home.isError || home.isFetching || !home.data?.available_mission_types.includes(choice)) return;
       start.mutate(choice, {
         onSuccess: (mission) => {
-          if (mission.status === "started") setMissionId(mission.mission_id);
+          if (mission.status === "started") {
+            setRunning({ id: mission.mission_id, daily: mission.source_receipt_id === null });
+          }
           else void client.resetQueries({ queryKey: homeKey });
         },
         onError: (error) => {
@@ -64,7 +66,8 @@ export function useKidHome(onUnauthorized: () => void) {
     resume: () => {
       if (home.data?.status === "started" && home.data.mission?.status === "started") {
         clearPendingStart();
-        setMissionId(home.data.mission.mission_id);
+        const mission = home.data.mission;
+        setRunning({ id: mission.mission_id, daily: mission.source_receipt_id === null });
       }
     },
     returnHome,
