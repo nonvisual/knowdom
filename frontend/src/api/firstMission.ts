@@ -6,11 +6,11 @@ import { request } from "./onboarding";
 type Start = paths["/api/v1/kid/missions"]["post"];
 type StartBody = Start["requestBody"]["content"]["application/json"];
 export type MissionType = StartBody["mission_type"];
-const missionType = z.enum(["fresh", "reinforcement"] satisfies MissionType[]);
+const missionType = z.enum(["daily", "fresh", "reinforcement"] satisfies MissionType[]);
 const topic = z.enum(["A2", "A3", "A4", "A5", "A6", "A9"]);
 const mission = z.object({
   mission_id: z.uuid(),
-  source_receipt_id: z.uuid(),
+  source_receipt_id: z.uuid().nullable(),
   practice_date: z.iso.date(),
   sequence: z.int().positive(),
   status: z.enum(["started", "completed", "expired"]),
@@ -34,7 +34,10 @@ export async function readKidHome(signal: AbortSignal) {
     request("/api/v1/kid/practice", { signal }).then((value) => practice.parse(value)),
     request("/api/v1/kid/treasury", { signal }).then((value) => treasury.parse(value)),
   ]);
-  return { ...view, balance: funds.balance };
+  // Temporary for the worksheet-only home. Remove when #203 adds the daily action.
+  const visible: MissionType[] = view.available_mission_types.filter((type) => type !== "daily");
+  const status = view.status === "ready" && visible.length === 0 ? "waiting_for_confirmation" : view.status;
+  return { ...view, status, available_mission_types: visible, balance: funds.balance };
 }
 
 const pendingStart = "knowdom.pendingPracticeStart";

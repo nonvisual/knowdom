@@ -137,6 +137,10 @@ class WorksheetReview:
         with self._engine.connect() as connection:
             return parent_result.history(connection, principal.family_id, kid, recent, self._clock())
 
+    def daily_result(self, principal: Principal, kid: UUID) -> parent_result.DailyResult | None:
+        with self._engine.connect() as connection:
+            return parent_result.daily_result(connection, principal.family_id, kid)
+
     def summary(self, principal: Principal, kid: UUID, locale: Language) -> Progress:
         with self._engine.begin() as connection:
             return progress.read(connection, principal.family_id, kid, locale, self._clock())

@@ -97,6 +97,11 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
                         SELECT jsonb_build_object(
                             'id', e.id, 'parameters', e.parameters, 'rule_version', e.rule_version,
                             'template_version', e.template_version, 'verifier_version', e.verifier_version,
+                            'help', ARRAY(
+                                SELECT jsonb_build_object('kind', h.kind, 'requested_at', h.requested_at)
+                                FROM public.mission_help h WHERE h.exercise_id = e.id
+                                ORDER BY h.requested_at, h.request_key
+                            ),
                             'attempts', ARRAY(
                                 SELECT jsonb_build_object(
                                     'id', a.id, 'phase', a.phase, 'answer', a.answer,

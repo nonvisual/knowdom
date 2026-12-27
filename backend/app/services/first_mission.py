@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
+from json import dumps
 from os import environ
 from threading import Lock
 from time import monotonic
@@ -28,6 +29,8 @@ from app.services.adaptive_practice import (
     adaptive_block,
     practice_contract,
 )
+from app.services.daily_practice import daily_exercises, daily_help
+from app.services.exercise_contracts import VerifiedExercise
 from app.services.llm.teacher import LocalTeacher, TeacherRun, TeacherUnavailable
 from app.services.llm.trace import document_links
 from app.services.parent_auth import Principal, Role
@@ -35,8 +38,10 @@ from app.services.practice_plan import PracticeExercise, arithmetic_plan, plan_b
 from app.services.prepared_practice import encode, reverify
 from app.services.synthetic_teacher_scope import trial_family
 from app.services.teacher_evidence import build_evidence
+from app.services.verification.arithmetic import VerifiedArithmetic
 
 PracticeStatus = Literal["waiting_for_confirmation", "ready", "started", "completed", "expired"]
+Selection = MissionType | Literal["daily"]
 
 
 class FirstMissionUnavailable(Exception):
@@ -114,7 +119,10 @@ class FirstMission:
         with self._engine.begin() as connection:
             if not onboarding.lock_family(connection, kid.family_id):
                 raise FirstMissionUnavailable
-            yield connection, self._reauthorize(connection, kid) if start else self._clock()
+            now = self._reauthorize(connection, kid) if start else self._clock()
+            if start:
+                first_mission.expire_past(connection, kid.id, now.astimezone(BERLIN).date())
+            yield connection, now
 
     def _reauthorize(self, connection: Connection, kid: Principal) -> datetime:
         expiry = kid_auth.lock_session_expiry(connection, kid.family_id, kid.id, kid.session_id)
@@ -128,17 +136,19 @@ class FirstMission:
 
     def practice(
         self, kid: Principal,
-    ) -> tuple[PracticeStatus, MissionSnapshot | None, tuple[MissionType, ...]]:
-        with self._locked(kid) as (connection, now):
+    ) -> tuple[PracticeStatus, MissionSnapshot | None, tuple[Selection, ...]]:
+        with self._locked(kid, start=True) as (connection, now):
             current = first_mission.last(connection, kid.family_id, kid.id)
             if current and current.status == "started":
                 return "started", current, ()
             available = tuple(first_mission.sources(connection, kid.family_id, kid.id, now))
-            if current and current.status == "completed":
+            if current and current.status == "completed" and current.practice_date == now.astimezone(BERLIN).date():
                 return "completed", current, available
-            return ("ready" if available else "waiting_for_confirmation"), None, available
+            return "ready", None, ("daily", *available)
 
-    def start(self, kid: Principal, request_key: UUID, mission_type: MissionType) -> tuple[MissionSnapshot, bool]:
+    def start(self, kid: Principal, request_key: UUID, mission_type: Selection) -> tuple[MissionSnapshot, bool]:
+        if mission_type == "daily":
+            return self._daily(kid, request_key)
         if self._teacher is not None and self._family == kid.family_id and self._inference.acquire(blocking=False):
             try:
                 return self._start_adaptive(kid, request_key, mission_type, self._teacher)
@@ -158,6 +168,22 @@ class FirstMission:
             run = self._teacher.open()
             self._published(run, inputs, exercises, "baseline", now, reason="busy")
         return mission, True
+
+    def _daily(self, kid: Principal, key: UUID) -> tuple[MissionSnapshot, bool]:
+        with self._locked(kid, start=True) as (connection, now):
+            day = now.astimezone(BERLIN).date()
+            existing = self._replay(connection, kid, key)
+            if existing is not None:
+                return existing, False
+            current = first_mission.last(connection, kid.family_id, kid.id)
+            if current and current.practice_date == day and current.status == "completed":
+                first_mission.record_request(connection, kid.id, key, current.id)
+                return current, False
+            previous = first_mission.previous_arithmetic(connection, kid.id)
+            exercises = daily_exercises(seed=day.isoformat(), previous=previous)
+            items = tuple((None, exercise) for exercise in exercises)
+            sequence = first_mission.next_sequence(connection, kid.id, day)
+            return self._freeze(connection, kid, key, now, day, sequence, None, items), True
 
     def _start_adaptive(
         self, kid: Principal, request_key: UUID, mission_type: MissionType, teacher: LocalTeacher,
@@ -339,17 +365,25 @@ class FirstMission:
         self, connection: Connection, kid: Principal, key: UUID, now: datetime, inputs: PracticeInputs,
         exercises: tuple[PracticeExercise, ...],
     ) -> MissionSnapshot:
+        items = tuple((planned.receipt, planned.verified) for planned in exercises)
+        return self._freeze(connection, kid, key, now, inputs.day, inputs.sequence, inputs.source, items)
+
+    def _freeze(
+        self, connection: Connection, kid: Principal, key: UUID, now: datetime, day: date, sequence: int,
+        source: MissionSource | None, items: tuple[tuple[UUID | None, VerifiedExercise], ...],
+    ) -> MissionSnapshot:
         snapshots = tuple(ExerciseSnapshot(
-            uuid4(), planned.receipt, uuid4(), exercise.draft.model_dump_json(), str(exercise.answer),
+            uuid4(), receipt, uuid4(), exercise.draft.model_dump_json(), str(exercise.answer),
             exercise.acceptance.model_dump_json(), exercise.rule_version,
             exercise.template_version, exercise.verifier_version,
-        ) for planned in exercises for exercise in (planned.verified,))
+            dumps(daily_help(exercise.draft)) if receipt is None and isinstance(exercise, VerifiedArithmetic) else None,
+        ) for receipt, exercise in items)
         mission = MissionSnapshot(
-            uuid4(), snapshots[0].receipt_id, inputs.day, inputs.sequence, "started",
-            tuple(e.verified.topic_id for e in exercises), tuple(exercise.id for exercise in snapshots),
+            uuid4(), snapshots[0].receipt_id, day, sequence, "started",
+            tuple(e.topic_id for _, e in items), tuple(exercise.id for exercise in snapshots),
         )
         self._reauthorize(connection, kid)
-        first_mission.save(connection, kid.id, mission, now, snapshots, inputs.source)
+        first_mission.save(connection, kid.id, mission, now, snapshots, source)
         self._reauthorize(connection, kid)
         first_mission.record_request(connection, kid.id, key, mission.id)
         return mission
