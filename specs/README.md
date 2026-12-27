@@ -30,7 +30,10 @@ The [Stage 1 contract](../docs/04-statecharts.md#1-kid-mission-loop-f-010-f-011-
 changes which sources can start a lesson. `ArtifactPipeline` still checks
 every school-derived path. Its `StartFirstMission` means the first mission
 from an artifact. `DailyPractice` consumes `Confirmed` as the abstraction of
-that reviewed, eligible source. A curriculum start needs no artifact.
+that reviewed, eligible source. `TopicsOnly` represents a discarded page
+with a saved curriculum focus. Clearing the focus leaves the page discarded.
+Neither state authorizes school-derived questions, assessments or grants.
+A curriculum start needs no artifact.
 
 | Behaviour | Check |
 | --- | --- |
@@ -50,7 +53,7 @@ the content behind them. PBT-008 must compare plans with and without draft
 inputs. PBT-023 checks actual key mapping, concurrent writes and time-zone
 conversion. The model does not promise that a child returns or completes.
 
-Reproduction on Java 21 with the pinned jar: 31,682 distinct daily safety
+Reproduction on Java 21 with the pinned jar: 36,252 distinct daily safety
 states and four liveness states; all three draft mutations violated
 `TrustedSources`. The script expects failure from each individual
 `knowdom tlc --negative exercise`, `assessment` and `reward` run, and exits

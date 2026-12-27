@@ -15,7 +15,14 @@ from sqlalchemy import Connection, make_url
 from app.core.economy.ledger import TreasuryScope
 from app.core.practice import DailyReview, MissionType
 from app.determinism import Clock
-from app.repositories import economy, first_mission, kid_auth, onboarding, teacher_pool
+from app.repositories import (
+    economy,
+    first_mission,
+    kid_auth,
+    onboarding,
+    practice_focus,
+    teacher_pool,
+)
 from app.repositories.database import make_engine
 from app.repositories.economy import BERLIN
 from app.repositories.first_mission import (
@@ -228,7 +235,10 @@ class FirstMission:
         if kind == "daily":
             previous = first_mission.previous_arithmetic(connection, kid.id, curriculum_before=day)
             outcomes = first_mission.recent_curriculum_outcomes(connection, kid.family_id, kid.id, day)
-            exercises = daily_exercises(seed=day.isoformat(), previous=previous, outcomes=outcomes)
+            _, focus = practice_focus.load(connection, kid.family_id, kid.id)
+            exercises = daily_exercises(
+                seed=day.isoformat(), previous=previous, outcomes=outcomes, focus=focus.topics if focus else (),
+            )
         else:
             previous = first_mission.previous_arithmetic(connection, kid.id)
             attempts = first_mission.recent_attempts(connection, kid.family_id, kid.id)

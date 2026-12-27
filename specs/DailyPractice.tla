@@ -47,7 +47,8 @@ Start == StartDaily \/ StartSchool \/ (\E after \in ids : StartExtra(after))
 Review ==
     /\ ~erased
     /\ CASE school = "Absent" -> school' = "Pending"
-         [] school = "Pending" -> school' \in {"Confirmed", "Discarded"}
+         [] school = "Pending" -> school' \in {"Confirmed", "Discarded", "TopicsOnly"}
+         [] school = "TopicsOnly" -> school' = "Discarded"
          [] OTHER -> FALSE
     /\ UNCHANGED <<day, sessions, paused, erased>>
 

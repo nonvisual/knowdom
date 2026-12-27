@@ -23,10 +23,12 @@ export async function reviewLocalWorksheet(page: Page, testInfo: TestInfo) {
   const review = page.locator(".worksheet-photo");
   await expect(review.getByRole("progressbar")).toBeVisible();
   await review.screenshot({ path: testInfo.outputPath("ollama-worksheet-progress.png") });
-  const outcome = review.getByRole("heading", { name: "Review the extracted calculation" })
+  const answers = review.getByRole("button", { name: "Review individual answers" });
+  const outcome = answers
     .or(review.getByText("We couldn’t read the worksheet.", { exact: false }));
   await expect(outcome).toBeVisible({ timeout: 280_000 });
   await expect(review.getByRole("status")).toContainText("Worksheet ready for review");
+  await answers.click();
   await expect(review.getByRole("progressbar")).toHaveCount(0);
   await expect(review.getByText("47 + 28 = 65", { exact: true })).toBeVisible();
   await expect(review.getByText("Marked incorrect on the worksheet.", { exact: true })).toBeVisible();

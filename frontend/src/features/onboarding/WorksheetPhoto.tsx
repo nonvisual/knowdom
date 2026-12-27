@@ -1,17 +1,17 @@
-import { t, type Locale } from "../../shared/i18n/messages";
+import { t } from "../../shared/i18n/messages";
+import { PracticeFocusSetting } from "./PracticeFocus";
 import { worksheetImageTypes } from "./prepareWorksheet";
+import type { Parent } from "./useParentHistory";
+import { usePracticeFocus } from "./usePracticeFocus";
 import { useWorksheetPhoto } from "./useWorksheetPhoto";
 import { WorksheetReview } from "./WorksheetReview";
 import "./WorksheetPhoto.css";
 
-export function WorksheetPhoto({ locale, kidId, token, onUnauthorized }: {
-  locale: Locale;
-  kidId: string;
-  token: () => string | null;
-  onUnauthorized: () => void;
-}) {
-  const { stage, documentId, candidate, approved, setApproved, error, clear, select, submit } =
+export function WorksheetPhoto(parent: Parent) {
+  const { locale, kidId, token, onUnauthorized } = parent;
+  const { stage, documentId, candidate, approved, setApproved, error, clear, finishFocus, select, submit } =
     useWorksheetPhoto(kidId, token, onUnauthorized);
+  const focus = usePracticeFocus(parent, finishFocus);
   const errors = {
     "photo.invalid": t(locale, "photo.invalid"),
     "photo.uploadError": t(locale, "photo.uploadError"),
@@ -20,13 +20,17 @@ export function WorksheetPhoto({ locale, kidId, token, onUnauthorized }: {
 
   return (
     <div className="worksheet-photo kd-form-stack">
+      <PracticeFocusSetting locale={locale} focus={focus} worksheetBusy={stage === "sending"} />
       {error && <p className="kd-form-error" role="alert">{errors[error]}</p>}
       {stage === "choose" && (
-        <label className="kd-field kd-field-label">
-          {t(locale, "photo.choose")}
-          <input type="file" accept={worksheetImageTypes.join(",")} capture="environment"
-            onChange={select} />
-        </label>
+        <>
+          <p>{t(locale, "onboarding.photoInstructions")}</p>
+          <label className="kd-field kd-field-label">
+            {t(locale, "photo.choose")}
+            <input type="file" accept={worksheetImageTypes.join(",")} capture="environment"
+              onChange={select} />
+          </label>
+        </>
       )}
       {stage === "preparing" && <p role="status">{t(locale, "photo.preparing")}</p>}
       {candidate && (
@@ -63,8 +67,9 @@ export function WorksheetPhoto({ locale, kidId, token, onUnauthorized }: {
           </button>
         </>
       )}
-      {stage === "queued" && documentId && <WorksheetReview documentId={documentId}
-        locale={locale} token={token} onUnauthorized={onUnauthorized} onRetake={() => clear("choose")} />}
+      {stage === "queued" && documentId && <WorksheetReview key={documentId} documentId={documentId}
+        locale={locale} token={token} onUnauthorized={onUnauthorized} focus={focus}
+        onRetake={() => { focus.mutation.reset(); clear("choose"); }} />}
     </div>
   );
 }

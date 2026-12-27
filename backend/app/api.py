@@ -35,7 +35,7 @@ from app.services.parent_auth import Credentials, ParentAuth, Principal, Role
 from app.services.photo_upload import PhotoUploads
 from app.services.readiness import ReadinessProbe
 from app.services.worksheet_review import WorksheetReview
-from app.worksheet_review_routes import worksheet_review_router
+from app.worksheet_review_routes import practice_focus_router, worksheet_review_router
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -282,6 +282,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     app.include_router(photo_router(photo_uploads, parent_principal))
     app.include_router(family_data_router(family_data, parent_principal))
     app.include_router(worksheet_review_router(worksheet_review, parent_principal))
+    app.include_router(practice_focus_router(worksheet_review, parent_principal))
     app.include_router(first_mission_router(missions, kid_principal))
     app.include_router(numeric_attempt_router(attempts, kid_principal))
 

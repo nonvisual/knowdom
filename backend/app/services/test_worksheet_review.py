@@ -7,20 +7,21 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.core.arithmetic import Layout, Operation, topic_for
+from app.core.arithmetic import FocusTopic, Layout, Operation, topic_for
 from app.repositories.first_mission import MissionSource, SourcePage
 from app.repositories.worksheet_review import Worksheet
 from app.services.extraction import extraction_scope
 from app.services.llm.configuration import configured_model_provider
 from app.services.llm.ollama import LocalOllama
 from app.services.llm.provider import MAX_ATTEMPTS, SanitizedPage
-from app.services.llm.schemas import ExcludedRow, ExtractedItem, VisionExtraction
+from app.services.llm.schemas import ExcludedRow, ExtractedItem, Mark, VisionExtraction
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256
 from app.services.practice_plan import plan_block
 from app.services.worksheet_review import (
     ConfirmedItem,
     ReviewRejected,
     _confirmed_items,
+    preview_topics,
     receipt_items,
     reviewed_item,
 )
@@ -39,6 +40,30 @@ _COMPARISON = {
 }
 _REVERSED_SIGN = {**_COMPARISON, "observed_sign": ">"}
 _ANOTHER_SUM = {**_SUM, "operands": [37, 29]}
+
+
+@pytest.mark.parametrize(("operation", "topic_id", "answer", "expected"), [
+    ("division", "A3", None, ("division",)),
+    ("division", "A3", "7R0", ("division",)),
+    ("division", "A2", None, ()),
+    ("division", None, None, ()),
+    ("multiplication", "A6", None, ("multiplication",)),
+    ("addition", "A4", None, ()),
+])
+@pytest.mark.parametrize("mark", ["unmarked", "incorrect", "correct", "uncertain"])
+def test_worksheet_topics_follow_supported_print_not_grades(
+    operation: Operation, topic_id: str | None, answer: str | None, expected: tuple[FocusTopic, ...], mark: Mark,
+) -> None:
+    row = ExtractedItem(
+        ordinal=1, page=1, layout="column", operation=operation, operands=(42, 7),
+        observed_answer=answer, observed_mark=mark, topic_id=topic_id,
+        legibility="uncertain" if answer is None else "clear",
+    )
+    draft = VisionExtraction(
+        schema_version="vision-extraction.v3", curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1",
+        coverage="incomplete", items=(row,), issues=("missing_item",),
+    )
+    assert preview_topics(draft) == expected
 
 
 @given(

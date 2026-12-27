@@ -201,6 +201,11 @@ export interface Schemas3 {
             /** Solution */
             solution: string | null;
         };
+        /** PracticeFocusResponse */
+        PracticeFocusResponse: {
+            /** Topics */
+            topics: ("multiplication" | "division")[];
+        };
         /** PracticeSession */
         PracticeSession: {
             /** Active Ms */

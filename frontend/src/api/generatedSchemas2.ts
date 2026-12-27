@@ -57,6 +57,8 @@ export interface Schemas2 {
             id: string;
             /** Kingdom Name */
             kingdom_name: string;
+            /** Practice Focus */
+            practice_focus: ("multiplication" | "division")[];
             /** Consent */
             consent: components["schemas"]["ExportedConsent"][];
         };

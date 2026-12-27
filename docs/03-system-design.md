@@ -67,6 +67,13 @@ The child doesn't have to finish Sunday's questions first.
 
 ### How the planner selects exercises (F-012, F-022, F-023, F-031)
 
+For a single [parent focus](decisions/DEC-I224-lesson-focus.md), plan eight
+questions on that topic and four on the other. Keep the usual mix when
+both are selected or the parent lets Knowdom choose. Changing the focus
+affects future plans and leaves started lessons and completed days intact.
+The [lesson policy](../backend/app/core/lesson_policy.py) defines the
+focus split and the difficulty bands for curriculum practice.
+
 The planner reads the routine, test dates, parent focus, confirmed schoolwork
 and recent attempts. It excludes methods the app can't teach and topics the
 child says the class hasn't reached. Reconsider those topics when a parent

@@ -3,10 +3,12 @@ import { readFile } from "node:fs/promises";
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
+import { provePracticeFocus } from "./practiceFocusProof";
 
 const worksheet = new URL("../../../../docs/fixtures/m1-a4-single-error/worksheet.png", import.meta.url);
 
-test("a parent confirms a reviewed worksheet and sees the committed receipt @F-002", async ({ page }, testInfo) => {
+test("a parent chooses a worksheet focus or confirms individual answers @F-002", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
   const { KNOWDOM_TEST_PARENT_EMAIL: email, KNOWDOM_TEST_PARENT_PASSWORD: password } = process.env;
   if (!email || !password) throw new Error("Missing synthetic parent fixture");
   await page.goto("/?lang=en");
@@ -16,8 +18,10 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create profile" }).click();
-  await page.getByRole("button", { name: "Worksheets" }).click();
+  await page.getByRole("button", { name: "Share a worksheet photo" }).click();
+  await provePracticeFocus(page, testInfo);
 
+  const reviewAnswers = page.getByRole("button", { name: "Review individual answers" });
   const choose = page.getByLabel("Take or choose a worksheet photo");
   const approve = page.getByRole("button", { name: "Approve and upload" });
   const attest = page.getByRole("checkbox", { name: /whole page is visible and legible/ });
@@ -53,6 +57,7 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   const first = await upload();
   expect(first.status()).toBe(202);
   const original = await first.json();
+  await reviewAnswers.click();
   await expect(confirm).toBeVisible({ timeout: 10_000 });
   await page.getByRole("button", { name: "Discard and take a new photo" }).click();
 
@@ -63,6 +68,7 @@ test("a parent confirms a reviewed worksheet and sees the committed receipt @F-0
   const replacement = await retried.json();
   expect(replacement.document_id).not.toBe(original.document_id);
   expect(replacement.photo_id).not.toBe(original.photo_id);
+  await reviewAnswers.click();
   await expect(confirm).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("47 + 28 = 65")).toBeVisible();
   const exclude = page.getByLabel("Exclude from practice");
@@ -112,7 +118,7 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   }));
   await page.route(`**${parentPath}`, (route) => route.fulfill({ json: {
     document_id: documentId, status: "awaiting_review", photo_status: "awaiting_parent_review",
-    elapsed_seconds: 4, estimated_seconds: 5, draft_revision: 1, receipt: null,
+    elapsed_seconds: 4, estimated_seconds: 5, draft_revision: 1, receipt: null, topics: [],
     draft: {
       schema_version: "vision-extraction.v3", coverage: "incomplete",
       issues, items: rows,
@@ -142,6 +148,8 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
   await page.getByRole("button", { name: "Approve and upload" }).click();
   const confirm = page.getByRole("button", { name: "Confirm worksheet" });
+  const reviewAnswers = page.getByRole("button", { name: "Review individual answers" });
+  await reviewAnswers.click();
   await expect(page.getByText("8.764 < 8.647")).toBeVisible();
   await expect(page.getByRole("alert")).toContainText("Some work may be missing.");
   await expect(page.getByRole("button", { name: "Discard and take a new photo" })).toBeVisible();
@@ -151,6 +159,7 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   usable = [];
   await page.reload();
   await page.getByRole("button", { name: "Worksheets" }).click();
+  await reviewAnswers.click();
   await expect(page.getByRole("alert")).toContainText("Some work may be missing.");
   await expect(confirm).toHaveCount(0);
 
@@ -158,12 +167,14 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   issues = ["uncertain_mark"];
   await page.reload();
   await page.getByRole("button", { name: "Worksheets" }).click();
+  await reviewAnswers.click();
   await expect(page.getByRole("alert")).toContainText("Some worksheet marks are unclear.");
   await expect(confirm).toBeVisible();
 
   issues = ["unsupported_layout"];
   await page.reload();
   await page.getByRole("button", { name: "Worksheets" }).click();
+  await reviewAnswers.click();
   await expect(page.getByRole("alert")).toContainText("are skipped and won’t be used for practice");
   await expect(confirm).toBeVisible();
   const comparison = page.getByRole("listitem").filter({ hasText: "8.764 < 8.647" });
@@ -191,6 +202,7 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   issues = ["missing_item", "unsupported_layout"];
   await page.reload();
   await page.getByRole("button", { name: "Worksheets" }).click();
+  await reviewAnswers.click();
   await expect(page.getByRole("alert")).toContainText("Some work may be missing.");
   await page.getByRole("listitem").filter({ hasText: "42 + 36 = 78" }).getByRole("checkbox").check();
   await confirm.click();
@@ -295,6 +307,7 @@ test("a parent excludes a swapped neighbour pair from a real pending mixed revie
   }, { kid, document });
   await page.reload();
   await page.getByRole("button", { name: "Worksheets" }).click();
+  await page.getByRole("button", { name: "Review individual answers" }).click();
   const swapped = page.getByRole("listitem").filter({ hasText: "Neighbouring hundreds: 3.500 · 3.467 · 3.400" });
   const remaining = page.getByRole("listitem").filter({ hasText: "Neighbouring thousands: 3.000 · 3.467 · 4.000" });
   const incomplete = page.getByRole("listitem").filter({ hasText: "Neighbouring thousands: 4.000 · 5.000 · ?" });

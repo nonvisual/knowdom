@@ -26,7 +26,9 @@ test("a parent consents, creates a profile and returns to the dashboard @F-005",
   await page.getByRole("button", { name: "Profil erstellen" }).click();
 
   await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
-  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await expect(page.getByRole("heading", { name: "Was lernt die Klasse gerade?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ein Arbeitsblatt fotografieren" })).toBeVisible();
+  await page.getByRole("button", { name: "Knowdom auswählen lassen" }).click();
   await expect(page.getByText(/Wolkenwald/)).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();

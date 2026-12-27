@@ -75,6 +75,8 @@ export interface Schemas1 {
             ][];
             progress: components["schemas"]["MissionProgress"];
         };
+        /** ClearPracticeFocus */
+        ClearPracticeFocus: Record<string, never>;
         /** CommittedReward */
         CommittedReward: {
             /** Amount */
@@ -168,6 +170,18 @@ export interface Schemas1 {
              * Format: date-time
              */
             consent_granted_at: string;
+        };
+        /** ConfirmPracticeFocus */
+        ConfirmPracticeFocus: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Draft Revision */
+            draft_revision: number;
+            /** Topics */
+            topics: ("multiplication" | "division")[];
         };
         /** ConfirmWorksheet */
         ConfirmWorksheet: {

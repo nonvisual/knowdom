@@ -6,6 +6,23 @@
 import type { operations } from "./generatedOperations";
 
 export interface paths {
+    "/api/v1/kid/treasury": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Treasury */
+        get: operations["treasury_api_v1_kid_treasury_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kid/missions/{mission_id}/progress": {
         parameters: {
             query?: never;

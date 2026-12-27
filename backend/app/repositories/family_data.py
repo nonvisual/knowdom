@@ -39,14 +39,16 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
                 FROM public.parents WHERE family_id = :family ORDER BY id
             ),
             'kids', ARRAY(
-                SELECT jsonb_build_object('id', k.id, 'kingdom_name', k.kingdom_name, 'consent',
+                SELECT jsonb_build_object('id', k.id, 'kingdom_name', k.kingdom_name,
+                    'practice_focus', COALESCE(f.topics, ARRAY[]::text[]), 'consent',
                     ARRAY(
                         SELECT jsonb_build_object(
                             'version', version, 'granted_at', granted_at, 'method', method
                         )
                         FROM public.consent_records WHERE kid_id = k.id ORDER BY granted_at, id
                     ))
-                FROM public.kids k WHERE family_id = :family ORDER BY k.id
+                FROM public.kids k LEFT JOIN public.practice_focus f ON f.kid_id = k.id
+                WHERE k.family_id = :family ORDER BY k.id
             ),
             'documents', ARRAY(
                 SELECT jsonb_build_object(

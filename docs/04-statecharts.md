@@ -160,6 +160,7 @@ stateDiagram-v2
     DraftReady --> AwaitingParentReview : parent notified
     DraftReady --> Discarded : upload+1 hour if notification stalls
     AwaitingParentReview --> Confirmed : confirm page with at least one usable included row
+    AwaitingParentReview --> Discarded : save supported topics only and discard the page
     AwaitingParentReview --> Discarded : parent rejects, chooses retake, or upload+1 hour
     Discarded --> Discarded : notify parent on expiry, once
     Confirmed --> GapsComputed : deterministic gap + prereq analysis
@@ -180,6 +181,10 @@ Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothes
   photographed source. The independent curriculum path in §1 cannot consume
   a draft or create a school result. M1 uploads only identifier-free, unedited shots;
   M2 can locally crop/mask before uploading only the processed version.
+- A parent may confirm supported topics instead of individual work. Save the
+  focus and discard the draft together. The next curriculum plan can use the
+  focus; no school receipt, mark, exercise or reward comes from the page.
+  Letting Knowdom choose clears the focus without changing a saved lesson.
 - A received content hash is reserved within the family while its artifact is
   not `Discarded`, including after confirmation or confirmed payload deletion.
   Once discard commits (parent discard or expiry sweep), a new approved

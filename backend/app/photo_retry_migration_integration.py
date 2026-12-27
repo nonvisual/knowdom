@@ -6,7 +6,7 @@ from pytest import raises
 from sqlalchemy import Connection, Engine, column, select, table
 from sqlalchemy.exc import IntegrityError
 
-from app.migrations import migration_config
+from app.migrations import migration_config, migration_heads
 from app.repositories import (
     onboarding,
     photo_extraction,
@@ -17,7 +17,6 @@ from app.repositories.database import lock_migrations
 from app.services.parent_auth import provision_local_parent
 
 PRIOR = "0018_teacher_pool"
-HEAD = "0021_optional_rounds"
 VERSION = table("alembic_version", column("version_num"), schema="public")
 PARENTS = table("parents", column("id"), column("family_id"), schema="public")
 
@@ -82,7 +81,7 @@ def verify_photo_retry_migration(engine: Engine) -> None:
             command.downgrade(config, PRIOR)
 
     with engine.begin() as connection:
-        assert connection.scalar(select(VERSION.c.version_num)) == HEAD
+        assert {connection.scalar(select(VERSION.c.version_num))} == migration_heads()
         assert_history(connection)
         assert photo_upload.find_duplicate(connection, owner, digest) == replacement
         with raises(IntegrityError, match="photos_reserved_family_digest"), connection.begin_nested():

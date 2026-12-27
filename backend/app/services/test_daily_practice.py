@@ -1,5 +1,9 @@
+from collections import Counter
+
 import pytest
 
+from app.core import lesson_policy
+from app.core.arithmetic import FocusTopic
 from app.core.numeric_grading import DIVISION_ANSWER, INTEGER_ANSWER
 from app.core.practice import CurriculumOutcome
 from app.services import daily_practice
@@ -57,6 +61,35 @@ def test_f020_retry_and_reversed_pattern() -> None:
     left, right = lesson[2].draft.operands
     assert left > 10 > right and lesson[2].answer == left * right
     assert daily_help(lesson[2].draft)[0] == (right, 10, right * 10)
+
+
+@pytest.mark.parametrize("focus", ["multiplication", "division"])
+def test_worksheet_focus_keeps_four_review_questions_and_a_familiar_start(focus: FocusTopic) -> None:
+    seed = "2026-09-02"
+    normal = daily_exercises(seed=seed)
+    lesson = daily_exercises(seed=seed, focus=(focus,))
+    counts = Counter(item.draft.operation for item in lesson)
+    assert counts[focus] == 8 and sorted(counts.values()) == [4, 8]
+    assert lesson[:2] == normal[:2]
+    assert lesson == daily_exercises(seed=seed, focus=(focus,))
+    catalog = load_taxonomy("DE-BB", "taxonomy/v0.1")
+    families: set[tuple[int, int]] = set()
+    for item in lesson:
+        assert item == verify(item.draft, catalog)
+        table, groups, _ = daily_help(item.draft)[2]
+        families.add((min(table, groups), max(table, groups)))
+    assert len(families) == 12
+
+
+def test_both_worksheet_topics_keep_the_default_lesson() -> None:
+    assert daily_exercises(seed="both", focus=("multiplication", "division")) == daily_exercises(seed="both")
+
+
+@pytest.mark.parametrize("quota", [1, 5, 11])
+def test_daily_focus_quota_can_be_tuned(monkeypatch: pytest.MonkeyPatch, quota: int) -> None:
+    monkeypatch.setattr(lesson_policy, "DAILY_FOCUS_QUESTIONS", quota)
+    lesson = daily_exercises(seed="tuned", focus=("division",))
+    assert sum(item.draft.operation == "division" for item in lesson) == quota
 
 
 def test_f012_optional_round_prefers_the_struggling_skill_with_fresh_families() -> None:

@@ -2,10 +2,11 @@
 
 from collections import Counter
 from dataclasses import dataclass
+from itertools import cycle, islice
 from random import Random
-from typing import Literal
 
-from app.core.arithmetic import topic_for
+from app.core import lesson_policy as policy
+from app.core.arithmetic import FocusTopic, topic_for
 from app.core.practice import CurriculumOutcome
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.verification.arithmetic import VerifiedArithmetic, verify
@@ -18,7 +19,7 @@ Skill = tuple[str, int, bool]
 
 @dataclass(frozen=True)
 class _Pattern:
-    operation: Literal["multiplication", "division"]
+    operation: FocusTopic
     # Indices into (table, groups, product).
     visible: tuple[int, int]
     missing: int
@@ -27,13 +28,31 @@ class _Pattern:
 _TIMES = _Pattern("multiplication", (0, 1), 2)
 _DIVIDE = _Pattern("division", (2, 0), 1)
 _SWAPPED = _Pattern("multiplication", (1, 0), 2)
-_TABLES = range(2, 10)
-_SMALL = range(3, 11)
-_SPLIT = range(11, 20)
 _BLOCK = (
-    (_TIMES, _SMALL), (_DIVIDE, _SMALL),
-    (_SWAPPED, _SPLIT), (_DIVIDE, _SPLIT),
+    (_TIMES, policy.DAILY_EASY_GROUPS), (_DIVIDE, policy.DAILY_EASY_GROUPS),
+    (_SWAPPED, policy.DAILY_HARDER_GROUPS), (_DIVIDE, policy.DAILY_HARDER_GROUPS),
 )
+
+
+def _schedule(focus: tuple[FocusTopic, ...]) -> tuple[tuple[_Pattern, range], ...]:
+    size = policy.DAILY_LESSON_SIZE
+    if len(focus) != 1:
+        return tuple(islice(cycle(_BLOCK), size))
+    quota = policy.DAILY_FOCUS_QUESTIONS
+    if not 1 <= quota < size:
+        raise ValueError("The daily focus quota must leave questions for both topics.")
+    selected = focus[0]
+    review: FocusTopic = "division" if selected == "multiplication" else "multiplication"
+    patterns = {topic: cycle(tuple(slot for slot in _BLOCK if slot[0].operation == topic))
+                for topic in (selected, review)}
+    # Keep one easy question of each topic at the start, then spread the
+    # remaining quota across the lesson. Each topic alternates difficulty.
+    remaining = size - 2
+    slots: tuple[FocusTopic, ...] = ("multiplication", "division", *(
+        selected if (i + 1) * (quota - 1) // remaining > i * (quota - 1) // remaining else review
+        for i in range(remaining)
+    ))
+    return tuple(next(patterns[topic]) for topic in slots)
 
 
 def _family(draft: ArithmeticDraft) -> Family | None:
@@ -46,7 +65,11 @@ def _family(draft: ArithmeticDraft) -> Family | None:
 
 
 def _skill(operation: str, table: int, groups: int) -> Skill:
-    return operation, table, groups > 10
+    return operation, table, groups in policy.DAILY_HARDER_GROUPS
+
+
+def _in_daily_band(table: int, groups: int) -> bool:
+    return table in policy.DAILY_TABLES and (groups in policy.DAILY_EASY_GROUPS or groups in policy.DAILY_HARDER_GROUPS)
 
 
 def _draft_skill(raw: str, *, curriculum: bool = False) -> Skill | None:
@@ -61,7 +84,7 @@ def _draft_skill(raw: str, *, curriculum: bool = False) -> Skill | None:
     if draft.operation == "division":
         table = draft.operands[1]
         groups = draft.operands[0] // table
-    return _skill(draft.operation, table, groups) if table in _TABLES and groups in (*_SMALL, *_SPLIT) else None
+    return _skill(draft.operation, table, groups) if _in_daily_band(table, groups) else None
 
 
 def _revisit_skills(outcomes: tuple[tuple[str, CurriculumOutcome], ...]) -> Counter[Skill]:
@@ -90,12 +113,12 @@ def _checked(draft: ArithmeticDraft, catalog: Taxonomy) -> tuple[VerifiedArithme
         table, groups = min(a, b), max(a, b)
     else:
         raise ValueError("Expected multiplication or exact division.")
-    if table not in _TABLES or groups not in (*_SMALL, *_SPLIT):
+    if not _in_daily_band(table, groups):
         raise ValueError("Outside the reviewed daily tables.")
 
     # Split into a familiar anchor and the remaining groups. A division
     # hint must not print the quotient as the anchor's product.
-    anchor = 10 if groups > 10 else 5 if groups > 5 else 2
+    anchor = max(n for n in (policy.DAILY_SPLIT_ANCHOR, policy.DAILY_FIVE_ANCHOR, policy.DAILY_TWO_ANCHOR) if n < groups)
     if anchor * table == groups:
         anchor = 1
     facts: list[Fact] = []
@@ -114,12 +137,14 @@ def daily_help(draft: ArithmeticDraft) -> tuple[Fact, ...]:
 
 
 def daily_exercises(
-    *, seed: str, previous: tuple[str, ...] = (), count: int = 12, mistakes: tuple[str, ...] = (),
+    *, seed: str, previous: tuple[str, ...] = (), count: int = policy.DAILY_LESSON_SIZE,
+    mistakes: tuple[str, ...] = (),
     outcomes: tuple[tuple[str, CurriculumOutcome], ...] = (),
+    focus: tuple[FocusTopic, ...] = (),
 ) -> tuple[VerifiedArithmetic, ...]:
     """Choose fresh verified facts, optionally favouring skills that needed help."""
-    if not isinstance(seed, str) or not seed.strip() or type(count) is not int or not 1 <= count <= 12:
-        raise ValueError("Expected a daily seed and 1–12 questions.")
+    if not isinstance(seed, str) or not seed.strip() or type(count) is not int or not 1 <= count <= policy.DAILY_LESSON_SIZE:
+        raise ValueError(f"Expected a daily seed and 1–{policy.DAILY_LESSON_SIZE} questions.")
     recency: dict[Family, int] = {}
     for index, raw in enumerate(previous):
         family = _family(ArithmeticDraft.model_validate_json(raw))
@@ -132,9 +157,8 @@ def daily_exercises(
     revisits = _revisit_skills(outcomes)
     used: set[Family] = set()
     result: list[VerifiedArithmetic] = []
-    for index in range(count):
-        pattern, sizes = _BLOCK[index % len(_BLOCK)]
-        candidates = [(a, b) for a in _TABLES for b in sizes if (min(a, b), max(a, b)) not in used]
+    for pattern, sizes in _schedule(focus)[:count]:
+        candidates = [(a, b) for a in policy.DAILY_TABLES for b in sizes if (min(a, b), max(a, b)) not in used]
         rng.shuffle(candidates)
 
         def rank(pair: tuple[int, int], operation: str = pattern.operation) -> tuple[bool, bool, int, int]:
@@ -149,8 +173,8 @@ def daily_exercises(
             if family not in recency:
                 weight = struggles[skill] + revisits[skill]
             else:
-                weight = struggles[skill] if age >= 12 else 0
-            return family not in recency, age >= 12, weight, age
+                weight = struggles[skill] if age >= policy.DAILY_FRESHNESS_WINDOW else 0
+            return family not in recency, age >= policy.DAILY_FRESHNESS_WINDOW, weight, age
 
         candidates.sort(key=rank, reverse=True)
         for a, b in candidates:

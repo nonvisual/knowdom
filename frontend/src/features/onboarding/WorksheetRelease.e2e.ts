@@ -48,6 +48,7 @@ test("a real reader preserves a full page through parent confirmation @F-027-rel
   const ready = review.getByText("Worksheet ready for review", { exact: false });
   await expect(ready.or(review.getByRole("alert")).first()).toBeVisible({ timeout: 850_000 });
   await expect(ready).toBeVisible();
+  await review.getByRole("button", { name: "Review individual answers" }).click();
   const items = review.getByRole("listitem");
   await expect(items).toHaveCount(rows.length);
   for (const [index, [left, right, answer]] of rows.entries()) {

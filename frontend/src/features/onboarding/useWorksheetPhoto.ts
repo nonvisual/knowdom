@@ -26,6 +26,10 @@ export function useWorksheetPhoto(kidId: string, token: () => string | null, onU
     setStage(next);
   }
 
+  function finishFocus(savedId: string) {
+    if (sessionStorage.getItem(documentKey) === savedId) clear("choose");
+  }
+
   async function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     if (!file || stage !== "choose") return;
@@ -66,5 +70,5 @@ export function useWorksheetPhoto(kidId: string, token: () => string | null, onU
     }
   }
 
-  return { stage, documentId, candidate, approved, setApproved, error, clear, select, submit };
+  return { stage, documentId, candidate, approved, setApproved, error, clear, finishFocus, select, submit };
 }

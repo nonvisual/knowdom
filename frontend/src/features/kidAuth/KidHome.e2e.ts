@@ -46,6 +46,7 @@ async function prepareMission(
     });
     await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
     await page.getByRole("button", { name: "Approve and upload" }).click();
+    await page.getByRole("button", { name: "Review individual answers" }).click();
   }
   const confirm = page.getByRole("button", { name: "Confirm worksheet" });
   await expect(confirm).toBeVisible({ timeout: 10_000 });
