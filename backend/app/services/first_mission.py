@@ -224,15 +224,16 @@ class FirstMission:
         self, connection: Connection, kid: Principal, key: UUID, now: datetime, day: date,
         kind: Literal["daily", "extra"],
     ) -> MissionSnapshot:
-        previous = first_mission.previous_arithmetic(connection, kid.id)
         sequence = first_mission.next_sequence(connection, kid.id, day)
-        mistakes: tuple[str, ...] = ()
-        seed = day.isoformat()
-        if kind == "extra":
+        if kind == "daily":
+            previous = first_mission.previous_arithmetic(connection, kid.id, curriculum_before=day)
+            outcomes = first_mission.recent_curriculum_outcomes(connection, kid.family_id, kid.id, day)
+            exercises = daily_exercises(seed=day.isoformat(), previous=previous, outcomes=outcomes)
+        else:
+            previous = first_mission.previous_arithmetic(connection, kid.id)
             attempts = first_mission.recent_attempts(connection, kid.family_id, kid.id)
             mistakes = tuple(attempt.parameters for attempt in attempts if attempt.verdict == "incorrect")
-            seed = f"{kid.id}:{day}:{sequence}"
-        exercises = daily_exercises(seed=seed, previous=previous, mistakes=mistakes)
+            exercises = daily_exercises(seed=f"{kid.id}:{day}:{sequence}", previous=previous, mistakes=mistakes)
         return self._freeze(connection, kid, key, now, day, sequence, None,
                             tuple((None, exercise) for exercise in exercises), kind=kind)
 

@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import Connection, text
 
 from app.core.economy.policy import PracticeMaterial
-from app.core.practice import DailyReview, MissionType
+from app.core.practice import CurriculumOutcome, DailyReview, MissionType
 
 MissionStatus = Literal["started", "completed", "expired"]
 LessonKind = Literal["worksheet", "daily", "extra"]
@@ -159,14 +159,51 @@ def next_sequence(connection: Connection, kid: UUID, day: date) -> int:
     return value
 
 
-def previous_arithmetic(connection: Connection, kid: UUID) -> tuple[str, ...]:
+def previous_arithmetic(
+    connection: Connection, kid: UUID, *, curriculum_before: date | None = None,
+) -> tuple[str, ...]:
     rows = connection.execute(text("""
         SELECT CAST(e.parameters AS text)
         FROM public.missions m JOIN public.mission_exercises e ON e.mission_id = m.id
         WHERE m.kid_id = :kid AND e.parameters->>'operation' IN ('multiplication', 'division')
+          AND (CAST(:before AS date) IS NULL OR (m.lesson_kind IN ('daily', 'extra') AND m.practice_date < :before))
         ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC
-    """), {"kid": kid})
+    """), {"kid": kid, "before": curriculum_before})
     return tuple(rows.scalars())
+
+
+def recent_curriculum_outcomes(
+    connection: Connection, family: UUID, kid: UUID, today: date,
+) -> tuple[tuple[str, CurriculumOutcome], ...]:
+    # Like recent_attempts, use at most two rounds of evidence. Unlike that
+    # feed, each row here describes an answered, resolved curriculum encounter.
+    rows = connection.execute(text("""
+        SELECT CAST(e.parameters AS text),
+               CASE WHEN b.verdict = 'incorrect' OR EXISTS (
+                       SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id
+                         AND h.kind = 'example' AND h.requested_at <= coalesce(b.submitted_at, a.submitted_at)
+                    ) THEN 'reveal'
+                    WHEN b.id IS NOT NULL THEN 'retry'
+                    WHEN EXISTS (
+                       SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id
+                         AND h.kind = 'hint' AND h.requested_at <= a.submitted_at
+                    ) THEN 'hint'
+                    ELSE 'independent' END
+        FROM public.kids k
+        JOIN public.missions m ON m.kid_id = k.id
+        JOIN public.mission_exercises e ON e.mission_id = m.id
+        JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
+        LEFT JOIN public.mission_attempts b ON b.exercise_id = e.id AND b.phase = 2
+        WHERE k.family_id = :family AND k.id = :kid AND m.practice_date < :today
+          AND m.lesson_kind IN ('daily', 'extra') AND e.help_facts IS NOT NULL
+          AND (a.verdict = 'correct' OR b.id IS NOT NULL)
+          AND NOT EXISTS (
+              SELECT 1 FROM public.verdict_disputes d WHERE d.attempt_id IN (a.id, b.id)
+          )
+        ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC
+        LIMIT 24
+    """), {"family": family, "kid": kid, "today": today})
+    return tuple((row[0], row[1]) for row in rows)
 
 
 def previous_variants(connection: Connection, kid: UUID) -> tuple[tuple[UUID, str], ...]:

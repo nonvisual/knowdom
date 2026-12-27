@@ -29,7 +29,8 @@ from app.photo_extraction_integration import ScriptedAdapter
 from app.repeat_practice_migration_integration import (
     verify_repeat_practice_downgrade_guard,
 )
-from app.repositories import progress
+from app.repositories import first_mission, progress
+from app.services.daily_practice import daily_exercises
 from app.services.first_mission import Selection
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.provider import ModelProvider
@@ -286,7 +287,10 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert parent.get(f"/api/v1/documents/kids/{kid}/daily-result", headers=owner).json() is None
             lesson = _start(tablet, _key(), 201, "daily")
             assert lesson.sequence == fresh.sequence + 1 and lesson.source_receipt_id is None
-            _finish(tablet, lesson)
+            with engine.connect() as connection:
+                assert first_mission.recent_curriculum_outcomes(connection, family, UUID(kid), lesson.practice_date) == ()
+            _, identities = _finish(tablet, lesson)
+            assert identities == {item.draft.identity for item in daily_exercises(seed=lesson.practice_date.isoformat())}
             state = tablet.get(PRACTICE).json()
             assert state["daily_completed"] and state["available_mission_types"] == ["extra", "reinforcement"]
             extra = _start(tablet, _key(), 201, "extra", after=lesson.mission_id)
