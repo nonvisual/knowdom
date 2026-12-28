@@ -18,7 +18,10 @@ stateDiagram-v2
     KidPinEntry --> KingdomHome : PIN ok, load today's status
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
     KingdomHome --> MissionBriefing : continue today's saved step
-    KingdomHome --> StartingPractice : start daily practice
+    KingdomHome --> StartingPractice : start daily practice on a scheduled day
+    KingdomHome --> StartingPractice : choose a first voluntary round on a day off
+    KingdomHome --> StartingPractice : choose another round after voluntary practice
+    KingdomHome --> StartingPractice : choose available school practice
     KingdomHome --> Done : today's daily lesson complete
     Done --> StartingPractice : choose another round or available school practice
     Done --> MissionBriefing : continue optional practice
@@ -91,16 +94,30 @@ Invariants:
   (kid, date, sequence) identity and re-entry resumes it without regeneration.
   At most one mission is active per kid at a time; per-mission workload caps and
   daily economy caps apply across the sequence.
-- Home offers one daily action. After the daily lesson finishes, offer another
-  12-question curriculum round on the result and home screens. The runner
-  signals completion so the app can read available choices. A child can stop
-  there or return home, where available school choices remain visible. Another
-  round requires an explicit choice tied to the latest completed mission. A
-  choice from an older result cannot start a new round. Done reflects the daily
-  lesson on the server and survives optional practice, including a paused extra.
-  Keep the original result and record each extra separately in practice history.
-  Same-day resume restores
-  the saved exercise ID, step, assistance and retry phase, including legacy work.
+- At setup and later, parents can choose weekdays and 5, 10 or 15 minutes.
+  The default is every day for 10 minutes. The first curriculum round of a
+  Europe/Berlin day has 6, 12 or 18 questions. On scheduled days it is the
+  daily lesson at normal rates. On days off it is voluntary practice at extra
+  rates; no prior completion is required. For example, a child with a
+  five-minute routine can choose six questions on a Saturday off. If both
+  focus and review are available, use 4/2, 8/4 or 12/6 focus/review slots.
+  If more paused skills return than fit in their group, stagger their return
+  across lessons; each starts with an easy question when it returns.
+  Freeze the plan and reward classification at start. Routine edits affect
+  unstarted work, not a saved round or completion. Estimate the time left
+  from saved progress on return; never stop a round on a timer.
+- After either kind of first round is complete, the result and home screens
+  offer another curriculum round with 12 questions at extra rates. The
+  runner signals completion so the app can read available choices. A child
+  can stop there or return home, where available school choices remain
+  visible. A later extra requires an explicit choice tied to the latest
+  completed mission on that Berlin day. A stale result cannot start a new
+  round. Done reflects the completed daily lesson on the server and
+  survives optional practice, including a paused extra. Completing the
+  first voluntary round unlocks later extras without creating daily
+  completion. Keep original results and record each round separately.
+- Same-day resume restores the saved exercise ID, step, assistance and retry
+  phase, including legacy work.
   At the first visit on a later Europe/Berlin date, before accepting new work,
   close any old active session as interrupted. Return to today's home. Keep
   answers, help and earned progress; no grade for unanswered work, completion
@@ -116,8 +133,9 @@ Invariants:
   cannot replace today's plan. Only the daily lesson advances FSRS, at most
   once per skill on its original mission day. An extra prefers fresh verified
   questions in skills that caused difficulty and can revisit older facts
-  as needed. Its reward is 5 base coins plus existing bonuses, subject to the
-  shared completion-day cap. Worksheet rewards and
+  as needed. The first voluntary round and later extras earn 5 base coins
+  plus existing bonuses, subject to the shared Berlin completion-day cap.
+  Worksheet rewards and
   worksheet links use frozen page provenance: a page is new the first mission
   that uses it (10 coins all-new, 7 mixed, 5 review before bonuses). Newly
   confirmed pages join the Fresh queue without altering active work.

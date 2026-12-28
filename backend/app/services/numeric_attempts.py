@@ -171,6 +171,7 @@ class NumericAttempts:
             return
         replacements = curriculum_exercises(
             seed=f"{mission}:{exercise}", count=len(targets),
+            lesson_size=sum(slot.ordinal is not None for slot in original),
             exclude=tuple(slot.parameters for slot in original),
             previous=first_mission.previous_curriculum(connection, kid),
             modes=modes,
@@ -229,9 +230,11 @@ class NumericAttempts:
                 if numeric_attempts.prompt(connection, mission) is None:
                     mistakes = numeric_attempts.complete(connection, mission, now)
                     material = first_mission.reward_material(connection, mission) if rule.has_frozen_source else None
+                    # A voluntary day-off round earns the later-round rate even at sequence 1.
+                    reward_sequence = max(rule.sequence, 2) if rule.lesson_kind == "voluntary" else rule.sequence
                     economy.apply(
                         connection, TreasuryScope(kid.family_id, kid.id),
-                        MissionGrant(mission, rule.sequence, mistakes, material),
+                        MissionGrant(mission, reward_sequence, mistakes, material),
                         f"mission_complete:{mission}", lambda: now,
                     )
             return self._submission(connection, kid, mission, attempt, rule.version, rule.key, True)

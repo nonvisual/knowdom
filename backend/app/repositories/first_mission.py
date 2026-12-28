@@ -9,7 +9,7 @@ from app.core.economy.policy import PracticeMaterial
 from app.core.practice import CurriculumOutcome, DailyReview, MissionType
 
 MissionStatus = Literal["started", "completed", "expired"]
-LessonKind = Literal["worksheet", "daily", "extra"]
+LessonKind = Literal["worksheet", "daily", "voluntary", "extra"]
 
 
 @dataclass(frozen=True)
@@ -118,7 +118,7 @@ def expire_past(connection: Connection, kid: UUID, today: date) -> None:
 
 def last(
     connection: Connection, family: UUID, kid: UUID, request_key: UUID | None = None,
-    *, daily_on: date | None = None, completed_on: date | None = None,
+    *, day_round_on: date | None = None, completed_on: date | None = None,
 ) -> MissionSnapshot | None:
     row = connection.execute(text("""
         SELECT m.id, m.source_receipt_id, m.practice_date, m.sequence, m.status, ARRAY(
@@ -131,15 +131,16 @@ def last(
         FROM public.missions m
         JOIN public.kids k ON k.id = m.kid_id
         WHERE k.family_id = :family AND k.id = :kid
-          AND (CAST(:daily_on AS date) IS NULL OR
-               (m.practice_date = :daily_on AND m.lesson_kind = 'daily' AND m.status <> 'expired'))
+          AND (CAST(:day_round_on AS date) IS NULL OR
+               (m.practice_date = :day_round_on AND m.lesson_kind IN ('daily', 'voluntary')
+                AND m.status <> 'expired'))
           AND (CAST(:completed_on AS date) IS NULL OR (m.practice_date = :completed_on AND m.status = 'completed'))
           AND (CAST(:key AS uuid) IS NULL OR EXISTS (
               SELECT 1 FROM public.mission_start_requests q
               WHERE q.kid_id = k.id AND q.request_key = :key AND q.mission_id = m.id
           ))
         ORDER BY (m.status = 'started') DESC, m.practice_date DESC, m.sequence DESC LIMIT 1
-    """), {"family": family, "kid": kid, "key": request_key, "daily_on": daily_on,
+    """), {"family": family, "kid": kid, "key": request_key, "day_round_on": day_round_on,
            "completed_on": completed_on}).one_or_none()
     if row is None:
         return None
@@ -168,7 +169,7 @@ def previous_curriculum(
         SELECT CAST(e.parameters AS text)
         FROM public.missions m JOIN public.mission_exercises e ON e.mission_id = m.id
         WHERE m.kid_id = :kid
-          AND (CAST(:before AS date) IS NULL OR (m.lesson_kind IN ('daily', 'extra') AND m.practice_date < :before))
+          AND (CAST(:before AS date) IS NULL OR (m.lesson_kind IN ('daily', 'voluntary', 'extra') AND m.practice_date < :before))
         ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC NULLS LAST, e.id
     """), {"kid": kid, "before": curriculum_before})
     return tuple(rows.scalars())
@@ -177,8 +178,8 @@ def previous_curriculum(
 def recent_curriculum_outcomes(
     connection: Connection, family: UUID, kid: UUID, today: date,
 ) -> tuple[tuple[str, CurriculumOutcome], ...]:
-    # Like recent_attempts, use at most two rounds of evidence. Unlike that
-    # feed, each row here describes an answered, resolved curriculum encounter.
+    # Bound the history like recent_attempts. Each row here describes an
+    # answered, resolved curriculum encounter.
     rows = connection.execute(text("""
         SELECT CAST(e.parameters AS text),
                CASE WHEN b.verdict = 'incorrect' OR EXISTS (
@@ -198,7 +199,7 @@ def recent_curriculum_outcomes(
         JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
         LEFT JOIN public.mission_attempts b ON b.exercise_id = e.id AND b.phase = 2
         WHERE k.family_id = :family AND k.id = :kid AND m.practice_date < :today
-          AND m.lesson_kind IN ('daily', 'extra') AND e.help_facts IS NOT NULL
+          AND m.lesson_kind IN ('daily', 'voluntary', 'extra') AND e.help_facts IS NOT NULL
           AND (a.verdict = 'correct' OR b.id IS NOT NULL)
           AND NOT EXISTS (
               SELECT 1 FROM public.verdict_disputes d WHERE d.attempt_id IN (a.id, b.id)

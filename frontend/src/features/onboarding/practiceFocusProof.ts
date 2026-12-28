@@ -44,7 +44,7 @@ async function proveMentalFocus(page: Page, kid: Page, info: TestInfo) {
   await expect(topics.getByRole("checkbox")).toHaveCount(2);
   await expect(topics.getByRole("checkbox", { name: "Addition" })).toBeChecked();
   await expect(topics.getByRole("checkbox", { name: "Subtraction" })).toBeChecked();
-  await page.screenshot({ path: info.outputPath("mental-worksheet-focus.png"), fullPage: true });
+  await page.screenshot({ path: info.outputPath("worksheet-mental-focus.png"), fullPage: true });
   const saved = nextFocusWrite(page);
   await page.getByRole("button", { name: "Practise these topics" }).click();
   const selected = await saved;

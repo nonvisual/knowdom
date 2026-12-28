@@ -60,6 +60,7 @@ export interface Schemas2 {
             kingdom_name: string;
             /** Practice Focus */
             practice_focus: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
+            practice_routine: components["schemas"]["RoutinePreferences"];
             /** Topic Pauses */
             topic_pauses: components["schemas"]["ExportedTopicPause"][];
             /** Consent */
@@ -114,6 +115,11 @@ export interface Schemas2 {
              * Format: date
              */
             practice_date: string;
+            /**
+             * Lesson Kind
+             * @enum {string}
+             */
+            lesson_kind: "worksheet" | "daily" | "voluntary" | "extra";
             /** Status */
             status: string;
             /**

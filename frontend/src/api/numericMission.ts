@@ -58,7 +58,7 @@ export type DailyHelp = z.infer<typeof help>;
 const prompt = z.object({
   assistance: help.shape.kind.nullish(),
   exercise_id: z.uuid(),
-  remaining: z.int().min(1).max(12).optional(),
+  remaining: z.int().min(1).max(18).optional(),
   phase,
   parameters: z.union([
     comparisonPrompt,

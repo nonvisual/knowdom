@@ -9,7 +9,7 @@ test("a real reader preserves a full page through parent confirmation @F-027-rel
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("radio", { name: "Cloudwood" }).check();
-  await page.getByRole("checkbox").check();
+  await page.getByRole("checkbox", { name: /I confirm/ }).check();
   await page.getByRole("button", { name: "Create profile" }).click();
   await page.getByRole("button", { name: "Worksheets" }).click();
 

@@ -5,6 +5,34 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** TreasuryBalance */
+        TreasuryBalance: {
+            /** Balance */
+            balance: number;
+        };
+        /** UnsafePhotoResponse */
+        UnsafePhotoResponse: {
+            /**
+             * Code
+             * @default unsafe_or_invalid_photo
+             * @constant
+             */
+            code: "unsafe_or_invalid_photo";
+        };
+        /** UsualTime */
+        UsualTime: {
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "morning" | "afternoon" | "evening";
+            /** Starts */
+            starts: number;
+            /** Total Starts */
+            total_starts: number;
+            /** Dates */
+            dates: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */

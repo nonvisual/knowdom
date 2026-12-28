@@ -93,6 +93,24 @@ export interface paths extends More {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kids/{kid_id}/practice-routine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Practice Routine */
+        get: operations["read_practice_routine_api_v1_kids__kid_id__practice_routine_get"];
+        /** Write Practice Routine */
+        put: operations["write_practice_routine_api_v1_kids__kid_id__practice_routine_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parent/kid-pin": {
         parameters: {
             query?: never;
@@ -462,23 +480,6 @@ export interface paths extends More {
         get: operations["practice_api_v1_kid_practice_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/kid/missions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start */
-        post: operations["start_api_v1_kid_missions_post"];
         delete?: never;
         options?: never;
         head?: never;

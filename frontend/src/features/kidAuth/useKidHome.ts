@@ -33,9 +33,9 @@ export function useKidHome(onUnauthorized: () => void) {
       }
     },
   }, client);
-  const start = useMutation({ mutationFn: ({ choice, afterMissionId }: {
-    choice: MissionType; afterMissionId?: string;
-  }) => startPractice(choice, afterMissionId) }, client);
+  const start = useMutation({ mutationFn: ({ choice, afterMissionId, practiceDate }: {
+    choice: MissionType; afterMissionId?: string; practiceDate?: string;
+  }) => startPractice(choice, afterMissionId, practiceDate) }, client);
 
   const showResult = useCallback(() => {
     if (running?.curriculum) setShowingResult(true);
@@ -63,7 +63,7 @@ export function useKidHome(onUnauthorized: () => void) {
       const afterMissionId = choice === "extra" ? home.data.mission?.mission_id : undefined;
       if (choice === "extra" && (home.data.status !== "completed" || !afterMissionId ||
         (running && afterMissionId !== running.id))) return;
-      start.mutate({ choice, afterMissionId }, {
+      start.mutate({ choice, afterMissionId, practiceDate: home.data.practice_date }, {
         onSuccess: (mission) => {
           if (mission.status === "started") {
             setShowingResult(false);

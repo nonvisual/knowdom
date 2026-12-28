@@ -334,6 +334,42 @@ function routeSavedProgress(page: Page, mission: ReturnType<typeof savedMission>
   });
 }
 
+test("a completed voluntary round offers another round without a daily flag @F-012", async ({ page }) => {
+  await routeSession(page);
+  const saved = savedMission("started");
+  const mission = {
+    ...saved, source_receipt_id: null,
+    blocks: [{ topic_id: "A4", exercise_ids: saved.blocks[0]!.exercise_ids.slice(0, 6) }],
+  };
+  let completed = false;
+  await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 108 } }));
+  await page.route("**/api/v1/kid/practice", (route) => route.fulfill({ json: {
+    ...ready, practice_date: mission.practice_date, daily_completed: false,
+    status: completed ? "completed" : "ready",
+    mission: completed ? { ...mission, status: "completed" } : null,
+    available_mission_types: [completed ? "extra" : "voluntary"],
+    estimated_minutes: completed ? 10 : 5,
+  } }));
+  await page.route("**/api/v1/kid/missions", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ mission_type: "voluntary", practice_date: mission.practice_date });
+    return route.fulfill({ status: 201, json: mission });
+  });
+  // The runner loads an already completed round, as it would after a
+  // completion on another tablet.
+  await page.route("**/api/v1/kid/missions/*/progress", (route) => {
+    completed = true;
+    return route.fulfill({ json: {
+      status: "completed", prompt: null, reward: { amount: 8, balance_after: 108 },
+    } });
+  });
+  await page.goto("/kid?lang=en");
+  await expect(page.getByText("About 5 min.")).toBeVisible();
+  await page.getByRole("button", { name: "Practice if you like" }).click();
+  await expect(page.getByRole("heading", { name: "Practice complete!" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Another round" })).toBeEnabled();
+  await expect(page.getByText(/^Done for today!/)).toHaveCount(0);
+});
+
 test("a stale extra choice refreshes to today's lesson without replacing school choices @F-012", async ({ page }) => {
   await routeSession(page);
   const completed = { ...savedMission("completed"), source_receipt_id: null };

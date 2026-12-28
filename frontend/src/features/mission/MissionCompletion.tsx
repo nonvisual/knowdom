@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import type { MissionProgress } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { CoinReadout } from "../../shared/ui/CoinReadout";
-import { KingdomFlag } from "../../shared/ui/KingdomFlag";
 import { focusScreen } from "../../shared/ui/focusScreen";
 
 export function MissionCompletion({ locale, curriculum, reward, celebrate, count, onHome, onAgain, extraChoice }: {
@@ -24,7 +23,6 @@ export function MissionCompletion({ locale, curriculum, reward, celebrate, count
   return <section className="kd-form-stack numeric-runner mission-completion">
     <h1 className="kd-display-heading" tabIndex={-1} ref={focusScreen}>{t(locale, "runner.complete")}</h1>
     {count}
-    {curriculum && <KingdomFlag locale={locale} />}
     {reward ? <>
       <div className="completion-coins">
         <div className={`completion-coin${celebrate ? " numeric-reward" : ""}`}>

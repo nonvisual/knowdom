@@ -33,6 +33,7 @@ from app.repeat_practice_integration import (
     _start,
 )
 from app.repositories.database import lock_migrations
+from app.repositories.economy import BERLIN
 from app.repositories.first_mission import recent_curriculum_outcomes
 from app.services.curriculum import skill_for
 from app.services.generation.arithmetic import ArithmeticDraft
@@ -77,7 +78,10 @@ def verify_daily_practice(engine: Engine) -> None:
             assert _pair(tablet, _code(parent, owner)) == 204
             assert _unlock(tablet, "2473") == 200
             ready = {"status": "ready", "mission": None, "available_mission_types": ["daily"], "daily_completed": False}
-            assert tablet.get(PRACTICE).json() == ready
+            assert tablet.get(PRACTICE).json() == {
+                **ready, "practice_date": now.astimezone(BERLIN).date().isoformat(),
+                "estimated_minutes": 10, "remaining_exercises": None,
+            }
             lesson, keys = _duplicate_starts(tablet, "daily")
             assert lesson.source_receipt_id is None and lesson.sequence == 1
             prompt = _prompt(tablet, lesson)
@@ -154,7 +158,10 @@ def verify_daily_practice(engine: Engine) -> None:
                 command.downgrade(migration, "0019_discarded_photo_retry")
 
             now += timedelta(minutes=2)
-            assert tablet.get(PRACTICE).json() == ready
+            assert tablet.get(PRACTICE).json() == {
+                **ready, "practice_date": now.astimezone(BERLIN).date().isoformat(),
+                "estimated_minutes": 10, "remaining_exercises": None,
+            }
             assert _start(tablet, keys[0], 200, "daily").mission_id == lesson.mission_id
             interrupted = _start(tablet, _key(), 201, "daily")
             late = _prompt(tablet, interrupted)
@@ -180,13 +187,19 @@ def verify_daily_practice(engine: Engine) -> None:
             }
             assert tablet.post(late_path, headers={**GUARD, **_key()}, json=hint).json() == {"code": "mission_closed"}
             assert _answer(tablet, interrupted, late, _key()).json() == {"code": "mission_closed"}
-            assert tablet.get(PRACTICE).json() == ready
+            assert tablet.get(PRACTICE).json() == {
+                **ready, "practice_date": now.astimezone(BERLIN).date().isoformat(),
+                "estimated_minutes": 10, "remaining_exercises": None,
+            }
             assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 111}
             for day in range(3, 15):
                 if day > 3:
                     now += timedelta(days=1)
                     assert _unlock(tablet, "2473") == 200
-                assert tablet.get(PRACTICE).json() == ready
+                assert tablet.get(PRACTICE).json() == {
+                    **ready, "practice_date": now.astimezone(BERLIN).date().isoformat(),
+                    "estimated_minutes": 10, "remaining_exercises": None,
+                }
                 current = _start(tablet, _key(), 201, "daily")
                 assert current.practice_date.day == day
                 _finish(tablet, current)
@@ -197,7 +210,10 @@ def verify_daily_practice(engine: Engine) -> None:
             assert queued.status_code == 202
             now += timedelta(days=1)
             assert _unlock(tablet, "2473") == 200
-            assert tablet.get(PRACTICE).json() == ready
+            assert tablet.get(PRACTICE).json() == {
+                **ready, "practice_date": now.astimezone(BERLIN).date().isoformat(),
+                "estimated_minutes": 10, "remaining_exercises": None,
+            }
             assert _start(tablet, _key(), 201, "daily").source_receipt_id is None
             owner = bearer(login(parent, email, password).access_token)
             assert parent.post(ERASE, headers=owner, json={"password": password}).status_code == 204

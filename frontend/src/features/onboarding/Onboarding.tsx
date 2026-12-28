@@ -1,9 +1,11 @@
 import { LanguageSwitch, useLanguage } from "../../shared/i18n/LanguageSwitch";
 import { t, type Locale } from "../../shared/i18n/messages";
+import { defaultRoutine } from "../../shared/practiceRoutine";
 import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import { KingdomArtwork } from "./KingdomArtwork";
 import { ParentHome } from "./ParentHome";
+import { RoutineFields } from "./PracticeRoutine";
 import "./Onboarding.css";
 import { restoreOnboarding, useOnboarding } from "./useOnboarding";
 
@@ -36,6 +38,11 @@ export function Onboarding({ locale: initialLocale, initial }: {
     pending: t(locale, "onboarding.heading"),
     unavailable: t(locale, "onboarding.unavailableHeading"),
   }[screen.status];
+  const errorMessage = {
+    sign_in: t(locale, "onboarding.loginError"),
+    request: t(locale, "onboarding.error"),
+    routine: t(locale, "routine.invalid"),
+  };
 
   return (
     <main className="kd-theme onboarding">
@@ -69,7 +76,7 @@ export function Onboarding({ locale: initialLocale, initial }: {
           </div>
           {error && (
             <p className="kd-form-error" role="alert">
-              {error === "sign_in" ? t(locale, "onboarding.loginError") : t(locale, "onboarding.error")}
+              {errorMessage[error]}
             </p>
           )}
           {screen.status === "unavailable" && (
@@ -109,6 +116,7 @@ export function Onboarding({ locale: initialLocale, initial }: {
                     </label>
                   ))}
                 </fieldset>
+                <RoutineFields locale={locale} initial={defaultRoutine} />
                 <label className="kd-panel-subtle onboarding-consent">
                   <input className="kd-check-control" name="consent" type="checkbox" required />
                   <span>{t(locale, "onboarding.consentV1")}</span>

@@ -12,12 +12,11 @@ from app.services.first_mission import (
     FirstMission,
     FirstMissionUnavailable,
     MissionTypeUnavailable,
-    PracticeStatus,
-    Selection,
     TabletSessionEnded,
     WaitingForConfirmation,
 )
 from app.services.parent_auth import Principal
+from app.services.practice_home import PracticeStatus, Selection
 
 
 class MissionBlock(BaseModel):
@@ -51,11 +50,15 @@ class Practice(BaseModel):
     mission: MissionSummary | None
     available_mission_types: tuple[Selection, ...]
     daily_completed: bool
+    practice_date: date
+    estimated_minutes: int | None
+    remaining_exercises: int | None
 
 
 class StartMission(BaseModel):
     mission_type: Selection
     after_mission_id: UUID | None = None
+    practice_date: date | None = None
 
 
 class TreasuryBalance(BaseModel):
@@ -90,6 +93,8 @@ def first_mission_router(
             status=view.status,
             mission=None if view.mission is None else MissionSummary.from_snapshot(view.mission),
             available_mission_types=view.available, daily_completed=view.daily_completed,
+            practice_date=view.practice_date, estimated_minutes=view.estimated_minutes,
+            remaining_exercises=view.remaining_exercises,
         )
 
     @router.post(
@@ -107,7 +112,8 @@ def first_mission_router(
             raise AuthError("forbidden")
         try:
             mission, created = service.start(kid, request_key, selection.mission_type,
-                                             after_mission_id=selection.after_mission_id)
+                                             after_mission_id=selection.after_mission_id,
+                                             practice_date=selection.practice_date)
         except TabletSessionEnded as error:
             raise AuthError("unauthorized") from error
         except FirstMissionUnavailable as error:

@@ -41,6 +41,10 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
             'kids', ARRAY(
                 SELECT jsonb_build_object('id', k.id, 'kingdom_name', k.kingdom_name,
                     'practice_focus', COALESCE(f.topics, ARRAY[]::text[]),
+                    'practice_routine', jsonb_build_object(
+                        'weekdays', COALESCE(r.weekdays, ARRAY[1, 2, 3, 4, 5, 6, 7]),
+                        'minutes', COALESCE(r.minutes, 10)
+                    ),
                     'topic_pauses', ARRAY(
                         SELECT jsonb_build_object('topic', topic, 'exercise_id', exercise_id, 'returns_on', returns_on)
                         FROM public.topic_pauses WHERE kid_id = k.id ORDER BY topic
@@ -53,6 +57,7 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
                         FROM public.consent_records WHERE kid_id = k.id ORDER BY granted_at, id
                     ))
                 FROM public.kids k LEFT JOIN public.practice_focus f ON f.kid_id = k.id
+                LEFT JOIN public.practice_routines r ON r.kid_id = k.id
                 WHERE k.family_id = :family ORDER BY k.id
             ),
             'documents', ARRAY(
@@ -98,7 +103,8 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
                         SELECT p.receipt_id FROM public.mission_pages p
                         WHERE p.mission_id = m.id ORDER BY p.receipt_id
                     ),
-                    'practice_date', m.practice_date, 'status', m.status, 'started_at', m.started_at,
+                    'practice_date', m.practice_date, 'lesson_kind', m.lesson_kind,
+                    'status', m.status, 'started_at', m.started_at,
                     'completed_at', m.completed_at,
                     'topic_id', m.topic_id, 'exercises', ARRAY(
                         SELECT jsonb_build_object(

@@ -29,6 +29,7 @@ from app.repeat_practice_integration import (
     _start,
     _start_body,
 )
+from app.routine_missions_integration import verify_routine_missions
 from app.services.exercise_contracts import read_draft
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
@@ -146,6 +147,7 @@ def verify_optional_rounds(engine: Engine) -> None:
             assert _start(tablet, key, 200, "extra", after=latest.mission_id).status == "expired"
             assert tablet.get(PRACTICE).json() == {
                 "status": "ready", "mission": None, "daily_completed": False, "available_mission_types": ["daily"],
+                "practice_date": "2026-07-02", "estimated_minutes": 10, "remaining_exercises": None,
             }
             _unavailable(tablet, latest.mission_id)
             tomorrow = _start(tablet, _key(), 201, "daily")
@@ -154,6 +156,7 @@ def verify_optional_rounds(engine: Engine) -> None:
             _unavailable(tablet, latest.mission_id)
             assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 155}
             assert parent.post(ERASE, headers=owner, json={"password": password}).status_code == 204
+    verify_routine_missions(engine)
 
 
 def _verify_no_extra_schedule(engine: Engine, kid: UUID, daily: UUID) -> None:

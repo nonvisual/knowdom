@@ -28,7 +28,7 @@ async function prepareMission(
 ) {
   await signIn(page);
   await page.getByRole("radio", { name: "Cloudwood" }).check();
-  await page.getByRole("checkbox").check();
+  await page.getByRole("checkbox", { name: /I confirm/ }).check();
   await page.getByRole("button", { name: "Create profile" }).click();
   await expect(page.getByText(/Practice hasn’t started/)).toBeVisible();
   const { kid, pin } = await pairTablet(page, tablet);
@@ -81,7 +81,7 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   const resumed = kid.waitForResponse((response) => response.url().endsWith("/kid/practice"));
   await kid.reload();
   expect(await (await resumed).json()).toMatchObject({ status: "started", mission: snapshot });
-  await expect(kid.getByText("Practice saved. Exercises: 12")).toBeVisible();
+  await expect(kid.getByText("Questions left: 12")).toBeVisible();
   await expect(start).toBeDisabled();
   await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeDisabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-resumed.png") });
@@ -408,7 +408,7 @@ test("parent reconciles mixed results and sees progress update from another tabl
   await other.getByLabel("Password").fill(process.env.KNOWDOM_TEST_PARENT_PASSWORD ?? "");
   await other.getByRole("button", { name: "Sign in" }).click();
   await other.getByRole("radio", { name: "Cloudwood" }).check();
-  await other.getByRole("checkbox").check();
+  await other.getByRole("checkbox", { name: /I confirm/ }).check();
   await other.getByRole("button", { name: "Create profile" }).click();
   await expect(other.getByText(/Practice hasn’t started/)).toBeVisible();
   await expect(other.getByRole("definition")).toHaveCount(0);

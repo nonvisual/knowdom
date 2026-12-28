@@ -68,6 +68,21 @@ export interface Schemas3 {
             consent: boolean;
             /** Consent Version */
             consent_version: number;
+            /**
+             * @default {
+             *       "weekdays": [
+             *         1,
+             *         2,
+             *         3,
+             *         4,
+             *         5,
+             *         6,
+             *         7
+             *       ],
+             *       "minutes": 10
+             *     }
+             */
+            practice_routine: components["schemas"]["RoutinePreferences"];
         };
         /** PairingCode */
         PairingCode: {
@@ -153,9 +168,18 @@ export interface Schemas3 {
             status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
             mission: components["schemas"]["MissionSummary"] | null;
             /** Available Mission Types */
-            available_mission_types: (("fresh" | "reinforcement") | ("daily" | "extra"))[];
+            available_mission_types: (("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra"))[];
             /** Daily Completed */
             daily_completed: boolean;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Estimated Minutes */
+            estimated_minutes: number | null;
+            /** Remaining Exercises */
+            remaining_exercises: number | null;
         };
         /** PracticeAdvice */
         PracticeAdvice: {
@@ -352,6 +376,16 @@ export interface Schemas3 {
              */
             kind: "hint" | "example";
         };
+        /** RoutinePreferences */
+        RoutinePreferences: {
+            /** Weekdays */
+            weekdays: number[];
+            /**
+             * Minutes
+             * @enum {integer}
+             */
+            minutes: 5 | 10 | 15;
+        };
         /** SavedProgress */
         SavedProgress: {
             /**
@@ -403,9 +437,11 @@ export interface Schemas3 {
         /** StartMission */
         StartMission: {
             /** Mission Type */
-            mission_type: ("fresh" | "reinforcement") | ("daily" | "extra");
+            mission_type: ("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra");
             /** After Mission Id */
             after_mission_id?: string | null;
+            /** Practice Date */
+            practice_date?: string | null;
         };
         /** SubmitAnswer */
         SubmitAnswer: {
@@ -448,33 +484,5 @@ export interface Schemas3 {
             help_count: number;
             /** Help Sessions */
             help_sessions: number;
-        };
-        /** TreasuryBalance */
-        TreasuryBalance: {
-            /** Balance */
-            balance: number;
-        };
-        /** UnsafePhotoResponse */
-        UnsafePhotoResponse: {
-            /**
-             * Code
-             * @default unsafe_or_invalid_photo
-             * @constant
-             */
-            code: "unsafe_or_invalid_photo";
-        };
-        /** UsualTime */
-        UsualTime: {
-            /**
-             * Period
-             * @enum {string}
-             */
-            period: "morning" | "afternoon" | "evening";
-            /** Starts */
-            starts: number;
-            /** Total Starts */
-            total_starts: number;
-            /** Dates */
-            dates: number;
         };
 }

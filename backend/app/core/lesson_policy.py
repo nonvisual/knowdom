@@ -5,9 +5,10 @@ from typing import Literal
 
 from app.core.arithmetic import FocusTopic
 
-# Focused skills share 8 questions, leaving 4 for review when both pools
-# are available. With no split, rotate across the available skills.
+# Focused skills share two thirds by default when both pools are available.
+# Tune the proportion using the quota for the default 12-question round.
 DAILY_LESSON_SIZE = 12
+DAILY_LESSON_SIZES = (6, DAILY_LESSON_SIZE, 18)
 DAILY_FOCUS_QUESTIONS = 8
 DAILY_FRESHNESS_WINDOW = DAILY_LESSON_SIZE
 
@@ -29,6 +30,13 @@ TOPIC_PAUSE_DAYS = 14
 TOPIC_RETURN_QUESTIONS = 1
 TOPIC_RETURN_GROUPS = DAILY_EASY_GROUPS
 TopicMode = Literal["normal", "paused", "return"]
+
+
+def daily_focus_quota(lesson_size: int) -> int:
+    if not 1 <= DAILY_FOCUS_QUESTIONS < DAILY_LESSON_SIZE:
+        raise ValueError("The daily focus quota must leave questions for review.")
+    scaled = (DAILY_FOCUS_QUESTIONS * lesson_size + DAILY_LESSON_SIZE // 2) // DAILY_LESSON_SIZE
+    return max(1, min(scaled, lesson_size - 1))
 
 
 def topic_returns_on(day: date) -> date:

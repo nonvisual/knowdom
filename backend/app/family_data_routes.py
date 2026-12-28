@@ -11,6 +11,8 @@ from app.core.curriculum import SkillId
 from app.core.disputes import Disposition, Reason
 from app.core.practice_advice import PracticeAdvice
 from app.core.progress import Language, Observation
+from app.practice_routine_schema import RoutinePreferences
+from app.repositories.first_mission import LessonKind
 from app.repositories.numeric_attempts import HelpKind
 from app.services.exercise_contracts import ExerciseDraft
 from app.services.family_data import FamilyData, ReauthenticationFailed
@@ -46,6 +48,7 @@ class ExportedKid(BaseModel):
     id: UUID
     kingdom_name: str
     practice_focus: tuple[SkillId, ...]
+    practice_routine: RoutinePreferences
     topic_pauses: list[ExportedTopicPause]
     consent: list[ExportedConsent]
 
@@ -138,6 +141,7 @@ class ExportedMission(BaseModel):
     source_receipt_id: UUID | None
     source_receipt_ids: tuple[UUID, ...]
     practice_date: date
+    lesson_kind: LessonKind
     status: str
     started_at: datetime
     completed_at: datetime | None

@@ -18,11 +18,11 @@ async function proveMentalGuide(kid: Page, skill: keyof typeof mentalCopy, info:
   const [english, german, worked] = mentalCopy[skill];
   await expect(coaching).toContainText(new RegExp(english, "i"));
   await expect(coaching).toContainText(worked);
-  await kid.screenshot({ path: info.outputPath(`mental-${skill}-en.png`), fullPage: true });
+  await kid.screenshot({ path: info.outputPath(`daily-mental-${skill}-en.png`), fullPage: true });
   await kid.getByRole("button", { name: "Deutsch" }).click();
   await expect(coaching).toContainText(german);
   if (skill === "tens") await expect(kid.locator(".numeric-calculation")).toContainText("Nachbarzehner");
-  await kid.screenshot({ path: info.outputPath(`mental-${skill}-de.png`), fullPage: true });
+  await kid.screenshot({ path: info.outputPath(`daily-mental-${skill}-de.png`), fullPage: true });
   await kid.getByRole("button", { name: "English" }).click();
   if (skill === "subtraction") {
     await kid.getByRole("button", { name: "Take a break" }).click();
@@ -77,7 +77,7 @@ async function proveExtraRound(kid: Page, dailyId: string, dailyFacts: string[],
   await kid.reload();
   await expect(done).toBeVisible();
   await expect(again).toHaveCount(0);
-  await expect(kid.getByText("Practice saved. Exercises: 12")).toBeVisible();
+  await expect(kid.getByText("Questions left: 12")).toBeVisible();
   await kid.screenshot({ path: info.outputPath("extra-paused.png") });
   const restored = kid.waitForResponse((response) => response.url().endsWith("/progress"));
   await kid.getByRole("button", { name: "Continue practice" }).click();
@@ -112,10 +112,41 @@ async function checkParentResult(page: Page, info: TestInfo) {
   }
 }
 
+async function editRoutine(page: Page, day: string, scheduled: boolean, minutes: string) {
+  await page.getByRole("button", { name: "Settings" }).click();
+  const routine = page.getByRole("region", { name: "Practice routine" });
+  await routine.getByRole("checkbox", { name: day, exact: true }).setChecked(scheduled);
+  await routine.getByLabel("Practice length").selectOption(minutes);
+  await routine.getByRole("button", { name: "Save practice routine" }).click();
+  await expect(routine.getByRole("status")).toHaveText("Practice routine saved.");
+}
+
+async function showDayOff(page: Page, kid: Page, info: TestInfo) {
+  const home = kid.waitForResponse((response) => response.url().endsWith("/kid/practice"));
+  await kid.getByRole("button", { name: "Check for practice" }).click();
+  const { practice_date: date } = await (await home).json();
+  const day = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "long" }).format(new Date(date));
+  await editRoutine(page, day, false, "5");
+  await kid.reload();
+  await expect(kid.getByRole("button", { name: "Practice if you like" })).toBeVisible();
+  await expect(kid.getByText("About 5 min.")).toBeVisible();
+  await kid.screenshot({ path: info.outputPath("daily-day-off-en.png") });
+  await kid.getByRole("button", { name: "Deutsch" }).click();
+  await expect(kid.getByRole("button", { name: "Üben, wenn du magst" })).toBeVisible();
+  await expect(kid.getByText("Etwa 5 Min.")).toBeVisible();
+  await kid.screenshot({ path: info.outputPath("daily-day-off-de.png") });
+  await kid.getByRole("button", { name: "English" }).click();
+  await editRoutine(page, day, true, "10");
+  await kid.reload();
+  await expect(kid.getByText("About 10 min.")).toBeVisible();
+  return day;
+}
+
 export async function proveDailyLesson(page: Page, info: TestInfo) {
   const { kid } = await pairTablet(page);
   await kid.setViewportSize({ width: 820, height: 900 });
   await kid.emulateMedia({ reducedMotion: "reduce" });
+  const weekday = await showDayOff(page, kid, info);
   const attempts: string[] = [];
   kid.on("request", (request) => {
     if (request.url().endsWith("/attempts")) attempts.push(request.url());
@@ -126,7 +157,7 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   const saved = nextStart(kid);
   await start.click();
   const response = await saved;
-  expect(response.request().postDataJSON()).toEqual({ mission_type: "daily" });
+  expect(response.request().postDataJSON()).toMatchObject({ mission_type: "daily", practice_date: expect.any(String) });
   const dailyMission = await response.json();
   expect(dailyMission).toMatchObject({
     mission_id: expect.any(String), source_receipt_id: null, status: "started", sequence: 1,
@@ -141,13 +172,25 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   expect(attempts).toHaveLength(0);
   await kid.screenshot({ path: info.outputPath("daily-guidance.png"), fullPage: true });
   await kid.getByRole("button", { name: "Take a break" }).click();
+  await editRoutine(page, weekday, false, "15");
   await kid.reload();
+  await expect(kid.getByText("Time left: about 10 min.")).toBeVisible();
+  await expect(kid.getByText("Questions left: 12")).toBeVisible();
+  await kid.screenshot({ path: info.outputPath("daily-routine-edit-resume.png") });
   await kid.getByRole("button", { name: "Continue practice" }).click();
   await expect(task).toHaveAttribute("aria-label", first ?? "");
   await expect(kid.getByRole("button", { name: "Show me an example" })).toBeEnabled();
   const dailyExercises = [await answer(kid, true)];
   await answer(kid, false);
   dailyExercises.push(await answer(kid, false));
+  const pending = await visibleTask(kid);
+  await kid.getByRole("button", { name: "Take a break" }).click();
+  await kid.reload();
+  await expect(kid.getByText("Questions left: 10")).toBeVisible();
+  await expect(kid.getByText("Time left: about 9 min.")).toBeVisible();
+  await kid.screenshot({ path: info.outputPath("daily-routine-partial-resume.png") });
+  await kid.getByRole("button", { name: "Continue practice" }).click();
+  expect(await visibleTask(kid)).toBe(pending);
   const hint = kid.waitForResponse((response) => response.url().endsWith("/help"));
   await kid.getByRole("button", { name: "Give me a hint" }).click();
   expect(await (await hint).json()).toMatchObject({ kind: "hint" });

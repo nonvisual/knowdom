@@ -115,10 +115,10 @@ def _answer(
 
 
 def _finish(
-    tablet: TestClient, mission: MissionSummary, *, active_ms: int | None = 2000,
+    tablet: TestClient, mission: MissionSummary, *, active_ms: int | None = 2000, count: int = 12,
 ) -> tuple[NumericAttemptResponse, set[tuple[str, tuple[int, ...]]]]:
     identities: set[tuple[str, tuple[int, ...]]] = set()
-    for remaining in range(12, 0, -1):
+    for remaining in range(count, 0, -1):
         prompt = _prompt(tablet, mission)
         assert prompt.remaining == remaining
         identities.add(prompt.parameters.identity)
@@ -127,7 +127,7 @@ def _finish(
         assert response.status_code == 201
     committed = NumericAttemptResponse.model_validate_json(response.content)
     assert committed.progress.status == "completed" and committed.progress.reward is not None
-    assert len(identities) == 12
+    assert len(identities) == count
     for retry in (key, _key()):
         replay = _answer(tablet, mission, prompt, retry, active_ms=active_ms)
         assert replay.status_code == 200 and replay.json() == response.json()

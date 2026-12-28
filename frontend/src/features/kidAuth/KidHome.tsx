@@ -24,15 +24,21 @@ type HomeProps = ReturnType<typeof useKidHome> & { locale: Locale };
 function AnotherRound({ locale, view, busy, start, failedChoice }: Pick<HomeProps,
   "locale" | "view" | "busy" | "start" | "failedChoice">) {
   if (view?.status !== "completed" || !view.mission || !view.available_mission_types.includes("extra")) return null;
-  return <button className="kd-button kid-secondary" onClick={() => start("extra")}
-    disabled={busy || (failedChoice !== undefined && failedChoice !== "extra")}>
-    {t(locale, "daily.anotherRound")}
-  </button>;
+  const minutes = view.estimated_minutes;
+  return <div className="kid-mission-resume">
+    <button className="kd-button kid-secondary" onClick={() => start("extra")}
+      aria-describedby={minutes ? "extra-duration" : undefined}
+      disabled={busy || (failedChoice !== undefined && failedChoice !== "extra")}>
+      {t(locale, "daily.anotherRound")}
+    </button>
+    {minutes && <p id="extra-duration">{t(locale, "daily.duration").replace("{minutes}", String(minutes))}</p>}
+  </div>;
 }
 
 function ResultChoice(props: HomeProps) {
   const { locale, view, running, error, busy, refresh } = props;
   return <>
+    {view?.daily_completed && <KingdomFlag locale={locale} />}
     {running && running.id === view?.mission?.mission_id && <AnotherRound {...props} />}
     {error && <p className="kd-form-error" role="alert">{t(locale, "practice.error")}</p>}
     {error && !view && <button className="kd-button kid-secondary" disabled={busy} onClick={refresh}>
@@ -45,7 +51,7 @@ function mayRefreshPractice(view: HomeProps["view"]) {
   if (!view) return false;
   const { status, mission, available_mission_types: choices } = view;
   return status === "waiting_for_confirmation" || status === "ready" || view.daily_completed
-    || mission?.source_receipt_id === null || (status !== "started" && choices.includes("daily"));
+    || mission?.source_receipt_id === null || (status !== "started" && choices.some((choice) => choice === "daily" || choice === "voluntary"));
 }
 
 function HomePractice(props: HomeProps) {
@@ -63,32 +69,45 @@ function HomePractice(props: HomeProps) {
   </>;
 }
 
-function Today({ locale, view, busy, start, resume, failedChoice, topicStopped }: HomeProps) {
+function FirstRound({ locale, view, busy, start, failedChoice, choice }: HomeProps & { choice: "daily" | "voluntary" }) {
+  const minutes = view?.estimated_minutes;
+  const retryChoice = view?.available_mission_types.find((option) => option === failedChoice);
+  return <div className="kid-mission-resume">
+    {choice === "voluntary" && <p>{t(locale, "daily.dayOff")}</p>}
+    <button className="kd-button" aria-describedby={minutes ? "daily-duration" : undefined}
+      disabled={busy || (retryChoice !== undefined && retryChoice !== choice)} onClick={() => start(choice)}>
+      {choice === "daily" ? t(locale, "daily.start") : t(locale, "daily.voluntary")}
+    </button>
+    {minutes && <p id="daily-duration">{t(locale, "daily.duration").replace("{minutes}", String(minutes))}</p>}
+  </div>;
+}
+
+function SavedRound({ locale, view, busy, resume }: HomeProps) {
+  const minutes = view?.estimated_minutes;
+  const remaining = view?.remaining_exercises;
+  return <div className="kid-mission-resume">
+    <button className="kd-button" disabled={busy} onClick={resume}>{t(locale, "practice.resume")}</button>
+    {minutes && <p>{t(locale, "daily.remainingTime").replace("{minutes}", String(minutes))}</p>}
+    {remaining && <p>{t(locale, "daily.remainingExercises").replace("{count}", String(remaining))}</p>}
+  </div>;
+}
+
+function Today(props: HomeProps) {
+  const { locale, view, topicStopped } = props;
   if (!view) return null;
   const { status, mission, available_mission_types: choices } = view;
   const active = status === "started";
-  const daily = choices.includes("daily");
+  const first = choices.includes("daily") ? "daily" : choices.includes("voluntary") ? "voluntary" : undefined;
   const done = view.daily_completed === true;
-  const retryChoice = choices.find((choice) => choice === failedChoice);
   return <>
     {done && <KingdomFlag locale={locale} />}
-    <AnotherRound locale={locale} view={view} busy={busy} start={start} failedChoice={failedChoice} />
+    <AnotherRound {...props} />
     {!done && status === "completed" && <p>{t(locale, "runner.complete")}</p>}
-    {!active && daily && !done && <div className="kid-mission-resume">
-      <button className="kd-button" aria-describedby="daily-duration"
-        disabled={busy || (retryChoice !== undefined && retryChoice !== "daily")} onClick={() => start("daily")}>
-        {t(locale, "daily.start")}
-      </button>
-      <p id="daily-duration">{t(locale, "daily.duration")}</p>
-    </div>}
-    {!topicStopped && status !== "expired" && !active && !daily && !choices.includes("extra") &&
+    {!active && first && !done && <FirstRound {...props} choice={first} />}
+    {!topicStopped && status !== "expired" && !active && !first && !choices.includes("extra") &&
       <p>{t(locale, "daily.noneAvailable")}</p>}
     {status === "expired" && <p>{t(locale, "runner.closed")}</p>}
-    {active && mission && <div className="kid-mission-resume">
-      <button className="kd-button" disabled={busy} onClick={resume}>{t(locale, "practice.resume")}</button>
-      {mission.source_receipt_id === null && <p>{t(locale, "daily.duration")}</p>}
-      <p>{t(locale, "practice.saved")} {mission.blocks.flatMap((block) => block.exercise_ids).length}</p>
-    </div>}
+    {active && mission && <SavedRound {...props} />}
   </>;
 }
 

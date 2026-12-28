@@ -2,9 +2,11 @@ from uuid import UUID
 
 from app.core.economy.ledger import IdempotencyConflict, StarterGrant, TreasuryScope
 from app.determinism import Clock
-from app.repositories import economy, onboarding
+from app.repositories import economy, onboarding, practice_routine
 from app.repositories.database import make_engine
 from app.repositories.onboarding import FamilyProfile as FamilyProfile
+from app.repositories.practice_routine import DEFAULT_ROUTINE as DEFAULT_ROUTINE
+from app.repositories.practice_routine import PracticeRoutine as PracticeRoutine
 from app.services.parent_auth import Principal
 
 KINGDOM_NAMES = frozenset({"amber-castle", "cloudwood", "silver-grove"})
@@ -32,7 +34,9 @@ class Onboarding:
                 raise OnboardingUnavailable
             return onboarding.load(connection, parent.family_id)
 
-    def complete(self, parent: Principal, kingdom_name: str, request_key: UUID) -> FamilyProfile:
+    def complete(
+        self, parent: Principal, kingdom_name: str, request_key: UUID, routine: PracticeRoutine = DEFAULT_ROUTINE,
+    ) -> FamilyProfile:
         family_id = parent.family_id
         with self._engine.begin() as connection:
             if not onboarding.lock_family(connection, family_id) or not onboarding.is_synthetic_parent(
@@ -43,11 +47,32 @@ class Onboarding:
             if profile is not None:
                 if profile.kingdom_name != kingdom_name:
                     raise IdempotencyConflict("Onboarding already completed with different input.")
+                # Setup retries never overwrite preferences saved after setup.
                 return profile
             now = self._clock()
             profile = onboarding.create(connection, family_id, kingdom_name, CONSENT_VERSION, now)
+            if routine != DEFAULT_ROUTINE:
+                practice_routine.save(connection, profile.kid_id, routine)
             economy.apply(
                 connection, TreasuryScope(family_id, profile.kid_id),
                 StarterGrant(), f"onboarding:{request_key}", lambda: now,
             )
             return profile
+
+    def read_routine(self, parent: Principal, kid_id: UUID) -> PracticeRoutine:
+        with self._engine.connect() as connection:
+            if not onboarding.is_synthetic_parent(connection, parent.family_id, parent.id):
+                raise OnboardingUnavailable
+            routine = practice_routine.load(connection, parent.family_id, kid_id)
+            if routine is None:
+                raise OnboardingUnavailable
+            return routine
+
+    def save_routine(self, parent: Principal, kid_id: UUID, routine: PracticeRoutine) -> None:
+        family = parent.family_id
+        with self._engine.begin() as connection:
+            if (not onboarding.lock_family(connection, family)
+                    or not onboarding.is_synthetic_parent(connection, family, parent.id)
+                    or practice_routine.load(connection, family, kid_id) is None):
+                raise OnboardingUnavailable
+            practice_routine.save(connection, kid_id, routine)

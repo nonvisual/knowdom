@@ -37,25 +37,32 @@ A curriculum start needs no artifact.
 
 | Behaviour | Check |
 | --- | --- |
-| A requested start succeeds without an upload, even if a draft arrives and stays pending | `Independent` / `CanStart`: only start is weakly fair; an upload is optional and review cannot run. A permanently disabled start violates progress even on the no-upload path. |
+| A requested first round succeeds on a scheduled day or a day off without a worksheet, even with a pending draft | `Independent` / `CanStart`: only start is weakly fair; an upload and a schedule change to a day off are optional, and review cannot run. No prior completion is available. Blocking either start violates progress on that path. |
 | No draft supplies a question, assessment or reward | `TrustedSources` checks each effect against frozen provenance. `FrozenHistory` checks eligibility before allocation. `check-daily-traces.sh` injects a draft separately at each boundary and requires exit 12, the named invariant and the corresponding draft field. |
 | Same-day lock and resume, duplicate starts, late replies | `FrozenHistory` preserves saved work across pause and replay. No second allocation while active; completed and interrupted records never change except on family erasure. |
 | Help before submission, guided retry and reveal | `FrozenHistory` preserves help without counting an answer. `SessionSafety` separates assisted and independent success and bounds attempts. |
 | Unfamiliar topic before answering | `Defer` replaces the representative curriculum prompt or stops. `FrozenHistory` clears help only for a replacement. `SessionSafety` prevents grading or granting completion on a stop. The PostgreSQL tests cover the calendar and parent confirmation rules. |
-| First visit on a later Berlin day, done and optional practice | `FrozenHistory` changes only the old phase to interrupted. `SessionSafety` checks grant and completion markers, one active ID, and an extra only after same-day daily completion and from the latest completed mission. |
+| First scheduled or voluntary round, including after a schedule edit | `FrozenHistory` checks the schedule at allocation and preserves saved kind (and thus reward classification), steps and completion. `SessionSafety` allows only one non-stopped first round per date, with no predecessor. |
+| Later extras, completion and first visit on a later Berlin day | `SessionSafety` checks grant and completion markers, one active ID, and later extras only after a same-day first round completes. `FrozenHistory` ties each extra to the latest same-day completion and changes only the phase of an old active round to interrupted. |
 
 One child, two dates, at most two session IDs and one representative final
-question per session cover either an extra or a new day's start. The runtime
-browser flow covers choosing another extra after the first one. One grant
-marker represents the completion cause, not a guaranteed positive payment.
+question per session cover a first round followed by an extra, or a new
+day's start. The schedule starts on and tracks only whether the current
+date is scheduled. At rollover the next date can be scheduled or off; there
+is no missed-day workload. The model does not check the weekday mapping,
+the chosen question count, focus/review quotas or estimates. The two-ID
+bound cannot exercise choosing between two completed predecessors. Runtime
+tests must check that a stale predecessor is rejected and that the child
+can choose another extra from the new result. One grant marker represents
+the completion cause, not a guaranteed positive payment.
 The ledger separately checks amounts and caps. The model assumes a verified
 curriculum supply and serialized requests. It checks provenance labels, not
 the content behind them. PBT-008 must compare plans with and without draft
 inputs. PBT-023 checks actual key mapping, concurrent writes and time-zone
 conversion. The model does not promise that a child returns or completes.
 
-Reproduction on Java 21 with the pinned jar: 158,404 distinct daily safety
-states and four liveness states; all three draft mutations violated
+Reproduction on Java 21 with the pinned jar: 893,254 distinct daily safety
+states and eight liveness states; all three draft mutations violated
 `TrustedSources`. The script expects failure from each individual
 `knowdom tlc --negative exercise`, `assessment` and `reward` run, and exits
 successfully only when all three traces match.

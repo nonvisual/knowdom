@@ -49,10 +49,10 @@ const previous = z.object({ document_id: z.uuid(), confirmed_at: z.iso.datetime(
 
 export type Session = z.infer<typeof session>;
 
-const count = z.int().min(0).max(12);
+const count = z.int().min(0).max(18);
 const daily = z.object({
   mission_id: z.uuid(), practice_date: z.iso.date(), independent: count, assisted: count, revealed: count,
-}).refine((value) => value.independent + value.assisted + value.revealed === 12);
+}).refine((value) => [6, 12, 18].includes(value.independent + value.assisted + value.revealed));
 
 export async function readDailyResult(token: string, kid: paths[typeof dailyResult]["get"]["parameters"]["path"]["kid_id"]) {
   return daily.nullable().parse(await request(dailyResult.replace("{kid_id}", encodeURIComponent(kid)), {
