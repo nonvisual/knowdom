@@ -3,7 +3,36 @@ import type { Page, TestInfo } from "@playwright/test";
 import { expect } from "../../shared/browserProof";
 import { pairTablet } from "../../shared/pairTabletProof";
 
-import { answer } from "./curriculumProof";
+import { answer, checkGuide, visibleSkill, visibleTask } from "./curriculumProof";
+
+const mentalCopy = {
+  addition: ["Then the tens", "dann die Zehner", /\d+ \+ \d+ = \d+/],
+  subtraction: ["Then the tens", "dann die Zehner", /\d+ − \d+ = \d+/],
+  tens: ["steps of 10", "Schritten von 10", /The closest neighbour below/],
+} as const;
+
+async function proveMentalGuide(kid: Page, skill: keyof typeof mentalCopy, info: TestInfo) {
+  const savedTask = await visibleTask(kid);
+  await checkGuide(kid, skill);
+  const coaching = kid.locator(".kid-mission-resume[role=status]");
+  const [english, german, worked] = mentalCopy[skill];
+  await expect(coaching).toContainText(new RegExp(english, "i"));
+  await expect(coaching).toContainText(worked);
+  await kid.screenshot({ path: info.outputPath(`mental-${skill}-en.png`), fullPage: true });
+  await kid.getByRole("button", { name: "Deutsch" }).click();
+  await expect(coaching).toContainText(german);
+  if (skill === "tens") await expect(kid.locator(".numeric-calculation")).toContainText("Nachbarzehner");
+  await kid.screenshot({ path: info.outputPath(`mental-${skill}-de.png`), fullPage: true });
+  await kid.getByRole("button", { name: "English" }).click();
+  if (skill === "subtraction") {
+    await kid.getByRole("button", { name: "Take a break" }).click();
+    await kid.reload();
+    await kid.getByRole("button", { name: "Continue practice" }).click();
+    expect(await visibleTask(kid)).toBe(savedTask);
+    await kid.getByRole("button", { name: "Show me an example" }).click();
+    await expect(coaching).toContainText(worked);
+  }
+}
 
 function nextStart(kid: Page) {
   return kid.waitForResponse((response) =>
@@ -68,7 +97,7 @@ async function checkParentResult(page: Page, info: TestInfo) {
   await page.bringToFront();
   await page.getByRole("button", { name: "Dashboard" }).click();
   const result = page.getByRole("region", { name: "Last completed daily lesson" });
-  await expect(result.getByRole("definition")).toHaveText(["9", "1", "2"]);
+  await expect(result.getByRole("definition")).toHaveText(["6", "4", "2"]);
   await result.screenshot({ path: info.outputPath("daily-result.png") });
   await page.getByRole("button", { name: /All sessions/ }).click();
   const sessions = page.getByRole("button", { name: /12 of 12 exercises completed/ });
@@ -76,6 +105,11 @@ async function checkParentResult(page: Page, info: TestInfo) {
   await sessions.first().click();
   await expect(sessions.first().locator("..").getByRole("definition")).toHaveText(["11", "0", "1", "0"]);
   await page.screenshot({ path: info.outputPath("extra-parent-history.png"), fullPage: true });
+  await sessions.last().click();
+  const daily = sessions.last().locator("..");
+  for (const skill of ["Addition", "Subtraction", "Neighbouring tens"]) {
+    await expect(daily.locator(".parent-row strong").filter({ hasText: new RegExp(`^${skill}$`) })).toBeVisible();
+  }
 }
 
 export async function proveDailyLesson(page: Page, info: TestInfo) {
@@ -118,9 +152,18 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   await kid.getByRole("button", { name: "Give me a hint" }).click();
   expect(await (await hint).json()).toMatchObject({ kind: "hint" });
   await expect(kid.getByRole("button", { name: "Show me an example" })).toBeVisible();
-  for (let step = 2; step < 12; step++) dailyExercises.push(await answer(kid, true));
+  const guided = new Set<string>();
+  for (let step = 2; step < 12; step++) {
+    const skill = visibleSkill(await visibleTask(kid));
+    if ((skill === "addition" || skill === "subtraction" || skill === "tens") && !guided.has(skill)) {
+      await proveMentalGuide(kid, skill, info);
+      guided.add(skill);
+    }
+    dailyExercises.push(await answer(kid, true));
+  }
+  expect([...guided].sort()).toEqual(["addition", "subtraction", "tens"]);
   expect([...new Set(dailyExercises.map(({ skill }) => skill))].sort())
-    .toEqual(["comparison", "division", "hundreds", "multiplication", "thousands"]);
+    .toEqual(["addition", "comparison", "division", "hundreds", "multiplication", "subtraction", "tens", "thousands"]);
   const done = kid.getByText(/Done for today!/);
   await expect(done).toBeVisible();
   await expect(again).toBeEnabled();

@@ -218,7 +218,7 @@ export interface Schemas3 {
         /** PracticeFocusResponse */
         PracticeFocusResponse: {
             /** Topics */
-            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
         };
         /** PracticeSession */
         PracticeSession: {
@@ -392,7 +392,7 @@ export interface Schemas3 {
              * Skill
              * @enum {string}
              */
-            skill: "comparison" | "hundreds" | "thousands";
+            skill: "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens";
             /** Example */
             example?: [
                 number,

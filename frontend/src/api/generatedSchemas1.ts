@@ -182,7 +182,7 @@ export interface Schemas1 {
             /** Draft Revision */
             draft_revision: number;
             /** Topics */
-            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
         };
         /** ConfirmWorksheet */
         ConfirmWorksheet: {

@@ -3,7 +3,7 @@ import type { Page, Route, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
 import { pairTablet } from "../../shared/pairTabletProof";
-import { answer, proveNumberSkills, visibleTask } from "./curriculumProof";
+import { answer, proveNumberSkills, visibleSkill, visibleTask } from "./curriculumProof";
 
 const mixedPage = new URL("../../../../docs/fixtures/lesson-focus.png", import.meta.url);
 const focusRoute = "**/api/v1/kids/*/practice-focus";
@@ -36,6 +36,30 @@ async function finishLesson(kid: Page) {
     if ((await answer(kid)).skill === "division") division++;
   }
   return division;
+}
+
+async function proveMentalFocus(page: Page, kid: Page, info: TestInfo) {
+  const document = await upload(page, new URL("../../../../docs/fixtures/mental-arithmetic-focus.png", import.meta.url));
+  const topics = page.getByRole("group", { name: "Topics detected on this page" });
+  await expect(topics.getByRole("checkbox")).toHaveCount(2);
+  await expect(topics.getByRole("checkbox", { name: "Addition" })).toBeChecked();
+  await expect(topics.getByRole("checkbox", { name: "Subtraction" })).toBeChecked();
+  await page.screenshot({ path: info.outputPath("mental-worksheet-focus.png"), fullPage: true });
+  const saved = nextFocusWrite(page);
+  await page.getByRole("button", { name: "Practise these topics" }).click();
+  const selected = await saved;
+  expect(selected.request().postDataJSON()).toEqual({
+    document_id: document, draft_revision: 1, topics: ["addition", "subtraction"],
+  });
+  expect(await selected.json()).toEqual({ topics: ["addition", "subtraction"] });
+  await expect(page.getByText(/Worksheet focus: Addition and Subtraction/)).toBeVisible();
+  await kid.bringToFront();
+  await kid.getByRole("button", { name: "Another round", exact: true }).click();
+  const skills = [];
+  for (let i = 0; i < 12; i++) skills.push((await answer(kid)).skill);
+  expect(skills.filter((skill) => skill === "addition")).toHaveLength(4);
+  expect(skills.filter((skill) => skill === "subtraction")).toHaveLength(4);
+  await page.bringToFront();
 }
 
 export async function provePracticeFocus(page: Page, info: TestInfo) {
@@ -116,6 +140,7 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   await proveNumberSkills(kid, info);
 
   await page.bringToFront();
+  await proveMentalFocus(page, kid, info);
   await upload(page);
   const both = nextFocusWrite(page);
   await useTopics.click();
@@ -199,6 +224,11 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   await expect(saved.getByText("Division", { exact: true })).toHaveCount(0);
   await saved.screenshot({ path: info.outputPath("topic-pause-parent-result.png") });
 
+  // An unfocused round includes all remaining skills; pausing only the
+  // skills in a focused snapshot need not exhaust the curriculum.
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await page.getByRole("button", { name: "Let Knowdom choose" }).click();
+  await expect(page.getByText("Knowdom is choosing from Grade 4 topics.")).toBeVisible();
   await kid.bringToFront();
   await kid.getByRole("button", { name: "Back to the kingdom" }).click();
   const balance = await kid.getByText(/^Coins: /).textContent();
@@ -207,10 +237,10 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   await extra.click();
   expect((await (await started).json()).blocks.map((block: { topic_id: string }) => block.topic_id).sort())
     .toEqual(["A2", "A9"]);
-  const remaining = new Set(["multiplication", "comparison", "hundreds", "thousands"]);
+  const remaining = new Set(["multiplication", "comparison", "hundreds", "thousands", "addition", "subtraction", "tens"]);
   while (remaining.size > 1) {
     const text = await visibleTask(kid);
-    const skill = text.startsWith("Compare ") ? "comparison" : text.match(/Neighbouring (\w+)/)?.[1] ?? "multiplication";
+    const skill = visibleSkill(text);
     expect(remaining.delete(skill)).toBe(true);
     const change = nextDeferral(kid);
     await defer.click();

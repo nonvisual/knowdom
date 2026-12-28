@@ -107,7 +107,7 @@ export interface Schemas4 {
             /** Conflicts */
             conflicts: number[];
             /** Topics */
-            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
             /**
              * Arithmetic Checks
              * @default []

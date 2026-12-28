@@ -37,7 +37,8 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
    order. A swapped or otherwise wrong pair may be exactly what was written;
    exclude the row if the app misread it. An unclear step, a missing or
    unreadable field, or a target outside 1–9,999 is shown in review but cannot
-   supply practice. You can still confirm the other usable rows.
+   supply practice. Neighbouring tens are available in daily and extra rounds,
+   but the reader does not extract them. You can still confirm the other usable rows.
 3. Check mark conflicts. If `13 ÷ 3 = 4 R 1` is crossed out, the arithmetic
    is still right. If `47 + 28 = 65` is unmarked, it still counts as a mistake.
    The mark is evidence, not the verdict. Missing or unclear marks do not
@@ -103,7 +104,8 @@ practice history keeps each session and its own reward.
 
 Neighbour practice retains the requested step in task identity, skill evidence,
 the saved task used for replay, and the parent’s history. Hundreds and thousands
-are shown separately in history but share the existing A9 review bucket.
+share the existing A9 worksheet review bucket. In daily and extra rounds, tens,
+hundreds and thousands are separate skills.
 
 Under DEC-045, a legacy single-page pool with exercises proves that page
 was used, but a multi-page pool does not prove which pages supplied exercises.

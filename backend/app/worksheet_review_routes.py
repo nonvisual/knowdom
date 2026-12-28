@@ -14,6 +14,7 @@ from app.repositories.first_mission import MissionStatus
 from app.repositories.numeric_attempts import HelpKind
 from app.repositories.parent_result import DailyResult, PracticeDay, PracticeRow
 from app.repositories.worksheet_review import StoredReceipt
+from app.services.curriculum import SKILLS
 from app.services.exercise_contracts import ExerciseDraft, read_draft
 from app.services.llm.schemas import VisionExtraction
 from app.services.parent_auth import Principal
@@ -123,7 +124,7 @@ class ConfirmPracticeFocus(BaseModel):
 
     document_id: UUID
     draft_revision: Annotated[int, Field(ge=1, strict=True)]
-    topics: Annotated[tuple[SkillId, ...], Field(min_length=1, max_length=5)]
+    topics: Annotated[tuple[SkillId, ...], Field(min_length=1, max_length=len(SKILLS))]
 
     @model_validator(mode="after")
     def unique_topics(self) -> "ConfirmPracticeFocus":

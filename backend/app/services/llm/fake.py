@@ -63,6 +63,29 @@ _NUMBERS = b"""{
 }"""
 
 
+# docs/fixtures/mental-arithmetic-focus.png exercises the existing reader
+# contract: the unsupported tens row never becomes a detected topic.
+MENTAL_WORKSHEET = b"""{
+  "schema_version": "vision-extraction.v3",
+  "curriculum_id": "DE-BB",
+  "taxonomy_version": "taxonomy/v0.1",
+  "coverage": "complete",
+  "items": [
+    {"ordinal": 1, "page": 1, "layout": "inline", "operation": "addition",
+     "operands": [630, 370], "observed_answer": null, "observed_mark": "unmarked",
+     "topic_id": "A2", "legibility": "uncertain"},
+    {"ordinal": 2, "page": 1, "layout": "inline", "operation": "subtraction",
+     "operands": [920, 387], "observed_answer": "523", "observed_mark": "unmarked",
+     "topic_id": "A2", "legibility": "clear"},
+    {"ordinal": 3, "page": 1, "layout": "column", "operation": "addition",
+     "operands": [47, 28], "observed_answer": "65", "observed_mark": "unmarked",
+     "topic_id": "A4", "legibility": "clear"},
+    {"ordinal": 4, "page": 1, "kind": "excluded", "reason": "unsupported_layout"}
+  ],
+  "issues": []
+}"""
+
+
 class FakeVisionAdapter:
     def extract(
         self,
@@ -83,4 +106,8 @@ class FakeVisionAdapter:
                 page, size=(800, 530), digest="7871cadba4b6bd77abac04c0c2c98affbc6d59943303f522b2fc48388e702aac",
             ):
                 return _NUMBERS
+            if matches_fixture_pixels(
+                page, size=(800, 480), digest="7c4bf58610c2090cf5cec15681d25f5b16da83d98c01eddbca9e644a22773f2a",
+            ):
+                return MENTAL_WORKSHEET
         raise UnsupportedFixture("No synthetic extraction matches this worksheet and taxonomy.")

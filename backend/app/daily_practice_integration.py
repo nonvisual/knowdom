@@ -42,7 +42,7 @@ from app.test_api import bearer, login
 
 
 def _assert_help(body: dict[str, object], prompt: NumericPrompt, *, example: bool = False) -> None:
-    if isinstance(prompt.parameters, ArithmeticDraft):
+    if isinstance(prompt.parameters, ArithmeticDraft) and prompt.parameters.operation in ("multiplication", "division"):
         assert isinstance(facts := body["facts"], list)
         assert len(facts) == (3 if example else 1) and body["guide"] is None
     else:

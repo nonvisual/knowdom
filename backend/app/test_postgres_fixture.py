@@ -18,6 +18,7 @@ from app.legacy_review_migration_integration import (
     verify_legacy_review_settled_collision,
     verify_legacy_review_upgrade,
 )
+from app.mental_arithmetic_integration import verify_mental_arithmetic
 from app.neighbour_practice_integration import verify_neighbour_practice
 from app.onboarding_integration import verify_onboarding_postgres
 from app.optional_rounds_integration import verify_optional_rounds
@@ -90,6 +91,7 @@ def run_postgres_smoke() -> None:
         verify_worksheet_review_postgres(first)
         verify_practice_focus(first)
         verify_curriculum(first)
+        verify_mental_arithmetic(first)
         verify_comparison_practice(first)
         verify_neighbour_practice(first)
         verify_repeat_practice(first)

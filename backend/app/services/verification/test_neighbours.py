@@ -16,6 +16,7 @@ CATALOG = load_taxonomy("DE-BB", "taxonomy/v0.1")
 
 
 @pytest.mark.parametrize("target,step,key", [
+    (1, 10, "0|10"), (39, 10, "30|40"), (40, 10, "30|50"), (41, 10, "40|50"), (9999, 10, "9990|10000"),
     (3467, 100, "3400|3500"), (3467, 1000, "3000|4000"),
     (7999, 100, "7900|8000"), (8000, 100, "7900|8100"), (8001, 100, "8000|8100"),
     (4999, 1000, "4000|5000"), (5000, 1000, "4000|6000"), (5001, 1000, "5000|6000"),
@@ -47,7 +48,7 @@ def test_f021_key_checks_each_side(step: NeighbourStep) -> None:
 
 
 @pytest.mark.parametrize("field,value", [
-    ("step", 10), ("step", "100"), ("step", json.loads("100.0")),
+    ("step", 5), ("step", "100"), ("step", json.loads("100.0")),
     ("step", True), ("version", 2), ("version", json.loads("1.0")),
 ])
 def test_f021_unsupported_step_or_version(field: str, value: object) -> None:

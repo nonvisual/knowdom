@@ -1,4 +1,5 @@
 from random import Random
+from typing import Literal
 
 import pytest
 from hypothesis import given
@@ -6,9 +7,60 @@ from hypothesis import strategies as st
 
 from app.core.arithmetic import BlankPosition, Operation, answer_for, topic_for
 from app.core.numeric_grading import INTEGER_ANSWER, grade_division
+from app.services.curriculum import SkillGuide, checked_help, skill_for
+from app.services.curriculum_skills import candidates, difficulty_band
 from app.services.generation.arithmetic import ArithmeticDraft, variant
 from app.services.verification.arithmetic import verify
 from app.taxonomy.catalog import load_taxonomy
+
+_CATALOG = load_taxonomy("DE-BB", "taxonomy/v0.1")
+
+
+@given(st.sampled_from(("addition", "subtraction")), st.integers(), st.booleans())
+def test_mental_candidates_and_examples_are_checked_and_within_1000(
+    operation: Literal["addition", "subtraction"], seed: int, harder: bool,
+) -> None:
+    rng = Random(seed)
+    options = tuple(candidates(operation, rng, harder=harder, returning=False))
+    assert len({draft.identity for draft in options}) >= 36
+    draft = rng.choice(options)
+    assert isinstance(draft, ArithmeticDraft)
+    assert draft.operation == operation and draft.layout == "inline" and draft.blank_position == "result"
+    a, b = draft.operands
+    expected = a + b if operation == "addition" else a - b
+    assert 0 <= expected <= 1000 and 0 <= a <= 1000 and 0 <= b <= 1000
+    assert verify(draft, _CATALOG).answer == expected
+    band = difficulty_band(draft)
+    assert band is not None and band[:2] == (operation, int(harder))
+    guide = checked_help(draft)
+    assert isinstance(guide, SkillGuide) and guide.skill == operation and guide.example is not None
+    left, right, answer = guide.example
+    assert answer == (left + right if operation == "addition" else left - right) != expected
+    assert SkillGuide.model_validate_json(guide.model_dump_json()) == guide
+
+
+@pytest.mark.parametrize(("draft", "skill"), [
+    (ArithmeticDraft(layout="inline", operation="addition", topic_id="A2", operands=(991, 9)), "addition"),
+    (ArithmeticDraft(layout="inline", operation="addition", topic_id="A2", operands=(991, 10)), None),
+    (ArithmeticDraft(layout="column", operation="addition", topic_id="A4", operands=(99, 10)), None),
+    (ArithmeticDraft(layout="inline", operation="addition", topic_id="A2", operands=(99, 100),
+                     blank_position="first_addend"), None),
+    (ArithmeticDraft(layout="inline", operation="subtraction", topic_id="A2", operands=(1000, 1000)), "subtraction"),
+    (ArithmeticDraft(layout="inline", operation="subtraction", topic_id="A2", operands=(1001, 1000)), None),
+    (ArithmeticDraft(layout="inline", operation="subtraction", topic_id="A2", operands=(999, 1000)), None),
+    (ArithmeticDraft(layout="column", operation="subtraction", topic_id="A5", operands=(99, 10)), None),
+])
+def test_mental_skill_matches_the_reviewed_final_result_format(
+    draft: ArithmeticDraft, skill: Literal["addition", "subtraction"] | None,
+) -> None:
+    assert skill_for(draft) == skill
+    if skill is None:
+        assert difficulty_band(draft) is None
+        with pytest.raises(ValueError):
+            checked_help(draft)
+    else:
+        assert difficulty_band(draft) is not None
+        assert isinstance(checked_help(draft), SkillGuide)
 
 
 @pytest.mark.parametrize("position", ["first_addend", "second_addend"])

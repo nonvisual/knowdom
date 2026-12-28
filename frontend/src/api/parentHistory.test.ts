@@ -48,11 +48,16 @@ test("a separate worked example counts as help unless the answer was actually re
     exercises: [
       { ...comparison, answers: ["<"], outcome: "first", assistance: "example" },
       { ...neighbour, answers: ["9900|10000"], outcome: "first", assistance: "example" },
+      { ...neighbour, parameters: { ...neighbour.parameters, step: 10 }, answers: ["9990|10000"],
+        solution: "9990|10000", outcome: "first", assistance: "example" },
+      { ...arithmetic, assistance: "example" },
+      { ...arithmetic, parameters: { operation: "subtraction", operands: [14, 5] }, assistance: "example" },
       { ...neighbour, assistance: "example" },
     ],
   }]));
   const [session] = await readSessions("synthetic-token", id, true);
-  expect(session.exercises.map((row) => row.outcome)).toEqual(["assisted", "assisted", "revealed"]);
+  expect(session.exercises.map((row) => row.outcome))
+    .toEqual(["assisted", "assisted", "assisted", "assisted", "assisted", "revealed"]);
 });
 
 test("a daily result must account for every exercise exactly once", async () => {

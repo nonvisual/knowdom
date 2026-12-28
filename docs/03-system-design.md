@@ -67,20 +67,29 @@ The child doesn't have to finish Sunday's questions first.
 
 ### How the planner selects exercises (F-012, F-022, F-023, F-031)
 
-Daily and extra rounds rotate through [five skills](decisions/DEC-I243-curriculum-skills.md):
+Daily and extra rounds draw from [eight skills](decisions/DEC-I247-mental-arithmetic.md):
 multiplication, exact division, comparing numbers, neighbouring hundreds
-and neighbouring thousands. Parents can select skills detected on a page
-without confirming any school marks. For example, selecting comparisons
-and neighbouring hundreds gives four questions on each and four in total
-on the other skills. If either group is empty, rotate through the available
-skills. A new focus leaves started lessons and completed days intact.
+and thousands, mental addition and subtraction within 1,000, and neighbouring
+tens. Subtraction answers are never negative. The app checks the final result,
+not whether the child carried, borrowed or used a written method.
+
+Parents can select skills detected on a page without confirming any school
+marks. Inline addition and subtraction with a result box can focus the
+corresponding mental skill when the numbers are in range. The reader does not
+detect neighbouring tens; these are available from the standard practice mix.
+For example, selecting comparisons and neighbouring hundreds gives four
+questions on each and four review questions in a 12-question round. Review
+slots need not cover every other skill in one round. If either group is empty,
+rotate through the available skills. A new focus leaves started lessons and
+completed days intact.
 
 The [skill registry](../backend/app/services/curriculum_skills.py) connects
-each printed task to its practice questions, difficulty, repeat detection
-and verified help. For example, the step size distinguishes neighbouring
-hundreds from thousands. They share curriculum code A9, but help on hundreds
-only affects review of hundreds. A hint explains the method. A worked
-example uses a different, independently checked number or pair.
+eligible task to its practice questions, difficulty, repeat detection and
+verified help. For example, step size distinguishes neighbouring tens,
+hundreds and thousands. The neighbours are strict: for 40 the neighbouring
+tens are 30 and 50. Neighbour skills share curriculum code A9, but help on
+tens only affects review of tens. A hint explains a method. A worked example
+uses a different, independently checked calculation or number task.
 
 ### How to add a daily skill
 

@@ -199,6 +199,8 @@ function retryHint(parameters: NumericPrompt["parameters"], locale: Locale, curr
   if (parameters.kind === "compare_natural") return t(locale, "runner.compareHint");
   if (parameters.kind === "neighbouring_multiples") return t(locale, "neighbours.hint");
   if (parameters.blank_position !== "result") return t(locale, "runner.missingAddend");
+  if (curriculum && parameters.operation === "addition") return t(locale, "coach.addHint");
+  if (curriculum && parameters.operation === "subtraction") return t(locale, "coach.subtractHint");
   return {
     addition: t(locale, "runner.hint"), subtraction: t(locale, "runner.subtract"),
     multiplication: t(locale, "runner.multiply"), division: curriculum ? t(locale, "daily.divide") : t(locale, "runner.divide"),

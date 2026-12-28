@@ -47,13 +47,15 @@ def _families(engine: Engine, mission: UUID) -> set[tuple[str, tuple[int, ...]]]
         families: set[tuple[str, tuple[int, ...]]] = set()
         for raw in connection.scalars(query):
             draft = read_draft(raw)
-            if isinstance(draft, ArithmeticDraft):
+            if isinstance(draft, ArithmeticDraft) and draft.operation in ("multiplication", "division"):
                 left, right = draft.operands
                 if draft.operation == "division":
                     left //= right
                 families.add(("fact_family", tuple(sorted((left, right)))))
             elif isinstance(draft, ComparisonDraft):
                 families.add(("comparison", tuple(sorted((draft.left, draft.right)))))
+            elif isinstance(draft, ArithmeticDraft):
+                families.add(draft.identity)
             else:
                 families.add(("neighbours", (draft.step, draft.target)))
         return families

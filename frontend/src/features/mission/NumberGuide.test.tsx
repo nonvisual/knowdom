@@ -23,3 +23,18 @@ test("neighbour coaching names the step and explains both sides, including exact
   expect(example).toContain("Schritten von 1.000");
   expect(example).toContain("Der nächste Nachbar unter 2.000 ist 1.000. Der nächste darüber ist 3.000.");
 });
+
+test.each([
+  ["en", "addition", [38, 24, 62], "Add the hundreds", "38 + 24 = 62"],
+  ["de", "addition", [38, 24, 62], "Zähle erst die Hunderter", "38 + 24 = 62"],
+  ["en", "subtraction", [64, 28, 36], "Take away the hundreds", "64 − 28 = 36"],
+  ["de", "subtraction", [64, 28, 36], "Ziehe erst die Hunderter", "64 − 28 = 36"],
+  ["en", "tens", [10, 20, 30], "steps of 10", "The closest neighbour below 20 is 10"],
+  ["de", "tens", [10, 20, 30], "Schritten von 10", "Der nächste Nachbar unter 20 ist 10"],
+] as const)("%s: %s hint is general and the example is checked", (locale, skill, example, help, worked) => {
+  const hint = renderToStaticMarkup(<NumberGuide locale={locale} guide={{ skill, example: null }} />);
+  expect(hint).toContain(help);
+  expect(hint).not.toContain(worked);
+  const rendered = renderToStaticMarkup(<NumberGuide locale={locale} guide={{ skill, example: [...example] }} />);
+  expect(rendered).toContain(worked);
+});

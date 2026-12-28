@@ -17,7 +17,7 @@ from app.core.arithmetic import (
     valid_missing_addend,
 )
 from app.core.comparison import Relation
-from app.core.neighbours import MAX_NEIGHBOUR, NeighbourStep
+from app.core.neighbours import MAX_NEIGHBOUR, WorksheetNeighbourStep
 
 SinglePageIndex = Annotated[int, Field(ge=1, le=1)]
 Operand = Annotated[int, Field(ge=0, le=99999)]
@@ -74,7 +74,7 @@ class ExtractedComparison(ComparisonSign):
 
 class NeighbourObservation(ExtractionModel):
     kind: Literal["neighbouring_multiples"]
-    step: NeighbourStep | None
+    step: WorksheetNeighbourStep | None
     observed_left: Operand | None
     observed_right: Operand | None
 

@@ -43,7 +43,7 @@ from app.repeat_practice_integration import (
 )
 from app.repositories import topic_pause
 from app.repositories.database import lock_migrations
-from app.services.curriculum import skill_for
+from app.services.curriculum import SKILLS, skill_for
 from app.services.extraction import extraction_scope
 from app.services.first_mission import Selection
 from app.services.generation.arithmetic import ArithmeticDraft
@@ -65,7 +65,9 @@ _DIVISION_WORK = Transcription(rows=(Row(
 _TIMES_WORK = Transcription(rows=(_TIMES,), issues=()).draft(_SCOPE).model_dump_json().encode()
 _PAUSES = table("topic_pauses", column("kid_id"), column("topic"), schema="public")
 _DEFERS = table("mission_defers", column("kid_id"), column("exercise_id"), schema="public")
-ARITHMETIC_MODES: dict[SkillId, TopicMode] = {"comparison": "paused", "hundreds": "paused", "thousands": "paused"}
+ARITHMETIC_MODES: dict[SkillId, TopicMode] = {
+    skill: "paused" for skill in SKILLS if skill not in ("multiplication", "division")
+}
 PRIOR = "0022_practice_focus"
 
 
@@ -142,7 +144,7 @@ def _family(engine: Engine, name: str, start: datetime, *, arithmetic_only: bool
 
 def _arithmetic_modes(config: MonkeyPatch) -> None:
     # Keep the older exact two-skill journeys, including running out of skills
-    # entirely. The newer curriculum journey exercises all five without a stub.
+    # entirely. The newer curriculum journeys use the full registry without a stub.
     modes = topic_pause.modes
 
     def arithmetic(pauses: dict[SkillId, topic_pause.TopicPause], day: date) -> dict[SkillId, TopicMode]:

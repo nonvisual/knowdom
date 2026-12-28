@@ -59,7 +59,7 @@ export interface Schemas2 {
             /** Kingdom Name */
             kingdom_name: string;
             /** Practice Focus */
-            practice_focus: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
+            practice_focus: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
             /** Topic Pauses */
             topic_pauses: components["schemas"]["ExportedTopicPause"][];
             /** Consent */
@@ -202,7 +202,7 @@ export interface Schemas2 {
              * Topic
              * @enum {string}
              */
-            topic: "multiplication" | "division" | "comparison" | "hundreds" | "thousands";
+            topic: "multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens";
             /**
              * Exercise Id
              * Format: uuid
@@ -440,7 +440,7 @@ export interface Schemas2 {
              * Step
              * @enum {integer}
              */
-            step: 100 | 1000;
+            step: 10 | 100 | 1000;
         };
         /** NumericAttemptResponse */
         NumericAttemptResponse: {

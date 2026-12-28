@@ -30,8 +30,15 @@ const numberSkills: [NumericPrompt["parameters"], DailyGuide][] = [
   { skill: "comparison", example: [42, 47, -1] }],
   [{ ...gradeFour, kind: "neighbouring_multiples", target: 100, step: 100 },
     { skill: "hundreds", example: [100, 200, 300] }],
-  [{ ...gradeFour, kind: "neighbouring_multiples", target: 9999, step: 1000 },
+  // A pre-0025 guide could choose another target with the same neighbours.
+  [{ ...gradeFour, kind: "neighbouring_multiples", target: 2251, step: 1000 },
     { skill: "thousands", example: [2000, 2250, 3000] }],
+  [{ ...gradeFour, kind: "neighbouring_multiples", target: 30, step: 10 },
+    { skill: "tens", example: [10, 20, 30] }],
+  [{ layout: "inline", operation: "addition", operands: [37, 25], blank_position: "result" },
+    { skill: "addition", example: [46, 27, 73] }],
+  [{ layout: "inline", operation: "subtraction", operands: [325, 128], blank_position: "result" },
+    { skill: "subtraction", example: [64, 28, 36] }],
 ];
 const replacement = { ...prompt, exercise_id: "00000000-0000-4000-8000-000000000002" };
 const expired = { status: "expired", prompt: null, reward: null } as const;
@@ -137,7 +144,9 @@ test.each(numberSkills)("daily and extra runner: help survives a fair retry and 
     first.send({ type: "HELP", kind: "example", key: "example" });
     await waitFor(first, (state) => state.matches("ExercisePrompt"));
     expect(first.getSnapshot().context.support).toEqual(example);
-    first.send({ type: "SUBMIT", answer: guide.skill === "comparison" ? "=" : "0|1", key: "answer" });
+    const answer = parameters.kind === "compare_natural" ? "="
+      : parameters.kind === "neighbouring_multiples" ? "0|1" : "0";
+    first.send({ type: "SUBMIT", answer, key: "answer" });
     await waitFor(first, (state) => state.matches("VerdictIncorrect"));
     first.send({ type: "CONTINUE" });
     expect(first.getSnapshot().matches("RetryWithHint")).toBe(true);
@@ -167,6 +176,15 @@ test.each([
   { parameters: numberSkills[1][0], guide: { skill: "hundreds", example: [100, 225, 300] } },
   { parameters: numberSkills[1][0], guide: { skill: "hundreds", example: [0, 100, 200] } },
   { parameters: numberSkills[1][0], guide: null },
+  { parameters: numberSkills[3][0], guide: { skill: "tens", example: [10, 20, 20] } },
+  { parameters: { ...gradeFour, kind: "neighbouring_multiples", target: 21, step: 10 } as const,
+    guide: { skill: "tens", example: [20, 22, 30] } },
+  { parameters: numberSkills[4][0], guide: { skill: "addition", example: [25, 37, 62] } },
+  { parameters: numberSkills[4][0], guide: { skill: "addition", example: [38, 24, 62] } },
+  { parameters: numberSkills[4][0], guide: { skill: "addition", example: [46, 27, 74] } },
+  { parameters: numberSkills[4][0], guide: { skill: "addition", example: [800, 201, 1001] } },
+  { parameters: numberSkills[5][0], guide: { skill: "subtraction", example: [28, 64, -36] } },
+  { parameters: numberSkills[5][0], guide: numberSkills[4][1] },
 ])("reject malformed or mismatched help before it reaches the mission runner (%j)", async ({ parameters, guide }) => {
   const current = { ...original, parameters };
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
