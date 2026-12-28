@@ -49,7 +49,7 @@ const checkedGuide = z.discriminatedUnion("skill", [
   mentalGuide("addition"), mentalGuide("subtraction"),
 ]);
 export type DailyGuide = z.infer<typeof checkedGuide>;
-const help = z.object({
+const help = z.strictObject({
   kind: z.enum(["hint", "example"]),
   facts: z.array(z.tuple([factor, factor, z.int().nonnegative()])).max(3),
   guide: checkedGuide.nullish(),
@@ -80,9 +80,13 @@ const prompt = z.object({
   recovery_stage: z.enum(["guided", "fresh", "familiar"] satisfies RecoveryStage[]).nullish(),
   guidance: help.nullish(),
 }).refine(({ parameters: task, assistance, recovery_stage, guidance }) => {
-  if (recovery_stage !== "guided") return guidance == null;
-  return guidance != null && (assistance === guidance.kind || assistance === "example")
-    && matchesAutomaticHelp(task, guidance);
+  if (!guidance) return recovery_stage !== "guided";
+  if (!matchesHelp(task, guidance)) return false;
+  if (recovery_stage !== "guided") return assistance === guidance.kind;
+  // The earlier writer kept a guided arithmetic anchor in progress even
+  // after saving an example. Never accept that mismatch on ordinary work.
+  if (guidance.kind === "hint") return !guidance.guide && (assistance === "hint" || assistance === "example");
+  return assistance === "example";
 });
 const progress = z.discriminatedUnion("status", [
   z.object({ status: z.literal("started"), prompt, reward: z.null() }),
@@ -120,11 +124,7 @@ export async function deferNumericTopic(id: string, exercise: string, key: strin
 }
 
 function matchesHelp(parameters: z.infer<typeof promptParameters>, { kind, facts, guide }: DailyHelp): boolean {
-  if (!guide) {
-    return parameters.kind === undefined
-      && (parameters.operation === "multiplication" || parameters.operation === "division")
-      && facts.length === (kind === "hint" ? 1 : 3);
-  }
+  if (!guide) return matchesFacts(parameters, kind, facts);
   if (facts.length !== 0 || (guide.example !== null) !== (kind === "example")) return false;
   if (guide.skill === "comparison") {
     if (parameters.kind !== "compare_natural") return false;
@@ -151,15 +151,20 @@ function matchesHelp(parameters: z.infer<typeof promptParameters>, { kind, facts
   return lower !== Math.floor((target - 1) / step) * step || upper !== (Math.floor(target / step) + 1) * step;
 }
 
-function matchesAutomaticHelp(task: z.infer<typeof promptParameters>, support: DailyHelp) {
-  if (!matchesHelp(task, support)) return false;
-  if (support.guide) return support.kind === "example";
-  if (support.kind !== "hint" || task.kind !== undefined) return false;
+function matchesFacts(task: z.infer<typeof promptParameters>, kind: DailyHelp["kind"], facts: DailyHelp["facts"]) {
+  if (task.kind !== undefined || task.layout !== "inline" || task.blank_position !== "result") return false;
+  if (task.operation !== "multiplication" && task.operation !== "division") return false;
   const [left, right] = task.operands;
-  const [table, groups, product] = support.facts[0];
-  if (product !== table * groups) return false;
-  if (task.operation === "division") return table === right && groups < left / right && product !== left / right;
-  return task.operation === "multiplication" && table === Math.min(left, right) && groups < Math.max(left, right);
+  const division = task.operation === "division";
+  if (division && left % right !== 0) return false;
+  const table = division ? right : Math.min(left, right);
+  const groups = division ? left / right : Math.max(left, right);
+  if (table <= 0 || facts.length !== (kind === "hint" ? 1 : 3)) return false;
+  if (!facts.every(([factor, count, product]) => factor === table && count > 0 && product === factor * count)) return false;
+  const [, anchor, product] = facts[0];
+  if (anchor >= groups || (division && product === groups)) return false;
+  if (kind === "hint") return true;
+  return facts[1][1] === groups - anchor && facts[2][1] === groups;
 }
 
 export async function requestDailyHelp(id: string, exercise: NumericPrompt, kind: DailyHelp["kind"], key: string) {

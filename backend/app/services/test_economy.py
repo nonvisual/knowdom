@@ -19,6 +19,7 @@ from app.core.economy.ledger import (
     TreasuryScope,
 )
 from app.core.economy.policy import PracticeMaterial, RewardPolicy, compensation_amount
+from app.core.practice import SideMinutes
 from app.determinism import frozen_clock
 from app.repositories import economy
 from app.services.economy import Treasury
@@ -33,8 +34,8 @@ DAY_CLOCK = frozen_clock(BEFORE_MIDNIGHT)
 )
 def test_pbt_019_invalid_policy_terms_are_rejected(field: str, change: int) -> None:
     policy = RewardPolicy()
-    if (field, change) == ("version", 1):
-        assert replace(policy, version=2) == RewardPolicy(version=2)
+    if field == "version" and change in (1, 2):
+        assert replace(policy, version=1 + change) == RewardPolicy(version=1 + change)
         return
     with pytest.raises(ValueError, match="approved version"):
         replace(policy, **{field: getattr(policy, field) + change})
@@ -69,6 +70,21 @@ def test_f024_pbt_019_dec_044_grants_follow_material_not_order(
         sequence=sequence, material=material, mistakes=mistakes, earned_today=earned_today,
     )
     assert grant == min(expected[material][min(mistakes, 2)], 40 - earned_today)
+
+
+@given(
+    minutes=st.sampled_from((5, 10)),
+    sequence=st.integers(min_value=1),
+    mistakes=st.integers(min_value=0, max_value=5),
+    earned_today=st.integers(min_value=0, max_value=40),
+)
+def test_side_grants_follow_length_not_order(minutes: SideMinutes, sequence: int, mistakes: int, earned_today: int) -> None:
+    expected = (3, 2, 2) if minutes == 5 else (8, 6, 5)
+    grant = RewardPolicy(version=3).mission_reward(
+        sequence=sequence, side_minutes=minutes, mistakes=mistakes, earned_today=earned_today,
+    )
+    assert grant == min(expected[min(mistakes, 2)], 40 - earned_today)
+
 
 @given(st.lists(st.tuples(st.integers(min_value=0), st.integers(min_value=1))))
 def test_pbt_009_compensation_respects_balance_and_does_not_restore_cap(

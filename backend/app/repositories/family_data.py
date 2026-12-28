@@ -104,6 +104,7 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
                         WHERE p.mission_id = m.id ORDER BY p.receipt_id
                     ),
                     'practice_date', m.practice_date, 'lesson_kind', m.lesson_kind,
+                    'side_mode', m.side_mode, 'side_minutes', m.side_minutes, 'side_skill', m.side_skill,
                     'status', m.status, 'started_at', m.started_at,
                     'completed_at', m.completed_at,
                     'topic_id', m.topic_id, 'exercises', ARRAY(

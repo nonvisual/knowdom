@@ -29,8 +29,8 @@ async function proveMentalGuide(kid: Page, skill: keyof typeof mentalCopy, info:
     await kid.reload();
     await kid.getByRole("button", { name: "Continue practice" }).click();
     expect(await visibleTask(kid)).toBe(savedTask);
-    await kid.getByRole("button", { name: "Show me an example" }).click();
     await expect(coaching).toContainText(worked);
+    await expect(kid.getByRole("button", { name: "Show me an example" })).toHaveCount(0);
   }
 }
 
@@ -83,6 +83,8 @@ async function proveExtraRound(kid: Page, dailyId: string, dailyFacts: string[],
   await kid.getByRole("button", { name: "Continue practice" }).click();
   expect(await (await restored).json()).toMatchObject({ prompt: { phase: 2, assistance: "hint" } });
   await expect(task).toHaveAttribute("aria-label", first ?? "");
+  await expect(kid.getByText("Start with this fact.")).toBeVisible();
+  await expect(kid.getByText(/^\d+ · \d+ = \d+$/)).toHaveCount(1);
   await expect(kid.getByLabel("Your answer", { exact: true })).toHaveValue("");
   const extraFacts = [(await answer(kid, true)).fact];
   for (let step = 1; step < 12; step++) extraFacts.push((await answer(kid, true)).fact);
@@ -225,7 +227,8 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   await kid.screenshot({ path: info.outputPath("daily-routine-edit-resume.png") });
   await kid.getByRole("button", { name: "Continue practice" }).click();
   await expect(task).toHaveAttribute("aria-label", first ?? "");
-  await expect(kid.getByRole("button", { name: "Show me an example" })).toBeEnabled();
+  await expect(kid.getByText(/^\d+ · \d+ = \d+$/)).toHaveCount(3);
+  await expect(kid.getByRole("button", { name: "Show me an example" })).toHaveCount(0);
   const dailyExercises = [await answer(kid, true)];
   await answer(kid, false);
   dailyExercises.push(await answer(kid, true));

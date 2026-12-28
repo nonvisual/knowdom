@@ -52,6 +52,10 @@ def read_practice(
         else:
             curriculum = ("daily",) if day.isoweekday() in routine.weekdays else ("voluntary",)
             minutes = routine.minutes
+    if curriculum == ("daily",):
+        main = first_mission.last(connection, kid.family_id, kid.id, slot="main", on_day=day)
+        if main is not None and main.independent and main.status == "expired":
+            curriculum, minutes = (), None
     available = (*curriculum, *first_mission.sources(connection, kid.family_id, kid.id, now))
     if done and current and current.status == "expired":
         current = first_mission.last(connection, kid.family_id, kid.id, completed_on=day)

@@ -40,7 +40,10 @@ finish feeling that I made progress.**
   work and fit any unfinished goals around today's priorities. Never add
   missed minutes to today's lesson.
 - The child can see what they accomplished and how the kingdom progressed,
-  even on a hard day. Once today's lesson is complete, extra work is optional.
+  even on a hard day. Only the main mission completes the scheduled goal.
+- Choose optional side missions before or after the main mission and on
+  days off. Switch between one saved main and one saved side without losing
+  the current question, retry or help.
 
 ## MVP-3 — Adapt practice to what the child needs
 

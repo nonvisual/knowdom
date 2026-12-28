@@ -143,7 +143,13 @@ export interface Schemas2 {
              * Lesson Kind
              * @enum {string}
              */
-            lesson_kind: "worksheet" | "daily" | "voluntary" | "extra";
+            lesson_kind: "worksheet" | "daily" | "voluntary" | "extra" | "side";
+            /** Side Mode */
+            side_mode: ("mixed" | "topic" | "retry") | null;
+            /** Side Minutes */
+            side_minutes: (5 | 10) | null;
+            /** Side Skill */
+            side_skill: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens") | null;
             /** Status */
             status: string;
             /**
@@ -368,6 +374,20 @@ export interface Schemas2 {
              */
             family_id: string;
         };
+        /** GeneratedSide */
+        GeneratedSide: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "mixed" | "retry";
+            /**
+             * Minutes
+             * @default 5
+             * @enum {integer}
+             */
+            minutes: 5 | 10;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -407,6 +427,19 @@ export interface Schemas2 {
             /** Password */
             password: string;
         };
+        /** MainSlot */
+        MainSlot: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "started" | "completed" | "stopped" | "day_off" | "unavailable";
+            mission: components["schemas"]["MissionSummary"] | null;
+            /** Estimated Minutes */
+            estimated_minutes: number | null;
+            /** Remaining Exercises */
+            remaining_exercises: number | null;
+        };
         /** MissionBlock */
         MissionBlock: {
             /** Topic Id */
@@ -441,35 +474,5 @@ export interface Schemas2 {
             status: string;
             /** Blocks */
             blocks: components["schemas"]["MissionBlock"][];
-        };
-        /** NeighbourDraft */
-        NeighbourDraft: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "neighbouring_multiples";
-            /**
-             * Version
-             * @constant
-             */
-            version: 1;
-            /**
-             * Profile
-             * @constant
-             */
-            profile: "DE-BB-grade4.v1";
-            /**
-             * Topic Id
-             * @constant
-             */
-            topic_id: "A9";
-            /** Target */
-            target: number;
-            /**
-             * Step
-             * @enum {integer}
-             */
-            step: 10 | 100 | 1000;
         };
 }

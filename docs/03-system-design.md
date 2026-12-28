@@ -42,26 +42,34 @@ how to reach this design. Codes in headings identify features for engineers.
 
 ### What happens when the child returns?
 
-The server uses the date in Europe/Berlin. It checks the following rows
-to decide which action to offer on the tablet.
+The server uses the date in Europe/Berlin. The tablet shows the main
+mission and optional practice separately. A child can start either first.
 
 | Situation | What the tablet shows | What the server does |
 | --- | --- | --- |
-| Today's round is in progress | **Continue practice** and an estimate of the time left | Resume the saved question and step. If the daily lesson was already complete, keep its flag visible. |
-| Today's daily lesson is complete | **Done for today** | Keep completion and offer another 12-question round at extra rates. |
-| Today's voluntary round is complete | **Another round** | Offer 12 more questions at extra rates without marking the daily lesson complete. |
-| Today is a day off | **Practice if you like** and the estimated length | Offer a first round at the chosen length and extra rates. |
-| Otherwise | **Start today's practice** and the estimated length | Use today's plan. After missed days, begin with a familiar question. |
+| Scheduled day | **Start main mission** | Plan one lesson at the parent's chosen length. After missed days, begin with a familiar question. |
+| Day off | No main mission | Keep side missions available. |
+| Main finished | **Done for today** | Keep the goal complete while the child practises more. |
+| No saved side | **Choose a side mission** | Offer a mix, one available topic, **Practise again** when eligible, and available worksheet practice. |
+| Either mission in progress | Continue that mission and see the time left | Restore its question, help and retry. Leave the other mission where the child stopped. |
 
 A 5-, 10- or 15-minute routine plans 6, 12 or 18 questions. The estimate
 uses the number of questions left, including a question awaiting a retry.
 It is not a timer. Finishing an answer is never interrupted by the estimate.
-For example, the first voluntary Saturday round in a five-minute routine has
-six questions, not twelve. It does not complete the daily lesson or advance
-spaced reviews. Started rounds keep their questions and reward classification
-when the routine changes, and completed rounds stay complete. A later extra
-must follow the latest completion on the same Berlin day. Worksheet practice
-stays separate. All rounds share the Berlin-day reward cap.
+Started missions keep their questions and rewards when the routine changes.
+Only the main mission completes the daily goal and advances the curriculum
+schedule. Side results can inform future lessons.
+
+For each generated side the child chooses 5 minutes (default, six questions,
+2 base coins) or 10 minutes (twelve questions, 5 base coins). Schoolwork
+uses the same side slot and keeps its worksheet rewards. All missions share
+the 40-coin daily cap. Children can keep practising after reaching it.
+
+For example, a child solves a division question with a hint before school.
+That afternoon **Practise again** can offer new division questions. The
+original correct answer stays correct. The [lesson policy](../backend/app/core/lesson_policy.py)
+limits the search to 24 resolved questions going back 30 days, including
+today. Mistakes and help both qualify. Exclude disputes and paused skills.
 
 On the next day's first visit, the server closes any older unfinished
 session as interrupted. It keeps submitted answers, help and progress.
@@ -122,7 +130,7 @@ uses a different, independently checked calculation or number task.
 
 The planner reads the routine, test dates, parent focus, confirmed schoolwork
 and recent attempts. It excludes methods the app can't teach and topics the
-child says the class hasn't reached. In daily and extra curriculum rounds
+child says the class hasn't reached. In main and generated side missions
 [pause an unfamiliar topic](decisions/DEC-I223-topic-pause.md) for 14 Berlin
 calendar days. Then include one easy question. Once the child answers it,
 restore the normal mix in the next lesson. They can pause it again.
@@ -130,7 +138,8 @@ If only returning topics are available, begin with an easy example and
 use those topics for a full lesson with the usual completion rules.
 New parent confirmation of that topic or relevant individual work restores
 it sooner. A pending scan, unrelated confirmation or old focus cannot
-override the pause. Separately chosen worksheet rounds stay available.
+override the pause. The pause changes the current mission and future starts.
+The other saved mission stays unchanged. Separately chosen worksheet rounds stay available.
 
 To adjust these rules, edit the [lesson policy](../backend/app/core/lesson_policy.py).
 `DAILY_FOCUS_QUESTIONS` sets the default proportion for selected skills;

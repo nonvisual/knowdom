@@ -27,7 +27,7 @@ from app.services.exercise_contracts import (
 )
 from app.taxonomy.catalog import load_taxonomy
 
-__all__ = ["SKILLS", "SkillGuide", "checked_help", "curriculum_exercises", "skill_for"]
+__all__ = ["SKILLS", "SkillGuide", "checked_help", "curriculum_exercises", "difficulty_revisits", "skill_for"]
 
 
 @dataclass(frozen=True)
@@ -119,7 +119,7 @@ def _history_band(raw: str, *, curriculum: bool = False) -> Band | None:
         return None  # Older or unrelated exercise formats are not teaching evidence.
 
 
-def _revisits(outcomes: tuple[tuple[str, CurriculumOutcome], ...]) -> Counter[Band]:
+def difficulty_revisits(outcomes: tuple[tuple[str, CurriculumOutcome], ...]) -> Counter[Band]:
     revisits: Counter[Band] = Counter()
     cleared: set[Band] = set()
     for raw, outcome in outcomes:  # Newest first.
@@ -164,7 +164,7 @@ def curriculum_exercises(
         return ()
     used = {freshness_key(read_draft(raw)) for raw in exclude}
     struggles = Counter(band for raw in mistakes if (band := _history_band(raw)) is not None)
-    revisits = _revisits(outcomes)
+    revisits = difficulty_revisits(outcomes)
     rng = Random(seed)
     catalog = load_taxonomy("DE-BB", "taxonomy/v0.1")
 

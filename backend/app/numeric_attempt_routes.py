@@ -21,7 +21,7 @@ from app.services.numeric_attempts import (
     AttemptRejected,
     NumericAttempts,
     Progress,
-    automatic_guidance,
+    saved_guidance,
 )
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import ReportRejected
@@ -76,7 +76,7 @@ class MissionProgress(BaseModel):
         prompt = progress.prompt
         reward = progress.reward
         parameters = None if prompt is None else read_draft(prompt.parameters)
-        automatic = None if prompt is None else automatic_guidance(prompt)
+        guidance = None if prompt is None else saved_guidance(prompt)
         if isinstance(parameters, ComparisonDraft):
             parameters = ComparisonPrompt(**parameters.model_dump(), interaction=RelationChoices())
         return cls(
@@ -86,7 +86,7 @@ class MissionProgress(BaseModel):
                 remaining=prompt.remaining,
                 assistance=prompt.assistance,
                 recovery_stage=prompt.recovery_stage,
-                guidance=None if automatic is None else CheckedGuidance(kind=automatic[0], facts=automatic[1], guide=automatic[2]),
+                guidance=None if guidance is None else CheckedGuidance(kind=guidance[0], facts=guidance[1], guide=guidance[2]),
                 parameters=parameters,
             ),
             reward=None if reward is None else CommittedReward(

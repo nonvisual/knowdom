@@ -4,7 +4,7 @@ import fc from "fast-check";
 import { expect, test, vi } from "vitest";
 import { createActor, fromPromise, waitFor } from "xstate";
 
-import { requestDailyHelp, type DailyGuide, type MissionProgress, type NumericPrompt, type NumericVerdict } from "../../api/numericMission";
+import { requestDailyHelp, type DailyGuide, type DailyHelp, type MissionProgress, type NumericPrompt, type NumericVerdict } from "../../api/numericMission";
 import { numericRunner } from "./numericRunnerMachine";
 
 const chart = readFileSync(new URL("../../../../docs/04-statecharts.md", import.meta.url), "utf8")
@@ -172,26 +172,25 @@ test("PBT-016 #223: only unanswered curriculum topics pause, without grading or 
   ), { seed: Number(process.env.KNOWDOM_PROPERTY_SEED ?? 23), numRuns: 100 });
 });
 
-test.each(numberSkills)("daily and extra runner: help survives a fair retry and replays after reload (%j)", async (
+test.each(numberSkills)("daily and extra runner: saved help survives a retry and reload without another request (%j)", async (
   parameters, guide,
 ) => {
   const current = { ...original, parameters };
   const withHint = { ...current, assistance: "hint" as const };
   const withExample = { ...current, assistance: "example" as const };
-  const second = { ...withExample, phase: 2 as const };
-  const example = { kind: "example", facts: [], guide };
+  const example: DailyHelp = { kind: "example", facts: [], guide };
+  const second = { ...withExample, phase: 2 as const, guidance: example };
   const http = vi.fn()
     .mockResolvedValueOnce(Response.json(started(current)))
     .mockResolvedValueOnce(Response.json({
       kind: "hint", facts: [], guide: { skill: guide.skill, example: null }, progress: started(withHint),
     }))
-    .mockResolvedValueOnce(Response.json({ ...example, progress: started(withExample) }))
+    .mockResolvedValueOnce(Response.json({ ...example, progress: started({ ...withExample, guidance: example }) }))
     .mockResolvedValueOnce(Response.json({
       attempt_id: topicKey, exercise_id: current.exercise_id,
       ordinal: 1, verdict: "incorrect", reveal_answer: null, progress: started(second),
     }, { status: 201 }))
-    .mockResolvedValueOnce(Response.json(started(second)))
-    .mockResolvedValueOnce(Response.json({ ...example, progress: started(second) }));
+    .mockResolvedValueOnce(Response.json(started(second)));
   vi.stubGlobal("fetch", http);
   const makeActor = () => createActor(numericRunner, { input: { missionId: "curriculum", daily: true } }).start();
   const first = makeActor();
@@ -215,9 +214,10 @@ test.each(numberSkills)("daily and extra runner: help survives a fair retry and 
     reloaded = makeActor();
     await waitFor(reloaded, (state) => state.matches("RetryWithHint"));
     expect(reloaded.getSnapshot().context.support).toBeUndefined();
+    expect(reloaded.getSnapshot().context.progress?.prompt?.guidance).toEqual(example);
     reloaded.send({ type: "HELP", kind: "example", key: "replay" });
-    await waitFor(reloaded, (state) => state.matches("RetryWithHint"));
-    expect(reloaded.getSnapshot().context.support).toEqual(example);
+    expect(reloaded.getSnapshot().matches("RetryWithHint")).toBe(true);
+    expect(http.mock.calls.filter(([url]) => url.endsWith("/help"))).toHaveLength(2);
     expect(http.mock.calls.filter(([url]) => url.endsWith("/attempts"))).toHaveLength(1);
   } finally {
     first.stop();
@@ -296,6 +296,7 @@ test.each([
   { scenario: "another exercise with its own hint", progress: started({
     ...original, exercise_id: "00000000-0000-4000-8000-000000000002", assistance: "hint",
     parameters: { layout: "inline", operation: "multiplication", operands: [6, 8], blank_position: "result" },
+    recovery_stage: "fresh", guidance: { kind: "hint", facts: [[6, 5, 30]] },
   }), state: "ExercisePrompt", support: undefined },
   { scenario: "completed", progress: { status: "completed", prompt: null, reward: { amount: 5, balance_after: 105 } },
     state: "MissionComplete", support: undefined },

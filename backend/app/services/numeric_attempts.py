@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -32,7 +32,7 @@ from app.repositories.numeric_attempts import Attempt, HelpKind, Prompt, Reward
 from app.services.curriculum import SKILLS, SkillGuide, curriculum_exercises, skill_for
 from app.services.daily_practice import Fact
 from app.services.exercise_contracts import read_draft
-from app.services.first_mission import freeze_exercise
+from app.services.mission_publication import freeze_exercise
 from app.services.parent_auth import Principal
 from app.services.recovery_slots import automatic_kind, replace_upcoming
 from app.services.verdict_disputes import file_report
@@ -51,11 +51,10 @@ def _help_content(raw: str, kind: HelpKind) -> tuple[tuple[Fact, ...], SkillGuid
     return content[:1] if kind == "hint" else content, None
 
 
-def automatic_guidance(prompt: Prompt) -> tuple[HelpKind, tuple[Fact, ...], SkillGuide | None] | None:
-    if prompt.automatic_help is None:
+def saved_guidance(prompt: Prompt) -> tuple[HelpKind, tuple[Fact, ...], SkillGuide | None] | None:
+    if prompt.saved_help is None or prompt.assistance is None:
         return None
-    kind = automatic_kind(prompt.automatic_help)
-    return kind, *_help_content(prompt.automatic_help, kind)
+    return prompt.assistance, *_help_content(prompt.saved_help, prompt.assistance)
 
 
 class AttemptRejected(Exception):
@@ -152,17 +151,21 @@ class NumericAttempts:
             if prompt.recovery_stage not in ("guided", "fresh") or not replace_upcoming(
                 connection, kid, mission, prompt, "pause", now,
             ):
-                self._replace_paused(connection, kid.id, mission, exercise, topic)
+                self._replace_paused(connection, kid.id, mission, exercise, topic, day)
             return self._progress(connection, kid, mission)
 
     @staticmethod
-    def _replace_paused(connection: Connection, kid: UUID, mission: UUID, exercise: UUID, topic: SkillId) -> None:
+    def _replace_paused(
+        connection: Connection, kid: UUID, mission: UUID, exercise: UUID, topic: SkillId, day: date,
+    ) -> None:
         # A new focus or a cleared pause cannot rewrite this round's mix. A
         # skill retired earlier in the round stays retired, even if a few
         # answered exercises with that skill are still present.
         original = numeric_attempts.lesson_slots(connection, mission)
         classified = tuple((slot, skill_for(read_draft(slot.parameters))) for slot in original)
-        excluded = {topic, *(skill for slot, skill in classified if slot.deferred)}
+        paused = topic_pause.modes(topic_pause.load(connection, kid), day)
+        excluded = {topic, *(skill for slot, skill in classified if slot.deferred),
+                    *(skill for skill, mode in paused.items() if mode == "paused")}
         targets = tuple((slot.ordinal, slot.id, slot.recovery_stage) for slot, skill in classified
                         if skill == topic and slot.ordinal is not None and not slot.attempted)
         modes: dict[SkillId, TopicMode] = dict.fromkeys(SKILLS, "paused")
@@ -233,7 +236,7 @@ class NumericAttempts:
             if phase == 1 and rule.lesson_kind != "worksheet":
                 topic_pause.answered_return(connection, kid.id, exercise)
             if resolved(verdict, phase):
-                if rule.lesson_kind in ("daily", "voluntary", "extra"):
+                if rule.lesson_kind != "worksheet":
                     if verdict == "incorrect":
                         replace_upcoming(connection, kid, mission, prompt, "reveal", now)
                     elif prompt.recovery_stage == "guided":
@@ -250,10 +253,15 @@ class NumericAttempts:
                     mistakes = numeric_attempts.complete(connection, mission, now)
                     material = first_mission.reward_material(connection, mission) if rule.has_frozen_source else None
                     # A voluntary day-off round earns the later-round rate even at sequence 1.
-                    reward_sequence = max(rule.sequence, 2) if rule.lesson_kind == "voluntary" else rule.sequence
+                    if rule.lesson_kind == "daily" and rule.independent:
+                        reward_sequence = 1
+                    elif rule.lesson_kind == "voluntary":
+                        reward_sequence = max(rule.sequence, 2)
+                    else:
+                        reward_sequence = rule.sequence
                     economy.apply(
                         connection, TreasuryScope(kid.family_id, kid.id),
-                        MissionGrant(mission, reward_sequence, mistakes, material),
+                        MissionGrant(mission, reward_sequence, mistakes, material, rule.side_minutes),
                         f"mission_complete:{mission}", lambda: now,
                     )
             return self._submission(connection, kid, mission, attempt, rule.version, rule.key, True)

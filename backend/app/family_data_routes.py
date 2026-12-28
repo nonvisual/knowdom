@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.curriculum import SkillId
 from app.core.disputes import Disposition, Reason
+from app.core.practice import SideMinutes, SideMode
 from app.core.practice_advice import PracticeAdvice
 from app.core.progress import Language, Observation
 from app.practice_routine_schema import RoutinePreferences
@@ -142,6 +143,9 @@ class ExportedMission(BaseModel):
     source_receipt_ids: tuple[UUID, ...]
     practice_date: date
     lesson_kind: LessonKind
+    side_mode: SideMode | None
+    side_minutes: SideMinutes | None
+    side_skill: SkillId | None
     status: str
     started_at: datetime
     completed_at: datetime | None

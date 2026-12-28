@@ -7,6 +7,7 @@ from sqlalchemy import Connection, text
 
 from app.core.economy.policy import PracticeMaterial
 from app.core.numeric_grading import ReviewRating, Verdict
+from app.core.practice import SideMinutes
 from app.repositories.first_mission import LessonKind, RecoveryStage
 from app.repositories.progress import schedule
 
@@ -28,6 +29,8 @@ class ExerciseRule:
     has_frozen_source: bool
     help_facts: str | None = None
     lesson_kind: LessonKind = "worksheet"
+    independent: bool = False
+    side_minutes: SideMinutes | None = None
 
 
 @dataclass(frozen=True)
@@ -48,7 +51,7 @@ class Prompt:
     remaining: int
     assistance: HelpKind | None = None
     recovery_stage: RecoveryStage | None = None
-    automatic_help: str | None = None
+    saved_help: str | None = None
 
 
 @dataclass(frozen=True)
@@ -82,7 +85,7 @@ def rule(
                e.answer_key, CAST(e.acceptance AS text), e.rule_version, m.practice_date, m.sequence,
                e.source_receipt_id IS NOT NULL,
                CASE WHEN m.lesson_kind <> 'worksheet' THEN CAST(e.help_facts AS text) END,
-               m.lesson_kind
+               m.lesson_kind, m.independent, m.side_minutes
         FROM public.mission_exercises e
         JOIN public.missions m ON m.id = e.mission_id
         JOIN public.kids k ON k.id = m.kid_id
@@ -121,13 +124,14 @@ def prompt_with_help(connection: Connection, mission: UUID) -> Prompt | None:
     current = prompt(connection, mission)
     if current is None:
         return None
-    assistance, stage, automatic = connection.execute(text("""
+    assistance, stage, facts = connection.execute(text("""
         SELECT (SELECT kind FROM public.mission_help WHERE exercise_id = e.id
                 ORDER BY (kind = 'example') DESC LIMIT 1), e.recovery_stage,
-               CASE WHEN e.recovery_stage = 'guided' THEN CAST(e.help_facts AS text) END
+               CAST(e.help_facts AS text)
         FROM public.mission_exercises e WHERE e.id = :exercise
     """), {"exercise": current.exercise_id}).one()
-    return replace(current, assistance=assistance, recovery_stage=stage, automatic_help=automatic)
+    return replace(current, assistance=assistance, recovery_stage=stage,
+                   saved_help=facts if assistance is not None else None)
 
 
 def lesson_slots(connection: Connection, mission: UUID) -> tuple[FrozenSlot, ...]:

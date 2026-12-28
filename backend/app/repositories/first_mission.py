@@ -1,15 +1,24 @@
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import Connection, text
 
+from app.core.curriculum import SkillId
 from app.core.economy.policy import PracticeMaterial
-from app.core.practice import CurriculumOutcome, DailyReview, MissionType
+from app.core.lesson_policy import RETRY_HISTORY_DAYS, RETRY_HISTORY_LIMIT
+from app.core.practice import (
+    CurriculumOutcome,
+    DailyReview,
+    MissionType,
+    SideMinutes,
+    SideMode,
+)
 
 MissionStatus = Literal["started", "completed", "expired"]
-LessonKind = Literal["worksheet", "daily", "voluntary", "extra"]
+LessonKind = Literal["worksheet", "daily", "voluntary", "extra", "side"]
+MissionSlot = Literal["main", "side"]
 RecoveryStage = Literal["guided", "fresh", "familiar"]
 
 
@@ -63,6 +72,10 @@ class MissionSnapshot:
     topics: tuple[str, ...]
     exercise_ids: tuple[UUID, ...]
     lesson_kind: LessonKind = "worksheet"
+    independent: bool = False
+    side_mode: SideMode | None = None
+    side_minutes: SideMinutes | None = None
+    side_skill: SkillId | None = None
 
 
 def history(
@@ -121,6 +134,7 @@ def expire_past(connection: Connection, kid: UUID, today: date) -> None:
 def last(
     connection: Connection, family: UUID, kid: UUID, request_key: UUID | None = None,
     *, day_round_on: date | None = None, completed_on: date | None = None,
+    slot: MissionSlot | None = None, on_day: date | None = None,
 ) -> MissionSnapshot | None:
     row = connection.execute(text("""
         SELECT m.id, m.source_receipt_id, m.practice_date, m.sequence, m.status, ARRAY(
@@ -129,10 +143,12 @@ def last(
         ), ARRAY(
             SELECT e.id FROM public.mission_exercises e
             WHERE e.mission_id = m.id AND e.ordinal IS NOT NULL ORDER BY e.ordinal
-        ), m.lesson_kind
+        ), m.lesson_kind, m.independent, m.side_mode, m.side_minutes, m.side_skill
         FROM public.missions m
         JOIN public.kids k ON k.id = m.kid_id
         WHERE k.family_id = :family AND k.id = :kid
+          AND (CAST(:on_day AS date) IS NULL OR m.practice_date = :on_day)
+          AND (CAST(:slot AS text) IS NULL OR (m.lesson_kind = 'daily') = (:slot = 'main'))
           AND (CAST(:day_round_on AS date) IS NULL OR
                (m.practice_date = :day_round_on AND m.lesson_kind IN ('daily', 'voluntary')
                 AND m.status <> 'expired'))
@@ -143,18 +159,25 @@ def last(
           ))
         ORDER BY (m.status = 'started') DESC, m.practice_date DESC, m.sequence DESC LIMIT 1
     """), {"family": family, "kid": kid, "key": request_key, "day_round_on": day_round_on,
-           "completed_on": completed_on}).one_or_none()
+           "completed_on": completed_on, "slot": slot, "on_day": on_day}).one_or_none()
     if row is None:
         return None
-    mission_id, receipt_id, day, sequence, status, topics, exercises, kind = row
-    return MissionSnapshot(mission_id, receipt_id, day, sequence, status, tuple(topics), tuple(exercises), kind)
+    mission_id, receipt_id, day, sequence, status, topics, exercises, *purpose = row
+    return MissionSnapshot(mission_id, receipt_id, day, sequence, status, tuple(topics), tuple(exercises), *purpose)
 
 
-def record_request(connection: Connection, kid: UUID, key: UUID, mission: UUID) -> None:
+def request_binding(connection: Connection, kid: UUID, key: UUID) -> str | None:
+    value: str | None = connection.execute(text("""
+        SELECT binding FROM public.mission_start_requests WHERE kid_id = :kid AND request_key = :key
+    """), {"kid": kid, "key": key}).scalar_one_or_none()
+    return value
+
+
+def record_request(connection: Connection, kid: UUID, key: UUID, mission: UUID, binding: str | None = None) -> None:
     connection.execute(text("""
-        INSERT INTO public.mission_start_requests (kid_id, request_key, mission_id)
-        VALUES (:kid, :key, :mission)
-    """), {"kid": kid, "key": key, "mission": mission})
+        INSERT INTO public.mission_start_requests (kid_id, request_key, mission_id, binding)
+        VALUES (:kid, :key, :mission, :binding)
+    """), {"kid": kid, "key": key, "mission": mission, "binding": binding})
 
 
 def next_sequence(connection: Connection, kid: UUID, day: date) -> int:
@@ -171,7 +194,8 @@ def previous_curriculum(
         SELECT CAST(e.parameters AS text)
         FROM public.missions m JOIN public.mission_exercises e ON e.mission_id = m.id
         WHERE m.kid_id = :kid
-          AND (CAST(:before AS date) IS NULL OR (m.lesson_kind IN ('daily', 'voluntary', 'extra') AND m.practice_date < :before))
+          AND (CAST(:before AS date) IS NULL OR
+               (m.lesson_kind <> 'worksheet' AND m.practice_date < :before))
         ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC NULLS LAST, e.id
     """), {"kid": kid, "before": curriculum_before})
     return tuple(rows.scalars())
@@ -179,6 +203,7 @@ def previous_curriculum(
 
 def recent_curriculum_outcomes(
     connection: Connection, family: UUID, kid: UUID, today: date,
+    *, for_retry: bool = False,
 ) -> tuple[tuple[str, CurriculumOutcome], ...]:
     # Bound the history like recent_attempts. Each row here describes an
     # answered, resolved curriculum encounter.
@@ -200,16 +225,28 @@ def recent_curriculum_outcomes(
         JOIN public.mission_exercises e ON e.mission_id = m.id
         JOIN public.mission_attempts a ON a.exercise_id = e.id AND a.phase = 1
         LEFT JOIN public.mission_attempts b ON b.exercise_id = e.id AND b.phase = 2
-        WHERE k.family_id = :family AND k.id = :kid AND m.practice_date < :today
-          AND m.lesson_kind IN ('daily', 'voluntary', 'extra') AND e.help_facts IS NOT NULL
+        WHERE k.family_id = :family AND k.id = :kid
+          AND m.practice_date <= :through_day
+          AND (m.lesson_kind <> 'worksheet' OR :for_retry)
+          AND (NOT :for_retry OR m.practice_date >= :cutoff)
           AND (a.verdict = 'correct' OR b.id IS NOT NULL)
           AND NOT EXISTS (
               SELECT 1 FROM public.verdict_disputes d WHERE d.attempt_id IN (a.id, b.id)
           )
-        ORDER BY m.practice_date DESC, m.sequence DESC, e.ordinal DESC
-        LIMIT 24
-    """), {"family": family, "kid": kid, "today": today})
+        ORDER BY coalesce(b.submitted_at, a.submitted_at) DESC, m.practice_date DESC, m.sequence DESC, e.ordinal DESC
+        LIMIT :limit
+    """), {"family": family, "kid": kid,
+           "through_day": today if for_retry else today - timedelta(days=1), "for_retry": for_retry,
+           "cutoff": today - timedelta(days=RETRY_HISTORY_DAYS), "limit": RETRY_HISTORY_LIMIT if for_retry else 24})
     return tuple((row[0], row[1]) for row in rows)
+
+
+def active_parameters(connection: Connection, kid: UUID) -> tuple[str, ...]:
+    return tuple(connection.execute(text("""
+        SELECT CAST(e.parameters AS text)
+        FROM public.missions m JOIN public.mission_exercises e ON e.mission_id = m.id
+        WHERE m.kid_id = :kid AND m.status = 'started'
+    """), {"kid": kid}).scalars())
 
 
 def previous_variants(connection: Connection, kid: UUID) -> tuple[tuple[UUID, str], ...]:
@@ -249,11 +286,15 @@ def save(
 ) -> None:
     connection.execute(text("""
         INSERT INTO public.missions (
-            id, kid_id, source_receipt_id, practice_date, sequence, status, topic_id, started_at, lesson_kind
-        ) VALUES (:id, :kid, :receipt, :day, :sequence, :status, :topic, :started, :kind)
+            id, kid_id, source_receipt_id, practice_date, sequence, status, topic_id, started_at, lesson_kind,
+            independent, side_mode, side_minutes, side_skill
+        ) VALUES (:id, :kid, :receipt, :day, :sequence, :status, :topic, :started, :kind,
+                  :independent, :side_mode, :side_minutes, :side_skill)
     """), {"id": mission.id, "kid": kid, "receipt": mission.receipt_id,
            "day": mission.practice_date, "sequence": mission.sequence, "status": mission.status,
-           "topic": mission.topics[0], "started": started_at, "kind": mission.lesson_kind})
+           "topic": mission.topics[0], "started": started_at, "kind": mission.lesson_kind,
+           "independent": mission.independent, "side_mode": mission.side_mode,
+           "side_minutes": mission.side_minutes, "side_skill": mission.side_skill})
     if source is not None:
         selected = {exercise.receipt_id for exercise in exercises}
         connection.execute(text("""

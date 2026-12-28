@@ -4,6 +4,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from app.core.economy.policy import PracticeMaterial
+from app.core.practice import SideMinutes
 
 
 class Cause(StrEnum):
@@ -29,6 +30,7 @@ class MissionGrant:
     sequence: int
     mistakes: int
     material: PracticeMaterial | None = None
+    side_minutes: SideMinutes | None = None
 
 
 @dataclass(frozen=True)

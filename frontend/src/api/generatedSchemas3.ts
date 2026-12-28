@@ -5,6 +5,36 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** NeighbourDraft */
+        NeighbourDraft: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "neighbouring_multiples";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            /**
+             * Profile
+             * @constant
+             */
+            profile: "DE-BB-grade4.v1";
+            /**
+             * Topic Id
+             * @constant
+             */
+            topic_id: "A9";
+            /** Target */
+            target: number;
+            /**
+             * Step
+             * @enum {integer}
+             */
+            step: 10 | 100 | 1000;
+        };
         /** NumericAttemptResponse */
         NumericAttemptResponse: {
             /**
@@ -284,6 +314,16 @@ export interface Schemas3 {
             /** Topics */
             topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
         };
+        /** PracticeHome */
+        PracticeHome: {
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            main: components["schemas"]["MainSlot"];
+            side: components["schemas"]["SideSlot"];
+        };
         /** PracticeSession */
         PracticeSession: {
             /** Active Ms */
@@ -305,6 +345,17 @@ export interface Schemas3 {
              * @enum {string}
              */
             status: "started" | "completed" | "expired";
+            /**
+             * Lesson Kind
+             * @enum {string}
+             */
+            lesson_kind: "worksheet" | "daily" | "voluntary" | "extra" | "side";
+            /** Side Mode */
+            side_mode: ("mixed" | "topic" | "retry") | null;
+            /** Side Minutes */
+            side_minutes: (5 | 10) | null;
+            /** Side Skill */
+            side_skill: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens") | null;
             /** Coins */
             coins: number | null;
             /** Exercises */
@@ -425,62 +476,5 @@ export interface Schemas3 {
              * @enum {integer}
              */
             minutes: 5 | 10 | 15;
-        };
-        /** SavedProgress */
-        SavedProgress: {
-            /**
-             * Mission Id
-             * Format: uuid
-             */
-            mission_id: string;
-            /**
-             * Day
-             * Format: date
-             */
-            day: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Observations */
-            observations: components["schemas"]["Observation"][];
-            advice: components["schemas"]["PracticeAdvice"] | null;
-        };
-        /** SessionTokens */
-        SessionTokens: {
-            /**
-             * Token Type
-             * @default bearer
-             * @constant
-             */
-            token_type: "bearer";
-            /** Access Token */
-            access_token: string;
-            /** Refresh Token */
-            refresh_token: string;
-        };
-        /** SkillGuide */
-        SkillGuide: {
-            /**
-             * Skill
-             * @enum {string}
-             */
-            skill: "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens";
-            /** Example */
-            example?: [
-                number,
-                number,
-                number
-            ] | null;
-        };
-        /** StartMission */
-        StartMission: {
-            /** Mission Type */
-            mission_type: ("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra");
-            /** After Mission Id */
-            after_mission_id?: string | null;
-            /** Practice Date */
-            practice_date?: string | null;
         };
 }

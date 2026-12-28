@@ -16,7 +16,7 @@ from app.repositories.numeric_attempts import HelpKind, Prompt
 from app.services.curriculum import SKILLS, skill_for
 from app.services.curriculum_recovery import RecoveryQuestions
 from app.services.exercise_contracts import VerifiedExercise, read_draft
-from app.services.first_mission import freeze_exercise
+from app.services.mission_publication import freeze_exercise
 from app.services.parent_auth import Principal
 
 Transition = Literal["reveal", "guided_success", "pause"]
