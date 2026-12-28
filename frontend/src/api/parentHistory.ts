@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { practiceSkills } from "../shared/practiceSkills";
 import { blankPosition, operands, operation } from "./arithmetic";
 import { comparison } from "./comparison";
 import type { paths } from "./generated";
@@ -41,10 +42,17 @@ const session = z.object({
   practice_date: z.iso.date(),
   sequence: z.int().positive(),
   status: z.enum(["started", "completed", "expired"]),
+  lesson_kind: z.enum(["daily", "worksheet", "voluntary", "extra", "side"]),
+  side_mode: z.enum(["mixed", "topic", "retry"]).nullable(),
+  side_minutes: z.union([z.literal(5), z.literal(10)]).nullable(),
+  side_skill: z.enum(practiceSkills).nullable(),
   coins: z.int().nonnegative().nullable(),
   exercises: z.array(exercise).min(1),
 }).refine((value) => value.status !== "completed" ||
-  (value.coins !== null && value.exercises.every((item) => item.outcome !== "pending")));
+  (value.coins !== null && value.exercises.every((item) => item.outcome !== "pending")))
+  .refine(({ lesson_kind, side_mode, side_minutes, side_skill }) => lesson_kind === "side"
+    ? side_mode !== null && side_minutes !== null && (side_mode === "topic") === (side_skill !== null)
+    : side_mode === null && side_minutes === null && side_skill === null);
 const previous = z.object({ document_id: z.uuid(), confirmed_at: z.iso.datetime({ offset: true }) });
 
 export type Session = z.infer<typeof session>;

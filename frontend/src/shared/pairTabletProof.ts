@@ -25,8 +25,11 @@ export async function pairTablet(page: Page, tablet = page.context()) {
   await kid.getByLabel("Four-digit PIN").fill(pin);
   await kid.getByRole("button", { name: "Unlock" }).click();
   await expect(kid.getByText("Coins: 100")).toBeVisible();
-  await expect(kid.getByRole("button", { name: "Start today’s practice" })).toBeEnabled();
-  await expect(kid.getByRole("button", { name: "Fresh work" })).toHaveCount(0);
-  await expect(kid.getByRole("button", { name: "Reinforcement" })).toHaveCount(0);
+  await expect(kid.getByRole("button", { name: "Start main mission" })).toBeEnabled();
+  await kid.getByRole("button", { name: "Choose a side mission" }).click();
+  await expect(kid.getByRole("radio", { name: "Fresh work" })).toHaveCount(0);
+  await expect(kid.getByRole("radio", { name: "Reinforcement" })).toHaveCount(0);
+  await expect(kid.getByRole("radio", { name: "Practise again" })).toHaveCount(0);
+  await kid.getByRole("button", { name: "Go back" }).click();
   return { kid, pin };
 }

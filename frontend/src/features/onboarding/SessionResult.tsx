@@ -1,6 +1,7 @@
 import type { Session } from "../../api/parentHistory";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatComparison, formatMathNumber, formatMissingAddend, formatNeighbourPair, neighbourLabel, neighbourPrompt, signs } from "../../shared/mathNotation";
+import { practiceSkillLabel } from "../../shared/practiceSkills";
 import { activeMinutes } from "./PracticeCalendar";
 
 type Exercise = Session["exercises"][number];
@@ -26,6 +27,15 @@ function counts(items: Exercise[]) {
   return result;
 }
 
+function missionPurpose({ session, locale }: Props) {
+  if (session.lesson_kind === "daily") return t(locale, "missionChoice.main");
+  if (session.lesson_kind === "worksheet") return t(locale, "parent.schoolPractice");
+  if (session.side_mode === "mixed") return t(locale, "missionChoice.mix");
+  if (session.side_mode === "retry") return t(locale, "practice.again");
+  if (session.side_skill) return practiceSkillLabel(locale, session.side_skill);
+  return t(locale, "missionChoice.side");
+}
+
 export function SessionSummary({ session, locale }: Props) {
   const status = {
     completed: t(locale, "parent.complete"), started: t(locale, "parent.started"),
@@ -33,12 +43,16 @@ export function SessionSummary({ session, locale }: Props) {
   };
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
   const done = session.exercises.filter((e) => e.outcome !== "pending").length;
+  const purpose = missionPurpose({ session, locale });
+  const purposeAndTime = session.side_minutes === null ? purpose : t(locale, "parent.missionPurposeTime")
+    .replace("{purpose}", purpose).replace("{minutes}", String(session.side_minutes));
   return <>
     <div className="parent-row">
       <time dateTime={session.practice_date}>{date.format(new Date(session.practice_date))}</time>
       <span className="parent-status">{status[session.status]}</span>
     </div>
     <div className="parent-meta">
+      <div><strong>{purposeAndTime}</strong></div>
       {t(locale, "parent.progress").replace("{done}", String(done))
         .replace("{total}", String(session.exercises.length))}
       {session.coins !== null && t(locale, "parent.coins").replace("{coins}", String(session.coins))}

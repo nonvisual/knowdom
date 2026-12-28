@@ -1,0 +1,130 @@
+.mission-home-card,
+.mission-chooser {
+  border: 1px solid var(--kd-color-border);
+  border-radius: var(--kd-radius-panel);
+  background: var(--kd-color-surface-raised);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.mission-home-card {
+  display: grid;
+  justify-items: start;
+  gap: var(--kd-space-2);
+  padding: var(--kd-space-4);
+}
+
+.mission-home-main {
+  background: var(--kd-color-primary-subtle);
+}
+
+.mission-home-card h2 {
+  font: 700 1.4rem/1.2 var(--kd-font-display);
+}
+
+.mission-home-card :is(h2, p),
+.mission-chooser :is(h1, p) {
+  margin: 0;
+}
+
+.mission-home-card button {
+  margin-block-start: var(--kd-space-1);
+}
+
+.mission-choice-secondary {
+  border-color: var(--kd-color-control-border);
+  color: var(--kd-color-primary-hover);
+  background: var(--kd-color-surface-raised);
+}
+
+.mission-choice-secondary:hover:enabled {
+  background: var(--kd-color-primary-subtle);
+}
+
+.mission-chooser {
+  padding: clamp(0.75rem, 4vw, 1.5rem);
+}
+
+.mission-chooser header {
+  display: grid;
+  justify-items: start;
+  gap: var(--kd-space-2);
+}
+
+.mission-chooser legend {
+  padding: 0;
+  margin-block-end: var(--kd-space-2);
+  font-weight: 750;
+}
+
+.mission-option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--kd-space-2);
+}
+
+.mission-option-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--kd-space-2);
+  padding: var(--kd-space-3);
+}
+
+.mission-option-mark {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  color: var(--kd-color-notice);
+  background: var(--kd-color-notice-surface);
+  font: 700 1rem/1 var(--kd-font-body);
+}
+
+.mission-option-copy {
+  display: grid;
+  gap: var(--kd-space-1);
+  line-height: 1.35;
+}
+
+.mission-option-copy > span,
+.mission-preview-note {
+  color: var(--kd-color-muted);
+  font-size: var(--kd-text-small);
+}
+
+.mission-chooser .kd-check-control {
+  margin: var(--kd-space-1) 0 0;
+}
+
+.mission-lengths,
+.mission-choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kd-space-2);
+}
+
+.mission-length {
+  display: flex;
+  flex: 1 1 7rem;
+  min-height: var(--kd-control-height);
+  align-items: center;
+  gap: var(--kd-space-2);
+  padding: var(--kd-space-2) var(--kd-space-3);
+  font-weight: 700;
+}
+
+.mission-length .kd-check-control {
+  margin: 0;
+}
+
+.mission-preview {
+  padding: var(--kd-space-3);
+  border-radius: var(--kd-radius-control);
+  background: var(--kd-color-surface-subtle);
+}
+
+.mission-choice-actions > button {
+  flex: 1 1 10rem;
+}

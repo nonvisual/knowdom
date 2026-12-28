@@ -1,4 +1,5 @@
 import type { Page, TestInfo } from "@playwright/test";
+import { launchSide } from "../../shared/practiceSlotsProof";
 
 import { expect } from "../../shared/browserProof";
 
@@ -73,7 +74,7 @@ export async function checkGuide(kid: Page, skill: string) {
 
 export async function proveNumberSkills(kid: Page, info: TestInfo) {
   await kid.bringToFront();
-  await kid.getByRole("button", { name: "Another round", exact: true }).click();
+  await launchSide(kid, "mix", "en", 10);
   const guided = new Set<string>();
   const answers: string[] = [];
   for (let i = 0; i < 12; i++) {

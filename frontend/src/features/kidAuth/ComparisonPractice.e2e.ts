@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
+import { launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
 
 async function comparisonFixture(page: Page) {
   const first = randomUUID();
@@ -31,12 +32,11 @@ async function comparisonFixture(page: Page) {
   await page.route("**/api/v1/kid/session", (route) => route.fulfill({
     json: { status: "unlocked", kid_id: mission.source_receipt_id, expires_at: new Date(Date.now() + 60_000).toISOString() },
   }));
-  await page.route("**/api/v1/kid/practice", (route) => route.fulfill({
-    json: { status: started ? "started" : "ready", mission: started ? mission : null,
-      available_mission_types: started ? [] : ["fresh"] },
+  await page.route("**/api/v1/kid/practice/home", (route) => route.fulfill({
+    json: practiceHome({ day: mission.practice_date, side: started ? mission : null, schools: started ? [] : ["fresh"] }),
   }));
   await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
-  await page.route("**/api/v1/kid/missions", (route) => {
+  await page.route("**/api/v1/kid/missions/side", (route) => {
     started = true;
     return route.fulfill({ status: 201, json: mission });
   });
@@ -59,25 +59,25 @@ async function comparisonFixture(page: Page) {
 
 for (const copy of [
   {
-    locale: "en", fresh: "Fresh work", resume: "Continue practice", group: "Choose a comparison sign",
+    locale: "en", group: "Choose a comparison sign",
     less: "Less than", equal: "Equal to", greater: "Greater than", compare: "Compare 8.764 and 8.647",
     hint: /Start with the biggest place value/, reveal: /The answer is: >/, next: "Continue",
     report: "Something wrong?", reason: "I think my answer was correct.", send: "Send report",
     sent: "Report sent. You can keep practicing.",
   },
   {
-    locale: "de", fresh: "Neue Aufgaben", resume: "Weiterüben", group: "Wähle ein Vergleichszeichen",
+    locale: "de", group: "Wähle ein Vergleichszeichen",
     less: "Kleiner als", equal: "Gleich", greater: "Größer als", compare: "Vergleiche 8.764 und 8.647",
     hint: /Beginne mit dem größten Stellenwert/, reveal: /Die Lösung lautet: >/, next: "Weiter",
     report: "Stimmt etwas nicht?", reason: "Ich glaube, meine Antwort war richtig.", send: "Meldung senden",
     sent: "Meldung gesendet. Du kannst weiterüben.",
   },
-]) {
+] as const) {
   test(`comparison choices, resumed hint and reveal in ${copy.locale} @F-013`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 375, height: 760 });
     await comparisonFixture(page);
     await page.goto(`/kid?lang=${copy.locale}`);
-    await page.getByRole("button", { name: copy.fresh }).click();
+    await launchSide(page, "fresh", copy.locale);
     await expect(page.getByRole("img", { name: copy.compare })).toBeFocused();
     const choices = page.getByRole("group", { name: copy.group });
     await expect(choices.getByRole("button", { name: copy.less })).toHaveText("<");
@@ -93,7 +93,7 @@ for (const copy of [
     await expect(next).toBeVisible();
     await expect(page.getByText(copy.reveal)).toHaveCount(0);
     await page.reload();
-    await page.getByRole("button", { name: copy.resume }).click();
+    await sideChooser(page, copy.locale).resume.click();
     await expect(page.getByText(copy.hint)).toBeVisible();
     await expect(page.getByRole("img", { name: copy.compare })).toBeFocused();
     await page.screenshot({ path: testInfo.outputPath("runner-comparison-retry.png"), fullPage: true });

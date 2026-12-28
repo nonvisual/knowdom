@@ -241,9 +241,9 @@ function CoachingSupport({ locale, prompt, support }: {
   </>;
 }
 
-function CoachingActions({ locale, prompt, support, ask, pause }: {
+function CoachingActions({ locale, prompt, support, ask }: {
   locale: Locale; prompt: NumericPrompt; support: DailyHelp | null | undefined;
-  ask: (kind: DailyHelp["kind"]) => void; pause: () => void;
+  ask: (kind: DailyHelp["kind"]) => void;
 }) {
   return <>
     {!support && <button className="kd-button kid-secondary" onClick={() => ask(prompt.assistance ?? "hint")}>
@@ -252,7 +252,6 @@ function CoachingActions({ locale, prompt, support, ask, pause }: {
     {support?.kind === "hint" && <button className="kd-button kid-secondary" onClick={() => ask("example")}>
       {t(locale, "daily.show")}
     </button>}
-    <button className="kd-button kid-secondary" onClick={pause}>{t(locale, "daily.pause")}</button>
   </>;
 }
 
@@ -295,16 +294,18 @@ function RunnerPrompt({ state, prompt, promptKey, curriculum, locale, attach, an
           locale={locale} attach={attach} onAnswer={answer} />
       </div>
       {curriculum && canAnswer && <CoachingActions locale={locale} prompt={prompt}
-        support={support} pause={pause} ask={ask} />}
+        support={support} ask={ask} />}
+      {canAnswer && <button className="kd-button kid-secondary" onClick={pause}>{t(locale, "daily.pause")}</button>}
       <TopicPauseAction state={state} locale={locale} defer={defer} />
     </>}
   </>;
 }
 
-export function NumericRunner({ missionId, exerciseCount, curriculum, locale, onHome, onComplete, onUnauthorized, extraChoice }: {
+export function NumericRunner({ missionId, exerciseCount, curriculum, slot, locale, onHome, onComplete, onUnauthorized, extraChoice }: {
   missionId: string;
   exerciseCount: number;
   curriculum: boolean;
+  slot: "main" | "side";
   locale: Locale;
   onHome: (reason?: "topic-paused") => void;
   onComplete: () => void;
@@ -329,8 +330,8 @@ export function NumericRunner({ missionId, exerciseCount, curriculum, locale, on
   const count = <PracticeCount state={state} locale={locale} total={exerciseCount} />;
   if (state.matches("KingdomHome")) return null;
   if (showsCompletion(state)) {
-    return <MissionCompletion locale={locale} curriculum={curriculum} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
-      count={count} onHome={() => onHome()} onAgain={() => send({ type: "PRACTISE_AGAIN" })} extraChoice={extraChoice} />;
+    return <MissionCompletion locale={locale} slot={slot} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
+      count={count} onHome={() => onHome()} extraChoice={extraChoice} />;
   }
 
   return (

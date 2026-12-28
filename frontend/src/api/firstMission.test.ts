@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { missionSize, readKidHome, startPractice } from "./firstMission";
+import { missionSize, readKidHome, startPractice, type MissionStart } from "./firstMission";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -33,14 +33,27 @@ test.each([
       { topic_id: "A2", exercise_ids: ids.slice(18) },
     ].filter(({ exercise_ids }) => exercise_ids.length > 0),
   };
+  const view = {
+    practice_date: mission.practice_date,
+    main: { status: "day_off", mission: null, estimated_minutes: null, remaining_exercises: null },
+    side: {
+      mission, lesson_kind: curriculum ? "side" : "worksheet", mode: null, minutes: null, skill: null,
+      estimated_minutes: null, remaining_exercises: null, latest_mission_id: mission.mission_id,
+      available_skills: [], retry_skills: [], worksheet_mission_types: [], default_minutes: 5,
+      lengths: [
+        { minutes: 5, exercise_count: 6, base_coins: 2 },
+        { minutes: 10, exercise_count: 12, base_coins: 5 },
+      ],
+    },
+  };
   vi.stubGlobal("fetch", (path: string) => Response.json(path.endsWith("/treasury")
-    ? { balance: 100 } : { status, mission, available_mission_types: [] }));
+    ? { balance: 100 } : view));
   const home = readKidHome(new AbortController().signal);
   if (!accepted) {
     await expect(home).rejects.toThrow();
     return;
   }
-  const saved = (await home).mission;
+  const saved = (await home).side.mission;
   expect(saved).toEqual(mission);
   expect(saved && missionSize(saved)).toBe(count);
 });
@@ -54,26 +67,32 @@ test("a lost reply reuses the key only for the same choice, predecessor and day"
     setItem: (key: string, value: string) => storage.set(key, value),
     removeItem: (key: string) => storage.delete(key),
   });
-  const posts: { key: string | null; body: unknown }[] = [];
-  vi.stubGlobal("fetch", (_path: string, init: RequestInit) => {
-    posts.push({ key: new Headers(init.headers).get("Idempotency-Key"), body: JSON.parse(String(init.body)) });
+  const posts: { path: string; key: string | null; body: unknown }[] = [];
+  vi.stubGlobal("fetch", (path: string, init: RequestInit) => {
+    posts.push({ path, key: new Headers(init.headers).get("Idempotency-Key"), body: JSON.parse(String(init.body)) });
     return Response.json(null, { status: 201 });
   });
 
   // Simulate an unusable reply, which keeps the request identity pending.
-  await expect(startPractice("extra", first)).rejects.toThrow();
-  await expect(startPractice("extra", first)).rejects.toThrow();
-  await expect(startPractice("extra", next)).rejects.toThrow();
-  await expect(startPractice("daily", undefined, "2026-12-27")).rejects.toThrow();
-  await expect(startPractice("daily", undefined, "2026-12-28")).rejects.toThrow();
-  await expect(startPractice("voluntary", undefined, "2026-12-28")).rejects.toThrow();
-
-  expect(posts[0]).toMatchObject({ key: expect.any(String), body: { mission_type: "extra", after_mission_id: first } });
-  expect(posts[1]).toEqual(posts[0]);
-  expect(posts[2]?.body).toEqual({ mission_type: "extra", after_mission_id: next });
-  expect(posts[2]?.key).not.toBe(posts[0]?.key);
-  expect(posts[3]?.body).toEqual({ mission_type: "daily", practice_date: "2026-12-27" });
-  expect(posts[4]?.key).not.toBe(posts[3]?.key);
-  expect(posts[5]?.body).toEqual({ mission_type: "voluntary", practice_date: "2026-12-28" });
-  expect(posts[5]?.key).not.toBe(posts[4]?.key);
+  const day = "2026-12-27";
+  const side = (latest_side_mission_id: string, selection: Extract<MissionStart, { slot: "side" }>["body"]["selection"],
+    practice_date = day): MissionStart => ({ slot: "side", body: { practice_date, latest_side_mission_id, selection } });
+  const main = (practice_date: string): MissionStart => ({ slot: "main", body: { practice_date } });
+  const topic = { mode: "topic", skill: "addition", minutes: 5 } as const;
+  const requests = [
+    side(first, topic), main(day), side(first, { skill: topic.skill, minutes: 5, mode: "topic" }), main(day),
+    side(next, topic), side(next, { ...topic, minutes: 10 }), side(next, { ...topic, skill: "division" }),
+    side(next, { mode: "retry", minutes: 5 }), side(next, { mode: "retry", minutes: 5 }, "2026-12-28"),
+    main("2026-12-28"), side(next, { mode: "worksheet", mission_type: "fresh" }, "2026-12-28"),
+    side(next, { mode: "worksheet", mission_type: "reinforcement" }, "2026-12-28"),
+  ];
+  for (const command of requests) await expect(startPractice(command)).rejects.toThrow();
+  for (const [index, command] of requests.entries()) {
+    expect(posts[index]).toMatchObject({
+      path: `/api/v1/kid/missions/${command.slot}`, key: expect.any(String), body: command.body,
+    });
+  }
+  expect(posts[2]).toEqual(posts[0]);
+  expect(posts[3]).toEqual(posts[1]);
+  expect(new Set(posts.map(({ key }) => key)).size).toBe(requests.length - 2);
 });
