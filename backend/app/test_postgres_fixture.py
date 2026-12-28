@@ -5,6 +5,8 @@ from sqlalchemy import Column, Engine, Integer, MetaData, Table, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.comparison_practice_integration import verify_comparison_practice
+from app.curriculum_integration import verify_curriculum
+from app.curriculum_migration_integration import verify_curriculum_migration
 from app.daily_practice_integration import verify_daily_practice
 from app.family_data_integration import verify_family_data_postgres
 from app.integration_support import require
@@ -87,6 +89,7 @@ def run_postgres_smoke() -> None:
         verify_family_data_postgres(first)
         verify_worksheet_review_postgres(first)
         verify_practice_focus(first)
+        verify_curriculum(first)
         verify_comparison_practice(first)
         verify_neighbour_practice(first)
         verify_repeat_practice(first)
@@ -119,5 +122,6 @@ def run_postgres_smoke() -> None:
         verify_optional_rounds_migration(second)
         verify_practice_focus_migration(second)
         verify_topic_pause_migration(second)
+        verify_curriculum_migration(second)
         verify_photo_backup(first, first_env, second, second_env)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")

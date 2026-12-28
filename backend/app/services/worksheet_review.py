@@ -7,9 +7,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sqlalchemy import Connection
 
-from app.core.arithmetic import BlankPosition, FocusTopic, Layout, Operation, topic_for
+from app.core.arithmetic import BlankPosition, Layout, Operation, topic_for
 from app.core.comparison import Relation
-from app.core.lesson_policy import CURRICULUM_TOPICS
+from app.core.curriculum import SkillId
 from app.core.neighbours import pair_answer
 from app.core.numeric_grading import grade_neighbours, grade_relation
 from app.core.progress import Language, Progress, ProgressArchive
@@ -27,7 +27,8 @@ from app.repositories import (
 from app.repositories.database import make_engine
 from app.repositories.economy import BERLIN
 from app.repositories.worksheet_review import StoredReceipt, Worksheet
-from app.services.exercise_contracts import verify
+from app.services.curriculum import SKILLS, skill_for
+from app.services.exercise_contracts import ExerciseDraft, verify
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
 from app.services.generation.neighbours import NeighbourDraft
@@ -37,6 +38,7 @@ from app.services.llm.schemas import (
     ExtractedNeighbour,
     Mark,
     VisionExtraction,
+    WorksheetRow,
 )
 from app.services.parent_auth import Principal
 from app.services.verification.arithmetic import LEGACY_ARITHMETIC
@@ -177,7 +179,7 @@ class WorksheetReview:
                 raise ReviewRejected("not_found")
             return result
 
-    def practice_focus(self, principal: Principal, kid: UUID) -> tuple[FocusTopic, ...]:
+    def practice_focus(self, principal: Principal, kid: UUID) -> tuple[SkillId, ...]:
         with self._engine.connect() as connection:
             owns_kid, focus = practice_focus.load(connection, principal.family_id, kid)
             if not owns_kid:
@@ -194,9 +196,9 @@ class WorksheetReview:
             practice_focus.clear(connection, kid)
 
     def confirm_focus(
-        self, principal: Principal, kid: UUID, document: UUID, revision: int, topics: tuple[FocusTopic, ...],
-    ) -> tuple[FocusTopic, ...]:
-        selected = tuple(topic for topic in CURRICULUM_TOPICS if topic in topics)
+        self, principal: Principal, kid: UUID, document: UUID, revision: int, topics: tuple[SkillId, ...],
+    ) -> tuple[SkillId, ...]:
+        selected = tuple(topic for topic in SKILLS if topic in topics)
         with self._locked(principal, document) as (connection, worksheet, now):
             family = principal.family_id
             if worksheet.kid_id != kid:
@@ -255,8 +257,8 @@ class WorksheetReview:
                 connection, family, document, revision, now,
                 day, _items.dump_json(items).decode(), excluded,
             )
-            operations = {item.operation for item in items if isinstance(item, ConfirmedItem)}
-            topic_pause.clear(connection, worksheet.kid_id, tuple(topic for topic in CURRICULUM_TOPICS if topic in operations))
+            skills = {skill_for(item.draft) for item in items}
+            topic_pause.clear(connection, worksheet.kid_id, tuple(skill for skill in SKILLS if skill in skills))
             worksheet_review.dispose(connection, family, document, worksheet.photo_id, "confirmed", now)
             return worksheet, receipt
 
@@ -348,18 +350,40 @@ def preview_items(draft: VisionExtraction) -> Iterator[ConfirmedRow]:
             yield reviewed
 
 
-def preview_topics(draft: VisionExtraction) -> tuple[FocusTopic, ...]:
+def _printed_task(item: WorksheetRow, *, mixed: bool) -> ExerciseDraft | None:
     # V3 blanks and unreadable answers have uncertain legibility even when
     # the printed task was read consistently. Neither answers nor marks
     # are evidence for the topic.
-    operations = {
-        item.operation for item in draft.items
-        if isinstance(item, ExtractedItem)
-        and (item.legibility == "clear"
-             or (draft.schema_version == "vision-extraction.v3" and item.observed_answer is None))
-        and item.topic_id == topic_for(item.operation, item.layout)
-    }
-    return tuple(topic for topic in CURRICULUM_TOPICS if topic in operations)
+    if isinstance(item, ExtractedItem):
+        if (item.topic_id != topic_for(item.operation, item.layout)
+                or (item.legibility != "clear" and not (mixed and item.observed_answer is None))):
+            return None
+        return ArithmeticDraft(
+            topic_id=item.topic_id, layout=item.layout, operation=item.operation,
+            operands=item.operands, blank_position=item.blank_position,
+        )
+    if isinstance(item, ExtractedComparison) and item.topic_id is not None:
+        return ComparisonDraft.pair(item.left, item.right)
+    if isinstance(item, ExtractedNeighbour) and item.topic_id is not None and item.step is not None:
+        return NeighbourDraft.task(item.target, item.step)
+    return None
+
+
+def preview_topics(draft: VisionExtraction) -> tuple[SkillId, ...]:
+    if not draft.coverage_allows_confirmation:
+        return ()
+    catalog = load_taxonomy(draft.curriculum_id, draft.taxonomy_version)
+    skills: set[SkillId] = set()
+    for row in draft.items:
+        try:
+            task = _printed_task(row, mixed=draft.schema_version == "vision-extraction.v3")
+            skill = None if task is None else skill_for(task)
+            if task is not None and skill is not None and skill not in skills:
+                verify(task, catalog)
+                skills.add(skill)
+        except ValueError:
+            continue
+    return tuple(skill for skill in SKILLS if skill in skills)
 
 
 def _worksheet_draft(worksheet: Worksheet) -> VisionExtraction | None:

@@ -5,6 +5,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.core.numeric_grading import InvalidAnswer, frozen_numeric_rule
+from app.repositories.numeric_attempts import HelpKind
+from app.services.curriculum import SkillGuide
+from app.services.numeric_attempts import _help_content
 
 
 @given(st.integers(1, 100000), st.integers(1, 99))
@@ -27,3 +30,16 @@ def test_f014_rejects_invalid_numeric_answers(answer: str) -> None:
     assert rule is not None
     with pytest.raises(InvalidAnswer):
         rule.normalize_submission(answer)
+
+
+@pytest.mark.parametrize("kind", ["hint", "example"])
+def test_frozen_help_decodes_legacy_facts_and_new_guides(kind: HelpKind) -> None:
+    legacy = "[[2,5,10],[2,3,6],[2,8,16]]"
+    facts, guide = _help_content(legacy, kind)
+    assert facts == (((2, 5, 10),) if kind == "hint" else ((2, 5, 10), (2, 3, 6), (2, 8, 16)))
+    assert guide is None
+
+    raw_guide = '{"skill":"hundreds","example":[100,150,200]}'
+    facts, guide = _help_content(raw_guide, kind)
+    assert facts == ()
+    assert guide == SkillGuide(skill="hundreds", example=None if kind == "hint" else (100, 150, 200))

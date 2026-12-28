@@ -4,7 +4,7 @@ import fc from "fast-check";
 import { expect, test, vi } from "vitest";
 import { createActor, fromPromise, waitFor } from "xstate";
 
-import type { MissionProgress, NumericPrompt, NumericVerdict } from "../../api/numericMission";
+import { requestDailyHelp, type DailyGuide, type MissionProgress, type NumericPrompt, type NumericVerdict } from "../../api/numericMission";
 import { numericRunner } from "./numericRunnerMachine";
 
 const chart = readFileSync(new URL("../../../../docs/04-statecharts.md", import.meta.url), "utf8")
@@ -23,6 +23,16 @@ const original: NumericPrompt = {
 };
 const started = (prompt: NumericPrompt): MissionProgress => ({ status: "started", reward: null, prompt });
 const hint = { kind: "hint", facts: [[4, 5, 20]] };
+const gradeFour = { profile: "DE-BB-grade4.v1", topic_id: "A9", version: 1 } as const;
+const numberSkills: [NumericPrompt["parameters"], DailyGuide][] = [
+  [{ ...gradeFour, kind: "compare_natural", left: 86, right: 68,
+    interaction: { kind: "single_choice", choices: ["<", "=", ">"] } },
+  { skill: "comparison", example: [42, 47, -1] }],
+  [{ ...gradeFour, kind: "neighbouring_multiples", target: 100, step: 100 },
+    { skill: "hundreds", example: [100, 200, 300] }],
+  [{ ...gradeFour, kind: "neighbouring_multiples", target: 9999, step: 1000 },
+    { skill: "thousands", example: [2000, 2250, 3000] }],
+];
 const replacement = { ...prompt, exercise_id: "00000000-0000-4000-8000-000000000002" };
 const expired = { status: "expired", prompt: null, reward: null } as const;
 const topicKey = "00000000-0000-4000-8000-000000000003";
@@ -30,12 +40,14 @@ const topicKey = "00000000-0000-4000-8000-000000000003";
 test("PBT-016 #223: only unanswered curriculum topics pause, without grading or carrying help", async () => {
   await fc.assert(fc.asyncProperty(
     fc.boolean(), fc.constantFrom<1 | 2>(1, 2), fc.boolean(), fc.boolean(), fc.boolean(),
-    async (daily, phase, withHint, lost, stop) => {
-      const current = { ...original, phase, remaining: 2 };
+    fc.constantFrom(...numberSkills, [original.parameters, null] as const),
+    async (daily, phase, withHint, lost, stop, [parameters, guide]) => {
+      const current = { ...original, parameters, phase, remaining: 2 };
+      const support = guide ? { kind: "hint", facts: [], guide: { ...guide, example: null } } : hint;
       const result = stop ? expired : started({ ...replacement, remaining: 2 });
       const request = vi.fn().mockResolvedValueOnce(Response.json(started(current)));
       if (withHint) request.mockResolvedValueOnce(Response.json({
-        ...hint, progress: started({ ...current, assistance: "hint" }),
+        ...support, progress: started({ ...current, assistance: "hint" }),
       }));
       if (lost) request.mockRejectedValueOnce(new TypeError("Lost response"));
       request.mockResolvedValueOnce(Response.json(result));
@@ -51,7 +63,7 @@ test("PBT-016 #223: only unanswered curriculum topics pause, without grading or 
         if (withHint && daily) {
           actor.send({ type: "HELP", kind: "hint", key: "help" });
           await waitFor(actor, (state) => state.matches(entry));
-          expect(actor.getSnapshot().context.support).toEqual(hint);
+          expect(actor.getSnapshot().context.support).toEqual(support);
         }
         const callsBefore = request.mock.calls.length;
         actor.send({ type: "DEFER", key: topicKey });
@@ -91,6 +103,80 @@ test("PBT-016 #223: only unanswered curriculum topics pause, without grading or 
       }
     },
   ), { seed: Number(process.env.KNOWDOM_PROPERTY_SEED ?? 23), numRuns: 100 });
+});
+
+test.each(numberSkills)("daily and extra runner: help survives a fair retry and replays after reload (%j)", async (
+  parameters, guide,
+) => {
+  const current = { ...original, parameters };
+  const withHint = { ...current, assistance: "hint" as const };
+  const withExample = { ...current, assistance: "example" as const };
+  const second = { ...withExample, phase: 2 as const };
+  const example = { kind: "example", facts: [], guide };
+  const http = vi.fn()
+    .mockResolvedValueOnce(Response.json(started(current)))
+    .mockResolvedValueOnce(Response.json({
+      kind: "hint", facts: [], guide: { skill: guide.skill, example: null }, progress: started(withHint),
+    }))
+    .mockResolvedValueOnce(Response.json({ ...example, progress: started(withExample) }))
+    .mockResolvedValueOnce(Response.json({
+      attempt_id: topicKey, exercise_id: current.exercise_id,
+      ordinal: 1, verdict: "incorrect", reveal_answer: null, progress: started(second),
+    }, { status: 201 }))
+    .mockResolvedValueOnce(Response.json(started(second)))
+    .mockResolvedValueOnce(Response.json({ ...example, progress: started(second) }));
+  vi.stubGlobal("fetch", http);
+  const makeActor = () => createActor(numericRunner, { input: { missionId: "curriculum", daily: true } }).start();
+  const first = makeActor();
+  let reloaded: ReturnType<typeof makeActor> | undefined;
+  try {
+    await waitFor(first, (state) => state.matches("ExercisePrompt"));
+    first.send({ type: "HELP", kind: "hint", key: "hint" });
+    await waitFor(first, (state) => state.matches("ExercisePrompt"));
+    expect(first.getSnapshot().context.support?.guide?.example).toBeNull();
+    first.send({ type: "HELP", kind: "example", key: "example" });
+    await waitFor(first, (state) => state.matches("ExercisePrompt"));
+    expect(first.getSnapshot().context.support).toEqual(example);
+    first.send({ type: "SUBMIT", answer: guide.skill === "comparison" ? "=" : "0|1", key: "answer" });
+    await waitFor(first, (state) => state.matches("VerdictIncorrect"));
+    first.send({ type: "CONTINUE" });
+    expect(first.getSnapshot().matches("RetryWithHint")).toBe(true);
+    expect(first.getSnapshot().context.support).toEqual(example);
+    first.stop();
+    reloaded = makeActor();
+    await waitFor(reloaded, (state) => state.matches("RetryWithHint"));
+    expect(reloaded.getSnapshot().context.support).toBeUndefined();
+    reloaded.send({ type: "HELP", kind: "example", key: "replay" });
+    await waitFor(reloaded, (state) => state.matches("RetryWithHint"));
+    expect(reloaded.getSnapshot().context.support).toEqual(example);
+    expect(http.mock.calls.filter(([url]) => url.endsWith("/attempts"))).toHaveLength(1);
+  } finally {
+    first.stop();
+    reloaded?.stop();
+    vi.unstubAllGlobals();
+  }
+});
+
+test.each([
+  { parameters: numberSkills[0][0], guide: { skill: "comparison", example: [86, 68, 1] } },
+  { parameters: numberSkills[0][0], guide: { skill: "comparison", example: [68, 86, -1] } },
+  { parameters: numberSkills[0][0], guide: { skill: "comparison", example: [42, 47, 1] } },
+  { parameters: numberSkills[0][0], guide: { skill: "comparison", example: null } },
+  { parameters: numberSkills[0][0], guide: { ...numberSkills[0][1], instruction: "raw text" } },
+  { parameters: numberSkills[1][0], guide: numberSkills[2][1] },
+  { parameters: numberSkills[1][0], guide: { skill: "hundreds", example: [100, 225, 300] } },
+  { parameters: numberSkills[1][0], guide: { skill: "hundreds", example: [0, 100, 200] } },
+  { parameters: numberSkills[1][0], guide: null },
+])("reject malformed or mismatched help before it reaches the mission runner (%j)", async ({ parameters, guide }) => {
+  const current = { ...original, parameters };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
+    kind: "example", facts: [], guide, progress: started(current),
+  })));
+  try {
+    await expect(requestDailyHelp("curriculum", current, "example", "example")).rejects.toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test.each(["lost/reload", "stale", "locked"])("#223: reconcile defer after %s", async (scenario) => {

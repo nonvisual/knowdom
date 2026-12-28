@@ -1,13 +1,9 @@
 import { useState } from "react";
 
-import type { PracticeTopic } from "../../api/practiceFocus";
 import type { Worksheet } from "../../api/worksheetReview";
 import { t, type Locale } from "../../shared/i18n/messages";
+import { practiceSkillLabel } from "../../shared/practiceSkills";
 import { needsNewWorksheet, type PracticeFocus } from "./usePracticeFocus";
-
-function topicLabel(locale: Locale, topic: PracticeTopic) {
-  return topic === "multiplication" ? t(locale, "parent.multiplication") : t(locale, "parent.division");
-}
 
 export function PracticeFocusSetting({ locale, focus, worksheetBusy }: {
   locale: Locale; focus: PracticeFocus; worksheetBusy: boolean;
@@ -19,7 +15,7 @@ export function PracticeFocusSetting({ locale, focus, worksheetBusy }: {
     <p>{t(locale, "daily.grade")}</p>
     {topics && <p aria-live="polite">{topics.length
       ? t(locale, "focus.current").replace("{topics}", new Intl.ListFormat(locale)
-        .format(topics.map((topic) => topicLabel(locale, topic))))
+        .format(topics.map((topic) => practiceSkillLabel(locale, topic))))
       : t(locale, "focus.default")}</p>}
     {query.isError && !query.data && <p role="alert">{t(locale, "focus.readError")}</p>}
     {mutation.isError && mutation.variables === null && <p role="alert">{t(locale, "focus.saveError")}</p>}
@@ -52,6 +48,7 @@ export function WorksheetTopics({ document, locale, focus, busy, onReview }: {
   }
 
   return <>
+    {document.draft?.items.some((item) => item.kind === "excluded") && <p>{t(locale, "focus.skippedRows")}</p>}
     {document.topics.length ? <fieldset className="kd-fieldset kd-form-stack" disabled={busy || stale}>
       <legend className="kd-field-label">{t(locale, "focus.detected")}</legend>
       <p>{t(locale, "focus.topicsOnly")}</p>
@@ -59,7 +56,7 @@ export function WorksheetTopics({ document, locale, focus, busy, onReview }: {
         <input type="checkbox" className="kd-check-control" checked={available.includes(topic)}
           onChange={() => select((topics) => topics.includes(topic)
             ? topics.filter((picked) => picked !== topic) : [...topics, topic])} />
-        {topicLabel(locale, topic)}
+        {practiceSkillLabel(locale, topic)}
       </label>)}
       <div className="worksheet-actions">
         <button type="button" className="kd-button" disabled={!available.length} onClick={save}>

@@ -5,6 +5,27 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
+        /** VerdictReportResponse */
+        VerdictReportResponse: {
+            /**
+             * Dispute Id
+             * Format: uuid
+             */
+            dispute_id: string;
+        };
         /** VisionExtraction */
         VisionExtraction: {
             /**
@@ -86,7 +107,7 @@ export interface Schemas4 {
             /** Conflicts */
             conflicts: number[];
             /** Topics */
-            topics: ("multiplication" | "division")[];
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
             /**
              * Arithmetic Checks
              * @default []

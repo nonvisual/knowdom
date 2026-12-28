@@ -1,4 +1,5 @@
 import { t, type Locale } from "./i18n/messages";
+import { practiceSkillLabel } from "./practiceSkills";
 
 const germanNumber = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 20 });
 
@@ -25,7 +26,7 @@ export function formatComparison(left: number, right: number, sign = "□"): str
 
 export function neighbourLabel(locale: Locale, step: 100 | 1000 | null): string {
   if (step === null) return t(locale, "neighbours.unknownStep");
-  return step === 100 ? t(locale, "neighbours.hundreds") : t(locale, "neighbours.thousands");
+  return practiceSkillLabel(locale, step === 100 ? "hundreds" : "thousands");
 }
 
 export function neighbourPrompt(locale: Locale, target: number, step: 100 | 1000): string {

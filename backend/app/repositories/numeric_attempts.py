@@ -5,7 +5,6 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, text
 
-from app.core.arithmetic import FocusTopic
 from app.core.economy.policy import PracticeMaterial
 from app.core.numeric_grading import ReviewRating, Verdict
 from app.repositories.first_mission import LessonKind
@@ -58,7 +57,11 @@ class Reward:
 
 
 @dataclass(frozen=True)
-class ReplacementTopic:
+class FrozenSlot:
+    id: UUID
+    parameters: str
+    ordinal: int | None
+    attempted: bool
     return_for_pause: UUID | None
 
 
@@ -120,39 +123,22 @@ def prompt_with_help(connection: Connection, mission: UUID) -> Prompt | None:
     return replace(current, assistance=assistance)
 
 
-def lesson_parameters(connection: Connection, mission: UUID) -> tuple[str, ...]:
-    return tuple(connection.execute(text("""
-        SELECT CAST(parameters AS text) FROM public.mission_exercises WHERE mission_id = :mission
-    """), {"mission": mission}).scalars())
-
-
-def replacement_topic(connection: Connection, mission: UUID, topic: FocusTopic) -> ReplacementTopic | None:
-    # Respect the frozen topic mix even if a parent has confirmed the
-    # alternate topic since this round began. A topic retired here stays
-    # retired. An already planned easy return can fill the round if needed.
-    row = connection.execute(text("""
-        SELECT e.return_for_pause FROM public.mission_exercises e
-        WHERE e.mission_id = :mission AND e.parameters->>'operation' = :topic
-          AND NOT EXISTS (
-              SELECT 1 FROM public.mission_exercises r WHERE r.mission_id = e.mission_id
-                AND r.ordinal IS NULL AND r.parameters->>'operation' = :topic
-          )
-        ORDER BY e.ordinal LIMIT 1
-    """), {"mission": mission, "topic": topic}).one_or_none()
-    return None if row is None else ReplacementTopic(*row)
-
-
-def retire_topic(connection: Connection, mission: UUID, topic: FocusTopic) -> tuple[int, ...]:
+def lesson_slots(connection: Connection, mission: UUID) -> tuple[FrozenSlot, ...]:
     rows = connection.execute(text("""
-        WITH affected AS (
-            SELECT e.id, e.ordinal FROM public.mission_exercises e
-            WHERE e.mission_id = :mission AND e.ordinal IS NOT NULL AND e.parameters->>'operation' = :topic
-              AND NOT EXISTS (SELECT 1 FROM public.mission_attempts a WHERE a.exercise_id = e.id)
-        )
-        UPDATE public.mission_exercises e SET ordinal = NULL
-        FROM affected WHERE e.id = affected.id RETURNING affected.ordinal
-    """), {"mission": mission, "topic": topic})
-    return tuple(sorted(rows.scalars()))
+        SELECT e.id, CAST(e.parameters AS text), e.ordinal,
+               EXISTS (SELECT 1 FROM public.mission_attempts a WHERE a.exercise_id = e.id),
+               e.return_for_pause
+        FROM public.mission_exercises e WHERE e.mission_id = :mission
+        ORDER BY e.ordinal NULLS LAST, e.id
+    """), {"mission": mission})
+    return tuple(FrozenSlot(*row) for row in rows)
+
+
+def retire_slots(connection: Connection, mission: UUID, exercises: tuple[UUID, ...]) -> None:
+    connection.execute(text("""
+        UPDATE public.mission_exercises SET ordinal = NULL
+        WHERE mission_id = :mission AND id = ANY(:exercises)
+    """), {"mission": mission, "exercises": list(exercises)})
 
 
 def stop(connection: Connection, mission: UUID) -> None:

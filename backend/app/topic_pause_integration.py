@@ -16,7 +16,8 @@ from pytest import MonkeyPatch, raises
 from sqlalchemy import Engine, column, select, table
 
 from app.api import create_app
-from app.core.lesson_policy import DAILY_EASY_GROUPS
+from app.core.curriculum import SkillId
+from app.core.lesson_policy import DAILY_EASY_GROUPS, TopicMode
 from app.family_data_integration import ERASE, EXPORT
 from app.first_mission_routes import MissionSummary
 from app.kid_auth_integration import (
@@ -40,7 +41,9 @@ from app.repeat_practice_integration import (
     _start,
     _start_body,
 )
+from app.repositories import topic_pause
 from app.repositories.database import lock_migrations
+from app.services.curriculum import skill_for
 from app.services.extraction import extraction_scope
 from app.services.first_mission import Selection
 from app.services.generation.arithmetic import ArithmeticDraft
@@ -62,6 +65,7 @@ _DIVISION_WORK = Transcription(rows=(Row(
 _TIMES_WORK = Transcription(rows=(_TIMES,), issues=()).draft(_SCOPE).model_dump_json().encode()
 _PAUSES = table("topic_pauses", column("kid_id"), column("topic"), schema="public")
 _DEFERS = table("mission_defers", column("kid_id"), column("exercise_id"), schema="public")
+ARITHMETIC_MODES: dict[SkillId, TopicMode] = {"comparison": "paused", "hundreds": "paused", "thousands": "paused"}
 PRIOR = "0022_practice_focus"
 
 
@@ -101,9 +105,9 @@ class _Family:
         assert result.status_code == 200, result.text
         return result.json()
 
-    def record_focus(self, path: str) -> Response:
+    def record_focus(self, path: str, *topics: SkillId) -> Response:
         return self.parent.put(f"/api/v1/kids/{self.kid}/practice-focus", headers=self.owner, json={
-            "document_id": path.rsplit("/", 1)[-1], "draft_revision": 1, "topics": ["division"],
+            "document_id": path.rsplit("/", 1)[-1], "draft_revision": 1, "topics": list(topics or ("division",)),
         })
 
     def confirm(self, path: str, key: dict[str, str]) -> Response:
@@ -116,7 +120,7 @@ class _Family:
 
 
 @contextmanager
-def _family(engine: Engine, name: str, start: datetime) -> Iterator[_Family]:
+def _family(engine: Engine, name: str, start: datetime, *, arithmetic_only: bool = False) -> Iterator[_Family]:
     url = engine.url.render_as_string(hide_password=False)
     family_id = provision_local_parent(url, f"{name}@example.test", _PASSWORD)
     family: _Family | None = None
@@ -128,10 +132,23 @@ def _family(engine: Engine, name: str, start: datetime) -> Iterator[_Family]:
         config.setenv("KNOWDOM_DATABASE_URL", url)
         config.setenv("KNOWDOM_PARENT_AUTH_KEY", token_hex(32))
         config.setenv("KNOWDOM_SYNTHETIC_ONBOARDING", "1")
+        if arithmetic_only:
+            _arithmetic_modes(config)
         app = create_app(auth_clock=clock)
         with TestClient(app) as parent, TestClient(app, base_url=COOKIE_ORIGIN) as tablet:
             family = _Family(engine, name, start, parent, tablet, family_id)
             yield family
+
+
+def _arithmetic_modes(config: MonkeyPatch) -> None:
+    # Keep the older exact two-skill journeys, including running out of skills
+    # entirely. The newer curriculum journey exercises all five without a stub.
+    modes = topic_pause.modes
+
+    def arithmetic(pauses: dict[SkillId, topic_pause.TopicPause], day: date) -> dict[SkillId, TopicMode]:
+        return {**modes(pauses, day), **ARITHMETIC_MODES}
+
+    config.setattr(topic_pause, "modes", arithmetic)
 
 
 def _progress_path(mission: MissionSummary) -> str:
@@ -174,7 +191,7 @@ def _replacement(response: Response, skipped: NumericPrompt) -> NumericPrompt:
     assert saved.status == "started" and saved.reward is None and prompt is not None
     assert prompt.exercise_id != skipped.exercise_id and prompt.remaining == skipped.remaining
     assert prompt.phase == 1 and prompt.assistance is None
-    assert _draft(prompt).operation != _draft(skipped).operation
+    assert skill_for(prompt.parameters) != skill_for(skipped.parameters)
     return prompt
 
 
@@ -294,7 +311,7 @@ def _verify_resume_and_result(engine: Engine, family: _Family) -> tuple[MissionS
 
 def verify_topic_pause_calendar(engine: Engine) -> None:
     # The fall clock change makes Berlin day 13 end more than 14 * 24 hours after the pause.
-    with _family(engine, "pause-calendar", datetime(2026, 10, 17, 22, 1, tzinfo=UTC)) as family:
+    with _family(engine, "pause-calendar", datetime(2026, 10, 17, 22, 1, tzinfo=UTC), arithmetic_only=True) as family:
         tablet = family.tablet
         initial, skipped, key = _verify_resume_and_result(engine, family)
         assert initial.practice_date == date(2026, 10, 18)
@@ -355,7 +372,7 @@ def _verify_downgrade_guard_and_erasure(engine: Engine, family: _Family) -> None
 
 
 def verify_topic_pause_schoolwork(engine: Engine) -> None:
-    with _family(engine, "pause-schoolwork", datetime(2026, 9, 2, 12, tzinfo=UTC)) as family:
+    with _family(engine, "pause-schoolwork", datetime(2026, 9, 2, 12, tzinfo=UTC), arithmetic_only=True) as family:
         tablet = family.tablet
         old_work = family.upload(1, _DIVISION_WORK)
         old_key = _key()
@@ -440,7 +457,7 @@ def verify_topic_pause_return_only(engine: Engine) -> None:
     start = datetime(2026, 9, 2, 12, tzinfo=UTC)
     for staggered in (True, False):
         name = "pause-one-return" if staggered else "pause-two-returns"
-        with _family(engine, name, start) as family:
+        with _family(engine, name, start, arithmetic_only=True) as family:
             tablet = family.tablet
             first = _start(tablet, _key(), 201, "daily")
             division = _before_division(tablet, first)

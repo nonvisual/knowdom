@@ -19,7 +19,7 @@ from app.kid_auth_integration import COOKIE_ORIGIN, _code, _onboard, _pair, _unl
 from app.migrations import migration_config
 from app.photo_extraction_integration import ScriptedAdapter
 from app.progress_integration import _seed_receipt
-from app.repeat_practice_integration import _finish, _key, _prompt, _start
+from app.repeat_practice_integration import _drafts, _finish, _key, _prompt, _start
 from app.repositories import (
     onboarding,
     photo_extraction,
@@ -28,6 +28,7 @@ from app.repositories import (
     worksheet_review,
 )
 from app.repositories.database import lock_migrations
+from app.services.curriculum import SKILLS, skill_for
 from app.services.extraction import extraction_scope
 from app.services.llm.provider import ModelProvider
 from app.services.llm.worksheet_rows import Row, Transcription
@@ -53,6 +54,15 @@ _DRAFTS = table("temporary_photo_drafts", column("document_id"), schema="public"
 _FOCUS = table("practice_focus", column("kid_id"), column("document_id"), column("draft_revision"), column("topics"),
                schema="public")
 _RECEIPTS = table("worksheet_receipts", column("id"), column("family_id"), schema="public")
+
+
+def _assert_mix(counts: Counter[str | None], focus: str | None = None) -> None:
+    assert set(counts) == set(SKILLS) and counts.total() == 12
+    if focus is None:
+        assert max(counts.values()) - min(counts.values()) <= 1
+    else:
+        assert counts[focus] == 8
+        assert all(counts[skill] == 1 for skill in SKILLS if skill != focus)
 
 
 def verify_practice_focus(engine: Engine) -> None:
@@ -82,10 +92,10 @@ def verify_practice_focus(engine: Engine) -> None:
             assert _unlock(tablet, "2473") == 200
             assert parent.get(focus, headers=owner).json() == no_focus
 
-            def finish_daily(counts: dict[str, int]) -> None:
+            def finish_daily(focused: str | None = None) -> None:
                 lesson = _start(tablet, _key(), 201, "daily")
-                _, facts = _finish(tablet, lesson)
-                assert Counter(operation for operation, _ in facts) == counts
+                _assert_mix(Counter(skill_for(draft) for draft in _drafts(engine, lesson)), focused)
+                _finish(tablet, lesson)
 
             def next_day() -> None:
                 nonlocal now, owner
@@ -170,8 +180,8 @@ def verify_practice_focus(engine: Engine) -> None:
             assert saved["documents"][0]["receipt"] is None
             assert _start(tablet, _key(), 200, "daily") == baseline
             assert _prompt(tablet, baseline) == prompt
-            _, facts = _finish(tablet, baseline)
-            assert Counter(operation for operation, _ in facts) == {"division": 6, "multiplication": 6}
+            _assert_mix(Counter(skill_for(draft) for draft in _drafts(engine, baseline)))
+            _finish(tablet, baseline)
             baseline_result = parent.get(result, headers=owner).json()
             assert baseline_result["mission_id"] == str(baseline.mission_id)
             assert baseline_result["independent"] == 12
@@ -189,11 +199,11 @@ def verify_practice_focus(engine: Engine) -> None:
             assert parent.put(focus, headers=owner, json=set_focus(replacement, times)).json() == times
             assert parent.put(focus, headers=owner, json=selected).status_code in (409, 410)
             assert parent.get(result, headers=owner).json() == baseline_result
-            _, facts = _finish(tablet, started)
-            assert Counter(operation for operation, _ in facts) == {"division": 8, "multiplication": 4}
+            _assert_mix(Counter(skill_for(draft) for draft in _drafts(engine, started)), "division")
+            _finish(tablet, started)
 
             next_day()
-            finish_daily({"division": 4, "multiplication": 8})
+            finish_daily("multiplication")
             current_result = parent.get(result, headers=owner).json()
             expired, expired_path, _ = upload(3, mixed)
             now += timedelta(hours=1)
@@ -208,7 +218,7 @@ def verify_practice_focus(engine: Engine) -> None:
             assert parent.get(result, headers=owner).json() == current_result
 
             next_day()
-            finish_daily({"division": 6, "multiplication": 6})
+            finish_daily()
             detailed, detailed_path, _ = upload(4, mixed)
             receipt = parent.post(f"{detailed_path}/confirm", headers={**owner, **_key()}, json={"draft_revision": 1})
             assert receipt.status_code == 200

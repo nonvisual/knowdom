@@ -24,7 +24,8 @@ export interface Schemas2 {
             mission_id: string;
             /** Ordinal */
             ordinal: number;
-            parameters: components["schemas"]["ArithmeticDraft"];
+            /** Parameters */
+            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonDraft"] | components["schemas"]["NeighbourDraft"];
             /**
              * Key Id
              * Format: uuid
@@ -58,7 +59,7 @@ export interface Schemas2 {
             /** Kingdom Name */
             kingdom_name: string;
             /** Practice Focus */
-            practice_focus: ("multiplication" | "division")[];
+            practice_focus: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
             /** Topic Pauses */
             topic_pauses: components["schemas"]["ExportedTopicPause"][];
             /** Consent */
@@ -191,7 +192,7 @@ export interface Schemas2 {
              */
             next_practice_date: string;
             /** Confirmed Item */
-            confirmed_item: components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedItem"][];
+            confirmed_item: components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"] | (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"])[];
             /** Excluded */
             excluded: number[];
         };
@@ -201,7 +202,7 @@ export interface Schemas2 {
              * Topic
              * @enum {string}
              */
-            topic: "multiplication" | "division";
+            topic: "multiplication" | "division" | "comparison" | "hundreds" | "thousands";
             /**
              * Exercise Id
              * Format: uuid

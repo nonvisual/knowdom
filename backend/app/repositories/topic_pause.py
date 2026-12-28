@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from app.core.arithmetic import FocusTopic
+from app.core.curriculum import SkillId
 from app.core.lesson_policy import TopicMode, topic_mode
 
 
@@ -14,11 +14,11 @@ class TopicPause:
     returns_on: date
 
 
-def modes(pauses: dict[FocusTopic, TopicPause], day: date) -> dict[FocusTopic, TopicMode]:
+def modes(pauses: dict[SkillId, TopicPause], day: date) -> dict[SkillId, TopicMode]:
     return {topic: topic_mode(day, pause.returns_on) for topic, pause in pauses.items()}
 
 
-def load(connection: Connection, kid: UUID) -> dict[FocusTopic, TopicPause]:
+def load(connection: Connection, kid: UUID) -> dict[SkillId, TopicPause]:
     rows = connection.execute(text("""
         SELECT topic, exercise_id, returns_on FROM public.topic_pauses WHERE kid_id = :kid
     """), {"kid": kid})
@@ -33,7 +33,7 @@ def replay(connection: Connection, kid: UUID, key: UUID) -> UUID | None:
 
 
 def record(
-    connection: Connection, kid: UUID, key: UUID, topic: FocusTopic, exercise: UUID,
+    connection: Connection, kid: UUID, key: UUID, topic: SkillId, exercise: UUID,
     now: datetime, returns_on: date,
 ) -> None:
     connection.execute(text("""
@@ -47,7 +47,7 @@ def record(
     """), {"kid": kid, "topic": topic, "exercise": exercise, "returns_on": returns_on})
 
 
-def clear(connection: Connection, kid: UUID, topics: tuple[FocusTopic, ...]) -> None:
+def clear(connection: Connection, kid: UUID, topics: tuple[SkillId, ...]) -> None:
     if topics:
         connection.execute(text("""
             DELETE FROM public.topic_pauses WHERE kid_id = :kid AND topic = ANY(:topics)

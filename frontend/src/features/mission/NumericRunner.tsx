@@ -8,6 +8,7 @@ import { formatComparison, formatFact, formatMathNumber, formatNeighbourPair, fo
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { useActiveTime } from "./activeTime";
 import { MissionCompletion } from "./MissionCompletion";
+import { NumberGuide } from "./NumberGuide";
 import { canDeferTopic, numericRunner } from "./numericRunnerMachine";
 import { SingleChoice } from "./SingleChoice";
 import { VerdictReport } from "./VerdictReport";
@@ -215,13 +216,15 @@ function Coaching({ locale, prompt, support, ask, pause }: {
   const division = !prompt.parameters.kind && prompt.parameters.operation === "division";
   return <>
     {support && <div className="kid-mission-resume" role="status" tabIndex={-1} ref={focusScreen}>
-      <strong>{support.kind === "hint" ? t(locale, "daily.hint") : t(locale, "daily.example")}</strong>
-      {support.facts.slice(0, 2).map((fact, i) => <div key={i}>{formatFact(fact)}</div>)}
-      {support.kind === "example" ? <>
-        <p>{division ? t(locale, "daily.groups") : t(locale, "daily.combine")}</p>
-        <strong>{formatFact(support.facts[2])}</strong>
-        <p>{t(locale, "daily.finish")}</p>
-      </> : <p>{division ? t(locale, "daily.divide") : t(locale, "daily.multiply")}</p>}
+      {support.guide ? <NumberGuide guide={support.guide} locale={locale} /> : <>
+        <strong>{support.kind === "hint" ? t(locale, "daily.hint") : t(locale, "daily.example")}</strong>
+        {support.facts.slice(0, 2).map((fact, i) => <div key={i}>{formatFact(fact)}</div>)}
+        {support.kind === "example" ? <>
+          <p>{division ? t(locale, "daily.groups") : t(locale, "daily.combine")}</p>
+          <strong>{formatFact(support.facts[2])}</strong>
+          <p>{t(locale, "daily.finish")}</p>
+        </> : <p>{division ? t(locale, "daily.divide") : t(locale, "daily.multiply")}</p>}
+      </>}
     </div>}
     {!support && <button className="kd-button kid-secondary" onClick={() => ask(prompt.assistance ?? "hint")}>
       {prompt.assistance === "example" ? t(locale, "daily.show") : t(locale, "daily.ask")}

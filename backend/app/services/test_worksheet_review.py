@@ -14,7 +14,14 @@ from app.services.extraction import extraction_scope
 from app.services.llm.configuration import configured_model_provider
 from app.services.llm.ollama import LocalOllama
 from app.services.llm.provider import MAX_ATTEMPTS, SanitizedPage
-from app.services.llm.schemas import ExcludedRow, ExtractedItem, Mark, VisionExtraction
+from app.services.llm.schemas import (
+    ExcludedRow,
+    ExtractedComparison,
+    ExtractedItem,
+    ExtractedNeighbour,
+    Mark,
+    VisionExtraction,
+)
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256
 from app.services.practice_plan import plan_block
 from app.services.worksheet_review import (
@@ -64,6 +71,55 @@ def test_worksheet_topics_follow_supported_print_not_grades(
         coverage="incomplete", items=(row,), issues=("missing_item",),
     )
     assert preview_topics(draft) == expected
+
+
+def test_partial_worksheet_focus_uses_print_even_when_handwriting_is_missing() -> None:
+    blank_sign = ExtractedComparison(
+        kind="compare_natural", left=87, right=86, ordinal=1, page=1, topic_id="A9",
+        observed_sign=None, sign_status="blank", observed_mark="uncertain",
+    )
+    one_blank = ExtractedNeighbour(
+        kind="neighbouring_multiples", target=3467, step=100, ordinal=2, page=1, topic_id="A9",
+        observed_left=3400, observed_right=None, observed_mark="incorrect",
+    )
+    thousands = ExtractedNeighbour(
+        kind="neighbouring_multiples", target=3467, step=1000, ordinal=3, page=1, topic_id="A9",
+        observed_left=None, observed_right=None, observed_mark="unmarked",
+    )
+    excluded = ExcludedRow(kind="excluded", page=1, ordinal=4, reason="unsupported_layout")
+    draft = VisionExtraction(
+        schema_version="vision-extraction.v3", curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1",
+        coverage="incomplete", items=(blank_sign, one_blank, thousands, excluded),
+        issues=("unsupported_layout",),
+    )
+    assert preview_topics(draft) == ("comparison", "hundreds", "thousands")
+    with pytest.raises(ReviewRejected, match="draft_not_confirmable"):
+        _confirmed_items(_review(draft))
+
+
+@pytest.mark.parametrize("eligible", [True, False])
+def test_comparison_focus_checks_the_grade_profile(eligible: bool) -> None:
+    row = ExtractedComparison(
+        kind="compare_natural", left=10000 if eligible else 10001, right=86, ordinal=1, page=1, topic_id="A9",
+        observed_sign=">", sign_status="visible", observed_mark="correct",
+    )
+    draft = VisionExtraction(
+        schema_version="vision-extraction.v3", curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1",
+        coverage="complete", items=(row,), issues=(),
+    )
+    assert preview_topics(draft) == (("comparison",) if eligible else ())
+
+
+def test_focus_does_not_guess_at_neighbour_step() -> None:
+    row = ExtractedNeighbour(
+        kind="neighbouring_multiples", target=3467, step=None, ordinal=1, page=1, topic_id=None,
+        observed_left=3000, observed_right=4000, observed_mark="correct",
+    )
+    draft = VisionExtraction(
+        schema_version="vision-extraction.v3", curriculum_id="DE-BB", taxonomy_version="taxonomy/v0.1",
+        coverage="incomplete", items=(row,), issues=("unmapped_item",),
+    )
+    assert preview_topics(draft) == ()
 
 
 @given(

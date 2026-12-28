@@ -3,28 +3,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { expect } from "../../shared/browserProof";
 import { pairTablet } from "../../shared/pairTabletProof";
 
-async function answer(kid: Page, correct: boolean) {
-  const task = await kid.locator(".numeric-calculation").getAttribute("aria-label");
-  const parts = task?.match(/^(\d+) ([·:]) (\d+)$/);
-  if (!parts) throw new Error("Expected a multiplication or division prompt");
-  const [, left, sign, right] = parts;
-  const a = Number(left);
-  const b = Number(right);
-  const value = sign === "·" ? a * b : a / b;
-  await kid.getByLabel("Your answer", { exact: true }).fill(String(correct ? value : 0));
-  if (sign === ":") {
-    await expect(kid.locator(".numeric-runner input")).toHaveCount(1);
-    await expect(kid.locator(".numeric-runner")).not.toContainText(/remainder/i);
-  }
-  await kid.getByRole("button", { name: "Check answer" }).click();
-  await expect(kid.getByText(correct ? /Correct!/ : /Try once more|The answer is:/)).toBeVisible();
-  if (sign === ":") await expect(kid.locator(".numeric-runner")).not.toContainText(/R\s*0/);
-  await kid.getByRole("button", { name: "Continue", exact: true }).click();
-  return {
-    fact: [sign === "·" ? a : value, b].sort((x, y) => x - y).join("×"),
-    division: sign === ":",
-  };
-}
+import { answer } from "./curriculumProof";
 
 function nextStart(kid: Page) {
   return kid.waitForResponse((response) =>
@@ -135,10 +114,13 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   const dailyExercises = [await answer(kid, true)];
   await answer(kid, false);
   dailyExercises.push(await answer(kid, false));
+  const hint = kid.waitForResponse((response) => response.url().endsWith("/help"));
   await kid.getByRole("button", { name: "Give me a hint" }).click();
-  await expect(kid.getByText("Start with this fact.")).toBeVisible();
+  expect(await (await hint).json()).toMatchObject({ kind: "hint" });
+  await expect(kid.getByRole("button", { name: "Show me an example" })).toBeVisible();
   for (let step = 2; step < 12; step++) dailyExercises.push(await answer(kid, true));
-  expect(dailyExercises.filter(({ division }) => division)).toHaveLength(6);
+  expect([...new Set(dailyExercises.map(({ skill }) => skill))].sort())
+    .toEqual(["comparison", "division", "hundreds", "multiplication", "thousands"]);
   const done = kid.getByText(/Done for today!/);
   await expect(done).toBeVisible();
   await expect(again).toBeEnabled();

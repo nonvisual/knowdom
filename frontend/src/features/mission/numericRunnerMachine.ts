@@ -62,7 +62,7 @@ export const numericRunner = setup({
     help: fromPromise(({ input }: { input: RunnerContext }) => {
       const { missionId, progress, helpRequest } = input;
       if (!progress?.prompt || !helpRequest) throw new Error("Missing help request.");
-      return requestDailyHelp(missionId, progress.prompt.exercise_id, helpRequest.kind, helpRequest.key);
+      return requestDailyHelp(missionId, progress.prompt, helpRequest.kind, helpRequest.key);
     }),
     submit: fromPromise(({ input }: { input: { missionId: string; pending?: Pending } }) => {
       if (!input.pending) throw new Error("Missing pending answer.");
@@ -146,10 +146,10 @@ export const numericRunner = setup({
         onDone: {
           target: "RestoreProgress",
           actions: assign(({ context, event }) => {
-            const { progress, kind, facts } = event.output;
+            const { progress, ...support } = event.output;
             return {
               progress, helpRequest: undefined, animateReward: false,
-              support: currentSupport(context.progress?.prompt, progress, { kind, facts }),
+              support: currentSupport(context.progress?.prompt, progress, support),
             };
           }),
         },

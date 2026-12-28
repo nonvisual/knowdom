@@ -218,7 +218,7 @@ export interface Schemas3 {
         /** PracticeFocusResponse */
         PracticeFocusResponse: {
             /** Topics */
-            topics: ("multiplication" | "division")[];
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
         };
         /** PracticeSession */
         PracticeSession: {
@@ -386,6 +386,20 @@ export interface Schemas3 {
             /** Refresh Token */
             refresh_token: string;
         };
+        /** SkillGuide */
+        SkillGuide: {
+            /**
+             * Skill
+             * @enum {string}
+             */
+            skill: "comparison" | "hundreds" | "thousands";
+            /** Example */
+            example?: [
+                number,
+                number,
+                number
+            ] | null;
+        };
         /** StartMission */
         StartMission: {
             /** Mission Type */
@@ -462,26 +476,5 @@ export interface Schemas3 {
             total_starts: number;
             /** Dates */
             dates: number;
-        };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
-        };
-        /** VerdictReportResponse */
-        VerdictReportResponse: {
-            /**
-             * Dispute Id
-             * Format: uuid
-             */
-            dispute_id: string;
         };
 }

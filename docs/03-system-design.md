@@ -67,12 +67,39 @@ The child doesn't have to finish Sunday's questions first.
 
 ### How the planner selects exercises (F-012, F-022, F-023, F-031)
 
-For a single [parent focus](decisions/DEC-I224-lesson-focus.md), plan eight
-questions on that topic and four on the other. Keep the usual mix when
-both are selected or the parent lets Knowdom choose. Changing the focus
-affects future plans and leaves started lessons and completed days intact.
-The [lesson policy](../backend/app/core/lesson_policy.py) defines the
-focus split and the difficulty bands for curriculum practice.
+Daily and extra rounds rotate through [five skills](decisions/DEC-I243-curriculum-skills.md):
+multiplication, exact division, comparing numbers, neighbouring hundreds
+and neighbouring thousands. Parents can select skills detected on a page
+without confirming any school marks. For example, selecting comparisons
+and neighbouring hundreds gives four questions on each and four in total
+on the other skills. If either group is empty, rotate through the available
+skills. A new focus leaves started lessons and completed days intact.
+
+The [skill registry](../backend/app/services/curriculum_skills.py) connects
+each printed task to its practice questions, difficulty, repeat detection
+and verified help. For example, the step size distinguishes neighbouring
+hundreds from thousands. They share curriculum code A9, but help on hundreds
+only affects review of hundreds. A hint explains the method. A worked
+example uses a different, independently checked number or pair.
+
+### How to add a daily skill
+
+1. Start with a verified exercise type. Add its stable ID to
+   [SkillId](../backend/app/core/curriculum.py) and a rule to `SKILLS`.
+   Check that a printed task matches exactly one rule. If the task has a new
+   shape, also define its printed fields, freshness key, difficulty bands,
+   candidates and checked example in the registry module.
+2. Set ranges in the lesson policy. Keep scheduling, pauses and review in
+   the [shared planner](../backend/app/services/curriculum.py). Add a migration
+   for the stored IDs in registry order. Preserve existing lessons on upgrade.
+3. Regenerate the API types with `knowdom api-types`. Add the
+   [label](../frontend/src/shared/practiceSkills.ts), German and English help,
+   and validation for any new answer or guide format.
+4. Test a mixed page with a missing answer and an unsupported row. Prove
+   that only eligible skills appear, the worked example verifies, a pause
+   affects only that skill, and a family can export the completed round.
+
+### How pauses affect a lesson
 
 The planner reads the routine, test dates, parent focus, confirmed schoolwork
 and recent attempts. It excludes methods the app can't teach and topics the
@@ -87,8 +114,8 @@ it sooner. A pending scan, unrelated confirmation or old focus cannot
 override the pause. Separately chosen worksheet rounds stay available.
 
 To adjust these rules, edit the [lesson policy](../backend/app/core/lesson_policy.py).
-`DAILY_FOCUS_QUESTIONS` sets the share of the 12 questions given to a single
-focus. `TOPIC_PAUSE_DAYS` sets the wait for new pauses; saved pauses keep
+`DAILY_FOCUS_QUESTIONS` sets the share of the 12 questions split among
+selected skills. `TOPIC_PAUSE_DAYS` sets the wait for new pauses; saved pauses keep
 their return date. `TOPIC_RETURN_QUESTIONS` and `TOPIC_RETURN_GROUPS` control
 the number and difficulty of returning questions when other work is available.
 The [planner tests](../backend/app/services/test_daily_practice.py) exercise

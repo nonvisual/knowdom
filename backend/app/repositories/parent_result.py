@@ -22,7 +22,8 @@ def daily_result(connection: Connection, family: UUID, kid: UUID) -> DailyResult
     row = connection.execute(text("""
         WITH outcomes AS (
             SELECT m.id, m.practice_date,
-                   CASE WHEN b.verdict = 'incorrect' OR h.example THEN 'revealed'
+                   CASE WHEN b.verdict = 'incorrect'
+                             OR (h.example AND jsonb_typeof(e.help_facts) = 'array') THEN 'revealed'
                         WHEN b.id IS NOT NULL OR h.helped THEN 'assisted'
                         ELSE 'independent' END AS outcome
             FROM (

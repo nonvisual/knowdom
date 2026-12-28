@@ -30,7 +30,9 @@ const exercise = z.object({
   return solution !== null && answers.length === (outcome === "first" ? 1 : 2);
 }).transform((item) => {
   if (item.outcome === "pending" || item.outcome === "revealed" || !item.assistance) return item;
-  return { ...item, outcome: item.assistance === "example" ? "revealed" as const : "assisted" as const };
+  // Arithmetic works through the current question. Number guides use a different task.
+  const showedAnswer = item.assistance === "example" && item.parameters.kind === undefined;
+  return { ...item, outcome: showedAnswer ? "revealed" as const : "assisted" as const };
 });
 const session = z.object({
   active_ms: duration,
