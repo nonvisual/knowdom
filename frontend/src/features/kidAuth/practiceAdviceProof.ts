@@ -191,18 +191,18 @@ export async function checkComparisonCopy(page: Page, testInfo: TestInfo) {
       { ...declined, topic_id: "A2", band: { ...declined.band, layout: "inline" } },
     ] } });
   });
-  for (const [lang, columnTopic, higher, mentalTopic, lower, carry, noCarry, digits] of [
+  for (const [lang, columnTopic, higher, mentalTopic, lower, carry, noCarry, samePlace, digits] of [
     ["en", "Column addition", "Higher first-try success rate", "Mental arithmetic", "Lower first-try success rate",
-      "With carrying", "Without carrying", "Operand digits: 2, 2"],
+      "With carrying", "Without carrying", "No place-value boundary to cross", "Operand digits: 2, 2"],
     ["de", "Schriftliche Addition", "Höherer Anteil richtiger erster Versuche",
       "Kopfrechnen", "Niedrigerer Anteil richtiger erster Versuche", "Mit Übertrag", "Ohne Übertrag",
-      "Stellen der Zahlen: 2, 2",
+      "Ohne Stellenübergang", "Stellen der Zahlen: 2, 2",
     ],
   ] as const) {
     await page.goto(`/?lang=${lang}`);
     const progress = page.getByRole("region", { name: /Practice progress|Übungsfortschritt/ });
     for (const [topic, band, label, counts] of [[columnTopic, carry, higher, "18/36 → 10/10"],
-      [columnTopic, noCarry, lower, "30/30 → 0/10"], [mentalTopic, noCarry, lower, "30/30 → 0/10"]]) {
+      [columnTopic, noCarry, lower, "30/30 → 0/10"], [mentalTopic, samePlace, lower, "30/30 → 0/10"]]) {
       const summary = progress.locator("summary").filter({ hasText: topic }).filter({ hasText: `${band}: ${label}` });
       await expect(summary).toContainText(digits);
       await summary.click();
