@@ -266,7 +266,6 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   await kid.screenshot({ path: info.outputPath("topic-pause-no-alternative-reloaded.png") });
 
   await page.bringToFront();
-  await page.getByRole("button", { name: "Worksheets" }).click();
   await page.getByRole("button", { name: "Upload another worksheet" }).click();
   await upload(page);
   const topics = page.getByRole("group", { name: "Topics detected on this page" });
