@@ -37,30 +37,40 @@ A curriculum start needs no artifact.
 
 | Behaviour | Check |
 | --- | --- |
-| A requested first round succeeds on a scheduled day or a day off without a worksheet, even with a pending draft | `Independent` / `CanStart`: only start is weakly fair; an upload and a schedule change to a day off are optional, and review cannot run. No prior completion is available. Blocking either start violates progress on that path. |
+| The two slots do not wait for each other; a day off still offers a side | `Independent` / `CanStart`: the two starts are weakly fair; an upload and a schedule change to a day off are optional, and review and completion cannot run. A pending draft does not block either curriculum start. |
 | No draft supplies a question, assessment or reward | `TrustedSources` checks each effect against frozen provenance. `FrozenHistory` checks eligibility before allocation. `check-daily-traces.sh` injects a draft separately at each boundary and requires exit 12, the named invariant and the corresponding draft field. |
-| Same-day lock and resume, duplicate starts, late replies | `FrozenHistory` preserves saved work across pause and replay. No second allocation while active; completed and interrupted records never change except on family erasure. |
+| Switch, lock, resume, duplicate starts and late replies | `Join` returns the occupied slot's ID, and `Replay` returns a saved ID even after completion or rollover. `FrozenHistory` checks that neither writes work or changes the current selection. Switching or starting the other mission preserves every saved step. |
 | Help before submission, guided retry and reveal | `FrozenHistory` preserves help without counting an answer. `SessionSafety` separates assisted and independent success and bounds attempts. |
 | Automatic recovery after a curriculum reveal | `RecoverySafety` and `RecoveryHistory` check the saved slot sequence: one guided attempt with assistance, a fresh unassisted opportunity after guided success if space and an eligible question remain, familiar fallback without a loop, and normal worksheet progression. Pause and replay preserve resolved slots; recovery does not change length or add a completion grant. |
 | Unfamiliar topic before answering | `Defer` replaces the representative curriculum prompt or stops. `FrozenHistory` clears help only for a replacement. `SessionSafety` prevents grading or granting completion on a stop. The PostgreSQL tests cover the calendar and parent confirmation rules. |
-| First scheduled or voluntary round, including after a schedule edit | `FrozenHistory` checks the schedule at allocation and preserves saved kind (and thus reward classification), steps and completion. `SessionSafety` allows only one non-stopped first round per date, with no predecessor. |
-| Later extras, completion and first visit on a later Berlin day | `SessionSafety` checks grant and completion markers, one active ID, and later extras only after a same-day first round completes. `FrozenHistory` ties each extra to the latest same-day completion and changes only the phase of an old active round to interrupted. |
+| The main is allocated once per scheduled day; future sides do not depend on it | `FrozenHistory` checks the schedule at main allocation and preserves the saved slot, length and source after edits. `SessionSafety` checks the single main per date, at most one open mission per slot, and no daily completion credit from a side. |
+| Generated and worksheet sides share a slot; practice continues through the cap | The compact branch allocates successive six- and twelve-question generated sides or an eligible worksheet side. `SessionSafety` checks a single completion cause per mission and a shared 40-coin cap; `FrozenHistory` keeps paid amounts and completion records immutable. A zero payment does not close either slot to later practice. |
+| Return on a later Berlin day | `FrozenHistory` changes only the phase of each open old mission to interrupted, independently of whether the other slot is open or finished. Both slots can start fresh on the next scheduled day; old results cannot be reopened. |
 
-One child, two dates, at most two session IDs and one representative final
-question per session cover a first round followed by an extra, or a new
-day's start. The schedule starts on and tracks only whether the current
-date is scheduled. At rollover the next date can be scheduled or off; there
-is no missed-day workload. The model does not check the weekday mapping,
-the chosen question count, focus/review quotas or estimates. The two-ID
-bound cannot exercise choosing between two completed predecessors. Runtime
-tests must check that a stale predecessor is rejected and that the child
-can choose another extra from the new result. One grant marker represents
-the completion cause, not a guaranteed positive payment.
-The ledger separately checks amounts and caps. The model assumes a verified
-curriculum supply and serialized requests. It checks provenance labels, not
-the content behind them. PBT-008 must compare plans with and without draft
-inputs. PBT-023 checks actual key mapping, concurrent writes and time-zone
-conversion. The model does not promise that a child returns or completes.
+The model uses one child, two Berlin dates, and one representative final
+question per mission. The detailed branch uses two mission IDs to cover
+either start order, switching between separate prompts or retries, and
+rollover. The compact branch allows four IDs and resolves each prompt
+directly. It can start a main and three successive sides on the same day,
+or leave both slots open at rollover and start both again the next day.
+It seeds day one with 37 coins to reach partial and zero payments in short
+traces. Six- and twelve-question sides use face values of 2 and 5 coins;
+the main and worksheet examples use representative amounts. A completion
+cause can have zero payment. The cap resets at the next Berlin date. Bonus
+calculation, all worksheet classifications and exact workloads are runtime
+concerns.
+
+The model serializes commits from competing requests. It checks stable
+mission identities, source labels and immutable results, not request-key
+matching, conditional writes in Postgres, late network delivery in the
+client, legacy migration, or calendar/time-zone conversion. The schedule
+flag represents the current Berlin weekday, not how it was computed.
+The main completion marker abstracts eligibility to advance curriculum
+scheduling; it does not simulate per-skill FSRS or how side results inform
+future practice. PBT-008 must compare plans with and without draft inputs.
+Runtime checks must cover those boundaries, distinct verified questions,
+focus/review quotas and estimates. The model does not promise that a child
+returns or completes.
 
 The recovery check is a separate branch of the same safety run, not a
 cross-product with the calendar model. It uses one to four representative
@@ -70,9 +80,7 @@ and topic pauses as replacement eligibility. It does not check the actual
 selection of distinct verified questions, the pause calendar, grading,
 parent history presentation or a two-week journey. Those need runtime evidence.
 
-Reproduction on Java 21 with the pinned jar: 902,930 distinct daily safety
-states and eight liveness states; all three draft mutations violated
-`TrustedSources`. The script expects failure from each individual
+The trace script expects failure from each individual
 `knowdom tlc --negative exercise`, `assessment` and `reward` run, and exits
 successfully only when all three traces match.
 
