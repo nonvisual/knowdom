@@ -7,7 +7,7 @@ from sqlalchemy import Connection, text
 
 from app.core.economy.policy import PracticeMaterial
 from app.core.numeric_grading import ReviewRating, Verdict
-from app.repositories.first_mission import LessonKind
+from app.repositories.first_mission import LessonKind, RecoveryStage
 from app.repositories.progress import schedule
 
 HelpKind = Literal["hint", "example"]
@@ -47,6 +47,8 @@ class Prompt:
     phase: int
     remaining: int
     assistance: HelpKind | None = None
+    recovery_stage: RecoveryStage | None = None
+    automatic_help: str | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,9 @@ class FrozenSlot:
     ordinal: int | None
     attempted: bool
     return_for_pause: UUID | None
+    recovery_stage: RecoveryStage | None
+    deferred: bool
+    independent: bool
 
 
 def rule(
@@ -116,18 +121,24 @@ def prompt_with_help(connection: Connection, mission: UUID) -> Prompt | None:
     current = prompt(connection, mission)
     if current is None:
         return None
-    assistance: HelpKind | None = connection.execute(text("""
-        SELECT kind FROM public.mission_help WHERE exercise_id = :exercise
-        ORDER BY (kind = 'example') DESC LIMIT 1
-    """), {"exercise": current.exercise_id}).scalar_one_or_none()
-    return replace(current, assistance=assistance)
+    assistance, stage, automatic = connection.execute(text("""
+        SELECT (SELECT kind FROM public.mission_help WHERE exercise_id = e.id
+                ORDER BY (kind = 'example') DESC LIMIT 1), e.recovery_stage,
+               CASE WHEN e.recovery_stage = 'guided' THEN CAST(e.help_facts AS text) END
+        FROM public.mission_exercises e WHERE e.id = :exercise
+    """), {"exercise": current.exercise_id}).one()
+    return replace(current, assistance=assistance, recovery_stage=stage, automatic_help=automatic)
 
 
 def lesson_slots(connection: Connection, mission: UUID) -> tuple[FrozenSlot, ...]:
     rows = connection.execute(text("""
         SELECT e.id, CAST(e.parameters AS text), e.ordinal,
                EXISTS (SELECT 1 FROM public.mission_attempts a WHERE a.exercise_id = e.id),
-               e.return_for_pause
+               e.return_for_pause, e.recovery_stage,
+               EXISTS (SELECT 1 FROM public.mission_defers d WHERE d.exercise_id = e.id),
+               EXISTS (SELECT 1 FROM public.mission_attempts a
+                       WHERE a.exercise_id = e.id AND a.phase = 1 AND a.verdict = 'correct')
+                 AND NOT EXISTS (SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id)
         FROM public.mission_exercises e WHERE e.mission_id = :mission
         ORDER BY e.ordinal NULLS LAST, e.id
     """), {"mission": mission})
@@ -138,6 +149,7 @@ def retire_slots(connection: Connection, mission: UUID, exercises: tuple[UUID, .
     connection.execute(text("""
         UPDATE public.mission_exercises SET ordinal = NULL
         WHERE mission_id = :mission AND id = ANY(:exercises)
+          AND NOT EXISTS (SELECT 1 FROM public.mission_attempts WHERE exercise_id = mission_exercises.id)
     """), {"mission": mission, "exercises": list(exercises)})
 
 

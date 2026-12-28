@@ -93,11 +93,11 @@ async function proveExtraRound(kid: Page, dailyId: string, dailyFacts: string[],
   await kid.screenshot({ path: info.outputPath("extra-complete.png") });
 }
 
-async function checkParentResult(page: Page, info: TestInfo) {
+async function checkParentResult(page: Page, guidedTask: string, info: TestInfo) {
   await page.bringToFront();
   await page.getByRole("button", { name: "Dashboard" }).click();
   const result = page.getByRole("region", { name: "Last completed daily lesson" });
-  await expect(result.getByRole("definition")).toHaveText(["6", "4", "2"]);
+  await expect(result.getByRole("definition")).toHaveText(["4", "6", "2"]);
   await result.screenshot({ path: info.outputPath("daily-result.png") });
   await page.getByRole("button", { name: /All sessions/ }).click();
   const sessions = page.getByRole("button", { name: /12 of 12 exercises completed/ });
@@ -110,6 +110,21 @@ async function checkParentResult(page: Page, info: TestInfo) {
   for (const skill of ["Addition", "Subtraction", "Neighbouring tens"]) {
     await expect(daily.locator(".parent-row strong").filter({ hasText: new RegExp(`^${skill}$`) })).toBeVisible();
   }
+  await expect(daily.getByRole("definition")).toHaveText(["4", "1", "5", "2"]);
+  const guided = daily.getByRole("listitem").filter({ has: page.getByText(guidedTask, { exact: true }) });
+  await expect(guided.getByText("Hint shown", { exact: true })).toBeVisible();
+  await expect(daily.getByText("Worked example shown", { exact: true }).first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath("daily-recovery-parent-history.png"), fullPage: true });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Deutsch" }).click();
+  await page.getByRole("button", { name: "Übungsverlauf" }).click();
+  const germanDaily = page.getByRole("button", { name: /12 von 12 Aufgaben abgeschlossen/ }).last();
+  await germanDaily.click();
+  const germanGuide = germanDaily.locator("..").getByRole("listitem")
+    .filter({ has: page.getByText(guidedTask, { exact: true }) });
+  await expect(germanGuide.getByText("Tipp angezeigt", { exact: true })).toBeVisible();
+  await expect(page.getByText("Rechenbeispiel angezeigt", { exact: true }).first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath("daily-recovery-parent-history-de.png"), fullPage: true });
 }
 
 async function editRoutine(page: Page, day: string, scheduled: boolean, minutes: string) {
@@ -140,6 +155,37 @@ async function showDayOff(page: Page, kid: Page, info: TestInfo) {
   await kid.reload();
   await expect(kid.getByText("About 10 min.")).toBeVisible();
   return day;
+}
+
+async function proveAutomaticRecovery(kid: Page, info: TestInfo) {
+  const stuck = await visibleTask(kid);
+  const aid = kid.locator(".kid-mission-resume[role=status]");
+  await expect(kid.getByText("9 done · 3 left")).toBeVisible();
+  await answer(kid, false);
+  const revealed = await answer(kid, false);
+  const guided = await visibleTask(kid);
+  expect(visibleSkill(guided)).toBe(revealed.skill);
+  expect(guided).not.toBe(stuck);
+  await expect(aid).toBeVisible();
+  await expect(kid.getByText("Try an easier question with a little help.")).toBeVisible();
+  await expect(kid.getByText("10 done · 2 left")).toBeVisible();
+  await kid.screenshot({ path: info.outputPath("daily-recovery-guided.png"), fullPage: true });
+
+  await kid.getByRole("button", { name: "Take a break" }).click();
+  await kid.reload();
+  await kid.getByRole("button", { name: "Continue practice" }).click();
+  expect(await visibleTask(kid)).toBe(guided);
+  await expect(aid).toBeVisible();
+  const assisted = await answer(kid);
+
+  const fresh = await visibleTask(kid);
+  expect(visibleSkill(fresh)).toBe(revealed.skill);
+  expect([stuck, guided]).not.toContain(fresh);
+  await expect(aid).toHaveCount(0);
+  await expect(kid.getByText("Now try one on your own.")).toBeVisible();
+  await expect(kid.getByText("11 done · 1 left")).toBeVisible();
+  await kid.screenshot({ path: info.outputPath("daily-recovery-fresh.png"), fullPage: true });
+  return { guided, exercises: [revealed, assisted, await answer(kid)] };
 }
 
 export async function proveDailyLesson(page: Page, info: TestInfo) {
@@ -182,7 +228,7 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   await expect(kid.getByRole("button", { name: "Show me an example" })).toBeEnabled();
   const dailyExercises = [await answer(kid, true)];
   await answer(kid, false);
-  dailyExercises.push(await answer(kid, false));
+  dailyExercises.push(await answer(kid, true));
   const pending = await visibleTask(kid);
   await kid.getByRole("button", { name: "Take a break" }).click();
   await kid.reload();
@@ -196,7 +242,7 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   expect(await (await hint).json()).toMatchObject({ kind: "hint" });
   await expect(kid.getByRole("button", { name: "Show me an example" })).toBeVisible();
   const guided = new Set<string>();
-  for (let step = 2; step < 12; step++) {
+  for (let step = 2; step < 9; step++) {
     const skill = visibleSkill(await visibleTask(kid));
     if ((skill === "addition" || skill === "subtraction" || skill === "tens") && !guided.has(skill)) {
       await proveMentalGuide(kid, skill, info);
@@ -204,6 +250,8 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
     }
     dailyExercises.push(await answer(kid, true));
   }
+  const recovery = await proveAutomaticRecovery(kid, info);
+  dailyExercises.push(...recovery.exercises);
   expect([...guided].sort()).toEqual(["addition", "subtraction", "tens"]);
   expect([...new Set(dailyExercises.map(({ skill }) => skill))].sort())
     .toEqual(["addition", "comparison", "division", "hundreds", "multiplication", "subtraction", "tens", "thousands"]);
@@ -221,7 +269,7 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   await expect(again).toBeEnabled();
   await kid.screenshot({ path: info.outputPath("daily-done.png") });
   await proveExtraRound(kid, dailyMission.mission_id, dailyExercises.map(({ fact }) => fact), info);
-  await checkParentResult(page, info);
+  await checkParentResult(page, recovery.guided, info);
   await kid.bringToFront();
   const next = nextStart(kid);
   await again.click();

@@ -41,6 +41,7 @@ A curriculum start needs no artifact.
 | No draft supplies a question, assessment or reward | `TrustedSources` checks each effect against frozen provenance. `FrozenHistory` checks eligibility before allocation. `check-daily-traces.sh` injects a draft separately at each boundary and requires exit 12, the named invariant and the corresponding draft field. |
 | Same-day lock and resume, duplicate starts, late replies | `FrozenHistory` preserves saved work across pause and replay. No second allocation while active; completed and interrupted records never change except on family erasure. |
 | Help before submission, guided retry and reveal | `FrozenHistory` preserves help without counting an answer. `SessionSafety` separates assisted and independent success and bounds attempts. |
+| Automatic recovery after a curriculum reveal | `RecoverySafety` and `RecoveryHistory` check the saved slot sequence: one guided attempt with assistance, a fresh unassisted opportunity after guided success if space and an eligible question remain, familiar fallback without a loop, and normal worksheet progression. Pause and replay preserve resolved slots; recovery does not change length or add a completion grant. |
 | Unfamiliar topic before answering | `Defer` replaces the representative curriculum prompt or stops. `FrozenHistory` clears help only for a replacement. `SessionSafety` prevents grading or granting completion on a stop. The PostgreSQL tests cover the calendar and parent confirmation rules. |
 | First scheduled or voluntary round, including after a schedule edit | `FrozenHistory` checks the schedule at allocation and preserves saved kind (and thus reward classification), steps and completion. `SessionSafety` allows only one non-stopped first round per date, with no predecessor. |
 | Later extras, completion and first visit on a later Berlin day | `SessionSafety` checks grant and completion markers, one active ID, and later extras only after a same-day first round completes. `FrozenHistory` ties each extra to the latest same-day completion and changes only the phase of an old active round to interrupted. |
@@ -61,7 +62,15 @@ the content behind them. PBT-008 must compare plans with and without draft
 inputs. PBT-023 checks actual key mapping, concurrent writes and time-zone
 conversion. The model does not promise that a child returns or completes.
 
-Reproduction on Java 21 with the pinned jar: 893,254 distinct daily safety
+The recovery check is a separate branch of the same safety run, not a
+cross-product with the calendar model. It uses one to four representative
+slots to check a final reveal, guidance as the last slot, and a fresh try
+with room left for fallback. It abstracts the retry stage as a final verdict
+and topic pauses as replacement eligibility. It does not check the actual
+selection of distinct verified questions, the pause calendar, grading,
+parent history presentation or a two-week journey. Those need runtime evidence.
+
+Reproduction on Java 21 with the pinned jar: 902,930 distinct daily safety
 states and eight liveness states; all three draft mutations violated
 `TrustedSources`. The script expects failure from each individual
 `knowdom tlc --negative exercise`, `assessment` and `reward` run, and exits

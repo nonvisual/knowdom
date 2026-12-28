@@ -75,7 +75,8 @@ export const numericRunner = setup({
     canHelp: ({ context, event }) => {
       const prompt = context.progress?.prompt;
       if (!context.daily || !prompt || event.type !== "HELP") return false;
-      if (context.support) return context.support.kind === "hint" && event.kind === "example";
+      const support = context.support ?? prompt.guidance;
+      if (support) return support.kind === "hint" && event.kind === "example";
       return event.kind === (prompt.assistance ?? "hint");
     },
     retryPrompt: ({ context }) => context.progress?.prompt?.phase === 2,

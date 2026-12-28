@@ -5,6 +5,30 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExportedExercise */
+        ExportedExercise: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Parameters */
+            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonDraft"] | components["schemas"]["NeighbourDraft"];
+            /** Rule Version */
+            rule_version: string;
+            /** Template Version */
+            template_version: string;
+            /** Verifier Version */
+            verifier_version: string;
+            /** Retired */
+            retired: boolean;
+            /** Deferred At */
+            deferred_at: string | null;
+            /** Help */
+            help: components["schemas"]["ExportedHelp"][];
+            /** Attempts */
+            attempts: components["schemas"]["ExportedAttempt"][];
+        };
         /** ExportedFrozenExercise */
         ExportedFrozenExercise: {
             /** Answer Key */
@@ -447,42 +471,5 @@ export interface Schemas2 {
              * @enum {integer}
              */
             step: 10 | 100 | 1000;
-        };
-        /** NumericAttemptResponse */
-        NumericAttemptResponse: {
-            /**
-             * Attempt Id
-             * Format: uuid
-             */
-            attempt_id: string;
-            /**
-             * Mission Id
-             * Format: uuid
-             */
-            mission_id: string;
-            /**
-             * Exercise Id
-             * Format: uuid
-             */
-            exercise_id: string;
-            /** Ordinal */
-            ordinal: number;
-            /** Answer */
-            answer: string;
-            /**
-             * Verdict
-             * @enum {string}
-             */
-            verdict: "correct" | "incorrect";
-            /** Rule Version */
-            rule_version: string;
-            /**
-             * Submitted At
-             * Format: date-time
-             */
-            submitted_at: string;
-            /** Reveal Answer */
-            reveal_answer: string | null;
-            progress: components["schemas"]["MissionProgress"];
         };
 }

@@ -10,6 +10,7 @@ from app.core.practice import CurriculumOutcome, DailyReview, MissionType
 
 MissionStatus = Literal["started", "completed", "expired"]
 LessonKind = Literal["worksheet", "daily", "voluntary", "extra"]
+RecoveryStage = Literal["guided", "fresh", "familiar"]
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,7 @@ class ExerciseSnapshot:
     verifier_version: str
     help_facts: str | None = None
     return_for_pause: UUID | None = None
+    recovery_stage: RecoveryStage | None = None
 
 
 @dataclass(frozen=True)
@@ -269,13 +271,13 @@ def save_exercises(
     connection.execute(text("""
         INSERT INTO public.mission_exercises (
             id, mission_id, ordinal, parameters, key_id, answer_key, acceptance, source_receipt_id,
-            rule_version, template_version, verifier_version, help_facts, return_for_pause
+            rule_version, template_version, verifier_version, help_facts, return_for_pause, recovery_stage
         ) VALUES (:id, :mission, :ordinal, CAST(:parameters AS jsonb), :key, :answer,
-                  CAST(:acceptance AS jsonb), :receipt, :rule, :template, :verifier, CAST(:facts AS jsonb), :return)
+                  CAST(:acceptance AS jsonb), :receipt, :rule, :template, :verifier, CAST(:facts AS jsonb), :return, :stage)
     """), [
         {"id": e.id, "mission": mission, "ordinal": ordinal, "parameters": e.parameters,
          "key": e.key_id, "answer": e.answer, "acceptance": e.acceptance, "receipt": e.receipt_id,
          "rule": e.rule_version, "template": e.template_version, "verifier": e.verifier_version,
-         "facts": e.help_facts, "return": e.return_for_pause}
+         "facts": e.help_facts, "return": e.return_for_pause, "stage": e.recovery_stage}
         for ordinal, e in slots
     ])

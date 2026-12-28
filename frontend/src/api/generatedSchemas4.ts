@@ -5,6 +5,48 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** SubmitAnswer */
+        SubmitAnswer: {
+            /** Answer */
+            answer: string;
+            /** Phase */
+            phase: number;
+            /** Active Ms */
+            active_ms?: number | null;
+        };
+        /** TaskBand */
+        TaskBand: {
+            /**
+             * Layout
+             * @enum {string}
+             */
+            layout: "inline" | "column";
+            /** Operand Digits */
+            operand_digits: number[];
+            /**
+             * Feature
+             * @enum {string}
+             */
+            feature: "carry" | "noCarry" | "borrow" | "noBorrow" | "regroup" | "noRegroup" | "remainder" | "noRemainder";
+            /** Quotient Digits */
+            quotient_digits?: number | null;
+        };
+        /** TopicMinutes */
+        TopicMinutes: {
+            /**
+             * Topic Id
+             * @enum {string}
+             */
+            topic_id: "A2" | "A3" | "A4" | "A5" | "A6";
+            /** Minutes */
+            minutes: number;
+            /** Exercises */
+            exercises: number;
+            /** Help Count */
+            help_count: number;
+            /** Help Sessions */
+            help_sessions: number;
+        };
         /** TreasuryBalance */
         TreasuryBalance: {
             /** Balance */

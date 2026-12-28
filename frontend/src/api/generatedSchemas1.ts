@@ -60,6 +60,21 @@ export interface Schemas1 {
              */
             code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "mission_type_unavailable" | "invalid_answer" | "mission_closed" | "exercise_not_current";
         };
+        /** CheckedGuidance */
+        CheckedGuidance: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hint" | "example";
+            /** Facts */
+            facts: [
+                number,
+                number,
+                number
+            ][];
+            guide: components["schemas"]["SkillGuide"] | null;
+        };
         /** CheckedHelp */
         CheckedHelp: {
             /**
@@ -453,29 +468,5 @@ export interface Schemas1 {
             /** Notices */
             notices: components["schemas"]["ExportedNotice"][];
             receipt: components["schemas"]["ExportedReceipt"] | null;
-        };
-        /** ExportedExercise */
-        ExportedExercise: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Parameters */
-            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonDraft"] | components["schemas"]["NeighbourDraft"];
-            /** Rule Version */
-            rule_version: string;
-            /** Template Version */
-            template_version: string;
-            /** Verifier Version */
-            verifier_version: string;
-            /** Retired */
-            retired: boolean;
-            /** Deferred At */
-            deferred_at: string | null;
-            /** Help */
-            help: components["schemas"]["ExportedHelp"][];
-            /** Attempts */
-            attempts: components["schemas"]["ExportedAttempt"][];
         };
 }

@@ -2,10 +2,11 @@
 EXTENDS Integers, Sequences
 
 CONSTANT Fault
-VARIABLES school, day, scheduled, sessions, paused, erased, reply
+VARIABLES school, day, scheduled, sessions, paused, erased, reply, recovery
 state == <<school, day, scheduled, sessions, paused, erased>>
-vars == <<state, reply>>
-Init ==
+routine == <<state, reply>>
+vars == <<routine, recovery>>
+InitBase ==
     /\ school = "Absent"
     /\ day = 1
     /\ scheduled = TRUE
@@ -121,9 +122,53 @@ Practice ==
        \/ /\ ~paused
           /\ (Help \/ Answer \/ Defer)
 
-Next ==
+NextRoutine ==
     Replay \/ ((Start \/ EditSchedule \/ Review \/ ReturnTomorrow \/ Erase \/ Practice)
                /\ reply' = 0)
+
+\* An independent bounded branch avoids multiplying the round/calendar graph
+\* by the number of question histories. Here the prefix records final verdicts,
+\* and the stage describes the next saved slot. Eligibility abstracts available
+\* verified, unpaused questions; the normal branch still models topic deferral.
+RecoveryInit ==
+    \E size \in 1..4, source \in {"Curriculum", "School"},
+       canGuide \in BOOLEAN, canTry \in BOOLEAN :
+        recovery = <<[size |-> size, source |-> source,
+                       canGuide |-> canGuide, canTry |-> canTry,
+                       stage |-> "Ordinary", results |-> <<>>,
+                       aided |-> FALSE, paused |-> FALSE, grants |-> 0]>>
+
+r == recovery[1]
+RecoveryPut(value) == recovery' = <<value>> /\ UNCHANGED state
+RecoverySave(value) == RecoveryPut(value) /\ reply' = 0
+UsedGuide == \E i \in 1..Len(r.results) : r.results[i].stage = "Guide"
+RecoveryStage(verdict) ==
+    CASE r.source = "School" -> "Ordinary"
+      [] r.stage = "Guide" ->
+             IF verdict = "Assisted" /\ r.canTry THEN "Fresh" ELSE "Familiar"
+      [] r.stage = "Familiar" -> "Familiar"
+      [] verdict = "Revealed" ->
+             IF r.stage = "Ordinary" /\ ~UsedGuide /\ r.canGuide
+             THEN "Guide" ELSE "Familiar"
+      [] OTHER -> "Ordinary"
+
+RecoveryAnswer ==
+    \E verdict \in {"Revealed", IF r.aided THEN "Assisted" ELSE "Independent"} :
+        LET results == Append(r.results, [stage |-> r.stage, verdict |-> verdict])
+            stage == IF Len(results) = r.size THEN "Done" ELSE RecoveryStage(verdict)
+        IN RecoverySave([r EXCEPT !.results = results, !.stage = stage,
+                                  !.aided = (stage = "Guide"), !.grants = IF stage = "Done" THEN 1 ELSE 0])
+
+RecoveryNext ==
+    \/ /\ reply' \in 1..Len(r.results)
+       /\ UNCHANGED <<state, recovery>>
+    \/ /\ r.stage # "Done"
+       /\ \/ RecoverySave([r EXCEPT !.paused = ~@])
+          \/ /\ ~r.paused
+             /\ (RecoverySave([r EXCEPT !.aided = TRUE]) \/ RecoveryAnswer)
+
+Init == InitBase /\ (recovery = <<>> \/ (Fault = "None" /\ RecoveryInit))
+Next == IF recovery = <<>> THEN NextRoutine /\ UNCHANGED recovery ELSE RecoveryNext
 Spec == Init /\ [][Next]_vars
 
 TrustedSources ==
@@ -133,7 +178,7 @@ TrustedSources ==
         /\ s.assessment \in {"None", s.source}
         /\ s.reward \in {"None", s.source}
 
-SessionSafety ==
+RoutineSafety ==
     /\ (erased => sessions = <<>> /\ school = "Absent" /\ scheduled)
     /\ (paused => active)
     /\ \A i \in ids :
@@ -157,8 +202,27 @@ SessionSafety ==
             THEN s.grants = 1 /\ s.reward # "None" /\ s.outcome # "None" /\ s.attempts > 0
             ELSE s.grants = 0 /\ s.reward = "None" /\ s.outcome = "None"
 
-FrozenHistory ==
-    [][~erased' =>
+RecoverySafety ==
+    /\ Len(r.results) <= r.size
+    /\ (r.stage = "Done") = (Len(r.results) = r.size)
+    /\ r.grants = IF Len(r.results) = r.size THEN 1 ELSE 0
+    /\ (r.stage = "Guide" => r.aided /\ r.canGuide)
+    /\ (r.stage = "Fresh" => r.canTry /\ Len(r.results) > 0 /\
+           r.results[Len(r.results)] = [stage |-> "Guide", verdict |-> "Assisted"])
+    /\ (r.source = "School" => r.stage \in {"Ordinary", "Done"})
+    /\ \A i \in 1..Len(r.results) :
+         LET item == r.results[i]
+         IN /\ (r.source = "School" => item.stage = "Ordinary")
+            /\ (item.stage = "Guide" =>
+                  item.verdict # "Independent" /\
+                  \A j \in 1..(i-1) : r.results[j].stage # "Guide")
+            /\ (item.stage = "Fresh" => i > 1 /\
+                  r.results[i-1] = [stage |-> "Guide", verdict |-> "Assisted"])
+
+SessionSafety == IF recovery = <<>> THEN RoutineSafety ELSE RecoverySafety
+
+RoutineHistory ==
+    ~erased' =>
        /\ (reply' # 0 => reply' \in ids /\ state' = state)
        /\ Len(sessions') >= last
        /\ (active => Len(sessions') = last)
@@ -181,13 +245,42 @@ FrozenHistory ==
                        ELSE /\ a.help \subseteq b.help
                             /\ (a.help # b.help => a.phase = "Prompt" /\ b = [a EXCEPT !.help = b.help])
                     /\ (b.phase = "Stopped" => a.phase = "Prompt" /\ b = [a EXCEPT !.phase = "Stopped"])
-                    /\ b.attempts \in a.attempts..(a.attempts+1)]_vars
+                    /\ b.attempts \in a.attempts..(a.attempts+1)
+
+RecoveryHistory ==
+    LET b == recovery'[1]
+        n == Len(r.results)
+        m == Len(b.results)
+    IN /\ b.size = r.size /\ b.source = r.source
+       /\ b.canGuide = r.canGuide /\ b.canTry = r.canTry
+       /\ (reply' # 0 => recovery' = recovery /\ reply' \in 1..n)
+       /\ (r.paused \/ b.paused => b = [r EXCEPT !.paused = b.paused])
+       /\ m \in n..(n+1)
+       /\ SubSeq(b.results, 1, n) = r.results
+       /\ (m = n => b.stage = r.stage /\ b.grants = r.grants)
+       /\ (m = n+1 =>
+            /\ b.results[m].stage = r.stage
+            /\ (b.results[m].verdict # "Revealed" =>
+                  (b.results[m].verdict = "Assisted") = r.aided)
+            /\ (b.stage = "Fresh" => ~b.aided)
+            /\ (m < r.size /\ r.source = "Curriculum" =>
+                 /\ (r.stage = "Ordinary" /\ b.results[m].verdict = "Revealed" =>
+                       IF ~UsedGuide /\ r.canGuide THEN b.stage = "Guide" ELSE b.stage = "Familiar")
+                 /\ (r.stage = "Guide" =>
+                       IF b.results[m].verdict = "Assisted" /\ r.canTry
+                       THEN b.stage = "Fresh" ELSE b.stage = "Familiar")
+                 /\ (r.stage = "Fresh" /\ b.results[m].verdict = "Revealed" =>
+                       b.stage = "Familiar")
+                 /\ (r.stage = "Familiar" => b.stage = "Familiar")))
+
+FrozenHistory ==
+    [][IF recovery = <<>> THEN RoutineHistory ELSE RecoveryHistory]_vars
 
 \* A child requests the first curriculum round and stays on the same day.
 \* Neither setting requires a prior completion, upload or confirmation.
-Request == StartDayRound /\ reply' = 0
-DayOff == last = 0 /\ scheduled /\ EditSchedule /\ reply' = 0
-Upload == school = "Absent" /\ Review /\ reply' = 0
-Independent == Init /\ [][Request \/ DayOff \/ Upload]_vars /\ WF_vars(Request)
+Request == StartDayRound /\ reply' = 0 /\ UNCHANGED recovery
+DayOff == last = 0 /\ scheduled /\ EditSchedule /\ reply' = 0 /\ UNCHANGED recovery
+Upload == school = "Absent" /\ Review /\ reply' = 0 /\ UNCHANGED recovery
+Independent == InitBase /\ recovery = <<>> /\ [][Request \/ DayOff \/ Upload]_vars /\ WF_vars(Request)
 CanStart == <>(last = 1 /\ active /\ current.source = "Curriculum")
 =============================================================================

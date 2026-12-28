@@ -45,12 +45,12 @@ stateDiagram-v2
     ExercisePrompt --> VerdictPending : complete answer submitted
     VerdictPending --> VerdictCorrect : checker ok
     VerdictPending --> VerdictIncorrect : first submission fails
-    VerdictCorrect --> ExercisePrompt : next exercise
+    VerdictCorrect --> ExercisePrompt : next saved exercise, fresh unassisted try after guided success if room
     VerdictIncorrect --> RetryWithHint : first failure
     RetryWithHint --> RetryWithHint : confirm or edit staged row
     RetryWithHint --> VerdictPending : complete retry submitted
     VerdictPending --> Reveal : retry fails
-    Reveal --> ExercisePrompt : next exercise
+    Reveal --> ExercisePrompt : next saved exercise, automatic recovery for curriculum if room
     WarmUp --> Practice : warm-up block done
     ExercisePrompt --> Practice : block transitions (fixed per mission plan)
     Practice --> ExercisePrompt : next practice exercise
@@ -103,8 +103,8 @@ Invariants:
   focus and review are available, use 4/2, 8/4 or 12/6 focus/review slots.
   If more paused skills return than fit in their group, stagger their return
   across lessons; each starts with an easy question when it returns.
-  Freeze the plan and reward classification at start. Routine edits affect
-  unstarted work, not a saved round or completion. Estimate the time left
+  Freeze the planned length and reward classification at start. Routine edits
+  affect unstarted work, not a saved round or completion. Estimate the time left
   from saved progress on return; never stop a round on a timer.
 - After either kind of first round is complete, the result and home screens
   offer another curriculum round with 12 questions at extra rates. The
@@ -146,6 +146,22 @@ Invariants:
   Neither submits an answer nor earns a grant. After a mistake, guide one
   retry, then show the solution and move on. Keep assisted and revealed
   outcomes distinct from independent success. Unreadable input is not a mistake.
+- After a reveal in a daily, voluntary or extra curriculum round, use remaining
+  slots for recovery without asking the child to choose. If there is a slot and
+  an eligible easier related question, show it with checked guidance and record
+  that help as assistance. If the child solves it and another slot is available,
+  offer a fresh related question without guidance. The child can still ask for
+  help or retry; success counts as independent only if it was unassisted.
+  When related work is unavailable or the child still struggles in recovery,
+  switch to familiar work rather than starting another recovery loop.
+- Recovery replaces only unanswered curriculum work and never inserts a
+  paused topic. It adds no questions or rewards, and has no effect on
+  explicit worksheet rounds. For example, with two slots left after a reveal,
+  the child can finish with the guided question and one fresh try. With no
+  slots left, the reveal ends the round as usual. Save replacements and guidance
+  with progress: a pause, resume or replay does not rerun recovery or count a
+  second attempt or grant. Keep assisted, revealed and independent results
+  distinct in the parent's practice history.
 - In the [staged layout](15-staged-answers.md), track the active row and draft
   inside the prompt or retry. Confirming a valid entry unlocks the next row;
   editing a dependency invalidates the total. Only a complete submission

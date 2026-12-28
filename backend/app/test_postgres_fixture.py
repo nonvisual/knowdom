@@ -48,6 +48,8 @@ from app.practice_routine_integration import (
     verify_practice_routine_migration,
 )
 from app.progress_integration import verify_progress_upgrade, verify_progress_window
+from app.recovery_integration import verify_recovery_fortnight
+from app.recovery_migration_integration import verify_recovery_migration
 from app.remote_vision_integration import verify_remote_vision_postgres
 from app.repeat_practice_integration import verify_repeat_practice
 from app.repeat_practice_migration_integration import verify_repeat_practice_roundtrip
@@ -102,6 +104,8 @@ def run_postgres_smoke() -> None:
         verify_repeat_practice(first)
         verify_daily_practice(first)
         verify_optional_rounds(first)
+        verify_recovery_migration(first)
+        verify_recovery_fortnight(first)
         verify_topic_pause_calendar(first)
         verify_topic_pause_schoolwork(first)
         verify_topic_pause_return_only(first)

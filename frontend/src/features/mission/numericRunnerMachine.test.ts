@@ -44,6 +44,66 @@ const replacement = { ...prompt, exercise_id: "00000000-0000-4000-8000-000000000
 const expired = { status: "expired", prompt: null, reward: null } as const;
 const topicKey = "00000000-0000-4000-8000-000000000003";
 
+test("PBT-016 #248: restore only the saved recovery guidance", async () => {
+  await fc.assert(fc.asyncProperty(fc.boolean(), fc.boolean(), fc.boolean(), async (lost, reload, success) => {
+    const first = { ...original, phase: 2 as const, remaining: 3 };
+    const task = { layout: "inline", operation: "multiplication", blank_position: "result" } as const;
+    const guide: NumericPrompt = { exercise_id: replacement.exercise_id, phase: 1, remaining: 2,
+      parameters: { ...task, operands: [4, 6] }, recovery_stage: "guided", assistance: "hint",
+      guidance: { kind: "hint", facts: [[4, 5, 20]] } };
+    const next: NumericPrompt = { exercise_id: topicKey, phase: 1, remaining: 1,
+      parameters: { ...task, operands: [3, 6] }, recovery_stage: success ? "fresh" : "familiar" };
+    const response = (before: NumericPrompt, after: NumericPrompt, correct: boolean, status = 201, reveal: string | null = null) =>
+      Response.json({ attempt_id: topicKey, exercise_id: before.exercise_id, ordinal: before.phase,
+        verdict: correct ? "correct" : "incorrect", reveal_answer: reveal, progress: started(after) }, { status });
+    const http = vi.fn().mockResolvedValueOnce(Response.json(started(first)));
+    if (lost) http.mockRejectedValueOnce(new TypeError("Lost after commit"));
+    http.mockResolvedValueOnce(response(first, guide, false, lost ? 200 : 201, "28"));
+    if (reload) http.mockResolvedValueOnce(Response.json(started(guide)));
+    const retry = { ...guide, phase: 2 as const };
+    if (!success) http.mockResolvedValueOnce(response(guide, retry, false));
+    http.mockResolvedValueOnce(response(success ? guide : retry, next, success, 201, success ? null : "24"));
+    vi.stubGlobal("fetch", http);
+    const open = () => createActor(numericRunner, { input: { missionId: "curriculum", daily: true } }).start();
+    let actor = open();
+    try {
+      await waitFor(actor, (state) => state.matches("RetryWithHint"));
+      actor.send({ type: "SUBMIT", answer: "0", key: "original" });
+      if (lost) {
+        await waitFor(actor, (state) => state.matches("SubmitFailed"));
+        actor.send({ type: "RETRY_REQUEST" });
+      }
+      await waitFor(actor, (state) => state.matches("Reveal"));
+      actor.send({ type: "CONTINUE" });
+      expect(edges.has("Reveal:ExercisePrompt")).toBe(true);
+      if (reload) {
+        actor.send({ type: "PAUSE" });
+        expect(actor.getSnapshot().matches("KingdomHome")).toBe(true);
+        actor.stop();
+        actor = open();
+      }
+      await waitFor(actor, (state) => state.matches("ExercisePrompt"));
+      expect(actor.getSnapshot().context.progress?.prompt).toEqual(guide);
+      if (!success) {
+        actor.send({ type: "SUBMIT", answer: "0", key: "guided-first" });
+        await waitFor(actor, (state) => state.matches("VerdictIncorrect"));
+        actor.send({ type: "CONTINUE" });
+        expect(actor.getSnapshot().matches("RetryWithHint")).toBe(true);
+        expect(actor.getSnapshot().context.progress?.prompt).toEqual(retry);
+      }
+      actor.send({ type: "SUBMIT", answer: success ? "24" : "0", key: "guided-final" });
+      await waitFor(actor, (state) => state.matches(success ? "VerdictCorrect" : "Reveal"));
+      actor.send({ type: "CONTINUE" });
+      expect(actor.getSnapshot().matches("ExercisePrompt")).toBe(true);
+      expect(actor.getSnapshot().context.progress?.prompt).toEqual(next);
+      expect(http.mock.calls.every(([url]) => !url.endsWith("/help"))).toBe(true);
+    } finally {
+      actor.stop();
+      vi.unstubAllGlobals();
+    }
+  }), { seed: Number(process.env.KNOWDOM_PROPERTY_SEED ?? 23), numRuns: 25 });
+});
+
 test("PBT-016 #223: only unanswered curriculum topics pause, without grading or carrying help", async () => {
   await fc.assert(fc.asyncProperty(
     fc.boolean(), fc.constantFrom<1 | 2>(1, 2), fc.boolean(), fc.boolean(), fc.boolean(),

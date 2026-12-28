@@ -10,13 +10,19 @@ from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Reason
 from app.core.economy.policy import PracticeMaterial
 from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
+from app.repositories.first_mission import RecoveryStage
 from app.repositories.numeric_attempts import HelpKind
 from app.services.curriculum import SkillGuide
 from app.services.exercise_contracts import read_draft
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
 from app.services.generation.neighbours import NeighbourDraft
-from app.services.numeric_attempts import AttemptRejected, NumericAttempts, Progress
+from app.services.numeric_attempts import (
+    AttemptRejected,
+    NumericAttempts,
+    Progress,
+    automatic_guidance,
+)
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import ReportRejected
 
@@ -38,11 +44,19 @@ class ComparisonPrompt(ComparisonDraft):
     interaction: RelationChoices
 
 
+class CheckedGuidance(BaseModel):
+    kind: HelpKind
+    facts: tuple[tuple[int, int, int], ...]
+    guide: SkillGuide | None
+
+
 class NumericPrompt(BaseModel):
     exercise_id: UUID
     phase: int
     remaining: int
     assistance: HelpKind | None = None
+    recovery_stage: RecoveryStage | None = None
+    guidance: CheckedGuidance | None = None
     parameters: ArithmeticDraft | ComparisonPrompt | NeighbourDraft
 
 
@@ -62,6 +76,7 @@ class MissionProgress(BaseModel):
         prompt = progress.prompt
         reward = progress.reward
         parameters = None if prompt is None else read_draft(prompt.parameters)
+        automatic = None if prompt is None else automatic_guidance(prompt)
         if isinstance(parameters, ComparisonDraft):
             parameters = ComparisonPrompt(**parameters.model_dump(), interaction=RelationChoices())
         return cls(
@@ -70,6 +85,8 @@ class MissionProgress(BaseModel):
                 exercise_id=prompt.exercise_id, phase=prompt.phase,
                 remaining=prompt.remaining,
                 assistance=prompt.assistance,
+                recovery_stage=prompt.recovery_stage,
+                guidance=None if automatic is None else CheckedGuidance(kind=automatic[0], facts=automatic[1], guide=automatic[2]),
                 parameters=parameters,
             ),
             reward=None if reward is None else CommittedReward(
@@ -84,10 +101,7 @@ class RequestHelp(BaseModel):
     kind: HelpKind
 
 
-class CheckedHelp(BaseModel):
-    kind: HelpKind
-    facts: tuple[tuple[int, int, int], ...]
-    guide: SkillGuide | None
+class CheckedHelp(CheckedGuidance):
     progress: MissionProgress
 
 

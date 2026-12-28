@@ -55,12 +55,7 @@ const help = z.object({
   guide: checkedGuide.nullish(),
 });
 export type DailyHelp = z.infer<typeof help>;
-const prompt = z.object({
-  assistance: help.shape.kind.nullish(),
-  exercise_id: z.uuid(),
-  remaining: z.int().min(1).max(18).optional(),
-  phase,
-  parameters: z.union([
+const promptParameters = z.union([
     comparisonPrompt,
     neighbourTask,
     z.object({
@@ -74,7 +69,20 @@ const prompt = z.object({
       return row.operation === "addition" || (row.operands.length === 2
         && (row.operation !== "division" || row.operands[1] !== 0));
     }),
-  ]),
+]);
+type RecoveryStage = NonNullable<components["schemas"]["NumericPrompt"]["recovery_stage"]>;
+const prompt = z.object({
+  assistance: help.shape.kind.nullish(),
+  exercise_id: z.uuid(),
+  remaining: z.int().min(1).max(18).optional(),
+  phase,
+  parameters: promptParameters,
+  recovery_stage: z.enum(["guided", "fresh", "familiar"] satisfies RecoveryStage[]).nullish(),
+  guidance: help.nullish(),
+}).refine(({ parameters: task, assistance, recovery_stage, guidance }) => {
+  if (recovery_stage !== "guided") return guidance == null;
+  return guidance != null && (assistance === guidance.kind || assistance === "example")
+    && matchesAutomaticHelp(task, guidance);
 });
 const progress = z.discriminatedUnion("status", [
   z.object({ status: z.literal("started"), prompt, reward: z.null() }),
@@ -111,7 +119,7 @@ export async function deferNumericTopic(id: string, exercise: string, key: strin
   return progress.parse(saved);
 }
 
-function matchesHelp(parameters: NumericPrompt["parameters"], { kind, facts, guide }: DailyHelp): boolean {
+function matchesHelp(parameters: z.infer<typeof promptParameters>, { kind, facts, guide }: DailyHelp): boolean {
   if (!guide) {
     return parameters.kind === undefined
       && (parameters.operation === "multiplication" || parameters.operation === "division")
@@ -141,6 +149,17 @@ function matchesHelp(parameters: NumericPrompt["parameters"], { kind, facts, gui
   // target within the same interval. Keep those existing rounds replayable.
   if (step !== 10) return sample !== target;
   return lower !== Math.floor((target - 1) / step) * step || upper !== (Math.floor(target / step) + 1) * step;
+}
+
+function matchesAutomaticHelp(task: z.infer<typeof promptParameters>, support: DailyHelp) {
+  if (!matchesHelp(task, support)) return false;
+  if (support.guide) return support.kind === "example";
+  if (support.kind !== "hint" || task.kind !== undefined) return false;
+  const [left, right] = task.operands;
+  const [table, groups, product] = support.facts[0];
+  if (product !== table * groups) return false;
+  if (task.operation === "division") return table === right && groups < left / right && product !== left / right;
+  return task.operation === "multiplication" && table === Math.min(left, right) && groups < Math.max(left, right);
 }
 
 export async function requestDailyHelp(id: string, exercise: NumericPrompt, kind: DailyHelp["kind"], key: string) {
