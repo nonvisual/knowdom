@@ -1,10 +1,11 @@
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from subprocess import CompletedProcess
 from threading import Event
 from time import monotonic
-from unittest.mock import MagicMock
 
 import pytest
 from pydantic import BaseModel
@@ -57,6 +58,34 @@ def test_f020_actual_listener_inventory_rejects_aliases_even_with_different_port
         distinct_listeners(sample, _PORTS)
 
 
+@dataclass(slots=True)
+class _WireResponse:
+    wire: "Wire"
+    status = 200
+    length = 0
+
+    def getheader(self, _name: str, _default: str) -> str:
+        return "identity"
+
+    def read(self, amount: int) -> bytes:
+        return self.wire._reply(amount)
+
+
+@dataclass(slots=True)
+class _WireConnection:
+    wire: "Wire"
+
+    def request(self, method: str, path: str, body: bytes | None, headers: dict[str, str]) -> None:
+        self.wire._record(method, path, body, headers)
+
+    @contextmanager
+    def getresponse(self) -> Iterator[_WireResponse]:
+        yield _WireResponse(self.wire)
+
+    def close(self) -> None:
+        pass
+
+
 class Wire:
     def __init__(self) -> None:
         self.fixture = FixtureTeacher()
@@ -83,18 +112,11 @@ class Wire:
         assert headers == {"Content-Type": "application/json"}
         self.requests.append((self.port, method, path, body))
 
-    def connection(self, host: str, port: int, *, timeout: float) -> MagicMock:
+    def connection(self, host: str, port: int, *, timeout: float) -> _WireConnection:
         assert host == "127.0.0.1" and timeout > 0
         assert port not in self.offline
         self.port = port
-        connection = MagicMock()
-        connection.request.side_effect = self._record
-        response = connection.getresponse.return_value.__enter__.return_value
-        response.status = 200
-        response.length = 0
-        response.getheader.return_value = "identity"
-        response.read.side_effect = self._reply
-        return connection
+        return _WireConnection(self)
 
     def _reply(self, amount: int) -> bytes:
         port, _, path, body = self.requests[-1]
