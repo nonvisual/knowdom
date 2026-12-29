@@ -1,7 +1,7 @@
 import { Suspense, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 
-import { Bootstrap, bootstrapLocale } from "./features/bootstrap/Bootstrap";
+import { Bootstrap, bootstrapLocale, TabletLoading } from "./features/bootstrap/Bootstrap";
 
 const root = document.getElementById("root");
 if (!root) {
@@ -24,7 +24,9 @@ if (import.meta.env.DEV && import.meta.env.VITE_KNOWDOM_SYNTHETIC_ONBOARDING ===
       const initial = restoreKidSession();
       const artwork = { PetArt, SiteArt };
       const Runner: ComponentProps<typeof KidAuth>["Runner"] = (props) => <NumericRunner {...props} artwork={artwork} />;
-      app.render(<Suspense><KidAuth locale={locale} initial={initial} Runner={Runner} Town={KingdomTown} /></Suspense>);
+      app.render(<Suspense fallback={<TabletLoading search={search} />}>
+        <KidAuth locale={locale} initial={initial} Runner={Runner} Town={KingdomTown} />
+      </Suspense>);
     });
   } else {
     void import("./features/onboarding/Onboarding").then(({ Onboarding, restoreOnboarding }) => {

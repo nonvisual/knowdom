@@ -1,10 +1,11 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from sqlalchemy import Connection
 
 from app.core.arithmetic import BlankPosition, Layout, Operation, topic_for
@@ -135,9 +136,16 @@ class WorksheetReview:
     def read(
         self, principal: Principal, document: UUID,
     ) -> tuple[Worksheet, VisionExtraction | None, StoredReceipt | None]:
-        with self._locked(principal, document) as (connection, worksheet, _):
+        with self._locked(principal, document) as (connection, worksheet, now):
             receipt = worksheet_review.read_receipt(connection, principal.family_id, document)
-            draft = None if worksheet.draft is None else VisionExtraction.model_validate_json(worksheet.draft)
+            # Use the same visible state as the retention sweep once retry or review
+            # is no longer possible, without changing when cleanup releases the upload.
+            if now >= worksheet.upload_expiry and worksheet.status in ("pending", "awaiting_review"):
+                expired = replace(worksheet, status="discarded", photo_status="discarded", draft=None, revision=None)
+                return expired, None, receipt
+            draft = _worksheet_draft(worksheet)
+            if draft is None and worksheet.draft is not None:
+                worksheet = replace(worksheet, draft=None, revision=None)
             return worksheet, draft, receipt
 
     def history(self, principal: Principal, kid: UUID, recent: bool) -> list[parent_result.PracticeRow]:
@@ -389,7 +397,10 @@ def preview_topics(draft: VisionExtraction) -> tuple[SkillId, ...]:
 def _worksheet_draft(worksheet: Worksheet) -> VisionExtraction | None:
     if worksheet.draft is None:
         return None
-    draft = VisionExtraction.model_validate_json(worksheet.draft)
+    try:
+        draft = VisionExtraction.model_validate_json(worksheet.draft)
+    except ValidationError:
+        return None
     if draft.curriculum_id != worksheet.curriculum_id or draft.taxonomy_version != worksheet.taxonomy_version:
         return None
     return draft

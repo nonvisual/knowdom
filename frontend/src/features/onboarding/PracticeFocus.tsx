@@ -48,7 +48,6 @@ export function WorksheetTopics({ document, locale, focus, busy, onReview }: {
   }
 
   return <>
-    {document.draft?.items.some((item) => item.kind === "excluded") && <p>{t(locale, "focus.skippedRows")}</p>}
     {document.topics.length ? <fieldset className="kd-fieldset kd-form-stack" disabled={busy || stale}>
       <legend className="kd-field-label">{t(locale, "focus.detected")}</legend>
       <p>{t(locale, "focus.topicsOnly")}</p>

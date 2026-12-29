@@ -135,7 +135,7 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   await upload(page, new URL("../../../../docs/fixtures/curriculum-numbers.png", import.meta.url));
   await expect(topics.getByRole("checkbox")).toHaveCount(3);
   await page.getByRole("button", { name: "Review individual answers" }).click();
-  await expect(page.locator(".worksheet-rows li").first()).toContainText("Unsupported task");
+  await expect(page.locator(".worksheet-rows li").first()).toContainText("Skipped: the task may be unsupported or unclear.");
   await page.getByRole("button", { name: "Back to detected topics" }).click();
   await topics.screenshot({ path: info.outputPath("worksheet-number-skills.png") });
   const numbers = nextFocusWrite(page);

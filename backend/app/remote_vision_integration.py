@@ -1,7 +1,7 @@
 import asyncio
 import json
 from base64 import b64decode
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from secrets import token_hex, token_urlsafe
 from typing import Unpack
 from unittest.mock import MagicMock
@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 from procrastinate import App
 from procrastinate.app import WorkerOptions
 from pytest import MonkeyPatch, raises
-from sqlalchemy import Engine
+from sqlalchemy import Engine, MetaData, Table, select
 
 from app.api import create_app
 from app.photo_upload_integration import _onboard
@@ -21,6 +21,7 @@ from app.services.llm import ollama, remote_vision
 from app.services.llm.provider import MAX_ATTEMPTS, ProviderUnavailable
 from app.services.llm.worksheet_rows import Transcription
 from app.services.parent_auth import provision_local_parent
+from app.services.photo_extraction import PhotoExtraction
 from app.services.photo_sanitization import sanitize_photo
 from app.services.test_photo_sanitization import synthetic_photo
 from app.test_api import bearer, login
@@ -151,6 +152,12 @@ def _local_response(method: str, path: str, body: bytes | None = None, *, timeou
     }).encode()
 
 
+def _replace_saved_draft(engine: Engine, document: str, payload: str) -> None:
+    with engine.begin() as connection:
+        drafts = Table("temporary_photo_drafts", MetaData(), autoload_with=connection, schema="public")
+        connection.execute(drafts.update().where(drafts.c.document_id == UUID(document)).values(payload=json.loads(payload)))
+
+
 def verify_remote_vision_postgres(engine: Engine) -> None:
     url = engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
     email, password = "remote-vision@example.test", token_urlsafe()
@@ -257,6 +264,12 @@ def verify_remote_vision_postgres(engine: Engine) -> None:
             rejected_contract = submit(upload)
             work()
             assert calls == [False] and status(rejected_contract) == "extraction_failed"
+            rejected_path = f"/api/v1/documents/{rejected_contract['document_id']}"
+            failed = client.get(rejected_path, headers=owner)
+            assert failed.status_code == 200 and client.get(rejected_path, headers=other).status_code == 404
+            assert (failed.json()["status"], failed.json()["photo_status"], failed.json()["draft"]) == (
+                "pending", "extraction_failed", None,
+            )
 
             config.setenv("KNOWDOM_VISION_PROVIDER", "local")
             local = MagicMock(side_effect=_local_response)
@@ -268,8 +281,60 @@ def verify_remote_vision_postgres(engine: Engine) -> None:
             assert [call.args[1] for call in local.call_args_list] == [
                 "/api/tags", "/api/version", "/api/chat", "/api/chat",
             ]
-            now += timedelta(hours=1)
+            rollback_path = f"/api/v1/documents/{rollback['document_id']}"
+            saved = client.get(rollback_path, headers=owner).json()
+            assert saved["draft"] is not None and saved["draft_revision"] == 1
+            for bad_draft in (
+                {**saved["draft"], "schema_version": "vision-extraction.future"},
+                {**saved["draft"], "curriculum_id": "DE-BE"},
+            ):
+                _replace_saved_draft(engine, rollback["document_id"], json.dumps(bad_draft))
+                read = client.get(rollback_path, headers=owner)
+                assert read.status_code == 200 and client.get(rollback_path, headers=other).status_code == 404
+                assert read.json()["draft"] is None and read.json()["draft_revision"] is None
+                assert read.json()["topics"] == read.json()["usable"] == []
+                assert read.json()["expires_at"] == saved["expires_at"]
+                headers = {**owner, "Idempotency-Key": str(uuid4()), "Content-Type": "application/json"}
+                confirm_bad = client.post(f"{rollback_path}/confirm", headers=headers, json={"draft_revision": 1})
+                assert confirm_bad.status_code == 409 and confirm_bad.json() == {"code": "draft_not_confirmable"}, (
+                    confirm_bad.status_code, confirm_bad.json().get("code"),
+                )
+                assert status(rollback) == "awaiting_parent_review"
+            _replace_saved_draft(engine, rollback["document_id"], json.dumps(saved["draft"]))
+            unreadable = submit(synthetic_photo((6, 0, 0)))
+            work()
+            unreadable_path = f"/api/v1/documents/{unreadable['document_id']}"
+            _replace_saved_draft(engine, unreadable["document_id"], "{}")
+            assert client.get(unreadable_path, headers=owner).json()["draft"] is None
+            discard_headers = {**owner, "Idempotency-Key": str(uuid4())}
+            assert client.post(f"{unreadable_path}/discard", headers=discard_headers).status_code == 200
+            assert status(unreadable) == "discarded"
+
+            now = datetime.fromisoformat(failed.json()["expires_at"])
             fresh_owner = bearer(login(client, email, password).access_token)
-            expired = f"/api/v1/documents/{rejected_contract['document_id']}/retry"
-            assert client.post(expired, headers=fresh_owner).status_code == 410
+            assert client.post(f"{rejected_path}/retry", headers=fresh_owner).json() == {"code": "photo_expired"}
+            assert status(rejected_contract) == "extraction_failed"
+            unavailable = client.get(rejected_path, headers=fresh_owner).json()
+            assert (unavailable["status"], unavailable["photo_status"], unavailable["draft"]) == (
+                "discarded", "discarded", None,
+            )
+            expired_draft = client.get(rollback_path, headers=fresh_owner).json()
+            assert (expired_draft["status"], expired_draft["draft"], expired_draft["draft_revision"]) == (
+                "discarded", None, None,
+            )
+            assert status(rollback) == "awaiting_parent_review"
+            with engine.connect() as connection:
+                # The read must hide even valid payload that the worker has not swept yet.
+                drafts = Table("temporary_photo_drafts", MetaData(), autoload_with=connection, schema="public")
+                assert connection.scalar(select(drafts.c.payload).where(
+                    drafts.c.document_id == UUID(rollback["document_id"]),
+                )) == saved["draft"]
+            first_path = f"/api/v1/documents/{first['document_id']}"
+            retained_receipt = client.get(first_path, headers=fresh_owner).json()
+            assert retained_receipt["status"] == "confirmed" and retained_receipt["receipt"] is not None
+            # Reading an expired draft does not advance cleanup or make the photo reusable.
+            assert status(rejected_contract) == "extraction_failed"
+            PhotoExtraction(engine, lambda: now).sweep()
+            assert status(rejected_contract) == "discarded"
+            assert client.get(rejected_path, headers=fresh_owner).json()["status"] == "discarded"
     print("PASS: F-027 queued remote cutover, corroboration, bounded repair, egress and local rollback")

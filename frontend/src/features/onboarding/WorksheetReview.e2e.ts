@@ -176,13 +176,13 @@ async function checkMixedReview(page: Page, testInfo: TestInfo) {
   await page.reload();
   await page.getByRole("button", { name: "Worksheets" }).click();
   await reviewAnswers.click();
-  await expect(page.getByRole("alert")).toContainText("are skipped and won’t be used for practice");
+  await expect(page.getByRole("alert")).toContainText("Skipped tasks don’t count as mistakes");
   await expect(confirm).toBeVisible();
   const comparison = page.getByRole("listitem").filter({ hasText: "8.764 < 8.647" });
   await expect(comparison).toContainText("Marked correct on the worksheet.");
   await expect(comparison).toContainText("The mark disagrees with the math.");
-  const skipped = page.getByRole("listitem").filter({ hasText: "Unsupported task" });
-  await expect(skipped).toContainText("Skipped: unclear or unsupported");
+  const skipped = page.getByRole("listitem").filter({ hasText: "Task not checked" });
+  await expect(skipped).toContainText("Skipped: the task may be unsupported or unclear.");
   await expect(skipped.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByText("No comparison sign written")).toBeVisible();
   await expect(page.getByText("Neighbouring thousands: 4.000 · 5.000 · ?")).toBeVisible();
@@ -272,6 +272,152 @@ async function signInNeighbourParent(page: Page) {
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 }
 
+test("a parent distinguishes worksheet gaps and keeps practice available @F-002", async ({ page }, testInfo) => {
+  await signInNeighbourParent(page);
+  const first = randomUUID();
+  const replacement = randomUUID();
+  const incompatible = randomUUID();
+  const gapRows = [
+    { kind: "compare_natural", left: 20_001, right: 20_002, observed_sign: "<",
+      sign_status: "visible", topic_id: null, observed_mark: "unmarked" },
+    { operation: "addition", operands: [21, 18], observed_answer: null,
+      observed_mark: "unmarked", topic_id: "A2", legibility: "uncertain" },
+    { kind: "excluded", reason: "unsupported_layout" },
+    { kind: "compare_natural", left: 4200, right: 4300, observed_sign: null,
+      sign_status: "blank", topic_id: "A9", observed_mark: "unmarked" },
+    { kind: "neighbouring_multiples", target: 3467, step: null, observed_left: 3400,
+      observed_right: 3500, topic_id: null, observed_mark: "unmarked" },
+  ];
+  const acceptedRows = Array.from({ length: 25 }, (_, index) => ({
+    ordinal: index + 1, operation: "addition", operands: [20 + index, 21],
+    observed_answer: String(41 + index), observed_mark: "unmarked", topic_id: "A2", legibility: "clear",
+  }));
+  const draft = (mixed: boolean) => ({
+    schema_version: "vision-extraction.v3", coverage: "incomplete",
+    issues: ["missing_item", "unsupported_layout", "illegible_item"],
+    items: [...(mixed ? acceptedRows : []), ...gapRows.map((row, index) =>
+      ({ ...row, ordinal: (mixed ? acceptedRows.length : 0) + index + 1 }))],
+  });
+  let uploads = 0;
+  let retried = false;
+  await page.route("**/api/v1/kids/*/documents", (route) => route.fulfill({
+    status: 202, json: { document_id: [incompatible, first, replacement][uploads++], photo_id: randomUUID(), status: "extraction_queued" },
+  }));
+  await page.route(`**/api/v1/documents/${incompatible}`, (route) => route.fulfill({ json: {
+    document_id: incompatible, status: "awaiting_review", photo_status: "awaiting_parent_review",
+    elapsed_seconds: 4, estimated_seconds: 5, draft_revision: null, receipt: null,
+    topics: [], draft: null, coverage_allows_confirmation: false, usable: [], conflicts: [],
+  } }));
+  await page.route(`**/api/v1/documents/${incompatible}/discard`, (route) => route.fulfill({ status: 204 }));
+  await page.route(`**/api/v1/documents/${first}/retry`, (route) => {
+    retried = true;
+    return route.fulfill({ status: 202, json: { status: "extraction_queued" } });
+  });
+  await page.route(`**/api/v1/documents/${first}/discard`, (route) => route.fulfill({ status: 204 }));
+  for (const id of [first, replacement]) {
+    const mixed = id === replacement;
+    await page.route(`**/api/v1/documents/${id}`, (route) => {
+      const ready = mixed || retried;
+      return route.fulfill({ json: {
+        document_id: id, status: ready ? "awaiting_review" : "pending",
+        photo_status: ready ? "awaiting_parent_review" : "extraction_failed",
+        elapsed_seconds: 4, estimated_seconds: 5, draft_revision: ready ? 1 : null, receipt: null,
+        topics: mixed ? ["addition"] : [], draft: ready ? draft(mixed) : null,
+        coverage_allows_confirmation: ready, usable: mixed ? acceptedRows.map((row) => row.ordinal) : [],
+        conflicts: [],
+      } });
+    });
+  }
+  const receipt = {
+    kid_id: randomUUID(), receipt_id: randomUUID(), next_practice_date: "2026-12-29",
+    confirmed_items: acceptedRows.map((row) => ({
+      ordinal: row.ordinal, operation: row.operation, operands: row.operands,
+      answer: row.observed_answer, observed_mark: row.observed_mark,
+    })),
+  };
+  const confirmationKeys: string[] = [];
+  await page.route(`**/api/v1/documents/${replacement}/confirm`, (route) => {
+    expect(route.request().postDataJSON()).toEqual({ draft_revision: 1, excluded: [] });
+    confirmationKeys.push(route.request().headers()["idempotency-key"]);
+    // Simulate a committed confirmation whose first response is unreadable.
+    return route.fulfill({ json: confirmationKeys.length === 1 ? {} : receipt });
+  });
+  await page.route(`**/api/v1/documents/${replacement}/result`, (route) => route.fulfill({ json: { status: "pending" } }));
+
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  async function upload(mixed: boolean, incompatibleDraft = false) {
+    const printed = [
+      ...(mixed ? acceptedRows.map((row) => `${row.operands.join(" + ")} = ${row.observed_answer}`) : []),
+      "20.001 < 20.002", "21 + 18 = ____", "T | H | Z | E", "4.200 ____ 4.300", "3.400  ·  3.467  ·  3.500",
+    ];
+    const photo = await page.evaluate((tasks) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 680;
+      canvas.height = 960;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Cannot draw the synthetic worksheet");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#000";
+      ctx.font = "22px monospace";
+      tasks.forEach((task, index) => ctx.fillText(task, Math.floor(index / 15) * 320 + 32, (index % 15) * 52 + 45));
+      ctx.fillText("71 + 2 = ____", 32, 969); // A clipped task is not one of the five detected skips.
+      return canvas.toDataURL("image/png").split(",")[1];
+    }, printed);
+    const buffer = Buffer.from(photo, "base64");
+    const name = incompatibleDraft ? "unreadable-draft.png" : mixed ? "mixed-25-plus-5.png" : "no-usable-rows.png";
+    await testInfo.attach(name, { body: buffer, contentType: "image/png" });
+    await page.getByLabel("Take or choose a worksheet photo").setInputFiles({
+      name, mimeType: "image/png", buffer,
+    });
+    await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
+    await page.getByRole("button", { name: "Approve and upload" }).click();
+  }
+  const review = page.getByRole("button", { name: "Review individual answers" });
+  const retake = page.getByRole("button", { name: "Discard and take a new photo" });
+  const confirm = page.getByRole("button", { name: "Confirm worksheet" });
+  await upload(false, true);
+  await expect(page.getByRole("alert")).toContainText("Knowdom can’t open the detected tasks.");
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Read photo again" })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("worksheet-incompatible.png") });
+  await retake.click();
+  await upload(false);
+  await page.getByRole("button", { name: "Read photo again" }).click();
+  await expect(page.getByText("We couldn’t use any answers from this photo.", { exact: false })).toBeVisible();
+  const defaultSaved = page.waitForResponse((response) =>
+    response.request().method() === "PUT" && response.url().endsWith("/practice-focus"));
+  await page.getByRole("button", { name: "Let Knowdom choose" }).click();
+  expect((await defaultSaved).status()).toBe(200);
+  await expect(retake).toBeEnabled();
+  await review.click();
+  await expect(confirm).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("worksheet-no-usable-rows.png"), fullPage: true });
+
+  await retake.click();
+  await upload(true);
+  await expect(page.getByText("The reader can’t tell how many tasks are missing.", { exact: false })).toBeVisible();
+  await review.click();
+  const rows = page.locator(".worksheet-rows li");
+  await expect(rows).toHaveCount(30);
+  await expect(rows.getByRole("checkbox", { name: "Exclude from practice" })).toHaveCount(25);
+  await expect(rows.nth(25)).toContainText("Skipped: this task is not supported.");
+  await expect(rows.nth(26)).toContainText("Skipped: the answer is missing or unreadable.");
+  await expect(rows.nth(27)).toContainText("Skipped: the task may be unsupported or unclear.");
+  await expect(rows.nth(28)).toContainText("No comparison sign written");
+  await expect(rows.nth(29)).toContainText("Step size unclear");
+  await expect(page.getByRole("alert")).toContainText("Skipped tasks don’t count as mistakes");
+  await rows.nth(25).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("worksheet-five-skips.png") });
+
+  await confirm.click();
+  await expect(page.getByRole("button", { name: "Check for draft" })).toBeVisible();
+  await confirm.click();
+  await expect(page.getByText("Worksheet confirmed.", { exact: true })).toBeVisible();
+  expect(confirmationKeys).toEqual([expect.any(String), confirmationKeys[0]]);
+  await page.screenshot({ path: testInfo.outputPath("worksheet-gap-confirmed.png"), fullPage: true });
+});
+
 test("a parent reopens an out-of-range submission and its siblings in saved mixed results @F-002", async ({
   page,
 }, testInfo) => {
@@ -314,7 +460,7 @@ test("a parent excludes a swapped neighbour pair from a real pending mixed revie
   const incomplete = page.getByRole("listitem").filter({ hasText: "Neighbouring thousands: 4.000 · 5.000 · ?" });
   const unclear = page.getByRole("listitem").filter({ hasText: "Step size unclear: 3.400 · 3.500 · 3.600" });
   await expect(incomplete).toContainText("At least one answer is missing or unreadable.");
-  await expect(unclear).toContainText("Skipped: unclear or unsupported");
+  await expect(unclear).toContainText("Skipped for practice.");
   await expect(incomplete.getByRole("checkbox")).toHaveCount(0);
   await expect(unclear.getByRole("checkbox")).toHaveCount(0);
   const excluded = swapped.getByRole("checkbox", { name: "Exclude from practice" });
