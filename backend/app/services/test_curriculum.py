@@ -65,6 +65,8 @@ def test_delayed_check_is_fresh_and_uses_berlin_dates(monkeypatch: pytest.Monkey
     assert plan(0, row) == plan(2, row) == plan(31, row) == baseline
     delayed = plan(3, row)
     assert delayed != baseline and delayed == plan(7, row)
+    old_mission = Encounter(_division(8, 4), "independent", start - timedelta(days=31))
+    assert plan(3, old_mission, row) == delayed
     assert difficulty_band(delayed[0].draft) == ("division", 7, False)
     assert solved not in _raw(delayed)
     # A more recent success restarts the delay, even on a different fact.

@@ -36,8 +36,9 @@ def delayed_checks(history: tuple[Encounter, ...], day: date) -> dict[Band, int]
     due: dict[Band, int] = {}
     for row in history:
         age = (day - row.day).days
-        if age > policy.DELAYED_HISTORY_DAYS:
-            break
+        # Submission order need not match practice-date order in saved history.
+        if not 0 < age <= policy.DELAYED_HISTORY_DAYS:
+            continue
         band = history_band(row.parameters, curriculum=True)
         if band is None or band in seen:
             continue
