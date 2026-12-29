@@ -5,7 +5,7 @@ from os import getenv
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, FastAPI, Header, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -21,24 +21,14 @@ from pydantic import (
 from app.auth_errors import ERROR_STATUS, AuthError, AuthErrorResponse
 from app.config import database_url, parent_auth_key
 from app.core.economy.ledger import IdempotencyConflict
-from app.core.lesson_policy import (
-    MAX_PRACTICE_BUDGET,
-    MIN_PRACTICE_BUDGET,
-    recommend_plan,
-)
 from app.determinism import Clock
 from app.family_data_routes import family_data_router
 from app.first_mission_routes import first_mission_router
 from app.kid_routes import KID_COOKIE, TABLET_COOKIE, kid_router
 from app.numeric_attempt_routes import numeric_attempt_router
 from app.photo_routes import photo_router
-from app.practice_routine_schema import (
-    ConfirmPracticePlan,
-    PracticeLimit,
-    PracticePlanView,
-    RecommendedPlan,
-    RoutinePreferences,
-)
+from app.practice_plan_routes import practice_plan_router
+from app.practice_routine_schema import PracticeLimit, RoutinePreferences
 from app.services.family_data import FamilyData
 from app.services.first_mission import FirstMission
 from app.services.kid_auth import KidAuth
@@ -50,7 +40,6 @@ from app.services.onboarding import (
     FamilyProfile,
     Onboarding,
     OnboardingUnavailable,
-    PlanConflict,
 )
 from app.services.parent_auth import Credentials, ParentAuth, Principal, Role
 from app.services.photo_upload import PhotoUploads
@@ -59,7 +48,6 @@ from app.services.worksheet_review import WorksheetReview
 from app.worksheet_review_routes import practice_focus_router, worksheet_review_router
 
 bearer = HTTPBearer(auto_error=False)
-PlanLimitQuery = Annotated[int, Query(ge=MIN_PRACTICE_BUDGET, le=MAX_PRACTICE_BUDGET)]
 
 
 class HealthResponse(BaseModel):
@@ -295,51 +283,7 @@ def _onboarding_router(onboarding: Onboarding | None) -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         return payload
 
-    @router.get("/parent/practice-plan", responses={422: {"model": AuthErrorResponse}})
-    def preview_starting_plan(
-        limit_minutes: PlanLimitQuery, response: Response,
-        principal: Annotated[Principal, Depends(parent_principal)],
-        service: Annotated[Onboarding, Depends(enabled)],
-    ) -> RecommendedPlan:
-        try:
-            service.load(principal)
-        except OnboardingUnavailable as error:
-            raise AuthError("not_found") from error
-        response.headers["Cache-Control"] = "no-store"
-        return RecommendedPlan.model_validate(recommend_plan(limit_minutes))
-
-    @router.get("/kids/{kid_id}/practice-plan", responses={422: {"model": AuthErrorResponse}})
-    def preview_practice_plan(
-        kid_id: UUID, response: Response,
-        principal: Annotated[Principal, Depends(parent_principal)],
-        service: Annotated[Onboarding, Depends(enabled)],
-        limit_minutes: Annotated[int | None, Query(ge=MIN_PRACTICE_BUDGET, le=MAX_PRACTICE_BUDGET)] = None,
-    ) -> PracticePlanView:
-        try:
-            plan = service.preview_plan(principal, kid_id, limit_minutes)
-        except OnboardingUnavailable as error:
-            raise AuthError("not_found") from error
-        response.headers["Cache-Control"] = "no-store"
-        return PracticePlanView.from_plan(*plan)
-
-    @router.put("/kids/{kid_id}/practice-plan", responses=dict.fromkeys((409, 422), {"model": AuthErrorResponse}))
-    def confirm_practice_plan(
-        kid_id: UUID, payload: ConfirmPracticePlan, response: Response,
-        principal: Annotated[Principal, Depends(parent_principal)],
-        service: Annotated[Onboarding, Depends(enabled)],
-    ) -> PracticePlanView:
-        try:
-            plan = service.confirm_plan(
-                principal, kid_id, payload.as_routine(), payload.limit_minutes, payload.version,
-                payload.evidence.as_evidence() if payload.evidence is not None else None,
-            )
-        except OnboardingUnavailable as error:
-            raise AuthError("not_found") from error
-        except PlanConflict as error:
-            raise AuthError("stale_plan") from error
-        response.headers["Cache-Control"] = "no-store"
-        return PracticePlanView.from_plan(*plan)
-
+    router.include_router(practice_plan_router(parent_principal, enabled))
     return router
 
 
