@@ -3,6 +3,7 @@ import { useId, type RefCallback } from "react";
 import type { Item, Kingdom } from "../../api/kingdom";
 import { kingdomItems } from "../../shared/i18n/kingdomLabels";
 import { t, type Locale } from "../../shared/i18n/messages";
+import { focusScreen } from "../../shared/ui/focusScreen";
 import { SiteArt } from "./Buildings";
 import { number, type Act, type Site } from "./KingdomPanels";
 
@@ -27,11 +28,13 @@ export function SitePreview({ locale, kingdom, site, busy, saveError, act, close
   const remaining = kingdom.balance - site.price;
   const canBuy = !owned && !missing && remaining >= 0;
   const items = kingdomItems(locale);
+  const left = ["mill", "bridge", "tower", "banner", "market"].includes(site.item);
   return <dialog className="town-preview" ref={attach} aria-labelledby={heading} data-testid="kingdom-preview"
+    data-left={left}
     onCancel={(event) => { event.stopPropagation(); event.preventDefault(); close(); }}>
     <div className="town-preview-art"><SiteArt item={site.item} owned /></div>
     <div className="town-preview-content">
-      <h2 id={heading}>{items[site.item]}</h2>
+      <h2 key={site.item} ref={focusScreen} tabIndex={-1} id={heading}>{items[site.item]}</h2>
       <p>{details(locale)[site.item]}</p>
       {owned ? <p role="status">{t(locale, "kingdom.restored")}</p> : <dl className="town-price">
         <div><dt>{t(locale, "kingdom.price")}</dt>
@@ -48,9 +51,9 @@ export function SitePreview({ locale, kingdom, site, busy, saveError, act, close
       {busy && <p role="status">{t(locale, "kingdom.saving")}</p>}
       <div className="town-actions">
         {canBuy && <button className="kd-button" type="button" disabled={busy} data-testid="kingdom-confirm"
-          onClick={() => act({ action: "buy", value: site.item }, close)}>{t(locale, "kingdom.confirm")}</button>}
+          onClick={() => act({ action: "buy", value: site.item })}>{t(locale, "kingdom.confirm")}</button>}
         {!owned && <button className="town-small-button" type="button" disabled={busy || kingdom.goal === site.item}
-          data-testid="kingdom-set-goal" onClick={() => act({ action: "goal", value: site.item }, close)}>
+          data-testid="kingdom-set-goal" onClick={() => act({ action: "goal", value: site.item })}>
           {kingdom.goal === site.item ? t(locale, "kingdom.alreadyGoal") : t(locale, "kingdom.setGoal")}
         </button>}
         <button className="town-small-button" type="button" data-testid="kingdom-cancel"

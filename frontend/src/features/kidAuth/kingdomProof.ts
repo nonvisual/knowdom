@@ -108,5 +108,5 @@ export async function routeKingdomJourney(page: Page, pricedSite: Item, amount: 
     }
     return route.fulfill({ json: state });
   });
-  return { writes, purchaseKeys };
+  return { writes, purchaseKeys, state };
 }

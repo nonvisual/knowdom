@@ -1,7 +1,10 @@
+import { useState } from "react";
+
 import type { Item, Kingdom } from "../../api/kingdom";
 import { kingdomItems } from "../../shared/i18n/kingdomLabels";
-import type { Locale } from "../../shared/i18n/messages";
+import { t, type Locale } from "../../shared/i18n/messages";
 import { SiteArt } from "./Buildings";
+import type { Light } from "./KingdomPanels";
 import { PetArt } from "./PetArt";
 import "./scene.css";
 
@@ -9,6 +12,8 @@ type Props = {
   kingdom: Kingdom;
   locale: Locale;
   onSelect: (item: Item) => void;
+  preview?: Item;
+  light: Light;
 };
 
 const sites = [
@@ -23,30 +28,24 @@ const habitats = [
   { pet: "turtle", item: "pond" },
 ] as const;
 
-function SiteMark({ owned, goal }: { owned: boolean; goal: boolean }) {
-  return (
-    <span className="kingdom-site-mark" aria-hidden="true">
-      <svg viewBox="0 0 16 16" focusable="false">
-        {goal ? <path d="M8 1.8 9.7 6l4.5 2-4.5 2L8 14.2 6.3 10 1.8 8l4.5-2Z" fill="currentColor" />
-          : <path d={owned ? "m4.5 8 2.3 2.4 4.8-4.8" : "M8 4v8M4 8h8"} fill="none"
-            stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
-      </svg>
-    </span>
-  );
-}
-
-function SceneSite({ item, owned, goal, onSelect, label }: {
-  item: Item; owned: boolean; goal: boolean; onSelect: (item: Item) => void; label: string;
+function SceneSite({ item, owned, goal, onSelect, label, preview }: {
+  item: Item; owned: boolean; goal: boolean; onSelect: (item: Item) => void; label: string; preview: boolean;
 }) {
+  const [alreadyBuilt] = useState(owned);
   return (
-    <div className="kingdom-site" data-item={item} data-owned={owned} data-goal={goal}>
-      <div className="kingdom-site-illustration"><SiteArt item={item} owned={owned} /></div>
-      <button className="kingdom-site-button" aria-label={label} type="button" onClick={() => onSelect(item)}
-        data-testid={`kingdom-map-${item}`}>
-        <SiteMark owned={owned} goal={goal} />
-        <span className="kingdom-site-label" aria-hidden="true">{label}</span>
-      </button>
-    </div>
+    <button className="kingdom-site" data-item={item} data-owned={owned} data-goal={goal}
+      data-preview={preview} data-built={owned && !alreadyBuilt} aria-label={label}
+      type="button" onClick={() => onSelect(item)} data-testid={`kingdom-map-${item}`}>
+      <span className="kingdom-site-illustration"><SiteArt item={item} owned={owned || preview} /></span>
+      {owned && !alreadyBuilt && <span className="kingdom-sparks" aria-hidden="true">
+        <i /><i /><i /><i /><i /><i />
+      </span>}
+      {goal && <span className="kingdom-star" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 20 20"><path fill="currentColor"
+          d="m10 0 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z" /></svg>
+      </span>}
+      <span className="kingdom-site-label" aria-hidden="true">{label}</span>
+    </button>
   );
 }
 
@@ -64,17 +63,21 @@ function RoyalPennant() {
   );
 }
 
-export function KingdomScene({ kingdom, locale, onSelect }: Props) {
+export function KingdomScene({ kingdom, locale, onSelect, preview, light }: Props) {
   const labels = kingdomItems(locale);
   const owned = new Set(kingdom.owned);
   const listed = new Set(kingdom.catalogue.map(({ item }) => item));
   return (
-    <div className="kingdom-scene" data-color={kingdom.color} data-testid="kingdom-map">
+    <div className="kingdom-scene" data-color={kingdom.color} data-light={light} data-testid="kingdom-map"
+      role="group" aria-label={t(locale, "kingdom.mapLabel")}>
+      <div className="kingdom-stream" aria-hidden="true" />
+      <div className="kingdom-bird" aria-hidden="true" />
       {sites.filter((item) => listed.has(item)).map((item) => (
-        <SceneSite key={item} item={item} owned={owned.has(item)} goal={kingdom.goal === item}
+        <SceneSite key={item} item={item} owned={owned.has(item)} goal={kingdom.goal === item} preview={preview === item}
           label={labels[item]} onSelect={onSelect} />
       ))}
       <RoyalPennant />
+      <div className="kingdom-butterfly" aria-hidden="true" />
       {habitats.filter(({ item }) => item === null || owned.has(item)).map(({ pet }) => (
         <div key={pet} className="kingdom-scene-pet" data-pet={pet} data-favorite={kingdom.companion === pet}
           data-testid={`kingdom-map-pet-${pet}`} aria-hidden="true">

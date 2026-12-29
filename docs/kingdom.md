@@ -21,17 +21,20 @@ flowchart LR
 ```
 
 The existing React app, FastAPI service and PostgreSQL database serve the
-whole journey. The tablet renders a fixed valley with independent SVG sites,
-animals and banners. Shared anchors keep upgrades aligned when the tablet
-resizes. The list below the scene provides another way to select a site.
-The map uses ordinary buttons and localized labels. Six palettes change
-the pennant and building details without additional image downloads.
+whole journey. The valley fills the screen. Each of the twelve sites is a
+button with two paintings: forgotten and restored. A preview shows the new
+painting in place. Cancelling restores the previous view. Only a confirmed
+server response changes ownership. The dock opens a list of sites, friends,
+colours and the saved goal. The royal colours change the flags. Sunshine,
+sunset and snow are local effects that reset when the child leaves the town.
 
 During development a single fictional landscape prompt produced the valley
 with OpenAI `gpt-image-2` at 1536 × 1024, medium quality. The prompt describes
 an open terraced meadow, mountains, a left oak and a right waterfall. The
-reviewed WebP is a static build asset. No key, model call, family data or
-image service is needed to play.
+landscape and three additional sheets of original buildings, ruins and
+characters were generated during development. The client loads the cut-out
+WebP assets locally. No key, model call, family data or image service is
+needed for the illustrations. Reduced motion leaves the scene still.
 
 ## What happens when practice ends?
 

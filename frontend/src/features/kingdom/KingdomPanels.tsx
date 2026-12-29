@@ -38,6 +38,29 @@ export function Colors({ locale, color, busy, onChange }: {
   </fieldset>;
 }
 
+export type Light = "sun" | "sunset" | "winter";
+
+export function Personalize({ locale, color, busy, act, replay, light, setLight }: {
+  locale: Locale; color: KingdomColor; busy: boolean; act: Act; replay: () => void;
+  light: Light; setLight: (value: Light) => void;
+}) {
+  const views = { sun: t(locale, "kingdom.sun"), sunset: t(locale, "kingdom.dusk"), winter: t(locale, "kingdom.snow") };
+  return <div className="town-panel town-personalize">
+    <Colors locale={locale} color={color} busy={busy} onChange={act} />
+    <fieldset className="kd-fieldset town-colors">
+      <legend>{t(locale, "kingdom.light")}</legend>
+      <div className="town-swatches">
+        {(["sun", "sunset", "winter"] as const).map((value) =>
+          <button key={value} type="button" className="town-small-button" aria-pressed={light === value}
+            data-testid={`kingdom-${value}`} onClick={() => setLight(value)}>{views[value]}</button>)}
+      </div>
+    </fieldset>
+    <button className="town-small-button" type="button" disabled={busy} data-testid="kingdom-story-replay" onClick={replay}>
+      {t(locale, "kingdom.storyReplay")}
+    </button>
+  </div>;
+}
+
 function DragonProgress({ locale, lessons }: { locale: Locale; lessons: number }) {
   const stage = dragonStages.filter((threshold) => lessons >= threshold).at(-1) ?? 0;
   const next = dragonStages.find((threshold) => lessons < threshold);
@@ -69,7 +92,7 @@ export function Companions({ locale, kingdom, busy, act, select }: {
           <div className="town-pet-art" aria-hidden="true"><PetArt pet={pet} lessons={kingdom.lessons} /></div>
           <strong>{names[pet]}</strong>
           {pet === "dragon" && <DragonProgress locale={locale} lessons={kingdom.lessons} />}
-          {locked ? <button className="town-small-button" type="button" onClick={() => select(requires)}
+          {locked ? <button className="town-small-button" type="button" aria-disabled={busy} onClick={() => select(requires)}
             data-testid={`kingdom-pet-${pet}`}>
             {t(locale, "kingdom.habitatClue").replace("{item}", items[requires])}
           </button> : <button className="town-small-button" type="button" disabled={busy}
@@ -101,7 +124,7 @@ export function GoalPanel({ locale, kingdom, busy, act, select }: {
         {t(locale, "kingdom.requirement").replace("{item}", items[goal.requires])}
       </p>}
       <div className="town-actions">
-        <button className="kd-button" type="button" onClick={() => select(goal.item)}>{t(locale, "kingdom.seeSite")}</button>
+        <button className="kd-button" type="button" aria-disabled={busy} onClick={() => select(goal.item)}>{t(locale, "kingdom.seeSite")}</button>
         <button className="town-small-button" type="button" disabled={busy} data-testid="kingdom-clear-goal"
           onClick={() => act({ action: "goal", value: "" })}>{t(locale, "kingdom.clearGoal")}</button>
       </div>
@@ -110,8 +133,8 @@ export function GoalPanel({ locale, kingdom, busy, act, select }: {
   </section>;
 }
 
-export function Sites({ locale, kingdom, onSelect }: {
-  locale: Locale; kingdom: Kingdom; onSelect: (item: Item) => void;
+export function Sites({ locale, kingdom, onSelect, busy }: {
+  locale: Locale; kingdom: Kingdom; onSelect: (item: Item) => void; busy: boolean;
 }) {
   const heading = useId();
   const items = kingdomItems(locale);
@@ -120,7 +143,8 @@ export function Sites({ locale, kingdom, onSelect }: {
     <p>{t(locale, "kingdom.sitesHelp")}</p>
     <ul className="town-sites">
       {kingdom.catalogue.map(({ item, price }) => <li key={item}>
-        <button className="town-small-button" type="button" data-testid={`kingdom-item-${item}`} onClick={() => onSelect(item)}>
+        <button className="town-small-button" type="button" aria-disabled={busy}
+          data-testid={`kingdom-item-${item}`} onClick={() => onSelect(item)}>
           <strong>{items[item]}</strong>
           <span>{kingdom.owned.includes(item) ? t(locale, "kingdom.restored")
             : t(locale, "kingdom.embers").replace("{amount}", number(locale, price))}</span>

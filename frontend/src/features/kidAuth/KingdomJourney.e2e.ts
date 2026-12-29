@@ -27,6 +27,7 @@ function kingdomCopy(locale: Locale) {
     resultGoal: copy("kingdom.resultGoal"),
     cap: copy("practice.capReached"),
     stop: copy("kingdom.stopAfterLesson"),
+    complete: copy("runner.complete"),
     home: copy("runner.home"),
     lock: copy("tablet.lock"),
     signIn: copy("tablet.kidHeading"),
@@ -50,6 +51,7 @@ for (const flow of [
     const id = (name: string) => page.getByTestId(`kingdom-${name}`);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const preview = id("preview");
+    const panel = id("panel");
     const balance = id("balance");
     const restored = id("map").locator(`[data-item="${item}"]`);
     const resume = button(copy.resume);
@@ -59,6 +61,16 @@ for (const flow of [
     const openTown = async () => {
       await id("open").click();
       await expect(id("town")).toBeVisible();
+    };
+    const openPanel = async (name: "sites" | "companions" | "colors" | "goal") => {
+      const dock = id(`dock-${name}`);
+      await dock.click();
+      await expect(dock).toHaveAttribute("aria-expanded", "true");
+      await expect(panel).toHaveAttribute("data-panel", name);
+    };
+    const closePanel = async () => {
+      await id("panel-close").click();
+      await expect(panel).toHaveCount(0);
     };
 
     await page.setViewportSize({ width: locale === "de" ? 390 : 1120, height: 900 });
@@ -87,63 +99,84 @@ for (const flow of [
       await expect(id("story")).toContainText(copy.valley);
       await id("story-skip").click();
       await expect(id("story")).toHaveCount(0);
-      await id(`color-${color}`).click();
     }
+    await openPanel("colors");
+    if (!normalStory) await id(`color-${color}`).click();
     await expect(id(`color-${color}`)).toHaveAttribute("aria-pressed", "true");
     await expect(id("map")).toHaveAttribute("data-color", color);
     await expect(id("color-gold")).toHaveCSS("--swatch", "#dbac4b");
+    await closePanel();
+    await expect(id("dock-colors")).toBeFocused();
     const artwork = await restored.locator(".kingdom-site-illustration").boundingBox();
     if (!artwork) throw new Error("Missing restoration illustration");
     await page.mouse.click(artwork.x + artwork.width / 2, artwork.y + artwork.height * .69);
     await expect(preview).toBeVisible();
+    await expect(preview.getByRole("heading")).toHaveText(copy[item]);
     await id("cancel").click();
+    await openPanel("companions");
     await expect(id("pet-dragon")).toHaveAttribute("aria-pressed", "true");
     await expect(id("map-pet-dragon")).toBeVisible();
     await expect(id(`map-pet-${pet}`)).toHaveCount(0);
     await expect(id("dragon-progress")).toContainText(copy.hatchling);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(id("dock-companions")).toBeFocused();
 
     // Cancel a different purchase after seeing both price and remaining Embers.
+    await openPanel("sites");
     await id("item-flowers").click();
     await expect(preview.getByRole("definition")).toHaveText([money(5), money(95)]);
     await id("cancel").click();
     await expect(preview).toHaveCount(0);
+    await expect(panel).toHaveAttribute("data-panel", "sites");
     await expect(balance).toHaveText(money(100));
 
+    await openPanel("companions");
     await expect(id(`pet-${pet}`)).toContainText(copy[item]);
     await id(`pet-${pet}`).click();
     await expect(preview.getByRole("heading")).toHaveText(copy[item]);
     await expect(preview.getByRole("definition")).toHaveText([money(price), money(savedBefore)]);
+    await page.screenshot({ path: testInfo.outputPath("kingdom-before-purchase.png") });
     await id("confirm").click();
     if (normalStory) {
       await expect(preview.getByRole("alert")).toHaveText(copy.saveError);
       await id("confirm").click();
     }
     await expect(preview).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
     await expect(restored).toHaveAttribute("data-owned", "true");
     await expect(balance).toHaveText(money(savedBefore));
+    await openPanel("companions");
     await id(`pet-${pet}`).click();
     await expect(id(`pet-${pet}`)).toHaveAttribute("aria-pressed", "true");
     await expect(id(`map-pet-${pet}`)).toHaveAttribute("data-favorite", "true");
 
+    await openPanel("sites");
     await id("item-castle").click();
     await expect(preview).toContainText(copy.requirement.replace("{item}", copy.tower));
     await expect(preview).toContainText(copy.shortfall.replace("{amount}", String(120 - savedBefore)));
     await expect(id("confirm")).toHaveCount(0);
     await id("set-goal").click();
+    await expect(preview).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
+    await openPanel("goal");
     const progress = id("goal-progress").getByRole("progressbar");
     await expect(progress).toHaveAttribute("value", String(savedBefore));
     await expect(progress).toHaveAttribute("max", "120");
     await expect(balance).toHaveText(money(savedBefore));
     await page.screenshot({ path: testInfo.outputPath("kingdom-goal.png") });
+    await closePanel();
 
     const checkSavedTown = async (saved: number) => {
       await expect(id("story")).toHaveCount(0);
       await expect(balance).toHaveText(money(saved));
       await expect(restored).toHaveAttribute("data-owned", "true");
-      await expect(id(`color-${color}`)).toHaveAttribute("aria-pressed", "true");
       await expect(id("map")).toHaveAttribute("data-color", color);
       await expect(id(`map-pet-${pet}`)).toHaveAttribute("data-favorite", "true");
+      await openPanel("goal");
       await expect(progress).toHaveAttribute("value", String(saved));
+      await openPanel("colors");
+      await expect(id(`color-${color}`)).toHaveAttribute("aria-pressed", "true");
     };
     await id("close").click();
     await expect(emberReadout(page, savedBefore, locale)).toBeVisible();
@@ -155,10 +188,13 @@ for (const flow of [
     await expect(id("story")).toContainText(copy.valley);
     await id("story-skip").click();
     await checkSavedTown(savedBefore);
+    await openPanel("sites");
     await id(`item-${item}`).click();
     await expect(preview.getByRole("status")).toHaveText(copy.restored);
     await expect(id("confirm")).toHaveCount(0);
     await id("cancel").click();
+    await expect(panel).toHaveAttribute("data-panel", "sites");
+    await closePanel();
     await id("close").click();
     await expect(id("town")).toHaveCount(0);
 
@@ -171,6 +207,7 @@ for (const flow of [
     await page.getByRole("textbox", { name: copy.answer }).fill("65");
     await button(copy.submit).click();
     await button(copy.continue).click();
+    await expect(page.getByRole("heading", { name: copy.complete, exact: true })).toBeVisible();
     await expect(emberReadout(page, award, locale, "runner.reward")).toBeVisible();
     await expect(emberReadout(page, savedAfter, locale, "runner.balance")).toBeVisible();
     await expect(id("progress")).toContainText(copy.lessonTotal.replace("{count}", "3"));
@@ -178,11 +215,14 @@ for (const flow of [
       .replace("{item}", copy.castle).replace("{saved}", String(savedAfter)).replace("{price}", "120"));
     if (!award) await expect(page.getByText(copy.cap, { exact: true })).toBeVisible();
     await expect(page.getByText(copy.stop, { exact: true })).toBeVisible();
+    await expect(button(copy.home)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("kingdom-lesson-result.png") });
 
     await openTown();
     await checkSavedTown(savedAfter);
+    await openPanel("companions");
     await expect(id("dragon-progress")).toContainText(copy.littleDragon);
+    await closePanel();
     await id("close").click();
     await button(copy.home).click();
     await expect(resume).toHaveCount(0);
