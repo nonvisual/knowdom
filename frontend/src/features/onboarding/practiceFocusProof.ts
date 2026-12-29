@@ -61,6 +61,7 @@ async function proveMentalFocus(page: Page, kid: Page, info: TestInfo) {
   for (let i = 0; i < 12; i++) skills.push((await answer(kid)).skill);
   expect(skills.filter((skill) => skill === "addition")).toHaveLength(4);
   expect(skills.filter((skill) => skill === "subtraction")).toHaveLength(4);
+  await kid.getByRole("button", { name: "Finish for today" }).click();
   await page.bringToFront();
 }
 
@@ -128,6 +129,7 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   expect(await visibleTask(kid)).toBe(first);
   expect(await finishLesson(kid)).toBe(8);
   await expect(emberReadout(kid, 12, "en", "runner.reward")).toBeVisible();
+  await kid.getByRole("button", { name: "Finish for today" }).click();
 
   await page.bringToFront();
   await upload(page, new URL("../../../../docs/fixtures/curriculum-numbers.png", import.meta.url));
@@ -141,6 +143,7 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   expect((await (await numbers).json()).topics.sort()).toEqual(["comparison", "hundreds", "thousands"]);
   await expect(page.getByText("No worksheets confirmed yet.")).toBeVisible();
   await proveNumberSkills(kid, info);
+  await kid.getByRole("button", { name: "Finish for today" }).click();
 
   await page.bringToFront();
   await proveMentalFocus(page, kid, info);

@@ -95,8 +95,10 @@ async function proveExtraRound(kid: Page, dailyFacts: string[], info: TestInfo) 
   expect(extraFacts.filter((fact) => dailyFacts.includes(fact))).toEqual([]);
   await expect(done).toBeVisible();
   await expect(emberReadout(kid, 5, "en", "runner.reward")).toBeVisible();
-  await expect(chooser.open).toBeEnabled();
+  await expect(chooser.open).toHaveCount(0);
   await kid.screenshot({ path: info.outputPath("extra-complete.png") });
+  await kid.getByRole("button", { name: "Finish for today" }).click();
+  await expect(chooser.open).toBeEnabled();
   return sideId;
 }
 
