@@ -1,31 +1,36 @@
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
+import { sideChooser } from "../../shared/practiceSlotsProof";
 
-export async function repeatAfterLostStart(kid: Page, testInfo: TestInfo) {
-  await kid.getByRole("button", { name: "Practise again" }).click();
-  await expect(kid.getByRole("button", { name: "Fresh work" })).toBeDisabled();
-  const reinforcement = kid.getByRole("button", { name: "Reinforcement" });
+export async function repeatAfterLostStart(kid: Page, testInfo: TestInfo, latestSideId: string) {
+  const { open, fresh, review: reinforcement, start } = sideChooser(kid);
+  await open.click();
+  await expect(fresh).toHaveCount(0);
   await expect(reinforcement).toBeEnabled();
+  await reinforcement.check();
   await reinforcement.focus();
   await kid.screenshot({ path: testInfo.outputPath("mission-choice-reinforcement.png") });
   const awaitStart = () => kid.waitForResponse((response) =>
-    response.request().method() === "POST" && response.url().endsWith("/kid/missions"));
+    response.request().method() === "POST" && response.url().endsWith("/kid/missions/side"));
   let committed: unknown;
-  await kid.route("**/kid/missions", async (route) => {
+  await kid.route("**/kid/missions/side", async (route) => {
     const response = await route.fetch();
     committed = await response.json();
     await route.fulfill({ response, json: null });
   }, { times: 1 });
   const started = awaitStart();
-  await reinforcement.click();
+  await start.click();
   const first = await started;
-  expect(first.request().postDataJSON()).toEqual({ mission_type: "reinforcement" });
+  expect(first.request().postDataJSON()).toEqual({
+    practice_date: expect.any(String), latest_side_mission_id: latestSideId,
+    selection: { mode: "worksheet", mission_type: "reinforcement" },
+  });
   expect(first.status()).toBe(201);
   expect(committed).toMatchObject({ sequence: 2, status: "started" });
   await expect(kid.getByRole("alert")).toBeVisible();
   const retrying = awaitStart();
-  await reinforcement.click();
+  await kid.getByRole("button", { name: "Send again" }).click();
   const retry = await retrying;
   expect(retry.request().postDataJSON()).toEqual(first.request().postDataJSON());
   expect(retry.status()).toBe(200);

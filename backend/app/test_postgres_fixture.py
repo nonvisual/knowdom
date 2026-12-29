@@ -9,6 +9,7 @@ from app.curriculum_integration import verify_curriculum
 from app.curriculum_migration_integration import verify_curriculum_migration
 from app.daily_practice_integration import verify_daily_practice
 from app.family_data_integration import verify_family_data_postgres
+from app.family_plan_integration import verify_family_plan, verify_family_plan_migration
 from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
 from app.legacy_repeat_practice_integration import verify_legacy_repeat_practice
@@ -18,6 +19,9 @@ from app.legacy_review_migration_integration import (
     verify_legacy_review_settled_collision,
     verify_legacy_review_upgrade,
 )
+from app.mental_arithmetic_integration import verify_mental_arithmetic
+from app.mission_slots_integration import verify_mission_slots, verify_stopped_main
+from app.mission_slots_migration_integration import verify_mission_slots_migration
 from app.neighbour_practice_integration import verify_neighbour_practice
 from app.onboarding_integration import verify_onboarding_postgres
 from app.optional_rounds_integration import verify_optional_rounds
@@ -42,7 +46,13 @@ from app.practice_focus_integration import (
     verify_practice_focus,
     verify_practice_focus_migration,
 )
+from app.practice_routine_integration import (
+    verify_practice_routine,
+    verify_practice_routine_migration,
+)
 from app.progress_integration import verify_progress_upgrade, verify_progress_window
+from app.recovery_integration import verify_recovery_fortnight
+from app.recovery_migration_integration import verify_recovery_migration
 from app.remote_vision_integration import verify_remote_vision_postgres
 from app.repeat_practice_integration import verify_repeat_practice
 from app.repeat_practice_migration_integration import verify_repeat_practice_roundtrip
@@ -87,14 +97,21 @@ def run_postgres_smoke() -> None:
         verify_onboarding_postgres(first)
         verify_kid_auth_postgres(first)
         verify_family_data_postgres(first)
+        verify_practice_routine(first)
+        verify_family_plan(first)
         verify_worksheet_review_postgres(first)
         verify_practice_focus(first)
         verify_curriculum(first)
+        verify_mental_arithmetic(first)
         verify_comparison_practice(first)
         verify_neighbour_practice(first)
         verify_repeat_practice(first)
         verify_daily_practice(first)
         verify_optional_rounds(first)
+        verify_mission_slots(first)
+        verify_stopped_main(first)
+        verify_recovery_migration(first)
+        verify_recovery_fortnight(first)
         verify_topic_pause_calendar(first)
         verify_topic_pause_schoolwork(first)
         verify_topic_pause_return_only(first)
@@ -119,9 +136,12 @@ def run_postgres_smoke() -> None:
         verify_practice_advice(second)
         verify_resumed_practice_advice(second)
         verify_photo_retry_migration(second)
+        verify_practice_routine_migration(second)
+        verify_family_plan_migration(second)
         verify_optional_rounds_migration(second)
         verify_practice_focus_migration(second)
         verify_topic_pause_migration(second)
         verify_curriculum_migration(second)
+        verify_mission_slots_migration(second)
         verify_photo_backup(first, first_env, second, second_env)
     print("PASS: real Postgres concurrent writes and isolated fixture data; projects removed")

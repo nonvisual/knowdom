@@ -74,11 +74,14 @@ def apply(
     match command:
         case StarterGrant():
             cause_type, cause_id, basis = Cause.STARTER, scope.kid_id, ""
-        case MissionGrant(mission_id, sequence, mistakes, material):
+        case MissionGrant(mission_id, sequence, mistakes, material, side_minutes):
             cause_type, cause_id, basis = (
                 Cause.MISSION_COMPLETE, mission_id, f"{sequence}:{mistakes}"
             )
-            if material is not None:
+            if side_minutes is not None:
+                policy_version = 3
+                basis = f"{basis}:side_{side_minutes}"
+            elif material is not None:
                 policy_version = 2
                 basis = f"{basis}:{material}"
         case Compensation(remediation_id, requested_debit):
@@ -119,7 +122,7 @@ def apply(
         match command:
             case StarterGrant():
                 amount = policy.starter_coins
-            case MissionGrant(_, sequence, mistakes, material):
+            case MissionGrant(_, sequence, mistakes, material, side_minutes):
                 earned_today: int = connection.execute(text("""
                     SELECT COALESCE(SUM(amount), 0) FROM public.economy_entry
                     WHERE family_id = :family_id AND kid_id = :kid_id
@@ -127,6 +130,7 @@ def apply(
                 """), {**owner, "reward_day": day}).scalar_one()
                 amount = policy.mission_reward(
                     sequence=sequence, mistakes=mistakes, earned_today=earned_today, material=material,
+                    side_minutes=side_minutes,
                 )
             case Compensation(_, requested_debit):
                 amount = compensation_amount(requested_debit, current_balance)

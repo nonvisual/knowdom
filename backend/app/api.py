@@ -9,7 +9,14 @@ from fastapi import APIRouter, Depends, FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    model_validator,
+)
 
 from app.auth_errors import ERROR_STATUS, AuthError, AuthErrorResponse
 from app.config import database_url, parent_auth_key
@@ -20,12 +27,15 @@ from app.first_mission_routes import first_mission_router
 from app.kid_routes import KID_COOKIE, TABLET_COOKIE, kid_router
 from app.numeric_attempt_routes import numeric_attempt_router
 from app.photo_routes import photo_router
+from app.practice_plan_routes import practice_plan_router
+from app.practice_routine_schema import PracticeLimit, RoutinePreferences
 from app.services.family_data import FamilyData
 from app.services.first_mission import FirstMission
 from app.services.kid_auth import KidAuth
 from app.services.numeric_attempts import NumericAttempts
 from app.services.onboarding import (
     CONSENT_VERSION,
+    DEFAULT_ROUTINE,
     KINGDOM_NAMES,
     FamilyProfile,
     Onboarding,
@@ -68,6 +78,16 @@ class OnboardingRequest(BaseModel):
     kingdom_name: str = Field(max_length=24)
     consent: StrictBool
     consent_version: StrictInt
+    practice_routine: RoutinePreferences = RoutinePreferences(
+        weekdays=DEFAULT_ROUTINE.weekdays, minutes=DEFAULT_ROUTINE.minutes,
+    )
+    practice_limit_minutes: PracticeLimit | None = None
+
+    @model_validator(mode="after")
+    def practice_within_limit(self) -> "OnboardingRequest":
+        if self.practice_limit_minutes is not None and self.practice_routine.minutes > self.practice_limit_minutes:
+            raise ValueError("The plan must fit within the family's time.")
+        return self
 
 
 class PendingOnboarding(BaseModel):
@@ -226,7 +246,10 @@ def _onboarding_router(onboarding: Onboarding | None) -> APIRouter:
                 or payload.kingdom_name not in KINGDOM_NAMES):
             raise AuthError("invalid_request")
         try:
-            profile = service.complete(principal, payload.kingdom_name, request_key)
+            profile = service.complete(
+                principal, payload.kingdom_name, request_key, payload.practice_routine.as_routine(),
+                limit_minutes=payload.practice_limit_minutes,
+            )
         except IdempotencyConflict as error:
             raise AuthError("idempotency_conflict") from error
         except OnboardingUnavailable as error:
@@ -234,6 +257,33 @@ def _onboarding_router(onboarding: Onboarding | None) -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         return CompletedOnboarding.from_profile(profile)
 
+    @router.get("/kids/{kid_id}/practice-routine", responses={422: {"model": AuthErrorResponse}})
+    def read_practice_routine(
+        kid_id: UUID, response: Response,
+        principal: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[Onboarding, Depends(enabled)],
+    ) -> RoutinePreferences:
+        try:
+            routine = service.read_routine(principal, kid_id)
+        except OnboardingUnavailable as error:
+            raise AuthError("not_found") from error
+        response.headers["Cache-Control"] = "no-store"
+        return RoutinePreferences(weekdays=routine.weekdays, minutes=routine.minutes)
+
+    @router.put("/kids/{kid_id}/practice-routine", responses={422: {"model": AuthErrorResponse}})
+    def write_practice_routine(
+        kid_id: UUID, payload: RoutinePreferences, response: Response,
+        principal: Annotated[Principal, Depends(parent_principal)],
+        service: Annotated[Onboarding, Depends(enabled)],
+    ) -> RoutinePreferences:
+        try:
+            service.save_routine(principal, kid_id, payload.as_routine())
+        except OnboardingUnavailable as error:
+            raise AuthError("not_found") from error
+        response.headers["Cache-Control"] = "no-store"
+        return payload
+
+    router.include_router(practice_plan_router(parent_principal, enabled))
     return router
 
 

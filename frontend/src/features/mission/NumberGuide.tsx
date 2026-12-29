@@ -1,6 +1,7 @@
 import type { DailyGuide } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { formatComparison, formatMathNumber } from "../../shared/mathNotation";
+import { formatComparison, formatFact, formatMathNumber } from "../../shared/mathNotation";
+import { neighbourSteps } from "../../shared/practiceSkills";
 
 const signs = { [-1]: "<", 0: "=", 1: ">" };
 
@@ -16,7 +17,13 @@ export function NumberGuide({ guide, locale }: { guide: DailyGuide; locale: Loca
     </p>}
   </>;
 
-  const step = formatMathNumber(guide.skill === "hundreds" ? 100 : 1000);
+  if (guide.skill === "addition" || guide.skill === "subtraction") return <>
+    <strong>{title}</strong>
+    <p>{guide.skill === "addition" ? t(locale, "coach.addHint") : t(locale, "coach.subtractHint")}</p>
+    {example && <p><strong>{formatFact(example, guide.skill)}</strong></p>}
+  </>;
+
+  const step = formatMathNumber(neighbourSteps[guide.skill]);
   return <>
     <strong>{title}</strong>
     <p>{t(locale, "coach.neighbourHint").replace("{step}", step)}</p>

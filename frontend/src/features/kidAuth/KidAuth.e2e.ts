@@ -2,6 +2,9 @@ import { randomInt, randomUUID } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
 
+import { practiceHome } from "../../shared/practiceSlotsProof";
+import { proveSwitchingSavedSlots } from "./slotSwitchProof";
+
 test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", async ({
   browser, page, context,
 }, testInfo) => {
@@ -21,8 +24,8 @@ test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", 
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("radio", { name: "Cloudwood" }).check();
-  await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Create profile" }).click();
+  await page.getByRole("checkbox", { name: /I confirm/ }).check();
+  await page.getByRole("button", { name: "Accept plan and create profile" }).click();
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByText("Set up a tablet", { exact: true }).click();
   await expect(page.getByRole("link", { name: "Open child sign-in" })).toHaveAttribute("href", "/kid?lang=en");
@@ -81,6 +84,7 @@ test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", 
     await kid.getByLabel("Vierstellige PIN").fill(pin);
     await kid.getByRole("button", { name: "Entsperren" }).click();
     await expect(kid.getByRole("heading", { name: "Mein Königreich" })).toBeVisible();
+    await proveSwitchingSavedSlots(page, kid, testInfo);
     expect(errors).toEqual([]);
   } finally {
     await tablet.close();
@@ -96,8 +100,8 @@ for (const exit of ["lock", "expiry"] as const) {
     await page.route("**/api/v1/kid/session", (route) => route.fulfill({
       json: { status: "unlocked", kid_id: kidId, expires_at: new Date(now + (renewed ? 300_000 : 60_000)).toISOString() },
     }));
-    await page.route("**/api/v1/kid/practice", (route) => route.fulfill({
-      json: { status: "waiting_for_confirmation", mission: null, available_mission_types: [] },
+    await page.route("**/api/v1/kid/practice/home", (route) => route.fulfill({
+      json: practiceHome(),
     }));
     await page.route("**/api/v1/kid/lock", (route) => route.fulfill({ status: 204 }));
     await page.route("**/api/v1/kid/unlock", (route) => {

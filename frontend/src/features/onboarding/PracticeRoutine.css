@@ -1,0 +1,17 @@
+.routine-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kd-space-2);
+}
+
+.routine-days legend {
+  margin-block-end: var(--kd-space-2);
+}
+
+.routine-day {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--kd-control-height);
+  padding-inline: var(--kd-space-2);
+  gap: var(--kd-space-1);
+}

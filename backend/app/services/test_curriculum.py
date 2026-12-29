@@ -42,23 +42,23 @@ def _modes(*active: SkillId) -> dict[SkillId, policy.TopicMode]:
     return {skill: "normal" if skill in active else "paused" for skill in SKILLS}
 
 
-def test_registry_distinguishes_three_a9_skills() -> None:
+def test_registry_distinguishes_four_a9_skills() -> None:
     assert set(SKILLS) == set(get_args(SkillId))
     examples: tuple[tuple[ExerciseDraft, SkillId], ...] = (
         (ComparisonDraft.pair(42, 42), "comparison"),
         (NeighbourDraft.task(1200, 100), "hundreds"),
         (NeighbourDraft.task(1200, 1000), "thousands"),
+        (NeighbourDraft.task(1200, 10), "tens"),
     )
     for draft, skill in examples:
         assert skill_for(draft) == skill
         assert SKILLS[skill].topic_id == draft.topic_id == "A9"
-    assert skill_for(ArithmeticDraft(operation="addition", layout="inline", topic_id="A2", operands=(7, 8))) is None
 
 
 def test_unfocused_rotates_all_skills_with_a_familiar_easy_opening() -> None:
     lesson = curriculum_exercises(seed="first empty lesson")
     assert len(lesson) == 12
-    assert tuple(skill_for(item.draft) for item in lesson[:5]) == tuple(SKILLS)
+    assert tuple(skill_for(item.draft) for item in lesson[:len(SKILLS)]) == tuple(SKILLS)
     assert lesson == curriculum_exercises(seed="first empty lesson", focus=tuple(reversed(tuple(SKILLS))))
     assert curriculum_exercises(seed="first empty lesson", count=2) == lesson[:2]
     for item in lesson[:2]:
@@ -81,7 +81,7 @@ def test_focus_and_review_quotas_share_among_eligible_skills(
     modes = _modes(*active)
     lesson = curriculum_exercises(seed=seed, focus=tuple(sorted(focus)), modes=modes)
     counts = _counts(lesson)
-    assert set(counts) == active
+    assert set(counts).issubset(active)
     assert len(lesson) == (policy.DAILY_LESSON_SIZE if active else 0)
     groups = (focus & active, active - focus)
     if all(groups):
@@ -94,10 +94,23 @@ def test_focus_and_review_quotas_share_among_eligible_skills(
     assert len({freshness_key(item.draft) for item in lesson}) == len(lesson)
 
 
+@pytest.mark.parametrize(("size", "quota"), [(6, 4), (12, 8), (18, 12)])
+def test_lesson_size_sets_the_split_and_replacement_count_is_a_prefix(size: int, quota: int) -> None:
+    focus: tuple[SkillId, ...] = ("multiplication", "tens")
+    full = curriculum_exercises(seed="sized", lesson_size=size, focus=focus)
+    assert len(full) == size
+    counts = _counts(full)
+    assert sum(counts[skill] for skill in focus) == quota
+    assert curriculum_exercises(seed="sized", lesson_size=size, count=3, focus=focus) == full[:3]
+    if size == 12:
+        assert curriculum_exercises(seed="sized", focus=focus) == full
+
+
 @pytest.mark.parametrize("focus", tuple(SKILLS))
-def test_each_single_focus_leaves_review_for_the_four_other_skills(focus: SkillId) -> None:
+def test_each_single_focus_leaves_four_distinct_review_skills(focus: SkillId) -> None:
     counts = _counts(curriculum_exercises(seed="one chosen skill", focus=(focus,)))
-    assert counts == {skill: 8 if skill == focus else 1 for skill in SKILLS}
+    assert counts.pop(focus) == 8
+    assert sorted(counts.values()) == [1, 1, 1, 1]
 
 
 def test_deferral_replacement_excludes_round_and_only_uses_available_skills() -> None:
@@ -119,13 +132,64 @@ def test_easier_return_debits_its_group_and_does_not_restore_normal_weight() -> 
     assert counts["hundreds"] == 1 and counts["comparison"] == 7
     assert counts["division"] and counts["multiplication"] and counts["thousands"]
 
-    only_returning = _modes()
-    only_returning["hundreds"] = only_returning["thousands"] = "return"
-    lesson = curriculum_exercises(seed="all returning", focus=("hundreds",), modes=only_returning)
-    assert _counts(lesson) == {"hundreds": 6, "thousands": 6}
-    for item in lesson[:2]:
-        assert isinstance(item.draft, NeighbourDraft)
-        assert item.draft.target < item.draft.step * policy.DAILY_NEIGHBOUR_EASY_INTERVALS
+
+@pytest.mark.parametrize(("focus_mode", "review_mode", "counts"), [
+    ("normal", "return", {"hundreds": 5, "thousands": 1}),
+    ("return", "normal", {"hundreds": 1, "thousands": 5}),
+    ("return", "return", {"hundreds": 4, "thousands": 2}),
+])
+def test_return_only_pool_fills_its_quota_only_if_no_normal_work_is_available(
+    focus_mode: policy.TopicMode, review_mode: policy.TopicMode, counts: dict[str, int],
+) -> None:
+    modes = _modes()
+    modes["hundreds"] = focus_mode
+    modes["thousands"] = review_mode
+    lesson = curriculum_exercises(seed="only one skill per pool", focus=("hundreds",), modes=modes, lesson_size=6)
+    assert _counts(lesson) == counts
+    for skill, mode in modes.items():
+        if mode == "return":
+            first = next(item.draft for item in lesson if skill_for(item.draft) == skill)
+            assert isinstance(first, NeighbourDraft)
+            assert first.target < first.step * policy.DAILY_NEIGHBOUR_EASY_INTERVALS
+
+
+@pytest.mark.parametrize(("focus", "pool", "capacity"), [
+    (("multiplication",), ("hundreds", "thousands", "tens"), 2),
+    (("multiplication", "division", "hundreds", "thousands", "tens"),
+     ("multiplication", "division", "hundreds", "thousands", "tens"), 4),
+])
+def test_excess_returning_skills_get_an_easy_turn_in_later_short_lessons(
+    focus: tuple[SkillId, ...], pool: tuple[SkillId, ...], capacity: int,
+) -> None:
+    modes = _modes("multiplication", "comparison")
+    modes.update(dict.fromkeys(pool, "return"))
+    first = curriculum_exercises(seed="day one", lesson_size=6, focus=focus, modes=modes)
+    assert set(_counts(first[:capacity])) == set(pool[:capacity])
+    previous = tuple(reversed(_raw(first)))  # Repository supplies newest first.
+    second = curriculum_exercises(seed="day two", lesson_size=6, focus=focus, modes=modes, previous=previous)
+    assert second == curriculum_exercises(seed="day two", lesson_size=6, focus=focus, modes=modes, previous=previous)
+    for lesson in (first, second):
+        counts = _counts(lesson)
+        assert sum(counts[skill] for skill in focus) == 4
+        assert sum(counts[skill] for skill in pool) == capacity
+    for skill in pool[capacity:]:
+        resumed = next(item.draft for item in second[:capacity] if skill_for(item.draft) == skill)
+        assert isinstance(resumed, NeighbourDraft)
+        assert resumed.target < resumed.step * policy.DAILY_NEIGHBOUR_EASY_INTERVALS
+
+
+def test_short_lessons_rotate_ordinary_review_even_past_the_familiar_openers() -> None:
+    focus: tuple[SkillId, ...] = ("comparison",)
+    previous: tuple[str, ...] = ()
+    covered: set[SkillId | None] = set()
+    for _ in range(4):  # Seven review skills, two different review slots per lesson.
+        planned = curriculum_exercises(seed="short", lesson_size=6, focus=focus, previous=previous)
+        counts = _counts(planned)
+        assert counts.pop("comparison") == 4
+        assert sorted(counts.values()) == [1, 1]
+        covered.update(counts)
+        previous = (*reversed(_raw(planned)), *previous)
+    assert covered == set(SKILLS) - {"comparison"}
 
 
 def test_teaching_quota_and_return_openers_are_tunable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -140,6 +204,9 @@ def test_teaching_quota_and_return_openers_are_tunable(monkeypatch: pytest.Monke
     for item in lesson[:2]:
         assert isinstance(item.draft, ArithmeticDraft) and item.draft.operation == "division"
         assert item.draft.operands[0] // item.draft.operands[1] == 6
+    for size, quota in ((6, 3), (18, 8)):
+        resized = _counts(curriculum_exercises(seed="adjusted", lesson_size=size, focus=("thousands",)))
+        assert resized["thousands"] == quota
 
 
 @pytest.mark.parametrize(("draft", "later"), [
@@ -154,6 +221,15 @@ def test_teaching_quota_and_return_openers_are_tunable(monkeypatch: pytest.Monke
     (ComparisonDraft.pair(543, 543), ComparisonDraft.pair(533, 533)),
     (NeighbourDraft.task(800, 100), NeighbourDraft.task(700, 100)),
     (NeighbourDraft.task(8000, 1000), NeighbourDraft.task(7000, 1000)),
+    (NeighbourDraft.task(80, 10), NeighbourDraft.task(70, 10)),
+    (
+        ArithmeticDraft(layout="inline", operation="addition", operands=(137, 65), topic_id="A2"),
+        ArithmeticDraft(layout="inline", operation="addition", operands=(128, 57), topic_id="A2"),
+    ),
+    (
+        ArithmeticDraft(layout="inline", operation="subtraction", operands=(137, 68), topic_id="A2"),
+        ArithmeticDraft(layout="inline", operation="subtraction", operands=(128, 59), topic_id="A2"),
+    ),
 ])
 def test_revisit_matched_difficulty_on_fresh_tasks_until_independent_success(
     draft: ExerciseDraft, later: ExerciseDraft,
@@ -212,6 +288,31 @@ def test_checked_guides_are_distinct_numeric_examples(left: int, right: int, tar
         assert sample != target
         proof = verify(NeighbourDraft.task(sample, step), _CATALOG)
         assert isinstance(proof, VerifiedNeighbour) and proof.answer == f"{lower}|{upper}"
+        assert proof.answer != verify(draft, _CATALOG).answer
+
+
+@pytest.mark.parametrize("skill", tuple(SKILLS))
+def test_only_eligible_skill_fills_an_18_question_replacement_without_reusing_the_original(skill: SkillId) -> None:
+    modes = _modes(skill)
+    initial = curriculum_exercises(seed="long", modes=modes, lesson_size=18)
+    modes[skill] = "return"
+    next_round = curriculum_exercises(seed="replacement", modes=modes, lesson_size=18, exclude=_raw(initial))
+    assert len(next_round) == 18 and _counts(next_round) == {skill: 18}
+    first_keys = {freshness_key(item.draft) for item in initial}
+    next_keys = {freshness_key(item.draft) for item in next_round}
+    assert len(next_keys) == 18 and first_keys.isdisjoint(next_keys)
+
+
+@pytest.mark.parametrize("size", [0, 5, 10, 19, 12.0, True])
+def test_unsupported_lesson_sizes_are_rejected(size: int) -> None:
+    with pytest.raises(ValueError, match="6-, 12- or 18-question"):
+        curriculum_exercises(seed="size", lesson_size=size)
+
+
+@pytest.mark.parametrize("count", [-1, 0, 7, 6.0, True])
+def test_replacement_count_must_fit_the_lesson(count: int) -> None:
+    with pytest.raises(ValueError, match="1–6 questions"):
+        curriculum_exercises(seed="count", lesson_size=6, count=count)
 
 
 def test_help_near_misses_verify_the_active_task_before_returning_an_example() -> None:
@@ -225,6 +326,8 @@ def test_help_near_misses_verify_the_active_task_before_returning_an_example() -
     for step in NEIGHBOUR_STEPS:
         guide = checked_help(NeighbourDraft.task(2 * step, step))
         assert isinstance(guide, SkillGuide) and guide.example == (2 * step, 3 * step, 4 * step)
+    guide = checked_help(NeighbourDraft.task(21, 10))
+    assert isinstance(guide, SkillGuide) and guide.example == (30, 32, 40)
 
 
 def test_daily_cannot_publish_a_number_task_if_no_example_verifies(monkeypatch: pytest.MonkeyPatch) -> None:

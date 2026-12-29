@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -32,8 +32,9 @@ from app.repositories.numeric_attempts import Attempt, HelpKind, Prompt, Reward
 from app.services.curriculum import SKILLS, SkillGuide, curriculum_exercises, skill_for
 from app.services.daily_practice import Fact
 from app.services.exercise_contracts import read_draft
-from app.services.first_mission import freeze_exercise
+from app.services.mission_publication import freeze_exercise
 from app.services.parent_auth import Principal
+from app.services.recovery_slots import automatic_kind, replace_upcoming
 from app.services.verdict_disputes import file_report
 from app.taxonomy.catalog import NumericConstraints
 
@@ -48,6 +49,12 @@ def _help_content(raw: str, kind: HelpKind) -> tuple[tuple[Fact, ...], SkillGuid
     if isinstance(content, SkillGuide):
         return (), content.model_copy(update={"example": None}) if kind == "hint" else content
     return content[:1] if kind == "hint" else content, None
+
+
+def saved_guidance(prompt: Prompt) -> tuple[HelpKind, tuple[Fact, ...], SkillGuide | None] | None:
+    if prompt.saved_help is None or prompt.assistance is None:
+        return None
+    return prompt.assistance, *_help_content(prompt.saved_help, prompt.assistance)
 
 
 class AttemptRejected(Exception):
@@ -133,7 +140,7 @@ class NumericAttempts:
                 return self._progress(connection, kid, mission)
             if rule.status != "started":
                 raise AttemptRejected("mission_closed")
-            prompt = numeric_attempts.prompt(connection, mission)
+            prompt = numeric_attempts.prompt_with_help(connection, mission)
             if rule.lesson_kind == "worksheet" or prompt is None or (prompt.exercise_id, prompt.phase) != (exercise, 1):
                 raise AttemptRejected("exercise_not_current")
             topic = skill_for(read_draft(prompt.parameters))
@@ -141,23 +148,30 @@ class NumericAttempts:
                 raise AttemptRejected("exercise_not_current")
             day = now.astimezone(economy.BERLIN).date()
             topic_pause.record(connection, kid.id, key, topic, exercise, now, topic_returns_on(day))
-            self._replace_paused(connection, kid.id, mission, exercise, topic)
+            if prompt.recovery_stage not in ("guided", "fresh") or not replace_upcoming(
+                connection, kid, mission, prompt, "pause", now,
+            ):
+                self._replace_paused(connection, kid.id, mission, exercise, topic, day)
             return self._progress(connection, kid, mission)
 
     @staticmethod
-    def _replace_paused(connection: Connection, kid: UUID, mission: UUID, exercise: UUID, topic: SkillId) -> None:
+    def _replace_paused(
+        connection: Connection, kid: UUID, mission: UUID, exercise: UUID, topic: SkillId, day: date,
+    ) -> None:
         # A new focus or a cleared pause cannot rewrite this round's mix. A
         # skill retired earlier in the round stays retired, even if a few
         # answered exercises with that skill are still present.
         original = numeric_attempts.lesson_slots(connection, mission)
         classified = tuple((slot, skill_for(read_draft(slot.parameters))) for slot in original)
-        excluded = {topic, *(skill for slot, skill in classified if slot.ordinal is None)}
-        targets = tuple((slot.ordinal, slot.id) for slot, skill in classified
+        paused = topic_pause.modes(topic_pause.load(connection, kid), day)
+        excluded = {topic, *(skill for slot, skill in classified if slot.deferred),
+                    *(skill for skill, mode in paused.items() if mode == "paused")}
+        targets = tuple((slot.ordinal, slot.id, slot.recovery_stage) for slot, skill in classified
                         if skill == topic and slot.ordinal is not None and not slot.attempted)
         modes: dict[SkillId, TopicMode] = dict.fromkeys(SKILLS, "paused")
         returns: dict[SkillId, UUID] = {}
         for slot, skill in classified:
-            if skill is not None and skill not in excluded:
+            if slot.ordinal is not None and skill is not None and skill not in excluded:
                 token = slot.return_for_pause
                 modes[skill] = "return" if token is not None else "normal"
                 if token is not None:
@@ -165,19 +179,20 @@ class NumericAttempts:
         if "normal" in modes.values():
             # The easy return is already in a slot that we are keeping.
             modes.update(dict.fromkeys(returns, "paused"))
-        numeric_attempts.retire_slots(connection, mission, tuple(id_ for _, id_ in targets))
+        numeric_attempts.retire_slots(connection, mission, tuple(id_ for _, id_, _ in targets))
         if all(mode == "paused" for mode in modes.values()):
             numeric_attempts.stop(connection, mission)
             return
         replacements = curriculum_exercises(
             seed=f"{mission}:{exercise}", count=len(targets),
+            lesson_size=sum(slot.ordinal is not None for slot in original),
             exclude=tuple(slot.parameters for slot in original),
             previous=first_mission.previous_curriculum(connection, kid),
             modes=modes,
         )
         first_mission.save_exercises(connection, mission, tuple(
-            (ordinal, freeze_exercise(None, item, returns))
-            for (ordinal, _), item in zip(targets, replacements, strict=True)
+            (ordinal, replace(freeze_exercise(None, item, returns), recovery_stage="familiar" if stage else None))
+            for (ordinal, _, stage), item in zip(targets, replacements, strict=True)
         ))
 
     def submit(
@@ -221,6 +236,14 @@ class NumericAttempts:
             if phase == 1 and rule.lesson_kind != "worksheet":
                 topic_pause.answered_return(connection, kid.id, exercise)
             if resolved(verdict, phase):
+                if rule.lesson_kind != "worksheet":
+                    if verdict == "incorrect":
+                        replace_upcoming(connection, kid, mission, prompt, "reveal", now)
+                    elif prompt.recovery_stage == "guided":
+                        showed_answer = (prompt.assistance == "example" and rule.help_facts is not None
+                                         and automatic_kind(rule.help_facts) == "hint")
+                        replace_upcoming(connection, kid, mission, prompt,
+                                         "reveal" if showed_answer else "guided_success", now)
                 reviews = rule.lesson_kind == "daily" or (rule.lesson_kind == "worksheet" and rule.sequence == 1)
                 if reviews and prompt.assistance is None:
                     numeric_attempts.record_daily_review(
@@ -229,9 +252,16 @@ class NumericAttempts:
                 if numeric_attempts.prompt(connection, mission) is None:
                     mistakes = numeric_attempts.complete(connection, mission, now)
                     material = first_mission.reward_material(connection, mission) if rule.has_frozen_source else None
+                    # A voluntary day-off round earns the later-round rate even at sequence 1.
+                    if rule.lesson_kind == "daily" and rule.independent:
+                        reward_sequence = 1
+                    elif rule.lesson_kind == "voluntary":
+                        reward_sequence = max(rule.sequence, 2)
+                    else:
+                        reward_sequence = rule.sequence
                     economy.apply(
                         connection, TreasuryScope(kid.family_id, kid.id),
-                        MissionGrant(mission, rule.sequence, mistakes, material),
+                        MissionGrant(mission, reward_sequence, mistakes, material, rule.side_minutes),
                         f"mission_complete:{mission}", lambda: now,
                     )
             return self._submission(connection, kid, mission, attempt, rule.version, rule.key, True)

@@ -57,12 +57,13 @@ _RECEIPTS = table("worksheet_receipts", column("id"), column("family_id"), schem
 
 
 def _assert_mix(counts: Counter[str | None], focus: str | None = None) -> None:
-    assert set(counts) == set(SKILLS) and counts.total() == 12
+    assert counts.total() == 12
     if focus is None:
+        assert set(counts) == set(SKILLS)
         assert max(counts.values()) - min(counts.values()) <= 1
     else:
         assert counts[focus] == 8
-        assert all(counts[skill] == 1 for skill in SKILLS if skill != focus)
+        assert sorted(count for skill, count in counts.items() if skill != focus) == [1, 1, 1, 1]
 
 
 def verify_practice_focus(engine: Engine) -> None:
@@ -137,7 +138,7 @@ def verify_practice_focus(engine: Engine) -> None:
             assert preview["usable"] == [1] and preview["conflicts"] == [1]
             assert preview["draft"]["coverage"] == "incomplete"
             invalid_payloads: tuple[dict[str, object], ...] = (
-                {"topics": []}, {"topics": ["addition"]}, {"topics": ["division", "division"]},
+                {"topics": []}, {"topics": ["rounding"]}, {"topics": ["division", "division"]},
                 {"draft_revision": True}, {"extra": True},
             )
             for invalid in invalid_payloads:
@@ -261,7 +262,7 @@ def verify_practice_focus_migration(engine: Engine) -> None:
         assert practice_focus.load(connection, family, kid) == (True, None)
         with raises(IntegrityError, match="practice_focus_supported_topics"), connection.begin_nested():
             connection.execute(_FOCUS.insert().values(
-                kid_id=kid, document_id=ready.document_id, draft_revision=1, topics=["addition"],
+                kid_id=kid, document_id=ready.document_id, draft_revision=1, topics=["rounding"],
             ))
         focus = practice_focus.StoredFocus(ready.document_id, 1, ("division",))
         practice_focus.save(connection, kid, focus)

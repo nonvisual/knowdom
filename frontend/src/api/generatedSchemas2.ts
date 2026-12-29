@@ -5,6 +5,30 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExportedExercise */
+        ExportedExercise: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Parameters */
+            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonDraft"] | components["schemas"]["NeighbourDraft"];
+            /** Rule Version */
+            rule_version: string;
+            /** Template Version */
+            template_version: string;
+            /** Verifier Version */
+            verifier_version: string;
+            /** Retired */
+            retired: boolean;
+            /** Deferred At */
+            deferred_at: string | null;
+            /** Help */
+            help: components["schemas"]["ExportedHelp"][];
+            /** Attempts */
+            attempts: components["schemas"]["ExportedAttempt"][];
+        };
         /** ExportedFrozenExercise */
         ExportedFrozenExercise: {
             /** Answer Key */
@@ -59,7 +83,12 @@ export interface Schemas2 {
             /** Kingdom Name */
             kingdom_name: string;
             /** Practice Focus */
-            practice_focus: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
+            practice_focus: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
+            practice_routine: components["schemas"]["RoutinePreferences"];
+            /** Practice Limit Minutes */
+            practice_limit_minutes: number | null;
+            /** Practice Shorter Evidence Through */
+            practice_shorter_evidence_through: string | null;
             /** Topic Pauses */
             topic_pauses: components["schemas"]["ExportedTopicPause"][];
             /** Consent */
@@ -114,6 +143,17 @@ export interface Schemas2 {
              * Format: date
              */
             practice_date: string;
+            /**
+             * Lesson Kind
+             * @enum {string}
+             */
+            lesson_kind: "worksheet" | "daily" | "voluntary" | "extra" | "side";
+            /** Side Mode */
+            side_mode: ("mixed" | "topic" | "retry") | null;
+            /** Side Minutes */
+            side_minutes: (5 | 10) | null;
+            /** Side Skill */
+            side_skill: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens") | null;
             /** Status */
             status: string;
             /**
@@ -202,7 +242,7 @@ export interface Schemas2 {
              * Topic
              * @enum {string}
              */
-            topic: "multiplication" | "division" | "comparison" | "hundreds" | "thousands";
+            topic: "multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens";
             /**
              * Exercise Id
              * Format: uuid
@@ -338,6 +378,20 @@ export interface Schemas2 {
              */
             family_id: string;
         };
+        /** GeneratedSide */
+        GeneratedSide: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "familiar" | "mixed" | "retry";
+            /**
+             * Minutes
+             * @default 5
+             * @enum {integer}
+             */
+            minutes: 5 | 10;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -377,6 +431,19 @@ export interface Schemas2 {
             /** Password */
             password: string;
         };
+        /** MainSlot */
+        MainSlot: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "started" | "completed" | "stopped" | "day_off" | "unavailable";
+            mission: components["schemas"]["MissionSummary"] | null;
+            /** Estimated Minutes */
+            estimated_minutes: number | null;
+            /** Remaining Exercises */
+            remaining_exercises: number | null;
+        };
         /** MissionBlock */
         MissionBlock: {
             /** Topic Id */
@@ -411,72 +478,5 @@ export interface Schemas2 {
             status: string;
             /** Blocks */
             blocks: components["schemas"]["MissionBlock"][];
-        };
-        /** NeighbourDraft */
-        NeighbourDraft: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "neighbouring_multiples";
-            /**
-             * Version
-             * @constant
-             */
-            version: 1;
-            /**
-             * Profile
-             * @constant
-             */
-            profile: "DE-BB-grade4.v1";
-            /**
-             * Topic Id
-             * @constant
-             */
-            topic_id: "A9";
-            /** Target */
-            target: number;
-            /**
-             * Step
-             * @enum {integer}
-             */
-            step: 100 | 1000;
-        };
-        /** NumericAttemptResponse */
-        NumericAttemptResponse: {
-            /**
-             * Attempt Id
-             * Format: uuid
-             */
-            attempt_id: string;
-            /**
-             * Mission Id
-             * Format: uuid
-             */
-            mission_id: string;
-            /**
-             * Exercise Id
-             * Format: uuid
-             */
-            exercise_id: string;
-            /** Ordinal */
-            ordinal: number;
-            /** Answer */
-            answer: string;
-            /**
-             * Verdict
-             * @enum {string}
-             */
-            verdict: "correct" | "incorrect";
-            /** Rule Version */
-            rule_version: string;
-            /**
-             * Submitted At
-             * Format: date-time
-             */
-            submitted_at: string;
-            /** Reveal Answer */
-            reveal_answer: string | null;
-            progress: components["schemas"]["MissionProgress"];
         };
 }

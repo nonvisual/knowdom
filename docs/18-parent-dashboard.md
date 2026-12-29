@@ -18,8 +18,11 @@ success to celebrate, tomorrow's plan and the calendar.
 
 Show one result per mission, even when several worksheets supplied exercises.
 Show the date, status, completion count, coins earned and a concise breakdown
-by operation. Count each resolved exercise once: **first try**, **correct
-after retry** or **answer revealed**. Summarize which operations needed help.
+by skill, including separate rows for neighbouring tens, hundreds and
+thousands. Count each resolved exercise once: **first try**, **correct
+after retry**, **with help** or **answer revealed**. A worked mental
+arithmetic example uses a different calculation, so it counts as help, not
+as a reveal. The results describe final answers, not which steps the child used.
 
 Show retries and reveals first. Expand to see every calculation, submitted
 answers in order and correct answer, including remainders. Keep worksheet

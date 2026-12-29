@@ -22,14 +22,24 @@ def _history(connection: Connection, kid: UUID) -> tuple[list[object], list[obje
     )
     saved_missions = connection.execute(
         select(missions).where(missions.c.kid_id == kid).order_by(missions.c.id),
-    ).all()
+    ).mappings().all()
+    # Head may add metadata to a legacy row, but must not reinterpret it.
+    # Check every added field's exact legacy default and compare all old fields.
+    added_fields = {"independent": False, "side_mode": None, "side_minutes": None, "side_skill": None}
+    old_missions = []
+    for row in saved_missions:
+        saved = dict(row)
+        for field, default in added_fields.items():
+            if field in missions.c:
+                assert saved.pop(field) == default
+        old_missions.append(saved)
     saved_attempts = connection.execute(
         select(exercises.c.id, exercises.c.ordinal, exercises.c.parameters,
                attempts.c.id, attempts.c.verdict, attempts.c.exercise_snapshot)
         .join(attempts).join(missions, missions.c.id == exercises.c.mission_id)
         .where(missions.c.kid_id == kid).order_by(exercises.c.id, attempts.c.id),
     ).all()
-    return list(saved_missions), list(saved_attempts)
+    return list(old_missions), list(saved_attempts)
 
 
 def verify_topic_pause_migration(engine: Engine) -> None:

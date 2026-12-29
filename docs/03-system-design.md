@@ -1,7 +1,7 @@
 # Knowdom: target system design
 
 Knowdom helps one child per family practise Grade 4 maths in Brandenburg.
-The parent sets a routine on their phone. The child opens the tablet and
+The parent confirms a learning plan on their phone. The child opens the tablet and
 gets one short lesson. The tutor decides what to teach, helps when the
 child gets stuck and uses the results to plan the next lesson.
 
@@ -23,35 +23,67 @@ how to reach this design. Codes in headings identify features for engineers.
 
 ### First use: from parent setup to the child's first lesson (F-005, F-012)
 
-1. **Set a routine.** The parent gives consent, confirms the grade and
-   region, and chooses practice days and a usual lesson length.
+1. **Agree on a plan.** The parent gives consent, confirms the grade and
+   region, and says which days work and how much time is available.
+   Knowdom proposes a main mission on each available day. Start with
+   ten minutes or less if the family has less time. Show the plan before
+   the parent accepts it. They can adjust it at setup or later in Settings.
 2. **Choose a starting point.** Offer **Share recent schoolwork** or
    **Let Knowdom choose**. Explain that Knowdom can start from grade
    expectations. Parents can [share a photo](#how-a-worksheet-becomes-evidence-f-001-f-002-f-026)
    now or later without having to name the method.
 3. **Hand over the tablet.** The parent pairs it with a one-time code and
-   sets a child PIN. The child sees **Start your first practice** and
-   the estimated time. Photo processing never blocks this step.
+   sets a child PIN. The child sees today's main mission if scheduled and
+   can choose optional practice any day. Photo processing never blocks this step.
 4. **Find a comfortable starting point.** Begin with familiar work. If the
    class topic is unknown, try a short mix of accessible Grade 4 questions.
    Tell the parent when the curriculum supplied the starting point. Leave
-   untried material unchecked. This lesson counts for today.
+   untried material unchecked. On a scheduled day this lesson counts for today.
 5. **Finish the lesson.** Show the child what they achieved.
    Tell the parent what Knowdom will try next. No daily approval is needed.
 
 ### What happens when the child returns?
 
-The server uses the date in Europe/Berlin. It checks the following rows
-in order so the tablet always has one main message or action.
+The server uses the date in Europe/Berlin. The tablet shows the main
+mission and optional practice separately. A child can start either first.
 
 | Situation | What the tablet shows | What the server does |
 | --- | --- | --- |
-| Today's lesson is complete | **You're done for today** | Keep completion. Any extra practice is optional. |
-| Today's lesson is paused | **Continue · about 4 minutes left** | Resume the saved question and step. |
-| No lesson has started yet | **Start your first practice** | Use the starting point above. |
-| No practice scheduled today | **Optional practice** | Offer a short session. If a test is near, explain what it could cover. |
-| Today's plan includes an upcoming test | **Prepare for your test** | Show the most urgent goal and time available. |
-| Otherwise | **Start today's practice · 10 minutes** | Use today's plan. After missed days, begin with a familiar question. |
+| Scheduled day | **Start main mission** | Plan one lesson at the parent's chosen length. After missed days, begin with a familiar question. |
+| Day off | No main mission | Keep side missions available. |
+| Main finished | **Done for today** | Keep the goal complete while the child practises more. |
+| No saved side | **Choose a side mission** | Offer a mix, familiar work after independent success, **Practise again** when eligible, and available worksheet practice. |
+| Either mission in progress | Continue that mission and see the time left | Restore its question, help and retry. Leave the other mission where the child stopped. |
+
+A 5-, 10- or 15-minute routine plans 6, 12 or 18 questions. The estimate
+uses the number of questions left, including a question awaiting a retry.
+It is not a timer. Finishing an answer is never interrupted by the estimate.
+Started missions keep their questions and rewards when the routine changes.
+Only the main mission completes the daily goal and advances the curriculum
+schedule. Side results can inform future lessons.
+
+If two of the last three main missions on earlier Berlin days ended
+unfinished, suggest one shorter length in Settings. For example, a family
+with ten minutes available can try five minutes on the same days.
+Show the evidence and keep the saved plan until the parent accepts a
+change. Skip missed days and optional practice. Unfinished work alone
+cannot tell us why the child stopped.
+
+For each generated side the child chooses 5 minutes (default, six questions,
+2 base coins) or 10 minutes (twelve questions, 5 base coins). Schoolwork
+uses the same side slot and keeps its worksheet rewards. All missions share
+the 40-coin daily cap. Children can keep practising after reaching it.
+
+The child chooses the purpose of the adventure. Knowdom chooses the skill
+and difficulty. For example, after a child solves multiplication questions
+independently, a familiar adventure can offer new multiplication questions.
+Until there is suitable evidence, the child can still choose a mixed mission.
+
+For example, a child solves a division question with a hint before school.
+That afternoon **Practise again** can offer new division questions. The
+original correct answer stays correct. The [lesson policy](../backend/app/core/lesson_policy.py)
+limits the search to 24 resolved questions going back 30 days, including
+today. Mistakes and help both qualify. Exclude disputes and paused skills.
 
 On the next day's first visit, the server closes any older unfinished
 session as interrupted. It keeps submitted answers, help and progress.
@@ -67,20 +99,29 @@ The child doesn't have to finish Sunday's questions first.
 
 ### How the planner selects exercises (F-012, F-022, F-023, F-031)
 
-Daily and extra rounds rotate through [five skills](decisions/DEC-I243-curriculum-skills.md):
+Daily and extra rounds draw from [eight skills](decisions/DEC-I247-mental-arithmetic.md):
 multiplication, exact division, comparing numbers, neighbouring hundreds
-and neighbouring thousands. Parents can select skills detected on a page
-without confirming any school marks. For example, selecting comparisons
-and neighbouring hundreds gives four questions on each and four in total
-on the other skills. If either group is empty, rotate through the available
-skills. A new focus leaves started lessons and completed days intact.
+and thousands, mental addition and subtraction within 1,000, and neighbouring
+tens. Subtraction answers are never negative. The app checks the final result,
+not whether the child carried, borrowed or used a written method.
+
+Parents can select skills detected on a page without confirming any school
+marks. Inline addition and subtraction with a result box can focus the
+corresponding mental skill when the numbers are in range. The reader does not
+detect neighbouring tens; these are available from the standard practice mix.
+For example, selecting comparisons and neighbouring hundreds gives four
+questions on each and four review questions in a 12-question round. Review
+slots need not cover every other skill in one round. If either group is empty,
+rotate through the available skills. A new focus leaves started lessons and
+completed days intact.
 
 The [skill registry](../backend/app/services/curriculum_skills.py) connects
-each printed task to its practice questions, difficulty, repeat detection
-and verified help. For example, the step size distinguishes neighbouring
-hundreds from thousands. They share curriculum code A9, but help on hundreds
-only affects review of hundreds. A hint explains the method. A worked
-example uses a different, independently checked number or pair.
+eligible task to its practice questions, difficulty, repeat detection and
+verified help. For example, step size distinguishes neighbouring tens,
+hundreds and thousands. The neighbours are strict: for 40 the neighbouring
+tens are 30 and 50. Neighbour skills share curriculum code A9, but help on
+tens only affects review of tens. A hint explains a method. A worked example
+uses a different, independently checked calculation or number task.
 
 ### How to add a daily skill
 
@@ -103,7 +144,7 @@ example uses a different, independently checked number or pair.
 
 The planner reads the routine, test dates, parent focus, confirmed schoolwork
 and recent attempts. It excludes methods the app can't teach and topics the
-child says the class hasn't reached. In daily and extra curriculum rounds
+child says the class hasn't reached. In main and generated side missions
 [pause an unfamiliar topic](decisions/DEC-I223-topic-pause.md) for 14 Berlin
 calendar days. Then include one easy question. Once the child answers it,
 restore the normal mix in the next lesson. They can pause it again.
@@ -111,15 +152,17 @@ If only returning topics are available, begin with an easy example and
 use those topics for a full lesson with the usual completion rules.
 New parent confirmation of that topic or relevant individual work restores
 it sooner. A pending scan, unrelated confirmation or old focus cannot
-override the pause. Separately chosen worksheet rounds stay available.
+override the pause. The pause changes the current mission and future starts.
+The other saved mission stays unchanged. Separately chosen worksheet rounds stay available.
 
 To adjust these rules, edit the [lesson policy](../backend/app/core/lesson_policy.py).
-`DAILY_FOCUS_QUESTIONS` sets the share of the 12 questions split among
-selected skills. `TOPIC_PAUSE_DAYS` sets the wait for new pauses; saved pauses keep
+`DAILY_FOCUS_QUESTIONS` sets the default proportion for selected skills;
+that gives 4/2, 8/4 or 12/6 focus/review slots when both groups are available. `TOPIC_PAUSE_DAYS` sets the wait for new pauses; saved pauses keep
 their return date. `TOPIC_RETURN_QUESTIONS` and `TOPIC_RETURN_GROUPS` control
 the number and difficulty of returning questions when other work is available.
-The [planner tests](../backend/app/services/test_daily_practice.py) exercise
-these settings. The 12-question workload remains a separate product constraint.
+When more paused skills return than fit in a group, spread their easy return
+questions across matching rounds. The [planner tests](../backend/app/services/test_daily_practice.py)
+exercise these settings.
 
 1. Reserve time for urgent test topics. Otherwise use the parent's focus,
    then recent difficulties, due reviews and finally untried curriculum work.
@@ -174,8 +217,9 @@ success after a delay supports a claim that the learning lasted.
 
 ### How an upcoming test changes the plan
 
-The parent supplies a date and topics or confirms a revision sheet. The
-planner immediately counts unused scheduled sessions before the test.
+In the future test-preparation flow ([#220](https://github.com/nonvisual/knowdom/issues/220)),
+the parent will supply a date and topics or confirm a revision sheet. Its
+planner will count unused scheduled sessions before the test.
 It excludes completed and already started lessons. It assigns each minute
 once, even when two tests overlap. Use the earlier deadline first, then
 parent priority and the child's recent difficulties. Combine shared goals.

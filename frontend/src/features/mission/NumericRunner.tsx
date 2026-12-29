@@ -199,6 +199,8 @@ function retryHint(parameters: NumericPrompt["parameters"], locale: Locale, curr
   if (parameters.kind === "compare_natural") return t(locale, "runner.compareHint");
   if (parameters.kind === "neighbouring_multiples") return t(locale, "neighbours.hint");
   if (parameters.blank_position !== "result") return t(locale, "runner.missingAddend");
+  if (curriculum && parameters.operation === "addition") return t(locale, "coach.addHint");
+  if (curriculum && parameters.operation === "subtraction") return t(locale, "coach.subtractHint");
   return {
     addition: t(locale, "runner.hint"), subtraction: t(locale, "runner.subtract"),
     multiplication: t(locale, "runner.multiply"), division: curriculum ? t(locale, "daily.divide") : t(locale, "runner.divide"),
@@ -209,13 +211,23 @@ function showsCompletion(state: RunnerState) {
   return state.matches("RewardMoment") || state.matches("MissionComplete");
 }
 
-function Coaching({ locale, prompt, support, ask, pause }: {
+function recoveryMessage(locale: Locale, stage: NumericPrompt["recovery_stage"]) {
+  switch (stage) {
+    case "guided": return t(locale, "daily.recoveryGuided");
+    case "fresh": return t(locale, "daily.recoveryFresh");
+    case "familiar": return t(locale, "daily.recoveryFamiliar");
+    default: return null;
+  }
+}
+
+function CoachingSupport({ locale, prompt, support }: {
   locale: Locale; prompt: NumericPrompt; support: DailyHelp | null | undefined;
-  ask: (kind: DailyHelp["kind"]) => void; pause: () => void;
 }) {
   const division = !prompt.parameters.kind && prompt.parameters.operation === "division";
   return <>
-    {support && <div className="kid-mission-resume" role="status" tabIndex={-1} ref={focusScreen}>
+    {prompt.recovery_stage && <p>{recoveryMessage(locale, prompt.recovery_stage)}</p>}
+    {support && <div className="kid-mission-resume" role="status" tabIndex={-1}
+      ref={support === prompt.guidance ? undefined : focusScreen}>
       {support.guide ? <NumberGuide guide={support.guide} locale={locale} /> : <>
         <strong>{support.kind === "hint" ? t(locale, "daily.hint") : t(locale, "daily.example")}</strong>
         {support.facts.slice(0, 2).map((fact, i) => <div key={i}>{formatFact(fact)}</div>)}
@@ -226,13 +238,20 @@ function Coaching({ locale, prompt, support, ask, pause }: {
         </> : <p>{division ? t(locale, "daily.divide") : t(locale, "daily.multiply")}</p>}
       </>}
     </div>}
+  </>;
+}
+
+function CoachingActions({ locale, prompt, support, ask }: {
+  locale: Locale; prompt: NumericPrompt; support: DailyHelp | null | undefined;
+  ask: (kind: DailyHelp["kind"]) => void;
+}) {
+  return <>
     {!support && <button className="kd-button kid-secondary" onClick={() => ask(prompt.assistance ?? "hint")}>
       {prompt.assistance === "example" ? t(locale, "daily.show") : t(locale, "daily.ask")}
     </button>}
     {support?.kind === "hint" && <button className="kd-button kid-secondary" onClick={() => ask("example")}>
       {t(locale, "daily.show")}
     </button>}
-    <button className="kd-button kid-secondary" onClick={pause}>{t(locale, "daily.pause")}</button>
   </>;
 }
 
@@ -257,10 +276,36 @@ function TopicPauseAction({ state, locale, defer }: { state: RunnerState; locale
   return <button className="kd-button kid-secondary" onClick={defer}>{t(locale, "daily.deferTopic")}</button>;
 }
 
-export function NumericRunner({ missionId, exerciseCount, curriculum, locale, onHome, onComplete, onUnauthorized, extraChoice }: {
+function RunnerPrompt({ state, prompt, promptKey, curriculum, locale, attach, answer, ask, pause, defer }: {
+  state: RunnerState; prompt: NumericPrompt; promptKey: string; curriculum: boolean; locale: Locale;
+  attach: RefCallback<HTMLElement>;
+  answer: (value: string) => void; ask: (kind: DailyHelp["kind"]) => void; pause: () => void; defer: () => void;
+}) {
+  const canAnswer = state.matches("ExercisePrompt") || state.matches("RetryWithHint");
+  const support = state.context.support ?? prompt.guidance;
+  return <>
+    {canAnswer && state.context.topicDeferred && <p role="status">{t(locale, "daily.topicPaused")}</p>}
+    <Calculation key={`calculation:${promptKey}`} prompt={prompt} canAnswer={canAnswer} locale={locale} />
+    {state.matches("RetryWithHint") && <p>{retryHint(prompt.parameters, locale, curriculum)}</p>}
+    {(canAnswer || awaitingHelp(state)) && <>
+      {curriculum && canAnswer && <CoachingSupport locale={locale} prompt={prompt} support={support} />}
+      <div inert={!canAnswer}>
+        <AnswerControls key={promptKey} prompt={prompt} curriculum={curriculum}
+          locale={locale} attach={attach} onAnswer={answer} />
+      </div>
+      {curriculum && canAnswer && <CoachingActions locale={locale} prompt={prompt}
+        support={support} ask={ask} />}
+      {canAnswer && <button className="kd-button kid-secondary" onClick={pause}>{t(locale, "daily.pause")}</button>}
+      <TopicPauseAction state={state} locale={locale} defer={defer} />
+    </>}
+  </>;
+}
+
+export function NumericRunner({ missionId, exerciseCount, curriculum, slot, locale, onHome, onComplete, onUnauthorized, extraChoice }: {
   missionId: string;
   exerciseCount: number;
   curriculum: boolean;
+  slot: "main" | "side";
   locale: Locale;
   onHome: (reason?: "topic-paused") => void;
   onComplete: () => void;
@@ -277,7 +322,6 @@ export function NumericRunner({ missionId, exerciseCount, curriculum, locale, on
   const prompt = pending?.prompt ?? progress?.prompt;
   const promptKey = `${prompt?.exercise_id}:${prompt?.phase}`;
   const timer = useActiveTime(promptKey);
-  const canAnswer = state.matches("ExercisePrompt") || state.matches("RetryWithHint");
   const advance = () => send({ type: "CONTINUE" });
   function choose(answer: string) {
     send({ type: "SUBMIT", answer, key: crypto.randomUUID(), activeMs: timer.measure() });
@@ -286,27 +330,18 @@ export function NumericRunner({ missionId, exerciseCount, curriculum, locale, on
   const count = <PracticeCount state={state} locale={locale} total={exerciseCount} />;
   if (state.matches("KingdomHome")) return null;
   if (showsCompletion(state)) {
-    return <MissionCompletion locale={locale} curriculum={curriculum} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
-      count={count} onHome={() => onHome()} onAgain={() => send({ type: "PRACTISE_AGAIN" })} extraChoice={extraChoice} />;
+    return <MissionCompletion locale={locale} slot={slot} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
+      count={count} onHome={() => onHome()} extraChoice={extraChoice} />;
   }
 
   return (
     <section className="kd-form-stack numeric-runner">
       <h1>{t(locale, "runner.title")}</h1>
       {count}
-      {canAnswer && state.context.topicDeferred && <p role="status">{t(locale, "daily.topicPaused")}</p>}
-      {prompt && <Calculation key={`calculation:${promptKey}`} prompt={prompt} canAnswer={canAnswer} locale={locale} />}
-      {prompt && state.matches("RetryWithHint") && <p>{retryHint(prompt.parameters, locale, curriculum)}</p>}
-      {prompt && (canAnswer || awaitingHelp(state)) && <>
-        <div inert={!canAnswer}>
-          <AnswerControls key={promptKey} prompt={prompt} curriculum={curriculum}
-            locale={locale} attach={timer.attach} onAnswer={choose} />
-        </div>
-        {curriculum && canAnswer && <Coaching locale={locale} prompt={prompt}
-          support={state.context.support} pause={() => send({ type: "PAUSE" })}
-          ask={(kind) => send({ type: "HELP", kind, key: crypto.randomUUID() })} />}
-        <TopicPauseAction state={state} locale={locale} defer={() => send({ type: "DEFER", key: crypto.randomUUID() })} />
-      </>}
+      {prompt && <RunnerPrompt state={state} prompt={prompt} promptKey={promptKey} curriculum={curriculum}
+        locale={locale} attach={timer.attach} answer={choose} pause={() => send({ type: "PAUSE" })}
+        ask={(kind) => send({ type: "HELP", kind, key: crypto.randomUUID() })}
+        defer={() => send({ type: "DEFER", key: crypto.randomUUID() })} />}
       <RunnerFeedback state={state} locale={locale} onContinue={advance} onUnauthorized={onUnauthorized} />
       <RunnerError state={state} locale={locale} retry={() => send({ type: "RETRY_REQUEST" })}
         reload={() => send({ type: "RELOAD" })} />

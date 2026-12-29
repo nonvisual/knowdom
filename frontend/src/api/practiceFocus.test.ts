@@ -16,8 +16,8 @@ const preview = {
 afterEach(() => vi.unstubAllGlobals());
 
 test("the parent selects displayed topics by document revision and clears with an empty object", async () => {
-  const detected = ["multiplication", "division", "comparison", "hundreds", "thousands"];
-  const chosen = ["division", "comparison", "thousands"] as const;
+  const detected = ["multiplication", "division", "comparison", "hundreds", "thousands", "addition", "subtraction"];
+  const chosen = ["division", "comparison", "addition", "subtraction"] as const;
   const fetch = vi.fn()
     .mockResolvedValueOnce(Response.json({ ...preview, topics: detected }))
     .mockResolvedValueOnce(Response.json({ topics: chosen }))
@@ -44,8 +44,8 @@ test("the parent selects displayed topics by document revision and clears with a
 
 test("unsupported preview or saved topics are rejected at the API boundary", async () => {
   vi.stubGlobal("fetch", vi.fn()
-    .mockResolvedValueOnce(Response.json({ ...preview, topics: ["addition"] }))
-    .mockResolvedValueOnce(Response.json({ topics: ["addition"] })));
+    .mockResolvedValueOnce(Response.json({ ...preview, topics: ["rounding"] }))
+    .mockResolvedValueOnce(Response.json({ topics: ["rounding"] })));
   await expect(readWorksheet("parent", document)).rejects.toThrow();
   await expect(readPracticeFocus("parent", kid)).rejects.toThrow();
 });

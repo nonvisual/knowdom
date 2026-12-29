@@ -1,5 +1,5 @@
 import { t, type Locale } from "./i18n/messages";
-import { practiceSkillLabel } from "./practiceSkills";
+import { type NeighbourStep, practiceSkillLabel } from "./practiceSkills";
 
 const germanNumber = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 20 });
 
@@ -8,8 +8,8 @@ export function formatMathNumber(value: number): string {
 }
 export const signs = { addition: "+", subtraction: "−", multiplication: "·", division: ":" };
 
-export function formatFact([left, right, product]: [number, number, number]) {
-  return `${formatMathNumber(left)} ${signs.multiplication} ${formatMathNumber(right)} = ${formatMathNumber(product)}`;
+export function formatFact([left, right, result]: [number, number, number], operation: keyof typeof signs = "multiplication") {
+  return `${formatMathNumber(left)} ${signs[operation]} ${formatMathNumber(right)} = ${formatMathNumber(result)}`;
 }
 
 export function formatMissingAddend(
@@ -24,12 +24,12 @@ export function formatComparison(left: number, right: number, sign = "□"): str
   return `${formatMathNumber(left)} ${sign} ${formatMathNumber(right)}`;
 }
 
-export function neighbourLabel(locale: Locale, step: 100 | 1000 | null): string {
+export function neighbourLabel(locale: Locale, step: NeighbourStep | null): string {
   if (step === null) return t(locale, "neighbours.unknownStep");
-  return practiceSkillLabel(locale, step === 100 ? "hundreds" : "thousands");
+  return practiceSkillLabel(locale, step === 10 ? "tens" : step === 100 ? "hundreds" : "thousands");
 }
 
-export function neighbourPrompt(locale: Locale, target: number, step: 100 | 1000): string {
+export function neighbourPrompt(locale: Locale, target: number, step: NeighbourStep): string {
   return t(locale, "neighbours.prompt")
     .replace("{kind}", neighbourLabel(locale, step)).replace("{target}", formatMathNumber(target));
 }

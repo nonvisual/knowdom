@@ -9,11 +9,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.curriculum import SkillId
+from app.core.practice import SideMinutes, SideMode
 from app.core.progress import Language, Progress, ProgressArchive
-from app.repositories.first_mission import MissionStatus
+from app.repositories.first_mission import LessonKind, MissionStatus
 from app.repositories.numeric_attempts import HelpKind
 from app.repositories.parent_result import DailyResult, PracticeDay, PracticeRow
 from app.repositories.worksheet_review import StoredReceipt
+from app.services.curriculum import SKILLS
 from app.services.exercise_contracts import ExerciseDraft, read_draft
 from app.services.llm.schemas import VisionExtraction
 from app.services.parent_auth import Principal
@@ -59,6 +61,10 @@ class PracticeSession(BaseModel):
     practice_date: date
     sequence: int
     status: MissionStatus
+    lesson_kind: LessonKind
+    side_mode: SideMode | None
+    side_minutes: SideMinutes | None
+    side_skill: SkillId | None
     coins: int | None
     exercises: tuple[PracticeExercise, ...]
 
@@ -123,7 +129,7 @@ class ConfirmPracticeFocus(BaseModel):
 
     document_id: UUID
     draft_revision: Annotated[int, Field(ge=1, strict=True)]
-    topics: Annotated[tuple[SkillId, ...], Field(min_length=1, max_length=5)]
+    topics: Annotated[tuple[SkillId, ...], Field(min_length=1, max_length=len(SKILLS))]
 
     @model_validator(mode="after")
     def unique_topics(self) -> "ConfirmPracticeFocus":
@@ -273,6 +279,8 @@ def worksheet_review_router(
             times = [e.active_ms for e in exercises if e.answers]
             sessions.append(PracticeSession(
                 mission_id=mission, practice_date=first.practice_date, sequence=first.sequence, status=first.status,
+                lesson_kind=first.lesson_kind, side_mode=first.side_mode, side_minutes=first.side_minutes,
+                side_skill=first.side_skill,
                 coins=first.coins, exercises=exercises,
                 active_ms=sum(t for t in times if t is not None) if times and None not in times else None,
             ))

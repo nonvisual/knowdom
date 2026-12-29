@@ -10,8 +10,8 @@ test("Ollama rejects a blank image and reads legacy and mixed addition worksheet
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("radio", { name: "Cloudwood" }).check();
-  await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Create profile" }).click();
+  await page.getByRole("checkbox", { name: /I confirm/ }).check();
+  await page.getByRole("button", { name: "Accept plan and create profile" }).click();
   await page.getByRole("button", { name: "Worksheets" }).click();
 
   const blank = await page.evaluate(() => {

@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from app.core import lesson_policy as policy
-from app.core.arithmetic import FocusTopic
+from app.core.arithmetic import Operation
 from app.core.curriculum import SkillId
 from app.core.neighbours import MAX_NEIGHBOUR, NeighbourStep
 from app.services.daily_practice import (
@@ -28,31 +28,35 @@ from app.services.exercise_contracts import (
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
 from app.services.generation.neighbours import NeighbourDraft
+from app.services.verification.arithmetic import VerifiedArithmetic
 from app.services.verification.comparison import VerifiedComparison
 from app.services.verification.neighbours import VerifiedNeighbour
 from app.taxonomy.catalog import Taxonomy, load_taxonomy
 from app.taxonomy.grade_four import GRADE_FOUR_COMPARISON
 
-NumberSkill = Literal["comparison", "hundreds", "thousands"]
+GuideSkill = Literal["comparison", "hundreds", "thousands", "addition", "subtraction", "tens"]
+MentalOperation = Literal["addition", "subtraction"]
 Band = tuple[SkillId, int, bool]
 
 
 class SkillGuide(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
-    skill: NumberSkill
+    skill: GuideSkill
     example: tuple[int, int, int] | None = None
 
 
 @dataclass(frozen=True)
 class Skill:
     topic_id: str
-    operation: FocusTopic | None = None
+    operation: Operation | None = None
     step: NeighbourStep | None = None
 
     def matches(self, draft: ExerciseDraft) -> bool:
         if isinstance(draft, ArithmeticDraft):
-            return draft.operation == self.operation
+            return draft.operation == self.operation and (
+                self.operation not in ("addition", "subtraction") or _mental_extent(draft) is not None
+            )
         if isinstance(draft, NeighbourDraft):
             return draft.step == self.step
         return isinstance(draft, ComparisonDraft) and self.operation is None and self.step is None
@@ -64,7 +68,21 @@ SKILLS: Mapping[SkillId, Skill] = MappingProxyType({
     "comparison": Skill("A9"),
     "hundreds": Skill("A9", step=100),
     "thousands": Skill("A9", step=1000),
+    "addition": Skill("A2", operation="addition"),
+    "subtraction": Skill("A2", operation="subtraction"),
+    "tens": Skill("A9", step=10),
 })
+
+
+def _mental_extent(draft: ArithmeticDraft) -> int | None:
+    if draft.layout != "inline" or draft.blank_position != "result":
+        return None
+    extent = sum(draft.operands) if draft.operation == "addition" else draft.operands[0]
+    if extent > policy.DAILY_MENTAL_MAX:
+        return None
+    if draft.operation == "subtraction" and draft.operands[1] > extent:
+        return None
+    return extent
 
 
 def skill_for(draft: ExerciseDraft) -> SkillId | None:
@@ -96,6 +114,14 @@ def difficulty_band(draft: ExerciseDraft, *, curriculum: bool = False) -> Band |
     if isinstance(draft, NeighbourDraft):
         farther = int(draft.target >= draft.step * policy.DAILY_NEIGHBOUR_EASY_INTERVALS)
         return skill, farther, draft.target % draft.step == 0
+    if draft.operation in ("addition", "subtraction"):
+        extent = _mental_extent(draft)
+        if extent is None:
+            return None
+        left, right = draft.operands[:2]
+        crosses_ten = (sum(n % 10 for n in draft.operands) >= 10 if draft.operation == "addition"
+                       else left % 10 < right % 10)
+        return skill, int(extent > policy.DAILY_MENTAL_EASY_MAX), crosses_ten
     family = _family(draft)
     if family is None or (curriculum and draft.layout != "inline"):
         return None
@@ -124,7 +150,12 @@ def _comparison_candidates(rng: Random, *, harder: bool) -> Iterator[ComparisonD
 def _neighbour_candidates(step: NeighbourStep, rng: Random, *, harder: bool) -> Iterator[NeighbourDraft]:
     split = step * policy.DAILY_NEIGHBOUR_EASY_INTERVALS
     low, high = (split, MAX_NEIGHBOUR) if harder else (1, min(split, MAX_NEIGHBOUR))
-    for target in rng.sample(range(low, high), min(high - low, policy.DAILY_NUMBER_SAMPLE_SIZE)):
+    # Keep every easy tens target available when a replacement must exclude
+    # both the original round and the questions already chosen.
+    sample_size = policy.DAILY_NUMBER_SAMPLE_SIZE
+    if step == 10:
+        sample_size = sample_size * 2 if harder else high - low
+    for target in rng.sample(range(low, high), min(high - low, sample_size)):
         if target % step:
             yield NeighbourDraft.task(target, step)
     multiples = range(((low + step - 1) // step) * step, high, step)
@@ -133,11 +164,28 @@ def _neighbour_candidates(step: NeighbourStep, rng: Random, *, harder: bool) -> 
         yield NeighbourDraft.task(target, step)
 
 
+def _mental_task(operation: MentalOperation, left: int, right: int) -> ArithmeticDraft:
+    return ArithmeticDraft(layout="inline", operation=operation, operands=(left, right), topic_id="A2")
+
+
+def _mental_candidates(operation: MentalOperation, rng: Random, *, harder: bool) -> Iterator[ArithmeticDraft]:
+    easy_max = policy.DAILY_MENTAL_EASY_MAX
+    low, high = (easy_max + 1, policy.DAILY_MENTAL_MAX) if harder else (12, easy_max)
+    for extent in rng.sample(range(low, high + 1), policy.DAILY_NUMBER_SAMPLE_SIZE):
+        # Two different splits per extent also leave room for a full replacement.
+        upper = extent // 2 if operation == "addition" else extent
+        for right in rng.sample(range(1, upper + 1), 2):
+            left = extent - right if operation == "addition" else extent
+            yield _mental_task(operation, left, right)
+
+
 def candidates(
     skill: SkillId, rng: Random, *, harder: bool, returning: bool,
 ) -> Iterator[ExerciseDraft]:
     rule = SKILLS[skill]
-    if rule.operation is not None:
+    if rule.operation in ("addition", "subtraction"):
+        yield from _mental_candidates(rule.operation, rng, harder=harder and not returning)
+    elif rule.operation in ("multiplication", "division"):
         pattern, sizes = _topic_slots(rule.operation)[int(harder)]
         if returning:
             sizes = policy.TOPIC_RETURN_GROUPS
@@ -163,29 +211,41 @@ def _comparison_example(draft: ComparisonDraft, catalog: Taxonomy) -> tuple[int,
     return left, right, {"<": -1, "=": 0, ">": 1}[exercise.answer]
 
 
-def _neighbour_example(draft: NeighbourDraft, catalog: Taxonomy) -> tuple[int, int, int]:
+def _neighbour_example(exercise: VerifiedNeighbour, catalog: Taxonomy) -> tuple[int, int, int]:
+    draft = exercise.draft
     step = draft.step
     target = 2 * step + (step // 4 if draft.target % step else 0)
-    if target == draft.target:
-        target += step
-    example = verify(NeighbourDraft.task(target, step), catalog)
-    if not isinstance(example, VerifiedNeighbour):
-        raise ValueError("Expected a checked neighbouring-number example.")
-    lower, upper = example.answer.split("|")
-    return int(lower), target, int(upper)
+    for candidate in (target, target + step):
+        example = verify(NeighbourDraft.task(candidate, step), catalog)
+        if isinstance(example, VerifiedNeighbour) and example.answer != exercise.answer:
+            lower, upper = example.answer.split("|")
+            return int(lower), candidate, int(upper)
+    raise ValueError("Expected a checked neighbouring-number example with different neighbours.")
+
+
+def _mental_example(answer: int, operation: MentalOperation, catalog: Taxonomy) -> Fact:
+    first, alternate = ((38, 24), (46, 27)) if operation == "addition" else ((64, 28), (72, 35))
+    for left, right in (first, alternate):
+        sample = verify(_mental_task(operation, left, right), catalog)
+        if isinstance(sample, VerifiedArithmetic) and isinstance(sample.answer, int) and sample.answer != answer:
+            return left, right, sample.answer
+    raise ValueError("Expected a checked mental arithmetic example with a different answer.")
 
 
 def checked(
     draft: ExerciseDraft, catalog: Taxonomy,
 ) -> tuple[VerifiedExercise, tuple[Fact, ...] | SkillGuide]:
-    if isinstance(draft, ArithmeticDraft):
+    if isinstance(draft, ArithmeticDraft) and draft.operation in ("multiplication", "division"):
         return _checked(draft, catalog)
     exercise = verify(draft, catalog)
     skill = skill_for(draft)
     if isinstance(draft, ComparisonDraft) and skill == "comparison":
         guide = SkillGuide(skill=skill, example=_comparison_example(draft, catalog))
-    elif isinstance(draft, NeighbourDraft) and skill in ("hundreds", "thousands"):
-        guide = SkillGuide(skill=skill, example=_neighbour_example(draft, catalog))
+    elif isinstance(exercise, VerifiedNeighbour) and skill in ("tens", "hundreds", "thousands"):
+        guide = SkillGuide(skill=skill, example=_neighbour_example(exercise, catalog))
+    elif (isinstance(exercise, VerifiedArithmetic) and skill in ("addition", "subtraction")
+          and isinstance(exercise.answer, int)):
+        guide = SkillGuide(skill=skill, example=_mental_example(exercise.answer, skill, catalog))
     else:
         raise ValueError("No checked guidance for this skill.")
     return exercise, guide

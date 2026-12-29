@@ -3,10 +3,11 @@ import { use, useRef, useState, type FormEvent } from "react";
 import {
   completeOnboarding, kingdomNames, readOnboarding, RequestError, signIn,
 } from "../../api/onboarding";
+import { startingPlanFromForm } from "../../shared/practiceRoutine";
 
 const accessKey = "knowdom.synthetic.parent";
 type Screen = Awaited<ReturnType<typeof readOnboarding>> | { status: "sign_in" | "unavailable" };
-type FormError = "request" | "sign_in";
+type FormError = "request" | "sign_in" | "routine";
 
 export async function restoreOnboarding(): Promise<Screen> {
   const token = sessionStorage.getItem(accessKey);
@@ -28,7 +29,7 @@ export function useOnboarding(initial: Promise<Screen>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FormError>();
   const [offerSchoolwork, setOfferSchoolwork] = useState(false);
-  const retry = useRef<{ kingdomName: string; key: string }>(null);
+  const retry = useRef<{ submission: string; key: string }>(null);
 
   async function loadScreen() {
     setScreen(await restoreOnboarding());
@@ -59,15 +60,23 @@ export function useOnboarding(initial: Promise<Screen>) {
           setScreen({ status: "sign_in" });
           return;
         }
-        const kingdomName = String(form.get("kingdom"));
-        if (retry.current?.kingdomName !== kingdomName) {
-          retry.current = { kingdomName, key: crypto.randomUUID() };
+        const plan = startingPlanFromForm(form);
+        if (!plan.success) {
+          setError("routine");
+          return;
         }
-        setScreen(await completeOnboarding(token, {
-          kingdom_name: kingdomName,
+        const submission = {
+          kingdom_name: String(form.get("kingdom")),
           consent: form.has("consent"),
-          consent_version: 1,
-        }, retry.current.key));
+          consent_version: 1 as const,
+          practice_routine: { weekdays: plan.data.weekdays, minutes: plan.data.minutes },
+          practice_limit_minutes: plan.data.limit_minutes,
+        };
+        const fingerprint = JSON.stringify(submission);
+        if (retry.current?.submission !== fingerprint) {
+          retry.current = { submission: fingerprint, key: crypto.randomUUID() };
+        }
+        setScreen(await completeOnboarding(token, submission, retry.current.key));
         setOfferSchoolwork(true);
       }
     } catch (failure) {

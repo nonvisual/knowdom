@@ -5,6 +5,264 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** RelationChoices */
+        RelationChoices: {
+            /**
+             * Kind
+             * @default single_choice
+             * @constant
+             */
+            kind: "single_choice";
+            /**
+             * Choices
+             * @default [
+             *       "<",
+             *       "=",
+             *       ">"
+             *     ]
+             */
+            choices: [
+                "<",
+                "=",
+                ">"
+            ];
+        };
+        /** ReportVerdict */
+        ReportVerdict: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "answer" | "wording" | "rule";
+        };
+        /** RequestHelp */
+        RequestHelp: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hint" | "example";
+        };
+        /** RoutinePreferences */
+        RoutinePreferences: {
+            /** Weekdays */
+            weekdays: number[];
+            /**
+             * Minutes
+             * @enum {integer}
+             */
+            minutes: 5 | 10 | 15;
+        };
+        /** SavedProgress */
+        SavedProgress: {
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+            advice: components["schemas"]["PracticeAdvice"] | null;
+        };
+        /** SessionTokens */
+        SessionTokens: {
+            /**
+             * Token Type
+             * @default bearer
+             * @constant
+             */
+            token_type: "bearer";
+            /** Access Token */
+            access_token: string;
+            /** Refresh Token */
+            refresh_token: string;
+        };
+        /** SideLength */
+        SideLength: {
+            /**
+             * Minutes
+             * @enum {integer}
+             */
+            minutes: 5 | 10;
+            /** Exercise Count */
+            exercise_count: number;
+            /** Base Coins */
+            base_coins: number;
+        };
+        /** SideSlot */
+        SideSlot: {
+            mission: components["schemas"]["MissionSummary"] | null;
+            /** Lesson Kind */
+            lesson_kind: ("worksheet" | "daily" | "voluntary" | "extra" | "side") | null;
+            /** Mode */
+            mode: ("mixed" | "topic" | "retry") | null;
+            /** Minutes */
+            minutes: (5 | 10) | null;
+            /** Skill */
+            skill: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens") | null;
+            /** Estimated Minutes */
+            estimated_minutes: number | null;
+            /** Remaining Exercises */
+            remaining_exercises: number | null;
+            /** Latest Mission Id */
+            latest_mission_id: string | null;
+            /** Generated Modes */
+            generated_modes: ("mixed" | "familiar" | "retry")[];
+            /** Worksheet Mission Types */
+            worksheet_mission_types: ("fresh" | "reinforcement")[];
+            /** Lengths */
+            lengths: components["schemas"]["SideLength"][];
+            /**
+             * Default Minutes
+             * @enum {integer}
+             */
+            default_minutes: 5 | 10;
+        };
+        /** SkillGuide */
+        SkillGuide: {
+            /**
+             * Skill
+             * @enum {string}
+             */
+            skill: "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens";
+            /** Example */
+            example?: [
+                number,
+                number,
+                number
+            ] | null;
+        };
+        /** StartMain */
+        StartMain: {
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+        };
+        /** StartMission */
+        StartMission: {
+            /** Mission Type */
+            mission_type: ("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra");
+            /** After Mission Id */
+            after_mission_id?: string | null;
+            /** Practice Date */
+            practice_date?: string | null;
+        };
+        /** StartSide */
+        StartSide: {
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Latest Side Mission Id */
+            latest_side_mission_id: string | null;
+            /** Selection */
+            selection: components["schemas"]["GeneratedSide"] | components["schemas"]["TopicSide"] | components["schemas"]["WorksheetSide"];
+        };
+        /** SubmitAnswer */
+        SubmitAnswer: {
+            /** Answer */
+            answer: string;
+            /** Phase */
+            phase: number;
+            /** Active Ms */
+            active_ms?: number | null;
+        };
+        /** TaskBand */
+        TaskBand: {
+            /**
+             * Layout
+             * @enum {string}
+             */
+            layout: "inline" | "column";
+            /** Operand Digits */
+            operand_digits: number[];
+            /**
+             * Feature
+             * @enum {string}
+             */
+            feature: "carry" | "noCarry" | "borrow" | "noBorrow" | "regroup" | "noRegroup" | "remainder" | "noRemainder";
+            /** Quotient Digits */
+            quotient_digits?: number | null;
+        };
+        /** TopicMinutes */
+        TopicMinutes: {
+            /**
+             * Topic Id
+             * @enum {string}
+             */
+            topic_id: "A2" | "A3" | "A4" | "A5" | "A6";
+            /** Minutes */
+            minutes: number;
+            /** Exercises */
+            exercises: number;
+            /** Help Count */
+            help_count: number;
+            /** Help Sessions */
+            help_sessions: number;
+        };
+        /**
+         * TopicSide
+         * @description Legacy requests can only replay an exact saved start; new work cannot use this selection.
+         */
+        TopicSide: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "topic";
+            /**
+             * Skill
+             * @enum {string}
+             */
+            skill: "multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens";
+            /**
+             * Minutes
+             * @default 5
+             * @enum {integer}
+             */
+            minutes: 5 | 10;
+        };
+        /** TreasuryBalance */
+        TreasuryBalance: {
+            /** Balance */
+            balance: number;
+        };
+        /** UnsafePhotoResponse */
+        UnsafePhotoResponse: {
+            /**
+             * Code
+             * @default unsafe_or_invalid_photo
+             * @constant
+             */
+            code: "unsafe_or_invalid_photo";
+        };
+        /** UsualTime */
+        UsualTime: {
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "morning" | "afternoon" | "evening";
+            /** Starts */
+            starts: number;
+            /** Total Starts */
+            total_starts: number;
+            /** Dates */
+            dates: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -107,7 +365,7 @@ export interface Schemas4 {
             /** Conflicts */
             conflicts: number[];
             /** Topics */
-            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
             /**
              * Arithmetic Checks
              * @default []
@@ -119,5 +377,18 @@ export interface Schemas4 {
              * Format: date-time
              */
             expires_at: string;
+        };
+        /** WorksheetSide */
+        WorksheetSide: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "worksheet";
+            /**
+             * Mission Type
+             * @enum {string}
+             */
+            mission_type: "fresh" | "reinforcement";
         };
 }

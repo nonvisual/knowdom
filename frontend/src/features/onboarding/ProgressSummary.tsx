@@ -9,12 +9,17 @@ function bandLabel(band: NonNullable<Observation["band"]>, locale: Locale) {
   const quotient = quotient_digits === null ? "" :
     t(locale, "progress.band.quotient").replace("{count}", String(quotient_digits));
   const arrangement = layout === "column" ? t(locale, "progress.band.column") : t(locale, "progress.band.inline");
-  const step = {
+  const steps = {
     carry: t(locale, "progress.band.carry"), noCarry: t(locale, "progress.band.noCarry"),
     borrow: t(locale, "progress.band.borrow"), noBorrow: t(locale, "progress.band.noBorrow"),
     regroup: t(locale, "progress.band.regroup"), noRegroup: t(locale, "progress.band.noRegroup"),
     remainder: t(locale, "progress.band.remainder"), noRemainder: t(locale, "progress.band.noRemainder"),
-  }[feature];
+  };
+  let step = steps[feature];
+  if (layout === "inline") {
+    if (feature === "carry" || feature === "borrow") step = t(locale, "progress.band.crossesPlace");
+    if (feature === "noCarry" || feature === "noBorrow") step = t(locale, "progress.band.samePlace");
+  }
   return [arrangement, digits, step, quotient].filter(Boolean).join(" · ");
 }
 

@@ -42,8 +42,12 @@ export function canDeferTopic({ daily, progress }: RunnerContext) {
 function currentSupport(previous: NumericPrompt | null | undefined, progress: MissionProgress | undefined,
   support: DailyHelp | undefined) {
   const prompt = progress?.prompt;
-  return prompt && prompt.exercise_id === previous?.exercise_id && prompt.assistance === support?.kind
-    ? support : undefined;
+  if (!support || !prompt || prompt.exercise_id !== previous?.exercise_id || prompt.assistance !== support.kind) {
+    return undefined;
+  }
+  // Prefer the saved payload when available. Keep a separate view value
+  // for explicitly requested help so the runner can focus its announcement.
+  return prompt.guidance?.kind === support.kind ? { ...prompt.guidance } : support;
 }
 
 export const numericRunner = setup({
@@ -75,7 +79,8 @@ export const numericRunner = setup({
     canHelp: ({ context, event }) => {
       const prompt = context.progress?.prompt;
       if (!context.daily || !prompt || event.type !== "HELP") return false;
-      if (context.support) return context.support.kind === "hint" && event.kind === "example";
+      const support = context.support ?? prompt.guidance;
+      if (support) return support.kind === "hint" && event.kind === "example";
       return event.kind === (prompt.assistance ?? "hint");
     },
     retryPrompt: ({ context }) => context.progress?.prompt?.phase === 2,

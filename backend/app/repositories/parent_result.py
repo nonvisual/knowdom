@@ -4,8 +4,10 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
+from app.core.curriculum import SkillId
 from app.core.numeric_grading import Verdict
-from app.repositories.first_mission import MissionStatus
+from app.core.practice import SideMinutes, SideMode
+from app.repositories.first_mission import LessonKind, MissionStatus
 from app.repositories.numeric_attempts import HelpKind
 
 
@@ -61,7 +63,11 @@ class PracticeRow:
     verdict: Verdict | None
     solution: str | None
     active_ms: int | None
-    assistance: HelpKind | None = None
+    assistance: HelpKind | None
+    lesson_kind: LessonKind
+    side_mode: SideMode | None
+    side_minutes: SideMinutes | None
+    side_skill: SkillId | None
 
 
 def history(
@@ -74,9 +80,11 @@ def history(
                CASE WHEN a.submitted_at > :cutoff AND (b.id IS NULL OR b.submitted_at > :cutoff)
                     THEN a.active_ms + CASE WHEN b.id IS NULL THEN 0 ELSE b.active_ms END END,
                (SELECT h.kind FROM public.mission_help h WHERE h.exercise_id = e.id
-                ORDER BY (h.kind = 'example') DESC LIMIT 1)
+                ORDER BY (h.kind = 'example') DESC LIMIT 1),
+               m.lesson_kind, m.side_mode, m.side_minutes, m.side_skill
         FROM (
-            SELECT m.id, m.kid_id, m.practice_date, m.sequence, m.status
+            SELECT m.id, m.kid_id, m.practice_date, m.sequence, m.status,
+                   m.lesson_kind, m.side_mode, m.side_minutes, m.side_skill
             FROM public.missions m JOIN public.kids k ON k.id = m.kid_id
             WHERE k.family_id = :family AND k.id = :kid
             ORDER BY m.practice_date DESC, m.sequence DESC

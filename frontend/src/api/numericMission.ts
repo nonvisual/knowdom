@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { neighbourSteps } from "../shared/practiceSkills";
+
 import { blankPosition, numericResult, operands, operation } from "./arithmetic";
 import { comparisonPrompt, relation } from "./comparison";
 import type { components, paths } from "./generated";
@@ -22,7 +24,8 @@ const whole = z.int().min(0).max(10_000);
 const order = z.union([z.literal(-1), z.literal(0), z.literal(1)]);
 const comparisonExample = z.tuple([whole, whole, order])
   .refine(([left, right, sign]) => Math.sign(left - right) === sign);
-function neighbourGuide<S extends "hundreds" | "thousands">(skill: S, step: 100 | 1000) {
+function neighbourGuide<S extends keyof typeof neighbourSteps>(skill: S) {
+  const step = neighbourSteps[skill];
   return z.strictObject({
     skill: z.literal(skill),
     example: z.tuple([whole, z.int().min(1).max(9999), whole])
@@ -31,23 +34,28 @@ function neighbourGuide<S extends "hundreds" | "thousands">(skill: S, step: 100 
       .nullable(),
   });
 }
+function mentalGuide<S extends "addition" | "subtraction">(skill: S) {
+  const operand = z.int().min(0).max(1000);
+  return z.strictObject({
+    skill: z.literal(skill),
+    example: z.tuple([operand, operand, operand])
+      .refine(([left, right, answer]) => answer === (skill === "addition" ? left + right : left - right))
+      .nullable(),
+  });
+}
 const checkedGuide = z.discriminatedUnion("skill", [
   z.strictObject({ skill: z.literal("comparison"), example: comparisonExample.nullable() }),
-  neighbourGuide("hundreds", 100), neighbourGuide("thousands", 1000),
+  neighbourGuide("tens"), neighbourGuide("hundreds"), neighbourGuide("thousands"),
+  mentalGuide("addition"), mentalGuide("subtraction"),
 ]);
 export type DailyGuide = z.infer<typeof checkedGuide>;
-const help = z.object({
+const help = z.strictObject({
   kind: z.enum(["hint", "example"]),
   facts: z.array(z.tuple([factor, factor, z.int().nonnegative()])).max(3),
   guide: checkedGuide.nullish(),
 });
 export type DailyHelp = z.infer<typeof help>;
-const prompt = z.object({
-  assistance: help.shape.kind.nullish(),
-  exercise_id: z.uuid(),
-  remaining: z.int().min(1).max(12).optional(),
-  phase,
-  parameters: z.union([
+const promptParameters = z.union([
     comparisonPrompt,
     neighbourTask,
     z.object({
@@ -61,7 +69,24 @@ const prompt = z.object({
       return row.operation === "addition" || (row.operands.length === 2
         && (row.operation !== "division" || row.operands[1] !== 0));
     }),
-  ]),
+]);
+type RecoveryStage = NonNullable<components["schemas"]["NumericPrompt"]["recovery_stage"]>;
+const prompt = z.object({
+  assistance: help.shape.kind.nullish(),
+  exercise_id: z.uuid(),
+  remaining: z.int().min(1).max(18).optional(),
+  phase,
+  parameters: promptParameters,
+  recovery_stage: z.enum(["guided", "fresh", "familiar"] satisfies RecoveryStage[]).nullish(),
+  guidance: help.nullish(),
+}).refine(({ parameters: task, assistance, recovery_stage, guidance }) => {
+  if (!guidance) return recovery_stage !== "guided";
+  if (!matchesHelp(task, guidance)) return false;
+  if (recovery_stage !== "guided") return assistance === guidance.kind;
+  // The earlier writer kept a guided arithmetic anchor in progress even
+  // after saving an example. Never accept that mismatch on ordinary work.
+  if (guidance.kind === "hint") return !guidance.guide && (assistance === "hint" || assistance === "example");
+  return assistance === "example";
 });
 const progress = z.discriminatedUnion("status", [
   z.object({ status: z.literal("started"), prompt, reward: z.null() }),
@@ -98,10 +123,8 @@ export async function deferNumericTopic(id: string, exercise: string, key: strin
   return progress.parse(saved);
 }
 
-function matchesHelp(parameters: NumericPrompt["parameters"], { kind, facts, guide }: DailyHelp): boolean {
-  if (!guide) {
-    return parameters.kind === undefined && facts.length === (kind === "hint" ? 1 : 3);
-  }
+function matchesHelp(parameters: z.infer<typeof promptParameters>, { kind, facts, guide }: DailyHelp): boolean {
+  if (!guide) return matchesFacts(parameters, kind, facts);
   if (facts.length !== 0 || (guide.example !== null) !== (kind === "example")) return false;
   if (guide.skill === "comparison") {
     if (parameters.kind !== "compare_natural") return false;
@@ -110,9 +133,38 @@ function matchesHelp(parameters: NumericPrompt["parameters"], { kind, facts, gui
     return !(left === parameters.left && right === parameters.right)
       && !(left === parameters.right && right === parameters.left);
   }
-  return parameters.kind === "neighbouring_multiples"
-    && parameters.step === (guide.skill === "hundreds" ? 100 : 1000)
-    && guide.example?.[1] !== parameters.target;
+  if (guide.skill === "addition" || guide.skill === "subtraction") {
+    if (parameters.kind !== undefined || parameters.operation !== guide.skill
+      || parameters.layout !== "inline" || parameters.blank_position !== "result") return false;
+    const [left, right] = parameters.operands;
+    const answer = guide.skill === "addition"
+      ? parameters.operands.reduce((total, operand) => total + operand, 0) : left - right;
+    return Math.max(answer, left, right) <= 1000 && answer >= 0 && guide.example?.[2] !== answer;
+  }
+  if (parameters.kind !== "neighbouring_multiples" || parameters.step !== neighbourSteps[guide.skill]) return false;
+  if (!guide.example) return true;
+  const [lower, sample, upper] = guide.example;
+  const { step, target } = parameters;
+  // Hundreds and thousands guides frozen before tens could use a different
+  // target within the same interval. Keep those existing rounds replayable.
+  if (step !== 10) return sample !== target;
+  return lower !== Math.floor((target - 1) / step) * step || upper !== (Math.floor(target / step) + 1) * step;
+}
+
+function matchesFacts(task: z.infer<typeof promptParameters>, kind: DailyHelp["kind"], facts: DailyHelp["facts"]) {
+  if (task.kind !== undefined || task.layout !== "inline" || task.blank_position !== "result") return false;
+  if (task.operation !== "multiplication" && task.operation !== "division") return false;
+  const [left, right] = task.operands;
+  const division = task.operation === "division";
+  if (division && left % right !== 0) return false;
+  const table = division ? right : Math.min(left, right);
+  const groups = division ? left / right : Math.max(left, right);
+  if (table <= 0 || facts.length !== (kind === "hint" ? 1 : 3)) return false;
+  if (!facts.every(([factor, count, product]) => factor === table && count > 0 && product === factor * count)) return false;
+  const [, anchor, product] = facts[0];
+  if (anchor >= groups || (division && product === groups)) return false;
+  if (kind === "hint") return true;
+  return facts[1][1] === groups - anchor && facts[2][1] === groups;
 }
 
 export async function requestDailyHelp(id: string, exercise: NumericPrompt, kind: DailyHelp["kind"], key: string) {

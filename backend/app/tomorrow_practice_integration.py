@@ -156,7 +156,7 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         assert _prompt(a, a_next) == prompt and _drafts(engine, a_next) == a_plan
         _finish(a, a_next)
         _finish(b, b_next)  # A fresh first-try success closes the earlier request for help.
-        extra, retry_report, drafts = _partial_extra(engine, a, a_next)
+        extra, retry_report, drafts = _partial_extra(a, a_next)
 
         now += timedelta(days=1)
         assert _unlock(a, pin) == _unlock(b, pin) == 200
@@ -201,19 +201,17 @@ def _assert_erased(engine: Engine, scopes: list[tuple[UUID, UUID]]) -> None:
         assert connection.execute(remaining).first() is None, "Tomorrow's fixture left missions on the shared database"
 
 
-def _partial_extra(
-    engine: Engine, tablet: TestClient, daily: MissionSummary,
-) -> tuple[MissionSummary, str, tuple[ArithmeticDraft, ...]]:
+def _partial_extra(tablet: TestClient, daily: MissionSummary) -> tuple[MissionSummary, str, tuple[ArithmeticDraft, ...]]:
     extra = _start(tablet, _key(), 201, "extra", after=daily.mission_id)
-    drafts = []
+    drafts: list[ArithmeticDraft] = []
     report_path = None
-    help_slot = next(iter(_division_tables(_drafts(engine, extra))))
-    for slot in range(help_slot + 2):
+    recovery: list[str] = []
+    for slot in range(12):
         prompt = _prompt(tablet, extra)
-        assert isinstance(prompt.parameters, ArithmeticDraft)
-        if slot < 2 or slot >= help_slot:
-            drafts.append(prompt.parameters)
+        draft = prompt.parameters
+        assert isinstance(draft, ArithmeticDraft)
         if slot < 2:
+            drafts.append(draft)
             assert _answer(tablet, extra, prompt, _key(), wrong=True).status_code == 201
             retry = _prompt(tablet, extra)
             assert retry.phase == 2 and retry.exercise_id == prompt.exercise_id
@@ -221,10 +219,18 @@ def _partial_extra(
             assert attempt.status_code == 201
             if slot == 0:
                 report_path = f"{MISSIONS}/{extra.mission_id}/attempts/{attempt.json()['attempt_id']}/dispute"
-        else:
-            if slot >= help_slot:
-                _help(tablet, extra, prompt, "hint" if slot == help_slot else "example")
-            if slot <= help_slot:
-                assert _answer(tablet, extra, prompt, _key()).status_code == 201
-    assert report_path is not None
+            continue
+        if prompt.recovery_stage in ("guided", "fresh"):
+            recovery.append(prompt.recovery_stage)
+        elif len(drafts) == 3:
+            drafts.append(draft)
+            _help(tablet, extra, prompt, "example")
+            break
+        elif draft.operation == "division" and draft.operands[0] // draft.operands[1] > 10:
+            # The reveal replaces the original first hard division slot.
+            # Test tomorrow's revisit using the next saved hard division.
+            drafts.append(draft)
+            _help(tablet, extra, prompt, "hint")
+        assert _answer(tablet, extra, prompt, _key()).status_code == 201
+    assert report_path is not None and len(drafts) == 4 and recovery == ["guided", "fresh"]
     return extra, report_path, tuple(drafts)

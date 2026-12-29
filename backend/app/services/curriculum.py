@@ -27,7 +27,9 @@ from app.services.exercise_contracts import (
 )
 from app.taxonomy.catalog import load_taxonomy
 
-__all__ = ["SKILLS", "SkillGuide", "checked_help", "curriculum_exercises", "skill_for"]
+__all__ = [
+    "SKILLS", "SkillGuide", "checked_help", "curriculum_exercises", "difficulty_revisits", "familiar_skill", "skill_for",
+]
 
 
 @dataclass(frozen=True)
@@ -37,53 +39,78 @@ class _Slot:
     returning: bool = False
 
 
-def _schedule(focus: tuple[SkillId, ...], modes: Mapping[SkillId, policy.TopicMode]) -> list[_Slot]:
-    size = policy.DAILY_LESSON_SIZE
-    quota = policy.DAILY_FOCUS_QUESTIONS
+def _schedule(
+    size: int, focus: tuple[SkillId, ...], modes: Mapping[SkillId, policy.TopicMode],
+    recency: Mapping[SkillId, int],
+) -> list[_Slot]:
     normal = tuple(skill for skill in SKILLS if modes.get(skill, "normal") == "normal")
     returning = tuple(skill for skill in SKILLS if modes.get(skill) == "return")
-    pool = normal or returning
-    if not pool:
+    if not (normal or returning):
         return []
+
+    def oldest(skill: SkillId) -> int:
+        return -recency.get(skill, len(recency))
+
+    eligible = set(normal) | set(returning)
+    focused = eligible.intersection(focus)
+    reviewed = eligible - focused
+    quota = policy.daily_focus_quota(size) if focused and reviewed else size if focused else 0
+    limits = {True: quota, False: size - quota}
+    return_counts = Counter(skill in focused for skill in returning)
+    if normal:
+        # A returning skill gets only its easy opening while normal work is
+        # available. Transfer any space the return-only group cannot fill.
+        normal_groups = {skill in focused for skill in normal}
+        for group in limits.keys() - normal_groups:
+            unused = max(0, limits[group] - return_counts[group] * policy.TOPIC_RETURN_QUESTIONS)
+            limits[group] -= unused
+            limits[not group] += unused
+        quota = limits[True]
+    if any(n * policy.TOPIC_RETURN_QUESTIONS > limits[group] for group, n in return_counts.items()):
+        # Give the longest-waiting returns the first easy turns when they
+        # can't all fit, without disturbing the usual opening otherwise.
+        returning = tuple(sorted(returning, key=oldest))
+
+    openers: Counter[SkillId] = Counter()
+    choices: dict[bool, tuple[SkillId, ...]] = {}
+    for in_focus, limit in limits.items():
+        returns = tuple(skill for skill in returning if (skill in focused) == in_focus)
+        opening = (returns * policy.TOPIC_RETURN_QUESTIONS)[:limit]
+        openers.update(opening)
+
+        pool = tuple(skill for skill in (normal or returning) if (skill in focused) == in_focus)
+        remaining = limit - len(opening)
+        if size < policy.DAILY_LESSON_SIZE and 0 < remaining < len(pool):
+            # When even one turn per skill won't fit, don't let the usual
+            # opening or the registry order keep picking the same skills.
+            pool = tuple(sorted(pool, key=oldest)[:remaining])
+        choices[in_focus] = pool
+
     slots = [
         _Slot(skill, returning=True)
-        for _ in range(policy.TOPIC_RETURN_QUESTIONS)
+        for turn in range(policy.TOPIC_RETURN_QUESTIONS)
         for skill in returning
-    ][:size]
-    seen = Counter(slot.skill for slot in slots)
+        if openers[skill] > turn
+    ]
+    seen = openers.copy()
+    focused_count = sum(seen[skill] for skill in focused)
 
     def append(skill: SkillId) -> None:
+        nonlocal focused_count
         slots.append(_Slot(skill, harder=seen[skill] % 2 == 1))
         seen[skill] += 1
+        focused_count += int(skill in focused)
 
-    selected = tuple(skill for skill in pool if skill in focus)
-    review = tuple(skill for skill in pool if skill not in focus)
-    split = bool(normal and selected and review)
-    if split and not 1 <= quota < size:
-        raise ValueError("The daily focus quota must leave questions for review.")
-    focused = sum(seen[skill] for skill in set(focus))
-    # A returning question already used one place in its pool. If return
-    # openings filled that pool, reserve the rest for the other pool.
-    target = max(focused, min(quota, size - (len(slots) - focused)))
     for skill in policy.DAILY_OPENING_SKILLS:
-        if len(slots) == size:
-            break
-        if skill not in pool or seen[skill]:
-            continue
-        room = focused < target if skill in focus else len(slots) - focused < size - target
-        if not split or room:
+        in_focus = skill in focused
+        group_count = focused_count if in_focus else len(slots) - focused_count
+        if group_count < limits[in_focus] and skill in choices[in_focus] and not seen[skill]:
             append(skill)
-            focused += int(skill in focus)
 
     while len(slots) < size:
-        choices = pool
-        if split:
-            review_full = len(slots) - focused == size - target
-            focus_due = focused < target and focused * size <= len(slots) * target
-            choices = selected if review_full or focus_due else review
-        next_skill = min(choices, key=lambda skill: seen[skill])
-        append(next_skill)
-        focused += int(next_skill in focus)
+        review_full = len(slots) - focused_count == limits[False]
+        focus_due = focused_count < quota and focused_count * size <= len(slots) * quota
+        append(min(choices[review_full or focus_due], key=lambda skill: seen[skill]))
     return slots
 
 
@@ -94,7 +121,16 @@ def _history_band(raw: str, *, curriculum: bool = False) -> Band | None:
         return None  # Older or unrelated exercise formats are not teaching evidence.
 
 
-def _revisits(outcomes: tuple[tuple[str, CurriculumOutcome], ...]) -> Counter[Band]:
+def familiar_skill(
+    outcomes: tuple[tuple[str, CurriculumOutcome], ...], eligible: tuple[SkillId, ...],
+) -> SkillId | None:
+    for raw, outcome in outcomes:  # Prefer the most recent independent success.
+        if outcome == "independent" and (band := _history_band(raw, curriculum=True)) and band[0] in eligible:
+            return band[0]
+    return None
+
+
+def difficulty_revisits(outcomes: tuple[tuple[str, CurriculumOutcome], ...]) -> Counter[Band]:
     revisits: Counter[Band] = Counter()
     cleared: set[Band] = set()
     for raw, outcome in outcomes:  # Newest first.
@@ -109,7 +145,8 @@ def _revisits(outcomes: tuple[tuple[str, CurriculumOutcome], ...]) -> Counter[Ba
 
 
 def curriculum_exercises(
-    *, seed: str, previous: tuple[str, ...] = (), count: int = policy.DAILY_LESSON_SIZE,
+    *, seed: str, previous: tuple[str, ...] = (),
+    lesson_size: int = policy.DAILY_LESSON_SIZE, count: int | None = None,
     mistakes: tuple[str, ...] = (),
     outcomes: tuple[tuple[str, CurriculumOutcome], ...] = (),
     focus: tuple[SkillId, ...] = (),
@@ -117,17 +154,28 @@ def curriculum_exercises(
     exclude: tuple[str, ...] = (),
 ) -> tuple[VerifiedExercise, ...]:
     """Keep practice fresh and revisit matched difficulty without changing the quota."""
-    if not isinstance(seed, str) or not seed.strip() or type(count) is not int or not 1 <= count <= policy.DAILY_LESSON_SIZE:
-        raise ValueError(f"Expected a daily seed and 1–{policy.DAILY_LESSON_SIZE} questions.")
-    slots = _schedule(focus, modes or {})[:count]
+    if type(lesson_size) is not int or lesson_size not in policy.DAILY_LESSON_SIZES:
+        raise ValueError("Expected a 6-, 12- or 18-question curriculum lesson.")
+    if count is None:
+        count = lesson_size
+    if not isinstance(seed, str) or not seed.strip() or type(count) is not int or not 1 <= count <= lesson_size:
+        raise ValueError(f"Expected a daily seed and 1–{lesson_size} questions.")
+
+    recency: dict[TaskIdentity, int] = {}
+    skill_recency: dict[SkillId, int] = {}
+    for index, raw in enumerate(previous):
+        draft = read_draft(raw)
+        recency.setdefault(freshness_key(draft), index)
+        if len(skill_recency) < len(SKILLS) and (skill := skill_for(draft)) is not None:
+            # Rank each skill by the most recent sighting, not the number
+            # of exercises in its last session.
+            skill_recency.setdefault(skill, len(skill_recency))
+    slots = _schedule(lesson_size, focus, modes or {}, skill_recency)[:count]
     if not slots:
         return ()
-    recency: dict[TaskIdentity, int] = {}
-    for index, raw in enumerate(previous):
-        recency.setdefault(freshness_key(read_draft(raw)), index)
     used = {freshness_key(read_draft(raw)) for raw in exclude}
     struggles = Counter(band for raw in mistakes if (band := _history_band(raw)) is not None)
-    revisits = _revisits(outcomes)
+    revisits = difficulty_revisits(outcomes)
     rng = Random(seed)
     catalog = load_taxonomy("DE-BB", "taxonomy/v0.1")
 

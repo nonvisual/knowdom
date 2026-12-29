@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
+import { launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
 
 async function practice(page: Page, step: 100 | 1000) {
   const first = randomUUID();
@@ -30,12 +31,11 @@ async function practice(page: Page, step: 100 | 1000) {
   await page.route("**/api/v1/kid/session", (route) => route.fulfill({
     json: { status: "unlocked", kid_id: kid, expires_at: new Date(Date.now() + 60_000).toISOString() },
   }));
-  await page.route("**/api/v1/kid/practice", (route) => route.fulfill({
-    json: { status: started ? "started" : "ready", mission: started ? mission : null,
-      available_mission_types: started ? [] : ["fresh"] },
+  await page.route("**/api/v1/kid/practice/home", (route) => route.fulfill({
+    json: practiceHome({ day: mission.practice_date, side: started ? mission : null, schools: started ? [] : ["fresh"] }),
   }));
   await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
-  await page.route("**/api/v1/kid/missions", (route) => {
+  await page.route("**/api/v1/kid/missions/side", (route) => {
     started = true;
     return route.fulfill({ status: 201, json: mission });
   });
@@ -56,13 +56,13 @@ async function practice(page: Page, step: 100 | 1000) {
 
 for (const copy of [
   {
-    locale: "en", flow: "F-013", step: 100, fresh: "Fresh work", resume: "Continue practice",
+    locale: "en", flow: "F-013", step: 100,
     task: "Neighbouring hundreds of 8.000", lower: "Lower neighbour", upper: "Upper neighbour",
     submit: "Check answer", next: "Continue", answer: "The answer is: 7.900 · 8.100",
     hint: /Find the closest multiple below the number/,
   },
   {
-    locale: "de", flow: "F-012", step: 1000, fresh: "Neue Aufgaben", resume: "Weiterüben",
+    locale: "de", flow: "F-012", step: 1000,
     task: "Nachbartausender von 8.000", lower: "Kleinerer Nachbar", upper: "Größerer Nachbar",
     submit: "Antwort prüfen", next: "Weiter", answer: "Die Lösung lautet: 7.000 · 9.000",
     hint: /Suche das nächste Vielfache unter der Zahl/,
@@ -74,7 +74,7 @@ for (const copy of [
     const phase = await practice(page, copy.step);
     await page.setViewportSize({ width: 375, height: 760 });
     await page.goto(`/kid?lang=${copy.locale}`);
-    await page.getByRole("button", { name: copy.fresh }).click();
+    await launchSide(page, "fresh", copy.locale);
     await expect(page.getByText(copy.task, { exact: true })).toBeFocused();
     const lower = page.getByRole("textbox", { name: copy.lower });
     const upper = page.getByRole("textbox", { name: copy.upper });
@@ -97,7 +97,7 @@ for (const copy of [
     await expect(next).toBeVisible();
     await expect(page.getByText(copy.answer)).toHaveCount(0);
     await page.reload();
-    await page.getByRole("button", { name: copy.resume }).click();
+    await sideChooser(page, copy.locale).resume.click();
     await expect(page.getByText(copy.hint)).toBeVisible();
     await upper.fill(String(8000 + copy.step));
     await lower.fill(String(8000 - 2 * copy.step));

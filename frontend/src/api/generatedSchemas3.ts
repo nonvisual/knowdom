@@ -5,6 +5,73 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** NeighbourDraft */
+        NeighbourDraft: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "neighbouring_multiples";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            /**
+             * Profile
+             * @constant
+             */
+            profile: "DE-BB-grade4.v1";
+            /**
+             * Topic Id
+             * @constant
+             */
+            topic_id: "A9";
+            /** Target */
+            target: number;
+            /**
+             * Step
+             * @enum {integer}
+             */
+            step: 10 | 100 | 1000;
+        };
+        /** NumericAttemptResponse */
+        NumericAttemptResponse: {
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Exercise Id
+             * Format: uuid
+             */
+            exercise_id: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Answer */
+            answer: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "correct" | "incorrect";
+            /** Rule Version */
+            rule_version: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Reveal Answer */
+            reveal_answer: string | null;
+            progress: components["schemas"]["MissionProgress"];
+        };
         /** NumericConstraints */
         NumericConstraints: {
             /** Zahlraum */
@@ -32,6 +99,9 @@ export interface Schemas3 {
             remaining: number;
             /** Assistance */
             assistance?: ("hint" | "example") | null;
+            /** Recovery Stage */
+            recovery_stage?: ("guided" | "fresh" | "familiar") | null;
+            guidance?: components["schemas"]["CheckedGuidance"] | null;
             /** Parameters */
             parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonPrompt"] | components["schemas"]["NeighbourDraft"];
         };
@@ -68,6 +138,23 @@ export interface Schemas3 {
             consent: boolean;
             /** Consent Version */
             consent_version: number;
+            /**
+             * @default {
+             *       "weekdays": [
+             *         1,
+             *         2,
+             *         3,
+             *         4,
+             *         5,
+             *         6,
+             *         7
+             *       ],
+             *       "minutes": 10
+             *     }
+             */
+            practice_routine: components["schemas"]["RoutinePreferences"];
+            /** Practice Limit Minutes */
+            practice_limit_minutes?: number | null;
         };
         /** PairingCode */
         PairingCode: {
@@ -144,6 +231,18 @@ export interface Schemas3 {
             /** Pin */
             pin: string;
         };
+        /** PlanEvidence */
+        PlanEvidence: {
+            /** Unfinished */
+            unfinished: number;
+            /** Considered */
+            considered: number;
+            /**
+             * Latest Unfinished
+             * Format: date
+             */
+            latest_unfinished: string;
+        };
         /** Practice */
         Practice: {
             /**
@@ -153,9 +252,18 @@ export interface Schemas3 {
             status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
             mission: components["schemas"]["MissionSummary"] | null;
             /** Available Mission Types */
-            available_mission_types: (("fresh" | "reinforcement") | ("daily" | "extra"))[];
+            available_mission_types: (("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra"))[];
             /** Daily Completed */
             daily_completed: boolean;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Estimated Minutes */
+            estimated_minutes: number | null;
+            /** Remaining Exercises */
+            remaining_exercises: number | null;
         };
         /** PracticeAdvice */
         PracticeAdvice: {
@@ -218,7 +326,26 @@ export interface Schemas3 {
         /** PracticeFocusResponse */
         PracticeFocusResponse: {
             /** Topics */
-            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands")[];
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
+        };
+        /** PracticeHome */
+        PracticeHome: {
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            main: components["schemas"]["MainSlot"];
+            side: components["schemas"]["SideSlot"];
+        };
+        /** PracticePlanView */
+        PracticePlanView: {
+            routine: components["schemas"]["RoutinePreferences"];
+            /** Limit Minutes */
+            limit_minutes: number;
+            /** Version */
+            version: number;
+            recommendation: components["schemas"]["RecommendedPlan"];
         };
         /** PracticeSession */
         PracticeSession: {
@@ -241,6 +368,17 @@ export interface Schemas3 {
              * @enum {string}
              */
             status: "started" | "completed" | "expired";
+            /**
+             * Lesson Kind
+             * @enum {string}
+             */
+            lesson_kind: "worksheet" | "daily" | "voluntary" | "extra" | "side";
+            /** Side Mode */
+            side_mode: ("mixed" | "topic" | "retry") | null;
+            /** Side Minutes */
+            side_minutes: (5 | 10) | null;
+            /** Side Skill */
+            side_skill: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens") | null;
             /** Coins */
             coins: number | null;
             /** Exercises */
@@ -309,172 +447,25 @@ export interface Schemas3 {
             /** Password */
             password: string;
         };
-        /** RefreshRequest */
-        RefreshRequest: {
-            /** Refresh Token */
-            refresh_token: string;
-        };
-        /** RelationChoices */
-        RelationChoices: {
+        /** RecommendedPlan */
+        RecommendedPlan: {
             /**
-             * Kind
-             * @default single_choice
-             * @constant
+             * Minutes
+             * @enum {integer}
              */
-            kind: "single_choice";
-            /**
-             * Choices
-             * @default [
-             *       "<",
-             *       "=",
-             *       ">"
-             *     ]
-             */
-            choices: [
-                "<",
-                "=",
-                ">"
-            ];
-        };
-        /** ReportVerdict */
-        ReportVerdict: {
+            minutes: 5 | 10 | 15;
+            /** Choices */
+            choices: number[];
             /**
              * Reason
              * @enum {string}
              */
-            reason: "answer" | "wording" | "rule";
+            reason: "starting" | "current" | "within_limit" | "unfinished";
+            evidence: components["schemas"]["PlanEvidence"] | null;
         };
-        /** RequestHelp */
-        RequestHelp: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "hint" | "example";
-        };
-        /** SavedProgress */
-        SavedProgress: {
-            /**
-             * Mission Id
-             * Format: uuid
-             */
-            mission_id: string;
-            /**
-             * Day
-             * Format: date
-             */
-            day: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Observations */
-            observations: components["schemas"]["Observation"][];
-            advice: components["schemas"]["PracticeAdvice"] | null;
-        };
-        /** SessionTokens */
-        SessionTokens: {
-            /**
-             * Token Type
-             * @default bearer
-             * @constant
-             */
-            token_type: "bearer";
-            /** Access Token */
-            access_token: string;
+        /** RefreshRequest */
+        RefreshRequest: {
             /** Refresh Token */
             refresh_token: string;
-        };
-        /** SkillGuide */
-        SkillGuide: {
-            /**
-             * Skill
-             * @enum {string}
-             */
-            skill: "comparison" | "hundreds" | "thousands";
-            /** Example */
-            example?: [
-                number,
-                number,
-                number
-            ] | null;
-        };
-        /** StartMission */
-        StartMission: {
-            /** Mission Type */
-            mission_type: ("fresh" | "reinforcement") | ("daily" | "extra");
-            /** After Mission Id */
-            after_mission_id?: string | null;
-        };
-        /** SubmitAnswer */
-        SubmitAnswer: {
-            /** Answer */
-            answer: string;
-            /** Phase */
-            phase: number;
-            /** Active Ms */
-            active_ms?: number | null;
-        };
-        /** TaskBand */
-        TaskBand: {
-            /**
-             * Layout
-             * @enum {string}
-             */
-            layout: "inline" | "column";
-            /** Operand Digits */
-            operand_digits: number[];
-            /**
-             * Feature
-             * @enum {string}
-             */
-            feature: "carry" | "noCarry" | "borrow" | "noBorrow" | "regroup" | "noRegroup" | "remainder" | "noRemainder";
-            /** Quotient Digits */
-            quotient_digits?: number | null;
-        };
-        /** TopicMinutes */
-        TopicMinutes: {
-            /**
-             * Topic Id
-             * @enum {string}
-             */
-            topic_id: "A2" | "A3" | "A4" | "A5" | "A6";
-            /** Minutes */
-            minutes: number;
-            /** Exercises */
-            exercises: number;
-            /** Help Count */
-            help_count: number;
-            /** Help Sessions */
-            help_sessions: number;
-        };
-        /** TreasuryBalance */
-        TreasuryBalance: {
-            /** Balance */
-            balance: number;
-        };
-        /** UnsafePhotoResponse */
-        UnsafePhotoResponse: {
-            /**
-             * Code
-             * @default unsafe_or_invalid_photo
-             * @constant
-             */
-            code: "unsafe_or_invalid_photo";
-        };
-        /** UsualTime */
-        UsualTime: {
-            /**
-             * Period
-             * @enum {string}
-             */
-            period: "morning" | "afternoon" | "evening";
-            /** Starts */
-            starts: number;
-            /** Total Starts */
-            total_starts: number;
-            /** Dates */
-            dates: number;
         };
 }

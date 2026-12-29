@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
+import { choiceCopy, launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
 
 const balance = 1_234_567_890_123;
 
@@ -37,22 +38,21 @@ async function practiceFixture(
   await page.route("**/api/v1/kid/session", (route) => route.fulfill({
     json: { status: "unlocked", kid_id: mission.source_receipt_id, expires_at: new Date(Date.now() + 60_000).toISOString() },
   }));
-  await page.route("**/api/v1/kid/practice", (route) => {
+  await page.route("**/api/v1/kid/practice/home", (route) => {
     const snapshotStatus = reportStarted ? "started" : status;
     return route.fulfill({
-      json: {
-        status: snapshotStatus,
-        mission: snapshotStatus === "ready" ? null : { ...mission, status: snapshotStatus },
-        available_mission_types: snapshotStatus === "ready" ? ["fresh"]
+      json: practiceHome({
+        side: snapshotStatus === "ready" ? null : { ...mission, status: snapshotStatus },
+        schools: snapshotStatus === "ready" ? ["fresh"]
           : snapshotStatus === "completed" ? ["fresh", "reinforcement"] : [],
-      },
+      }),
     });
   });
   await page.route("**/api/v1/kid/treasury", (route) => {
     treasuryReads++;
     return route.fulfill({ json: { balance: status === "completed" ? balance + (amount ?? 0) : balance } });
   });
-  await page.route("**/api/v1/kid/missions", (route) => {
+  await page.route("**/api/v1/kid/missions/side", (route) => {
     status = "started";
     return route.fulfill({ status: 201, json: mission });
   });
@@ -76,14 +76,14 @@ async function practiceFixture(
       reveal_answer: null, progress: completed,
     } });
   });
-  return { writes, treasuryReads: () => treasuryReads, reportStarted: () => { reportStarted = true; } };
+  return { mission, writes, treasuryReads: () => treasuryReads, reportStarted: () => { reportStarted = true; } };
 }
 
 for (const [position, equation] of [["second_addend", "27 + □ = 43"], ["first_addend", "□ + 27 = 43"]] as const) {
 test(`${position} practice uses the same number input through retry @F-013`, async ({ page }, testInfo) => {
   await practiceFixture(page, 10, 201, position);
   await page.goto("/kid?lang=en");
-  await page.getByRole("button", { name: "Fresh work" }).click();
+  await launchSide(page, "fresh");
   const task = page.getByRole("img", { name: equation });
   await expect(task).toBeFocused();
   const answer = page.getByRole("textbox", { name: "Your answer" });
@@ -104,21 +104,17 @@ test(`${position} practice uses the same number input through retry @F-013`, asy
 const proofs = [
   {
     lang: "en", motion: "no-preference", amount: 10,
-    home: "My kingdom", start: "Fresh work", title: "Arithmetic practice", answer: "Your answer",
+    home: "My kingdom", title: "Arithmetic practice", answer: "Your answer",
     check: "Check answer", correct: "Correct!", next: "Continue", done: "Practice complete!",
     progress: "11 done · 1 left", earned: "Coins earned:", coins: "Coins:", total: "Coins in your kingdom:",
-    lockedReview: "Finish a Fresh work mission to unlock review.",
-    finishFirst: "Finish your current practice first.", resume: "Continue practice",
-    reinforcement: "Reinforcement", again: "Practise again", back: "Back to the kingdom", lock: "Lock tablet",
+    pause: "Take a break", back: "Back to the kingdom", lock: "Lock tablet",
   },
   {
     lang: "de", motion: "reduce", amount: 0,
-    home: "Mein Königreich", start: "Neue Aufgaben", title: "Rechnen üben", answer: "Deine Antwort",
+    home: "Mein Königreich", title: "Rechnen üben", answer: "Deine Antwort",
     check: "Antwort prüfen", correct: "Richtig!", next: "Weiter", done: "Übung geschafft!",
     progress: "11 geschafft · noch 1", earned: "Verdiente Münzen:", coins: "Münzen:", total: "Münzen im Königreich:",
-    lockedReview: "Schließe eine Übung mit neuen Aufgaben ab.",
-    finishFirst: "Mach zuerst deine laufende Übung fertig.", resume: "Weiterüben",
-    reinforcement: "Wiederholung", again: "Noch mal üben", back: "Zurück zum Königreich", lock: "Tablet sperren",
+    pause: "Pause machen", back: "Zurück zum Königreich", lock: "Tablet sperren",
   },
 ] as const;
 
@@ -130,7 +126,7 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     const fixture = await practiceFixture(page, proof.amount);
     const formatter = new Intl.NumberFormat(proof.lang);
     const home = page.getByRole("heading", { name: proof.home });
-    const start = page.getByRole("button", { name: proof.start });
+    const chooser = sideChooser(page, proof.lang);
     const screenshot = async (stage: string) => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`runner-${proof.lang}-${viewport.width}-${stage}.png`), fullPage: true });
@@ -139,13 +135,19 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     await page.goto(`/kid?lang=${proof.lang}`);
     await expect(home).toBeFocused();
     await expect(page.getByText(`${proof.coins} ${formatter.format(balance)}`, { exact: true })).toBeVisible();
-    await expect(start).toBeEnabled();
-    const review = page.getByRole("button", { name: proof.reinforcement });
-    await expect(review).toBeDisabled();
-    await expect(review).toHaveAccessibleDescription(proof.lockedReview);
+    await expect(chooser.open).toBeEnabled();
+    await expect(chooser.review).toHaveCount(0);
     await screenshot("kingdom");
     await page.keyboard.press("Tab");
-    await expect(start).toBeFocused();
+    await expect(chooser.open).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: choiceCopy[proof.lang].choose })).toBeFocused();
+    await expect(chooser.review).toHaveCount(0);
+    await screenshot("chooser");
+    await page.keyboard.press("Tab");
+    await expect(chooser.fresh).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(chooser.start).toBeFocused();
     await page.keyboard.press("Enter");
 
     await expect(page.getByRole("heading", { name: proof.title })).toBeVisible();
@@ -159,11 +161,14 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: proof.check })).toBeFocused();
     await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: proof.pause })).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Deutsch" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "English" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: proof.lock })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
@@ -190,14 +195,17 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     await screenshot("completion");
     const readsBeforeReturn = fixture.treasuryReads();
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: proof.again })).toBeFocused();
-    await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: proof.back })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(chooser.open).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Enter");
     await expect(home).toBeFocused();
     await expect(page.getByText(`${proof.coins} ${after}`, { exact: true })).toBeVisible();
-    await expect(start).toBeEnabled();
-    await expect(review).toBeEnabled();
+    await chooser.open.click();
+    await expect(chooser.fresh).toBeEnabled();
+    await expect(chooser.review).toBeEnabled();
+    await chooser.back.click();
     expect(fixture.treasuryReads()).toBeGreaterThan(readsBeforeReturn);
     await screenshot("returned-home");
 
@@ -207,16 +215,13 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     fixture.reportStarted();
     await page.reload();
     await expect(home).toBeFocused();
-    const resume = page.getByRole("button", { name: proof.resume });
-    await expect(resume).toBeEnabled();
-    await expect(start).toBeDisabled();
-    await expect(review).toBeDisabled();
-    await expect(start).toHaveAccessibleDescription(proof.finishFirst);
-    await expect(review).toHaveAccessibleDescription(proof.finishFirst);
+    await expect(chooser.resume).toBeEnabled();
+    await expect(chooser.open).toHaveCount(0);
+    await expect(chooser.review).toHaveCount(0);
     await page.keyboard.press("Tab");
-    await expect(resume).toBeFocused();
+    await expect(chooser.resume).toBeFocused();
     await screenshot("resume-home");
-    expect(fixture.writes).toEqual(["missions", "attempts"]);
+    expect(fixture.writes).toEqual(["side", "attempts"]);
   });
 }
 
@@ -225,7 +230,7 @@ for (const [amount, attemptStatus] of [[10, 201], [10, 200], [null, 201]] as con
     await page.emulateMedia({ reducedMotion: "reduce" });
     const fixture = await practiceFixture(page, amount, attemptStatus);
     await page.goto("/kid?lang=en");
-    await page.getByRole("button", { name: "Fresh work" }).click();
+    await launchSide(page, "fresh");
     await page.getByRole("textbox", { name: "Your answer" }).fill("65");
     await page.getByRole("button", { name: "Check answer" }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -237,7 +242,7 @@ for (const [amount, attemptStatus] of [[10, 201], [10, 200], [null, 201]] as con
     // A home snapshot can race with completion elsewhere; resume must read the persisted result.
     fixture.reportStarted();
     await page.reload();
-    await page.getByRole("button", { name: "Continue practice" }).click();
+    await sideChooser(page).resume.click();
     await expect(page.getByRole("heading", { name: "Practice complete!" })).toBeVisible();
     await expect(page.locator(".numeric-reward")).toHaveCount(0);
     if (amount === null) {
@@ -248,7 +253,7 @@ for (const [amount, attemptStatus] of [[10, 201], [10, 200], [null, 201]] as con
       await expect(page.getByText("Coins earned: 10")).toBeVisible();
       await expect(page.getByText("Coins in your kingdom: 1,234,567,890,133")).toBeVisible();
     }
-    expect(fixture.writes).toEqual(["missions", "attempts"]);
+    expect(fixture.writes).toEqual(["side", "attempts"]);
   });
 }
 
@@ -257,7 +262,7 @@ for (const failRefresh of [false, true]) {
     async ({ page }) => {
       const fixture = await practiceFixture(page, 10);
       await page.goto("/kid?lang=en");
-      await page.getByRole("button", { name: "Fresh work" }).click();
+      await launchSide(page, "fresh");
       await page.getByRole("textbox", { name: "Your answer" }).fill("65");
       await page.getByRole("button", { name: "Check answer" }).click();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -270,27 +275,29 @@ for (const failRefresh of [false, true]) {
       };
       const current = { ...closed, mission_id: randomUUID(), sequence: 3, status: "started" };
       const keys: string[] = [];
-      await page.route("**/api/v1/kid/missions", (route) => {
+      await page.route("**/api/v1/kid/missions/side", (route) => {
         keys.push(route.request().headers()["idempotency-key"]);
-        expect(route.request().postDataJSON()).toEqual({ mission_type: "reinforcement" });
+        expect(route.request().postDataJSON()).toEqual({
+          practice_date: closed.practice_date, latest_side_mission_id: fixture.mission.mission_id,
+          selection: { mode: "worksheet", mission_type: "reinforcement" },
+        });
         return keys.length === 1
           ? route.fulfill({ status: 201, json: null })
           : route.fulfill({ status: 200, json: closed });
       });
-      const again = page.getByRole("button", { name: "Practise again" });
-      await again.click();
-      const choice = page.getByRole("button", { name: "Reinforcement" });
-      await expect(page.getByRole("heading", { name: "My kingdom" })).toBeFocused();
-      const fresh = page.getByRole("button", { name: "Fresh work" });
-      await expect(fresh).toBeEnabled();
-      await expect(choice).toBeEnabled();
-      await expect(page.getByText("New worksheet practice starts at 10 coins, or 7 when mixed with review.")).toBeVisible();
-      await expect(page.getByText("Review starts at 5 coins.")).toBeVisible();
+      const chooser = sideChooser(page);
+      await chooser.open.click();
+      await expect(page.getByRole("heading", { name: "Choose a side mission" })).toBeFocused();
+      await expect(chooser.fresh).toBeEnabled();
+      await expect(chooser.review).toBeEnabled();
+      await expect(page.getByText("Coins for finishing: 10, or 7 with review")).toBeVisible();
+      await chooser.review.check();
+      await expect(page.getByText("Coins for finishing: 5")).toBeVisible();
       expect(keys).toEqual([]);
-      await choice.click();
+      await chooser.start.click();
       const error = page.getByRole("alert");
       await expect(error).toHaveText("Practice could not be loaded. Try again.");
-      await expect(fresh).toBeDisabled();
+      await expect(chooser.fresh).toBeDisabled();
 
       const runnerReads: string[] = [];
       page.on("request", (request) => {
@@ -299,15 +306,15 @@ for (const failRefresh of [false, true]) {
       });
       let practiceReads = 0;
       let treasuryReads = 0;
-      await page.route("**/api/v1/kid/practice", (route) => ++practiceReads === 1 && failRefresh
+      await page.route("**/api/v1/kid/practice/home", (route) => ++practiceReads === 1 && failRefresh
         ? route.fulfill({ json: null })
-        : route.fulfill({ json: { status: "started", mission: current, available_mission_types: [] } }));
+        : route.fulfill({ json: practiceHome({ side: current }) }));
       await page.route("**/api/v1/kid/treasury", (route) => {
         treasuryReads++;
         return route.fulfill({ json: { balance: 137 } });
       });
-      await choice.click();
-      const resume = page.getByRole("button", { name: "Continue practice" });
+      await page.getByRole("button", { name: "Send again" }).click();
+      const { resume } = chooser;
       if (failRefresh) {
         await expect(error).toHaveText("Practice could not be loaded. Try again.");
         await expect(page.getByText(/^Coins:/)).toHaveCount(0);
@@ -315,16 +322,19 @@ for (const failRefresh of [false, true]) {
         await page.getByRole("button", { name: "Check for practice" }).click();
       }
       await expect(resume).toBeEnabled();
-      await expect(page.getByText("Coins: 137", { exact: true })).toBeVisible();
-      await expect(page.getByText(/^Coins earned:|^Coins in your kingdom:/)).toHaveCount(0);
+      await expect(page.getByText("Coins earned: 10", { exact: true })).toBeVisible();
+      await expect(page.getByText("Coins in your kingdom: 1,234,567,890,133", { exact: true })).toBeVisible();
       await expect(error).toHaveCount(0);
       expect({ practiceReads, treasuryReads }).toEqual(failRefresh
         ? { practiceReads: 2, treasuryReads: 2 } : { practiceReads: 1, treasuryReads: 1 });
       expect(runnerReads).toEqual([]);
       expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/);
       expect(keys).toEqual([keys[0], keys[0]]);
-      expect(fixture.writes).toEqual(["missions", "attempts", "missions", "missions"]);
+      expect(fixture.writes).toEqual(["side", "attempts", "side", "side"]);
 
+      await page.getByRole("button", { name: "Back to the kingdom" }).click();
+      await expect(page.getByText("Coins: 137", { exact: true })).toBeVisible();
+      await expect(page.getByText(/^Coins earned:|^Coins in your kingdom:/)).toHaveCount(0);
       await page.route(`**/api/v1/kid/missions/${current.mission_id}/progress`, (route) => route.fulfill({
         json: {
           status: "started", reward: null,
@@ -337,6 +347,6 @@ for (const failRefresh of [false, true]) {
       await resume.click();
       await expect(page.getByRole("textbox", { name: "Your answer" })).toBeEditable();
       expect(runnerReads).toEqual([`/api/v1/kid/missions/${current.mission_id}/progress`]);
-      expect(fixture.writes).toEqual(["missions", "attempts", "missions", "missions"]);
+      expect(fixture.writes).toEqual(["side", "attempts", "side", "side"]);
     });
 }

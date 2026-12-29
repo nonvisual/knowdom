@@ -1,9 +1,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
 from datetime import date, datetime
-from hashlib import sha256
-from json import dumps
 from os import environ
 from threading import Lock
 from time import monotonic
@@ -14,7 +11,9 @@ from sqlalchemy import Connection, make_url
 
 from app.core.curriculum import SkillId
 from app.core.economy.ledger import TreasuryScope
-from app.core.practice import DailyReview, MissionType
+from app.core.lesson_policy import DAILY_LESSON_SIZE
+from app.core.practice import MissionType
+from app.core.practice_calendar import ROUTINE_QUESTIONS
 from app.determinism import Clock
 from app.repositories import (
     economy,
@@ -22,41 +21,47 @@ from app.repositories import (
     kid_auth,
     onboarding,
     practice_focus,
+    practice_routine,
     teacher_pool,
     topic_pause,
 )
 from app.repositories.database import make_engine
 from app.repositories.economy import BERLIN
 from app.repositories.first_mission import (
-    ExerciseSnapshot,
     LessonKind,
     MissionSnapshot,
     MissionSource,
-    Trial,
 )
 from app.services.adaptive_practice import (
     PracticeBatch,
     adaptive_block,
     practice_contract,
 )
-from app.services.curriculum import (
-    SKILLS,
-    SkillGuide,
-    checked_help,
-    curriculum_exercises,
-    skill_for,
-)
+from app.services.curriculum import curriculum_exercises
 from app.services.exercise_contracts import VerifiedExercise
 from app.services.llm.teacher import LocalTeacher, TeacherRun, TeacherUnavailable
-from app.services.llm.trace import document_links
+from app.services.mission_publication import (
+    PracticeInputs,
+    freeze_exercise,
+    trace_publication,
+)
+from app.services.mission_slots import (
+    MissionHome,
+    MissionTypeUnavailable,
+    SidePurpose,
+    SideStart,
+    bound_replay,
+    generate_side,
+    read_home,
+    side_replay,
+)
 from app.services.parent_auth import Principal, Role
-from app.services.practice_plan import PracticeExercise, arithmetic_plan, plan_block
+from app.services.practice_home import PracticeView, read_practice
+from app.services.practice_home import Selection as Selection
+from app.services.practice_plan import PracticeExercise, arithmetic_plan
 from app.services.prepared_practice import encode, reverify
 from app.services.synthetic_teacher_scope import trial_family
 from app.services.teacher_evidence import build_evidence
-
-PracticeStatus = Literal["waiting_for_confirmation", "ready", "started", "completed", "expired"]
-Selection = MissionType | Literal["daily", "extra"]
 
 
 class FirstMissionUnavailable(Exception):
@@ -69,51 +74,6 @@ class TabletSessionEnded(Exception):
 
 class WaitingForConfirmation(Exception):
     pass
-
-
-class MissionTypeUnavailable(Exception):
-    pass
-
-
-@dataclass(frozen=True)
-class PracticeView:
-    status: PracticeStatus
-    mission: MissionSnapshot | None
-    available: tuple[Selection, ...]
-    daily_completed: bool
-
-
-@dataclass(frozen=True)
-class PracticeInputs:
-    source: MissionSource
-    mission_type: MissionType
-    day: date
-    sequence: int
-    history: tuple[DailyReview, ...]
-    previous: tuple[tuple[UUID, str], ...]
-    attempts: tuple[Trial, ...]
-
-    def baseline(self, kid: UUID) -> tuple[PracticeExercise, ...]:
-        return plan_block(self.source, kid, self.day, self.sequence, self.history, self.previous,
-                          mission_type=self.mission_type)
-
-    def fingerprint(self, bundle: str) -> str:
-        return sha256(f"{bundle}:{self!r}".encode()).hexdigest()
-
-
-def freeze_exercise(
-    receipt: UUID | None, exercise: VerifiedExercise, returns: dict[SkillId, UUID],
-) -> ExerciseSnapshot:
-    facts, return_for_pause = None, None
-    if receipt is None and (skill := skill_for(exercise.draft)) is not None:
-        help_content = checked_help(exercise.draft)
-        facts = help_content.model_dump_json() if isinstance(help_content, SkillGuide) else dumps(help_content)
-        return_for_pause = returns.get(skill)
-    return ExerciseSnapshot(
-        uuid4(), receipt, uuid4(), exercise.draft.model_dump_json(), str(exercise.answer),
-        exercise.acceptance.model_dump_json(), exercise.rule_version,
-        exercise.template_version, exercise.verifier_version, facts, return_for_pause,
-    )
 
 
 class FirstMission:
@@ -172,78 +132,118 @@ class FirstMission:
     def _synthetic(self, connection: Connection, family: UUID) -> bool:
         return self._family == family and onboarding.is_synthetic_family(connection, family)
 
+    @staticmethod
+    def _routine(connection: Connection, kid: Principal) -> practice_routine.PracticeRoutine:
+        routine = practice_routine.load(connection, kid.family_id, kid.id)
+        if routine is None:
+            raise FirstMissionUnavailable
+        return routine
+
     def practice(self, kid: Principal) -> PracticeView:
         with self._locked(kid, start=True) as (connection, now):
-            day = now.astimezone(BERLIN).date()
-            current = first_mission.last(connection, kid.family_id, kid.id)
-            daily = first_mission.last(connection, kid.family_id, kid.id, daily_on=day)
-            done = daily is not None and daily.status == "completed"
-            if current and current.status == "started":
-                return PracticeView("started", current, (), done)
-            modes = topic_pause.modes(topic_pause.load(connection, kid.id), day)
-            curriculum: tuple[Selection, ...] = ("extra" if done else "daily",) if any(
-                modes.get(skill) != "paused" for skill in SKILLS
-            ) else ()
-            available = (*curriculum, *first_mission.sources(connection, kid.family_id, kid.id, now))
-            if done and current and current.status == "expired":
-                current = first_mission.last(connection, kid.family_id, kid.id, completed_on=day)
-            if current and current.status == "completed" and current.practice_date == day:
-                return PracticeView("completed", current, available, done)
-            return PracticeView("ready", None, available, done)
+            routine = self._routine(connection, kid)
+            return read_practice(connection, kid, now, routine)
+
+    def home(self, kid: Principal) -> MissionHome:
+        with self._locked(kid, start=True) as (connection, now):
+            return read_home(connection, kid, now, self._routine(connection, kid))
+
+    def start_main(self, kid: Principal, key: UUID, expected_day: date) -> tuple[MissionSnapshot, bool]:
+        return self._day_round(kid, key, "daily", expected_day, binding=f"main:{expected_day}")
+
+    def start_side(self, kid: Principal, key: UUID, choice: SideStart) -> tuple[MissionSnapshot, bool]:
+        if choice.mode in ("fresh", "reinforcement"):
+            return self._worksheet(kid, key, choice.mode, side=choice)
+        with self._locked(kid, start=True) as (connection, now):
+            replay = side_replay(connection, kid, key, now, choice)
+            if replay is not None:
+                return replay, False
+            day = choice.day
+            sequence = first_mission.next_sequence(connection, kid.id, day)
+            plan = generate_side(connection, kid, choice, sequence)
+            mission = self._freeze(
+                connection, kid, key, now, day, sequence, None, tuple((None, item) for item in plan.exercises),
+                kind="side", returns=plan.returns, binding=choice.binding, side=plan.purpose,
+            )
+            return mission, True
 
     def start(
         self, kid: Principal, request_key: UUID, mission_type: Selection, *, after_mission_id: UUID | None = None,
+        practice_date: date | None = None,
     ) -> tuple[MissionSnapshot, bool]:
-        if mission_type == "daily":
-            return self._daily(kid, request_key)
+        if mission_type == "daily" or mission_type == "voluntary":
+            return self._day_round(kid, request_key, mission_type, practice_date)
         if mission_type == "extra":
             return self._extra(kid, request_key, after_mission_id)
+        return self._worksheet(kid, request_key, mission_type)
+
+    def _worksheet(
+        self, kid: Principal, request_key: UUID, mission_type: MissionType, *, side: SideStart | None = None,
+    ) -> tuple[MissionSnapshot, bool]:
         if self._teacher is not None and self._family == kid.family_id and self._inference.acquire(blocking=False):
             try:
-                return self._start_adaptive(kid, request_key, mission_type, self._teacher)
+                return self._start_adaptive(kid, request_key, mission_type, self._teacher, side=side)
             finally:
                 self._inference.release()
         with self._locked(kid, start=True) as (connection, now):
-            existing = self._replay(connection, kid, request_key)
+            existing = self._worksheet_replay(connection, kid, request_key, now, side)
             if existing is not None:
                 return existing, False
             inputs = self._inputs(connection, kid, now, mission_type)
             exercises = inputs.baseline(kid.id)
-            mission = self._save(connection, kid, request_key, now, inputs, exercises)
+            mission = self._save(connection, kid, request_key, now, inputs, exercises, side)
             synthetic = self._teacher is not None and self._synthetic(connection, kid.family_id)
             if synthetic and self._bundle is not None:
                 teacher_pool.discard(connection, kid.id)
         if synthetic and self._teacher is not None:
             run = self._teacher.open()
-            self._published(run, inputs, exercises, "baseline", now, reason="busy")
+            trace_publication(run, inputs, exercises, "baseline", now, self._clock, reason="busy")
         return mission, True
 
-    def _daily(self, kid: Principal, key: UUID) -> tuple[MissionSnapshot, bool]:
+    def _day_round(
+        self, kid: Principal, key: UUID, kind: Literal["daily", "voluntary"], expected_day: date | None,
+        *, binding: str | None = None,
+    ) -> tuple[MissionSnapshot, bool]:
         with self._locked(kid, start=True) as (connection, now):
             day = now.astimezone(BERLIN).date()
-            existing = first_mission.last(connection, kid.family_id, kid.id, key)
+            existing = bound_replay(connection, kid, key, binding)
             if existing is not None:
                 return existing, False
-            daily = first_mission.last(connection, kid.family_id, kid.id, daily_on=day)
-            if daily is not None:
-                first_mission.record_request(connection, kid.id, key, daily.id)
-                return daily, False
-            existing = self._resume_active(connection, kid, key)
-            if existing is not None:
-                return existing, False
-            return self._curriculum(connection, kid, key, now, day, "daily"), True
+            if expected_day is not None and expected_day != day:
+                raise MissionTypeUnavailable
+            main = first_mission.last(connection, kid.family_id, kid.id, slot="main", on_day=day)
+            if main is not None and main.status == "expired" and (binding is not None or main.independent):
+                raise MissionTypeUnavailable
+            day_round = (main if binding is not None
+                         else first_mission.last(connection, kid.family_id, kid.id, day_round_on=day))
+            if day_round is not None:
+                if day_round.lesson_kind != kind:
+                    raise MissionTypeUnavailable
+                first_mission.record_request(connection, kid.id, key, day_round.id, binding)
+                return day_round, False
+            routine = self._routine(connection, kid)
+            if (kind == "daily") != (day.isoweekday() in routine.weekdays):
+                raise MissionTypeUnavailable
+            if binding is None:
+                existing = self._resume_active(connection, kid, key)
+                if existing is not None:
+                    return existing, False
+            mission = self._curriculum(
+                connection, kid, key, now, day, kind, ROUTINE_QUESTIONS[routine.minutes], binding=binding,
+            )
+            return mission, True
 
     def _extra(
         self, kid: Principal, key: UUID, after: UUID | None,
     ) -> tuple[MissionSnapshot, bool]:
         with self._locked(kid, start=True) as (connection, now):
-            existing = first_mission.last(connection, kid.family_id, kid.id, key)
+            existing = bound_replay(connection, kid, key, None)
             if existing is not None:
                 return existing, False
             day = now.astimezone(BERLIN).date()
-            daily = first_mission.last(connection, kid.family_id, kid.id, daily_on=day)
+            day_round = first_mission.last(connection, kid.family_id, kid.id, day_round_on=day)
             completed = first_mission.last(connection, kid.family_id, kid.id, completed_on=day)
-            if daily is None or daily.status != "completed" or completed is None or completed.id != after:
+            if day_round is None or day_round.status != "completed" or completed is None or completed.id != after:
                 raise MissionTypeUnavailable
             current = first_mission.last(connection, kid.family_id, kid.id)
             if current and current.status == "started":
@@ -251,11 +251,11 @@ class FirstMission:
                     raise MissionTypeUnavailable
                 first_mission.record_request(connection, kid.id, key, current.id)
                 return current, False
-            return self._curriculum(connection, kid, key, now, day, "extra"), True
+            return self._curriculum(connection, kid, key, now, day, "extra", DAILY_LESSON_SIZE), True
 
     def _curriculum(
         self, connection: Connection, kid: Principal, key: UUID, now: datetime, day: date,
-        kind: Literal["daily", "extra"],
+        kind: Literal["daily", "voluntary", "extra"], lesson_size: int, *, binding: str | None = None,
     ) -> MissionSnapshot:
         sequence = first_mission.next_sequence(connection, kid.id, day)
         pauses = topic_pause.load(connection, kid.id)
@@ -267,6 +267,7 @@ class FirstMission:
             outcomes = first_mission.recent_curriculum_outcomes(connection, kid.family_id, kid.id, day)
             exercises = curriculum_exercises(
                 seed=day.isoformat(), previous=previous, outcomes=outcomes, focus=topics, modes=modes,
+                lesson_size=lesson_size, exclude=first_mission.active_parameters(connection, kid.id),
             )
         else:
             previous = first_mission.previous_curriculum(connection, kid.id)
@@ -274,28 +275,31 @@ class FirstMission:
             mistakes = tuple(attempt.parameters for attempt in attempts if attempt.verdict == "incorrect")
             exercises = curriculum_exercises(
                 seed=f"{kid.id}:{day}:{sequence}", previous=previous, mistakes=mistakes, focus=topics, modes=modes,
+                lesson_size=lesson_size,
             )
         if not exercises:
             raise MissionTypeUnavailable
         returns = {topic: pause.exercise_id for topic, pause in pauses.items()}
         return self._freeze(connection, kid, key, now, day, sequence, None,
-                            tuple((None, exercise) for exercise in exercises), kind=kind, returns=returns)
+                            tuple((None, exercise) for exercise in exercises), kind=kind, returns=returns,
+                            binding=binding)
 
     def _start_adaptive(
         self, kid: Principal, request_key: UUID, mission_type: MissionType, teacher: LocalTeacher,
+        *, side: SideStart | None = None,
     ) -> tuple[MissionSnapshot, bool]:
         with self._locked(kid, start=True) as (connection, now):
-            existing = self._replay(connection, kid, request_key)
+            existing = self._worksheet_replay(connection, kid, request_key, now, side)
             if existing is not None:
                 return existing, False
             if not self._synthetic(connection, kid.family_id):
                 ordinary = self._inputs(connection, kid, now, mission_type)
-                return self._save(connection, kid, request_key, now, ordinary, ordinary.baseline(kid.id)), True
+                return self._save(connection, kid, request_key, now, ordinary, ordinary.baseline(kid.id), side), True
             inputs = self._inputs(connection, kid, now, mission_type, adaptive=True)
         run = teacher.open(buffered=True)
         if self._bundle is not None:
             bundle = self._observed(run)
-            cached = self._start_prepared(run, kid, request_key, inputs, bundle)
+            cached = self._start_prepared(run, kid, request_key, inputs, bundle, side)
             if cached is not None:
                 return cached
         baseline = inputs.baseline(kid.id)
@@ -304,7 +308,7 @@ class FirstMission:
                                inputs.attempts, baseline)
         exercises = batch.items
         with self._locked(kid, start=True) as (connection, now):
-            existing = self._replay(connection, kid, request_key)
+            existing = self._worksheet_replay(connection, kid, request_key, now, side)
             if existing is not None:
                 return existing, False
             current = self._inputs(connection, kid, now, mission_type, adaptive=True)
@@ -312,11 +316,11 @@ class FirstMission:
             if current != inputs or not synthetic:
                 run.event("publish", "discarded", reason="context_changed")
                 exercises = current.baseline(kid.id)
-            mission = self._save(connection, kid, request_key, now, current, exercises)
+            mission = self._save(connection, kid, request_key, now, current, exercises, side)
             if self._bundle is not None:
                 teacher_pool.discard(connection, kid.id)
         if synthetic:
-            self._published(run, current, exercises, batch.origin, now)
+            trace_publication(run, current, exercises, batch.origin, now, self._clock)
         return mission, True
 
     def _observed(self, run: TeacherRun) -> str | None:
@@ -329,9 +333,10 @@ class FirstMission:
 
     def _start_prepared(
         self, run: TeacherRun, kid: Principal, key: UUID, inputs: PracticeInputs, bundle: str | None,
+        side: SideStart | None = None,
     ) -> tuple[MissionSnapshot, bool] | None:
         with self._locked(kid, start=True) as (connection, now):
-            existing = self._replay(connection, kid, key)
+            existing = self._worksheet_replay(connection, kid, key, now, side)
             if existing is not None:
                 return existing, False
             synthetic = self._synthetic(connection, kid.family_id)
@@ -355,11 +360,11 @@ class FirstMission:
                     else:
                         run.event("linked", "ok", link=trace)
                         exercises = prepared.items
-            mission = self._save(connection, kid, key, now, current, exercises)
+            mission = self._save(connection, kid, key, now, current, exercises, side)
             if synthetic:
                 teacher_pool.discard(connection, kid.id)
         if synthetic:
-            self._published(run, current, exercises, prepared.origin if prepared else "baseline", now)
+            trace_publication(run, current, exercises, prepared.origin if prepared else "baseline", now, self._clock)
         return mission, True
 
     def prepare_next(self) -> None:
@@ -408,28 +413,12 @@ class FirstMission:
         except (FirstMissionUnavailable, WaitingForConfirmation, MissionTypeUnavailable):
             return
 
-    @staticmethod
-    def _link(run: TeacherRun, inputs: PracticeInputs, exercises: tuple[PracticeExercise, ...], now: datetime) -> None:
-        used = {item.receipt for item in exercises}
-        for page in inputs.source.pages:
-            if page.receipt_id in used and page.document_id is not None:
-                for link in document_links(page.document_id, now):
-                    run.event("linked", "ok", link=link)
-
-    def _published(
-        self, run: TeacherRun, inputs: PracticeInputs, exercises: tuple[PracticeExercise, ...],
-        origin: str, now: datetime, *, reason: str | None = None,
-    ) -> None:
-        self._link(run, inputs, exercises, now)
-        model_count = sum(item.verified.template_version.startswith("llm.v1.") for item in exercises)
-        run.event("publish", "frozen", model_items=model_count, template_items=len(exercises) - model_count,
-                  plan_origin=origin if model_count else "baseline", mission_type=inputs.mission_type,
-                  manifest=exercises[0].verified.template_version if model_count else None, reason=reason,
-                  duration_ms=max(0, int((self._clock() - now).total_seconds() * 1000)))
-        run.flush()
-
-    def _replay(self, connection: Connection, kid: Principal, key: UUID) -> MissionSnapshot | None:
-        replay = first_mission.last(connection, kid.family_id, kid.id, key)
+    def _worksheet_replay(
+        self, connection: Connection, kid: Principal, key: UUID, now: datetime, side: SideStart | None,
+    ) -> MissionSnapshot | None:
+        if side is not None:
+            return side_replay(connection, kid, key, now, side)
+        replay = bound_replay(connection, kid, key, None)
         return replay if replay is not None else self._resume_active(connection, kid, key)
 
     def _resume_active(self, connection: Connection, kid: Principal, key: UUID) -> MissionSnapshot | None:
@@ -460,27 +449,32 @@ class FirstMission:
 
     def _save(
         self, connection: Connection, kid: Principal, key: UUID, now: datetime, inputs: PracticeInputs,
-        exercises: tuple[PracticeExercise, ...],
+        exercises: tuple[PracticeExercise, ...], side: SideStart | None,
     ) -> MissionSnapshot:
         items = tuple((planned.receipt, planned.verified) for planned in exercises)
-        return self._freeze(connection, kid, key, now, inputs.day, inputs.sequence, inputs.source, items)
+        return self._freeze(connection, kid, key, now, inputs.day, inputs.sequence, inputs.source, items,
+                            binding=side.binding if side else None)
 
     def _freeze(
         self, connection: Connection, kid: Principal, key: UUID, now: datetime, day: date, sequence: int,
         source: MissionSource | None, items: tuple[tuple[UUID | None, VerifiedExercise], ...], *,
         kind: LessonKind = "worksheet",
         returns: dict[SkillId, UUID] | None = None,
+        binding: str | None = None,
+        side: SidePurpose | None = None,
     ) -> MissionSnapshot:
         snapshots = tuple(freeze_exercise(receipt, exercise, returns or {}) for receipt, exercise in items)
         mission = MissionSnapshot(
             uuid4(), snapshots[0].receipt_id, day, sequence, "started",
             tuple(e.topic_id for _, e in items), tuple(exercise.id for exercise in snapshots), kind,
+            binding is not None, side.mode if side else None,
+            side.minutes if side else None, side.skill if side else None,
         )
         self._reauthorize(connection, kid)
         first_mission.save(connection, kid.id, mission, now, snapshots, source)
-        if self._reauthorize(connection, kid).astimezone(BERLIN).date() != day and kind == "extra":
+        if self._reauthorize(connection, kid).astimezone(BERLIN).date() != day and (kind != "worksheet" or binding):
             raise MissionTypeUnavailable
-        first_mission.record_request(connection, kid.id, key, mission.id)
+        first_mission.record_request(connection, kid.id, key, mission.id, binding)
         return mission
 
     def balance(self, kid: Principal) -> int:

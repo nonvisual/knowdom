@@ -17,16 +17,16 @@ stateDiagram-v2
     [*] --> KidPinEntry
     KidPinEntry --> KingdomHome : PIN ok, load today's status
     KidPinEntry --> KidPinEntry : PIN wrong (count++, lockout after 5)
-    KingdomHome --> MissionBriefing : continue today's saved step
-    KingdomHome --> StartingPractice : start daily practice
-    KingdomHome --> Done : today's daily lesson complete
-    Done --> StartingPractice : choose another round or available school practice
-    Done --> MissionBriefing : continue optional practice
-    Done --> KidPinEntry : lock
+    KingdomHome --> MissionBriefing : continue a saved main or side mission
+    KingdomHome --> StartingPractice : start today's main mission if scheduled and not started
+    KingdomHome --> StartingPractice : choose a side mission on any day if none is saved
     MissionBriefing --> WarmUp : begin with due topics
     MissionBriefing --> Practice : no warm-up due
+    MissionBriefing --> ExercisePrompt : resume saved prompt and help
+    MissionBriefing --> KingdomHome : pause to switch missions
     WarmUp --> ExercisePrompt
     ExercisePrompt --> ExercisePrompt : confirm or edit staged row
+    ExercisePrompt --> KingdomHome : pause to switch missions
     ExercisePrompt --> HelpPending : hint or worked example
     ExercisePrompt --> DeferPending : class hasn't covered this topic, before first answer
     DeferPending --> ExercisePrompt : show saved replacement
@@ -42,26 +42,27 @@ stateDiagram-v2
     ExercisePrompt --> VerdictPending : complete answer submitted
     VerdictPending --> VerdictCorrect : checker ok
     VerdictPending --> VerdictIncorrect : first submission fails
-    VerdictCorrect --> ExercisePrompt : next exercise
+    VerdictCorrect --> ExercisePrompt : next saved exercise, fresh unassisted try after guided success if room
     VerdictIncorrect --> RetryWithHint : first failure
     RetryWithHint --> RetryWithHint : confirm or edit staged row
+    RetryWithHint --> KingdomHome : pause to switch missions
     RetryWithHint --> VerdictPending : complete retry submitted
     VerdictPending --> Reveal : retry fails
-    Reveal --> ExercisePrompt : next exercise
+    Reveal --> ExercisePrompt : next saved exercise, automatic recovery for curriculum if room
     WarmUp --> Practice : warm-up block done
     ExercisePrompt --> Practice : block transitions (fixed per mission plan)
     Practice --> ExercisePrompt : next practice exercise
     VerdictCorrect --> MissionComplete : final exercise resolved
     Reveal --> MissionComplete : final exercise resolved
     MissionComplete --> RewardMoment : coins granted (ledger entry)
-    MissionComplete --> StartingPractice : explicitly choose an extra after this curriculum round
-    RewardMoment --> StartingPractice : explicitly choose an extra after this curriculum round
-    MissionComplete --> KingdomHome : return home or view school practice
-    RewardMoment --> KingdomHome : return home or view school practice
+    MissionComplete --> StartingPractice : explicitly start an available side mission
+    RewardMoment --> StartingPractice : explicitly start an available side mission
+    MissionComplete --> KingdomHome : return home to switch or choose practice
+    RewardMoment --> KingdomHome : return home to switch or choose practice
     StartingPractice --> MissionBriefing : start or replay returns active mission
     StartingPractice --> KingdomHome : closed replay; refresh current practice and balance
     StartingPractice --> StartFailed : request failed
-    StartFailed --> StartingPractice : retry with the same mission type and request key
+    StartFailed --> StartingPractice : retry with the same choice and request key
     StartingPractice --> KingdomHome : choice unavailable, refresh choices
     StartingPractice --> MissionComplete : a result-screen start is stale; refresh choices without discarding the result
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
@@ -73,51 +74,77 @@ stateDiagram-v2
 
 Invariants:
 
-- In daily and extra curriculum rounds, the child can pause an unfamiliar
+- In main and generated side missions, the child can pause an unfamiliar
   topic before answering. Replace only unanswered work on that topic with
   verified alternatives. Keep resolved work and the original question count.
   Never score the skipped prompt, carry its help to a replacement or extend
   a pause on replay. If no topic remains, stop without a completion grant.
   Home still offers separately available worksheet practice. New parent
   confirmation and calendar expiry affect future lessons only.
-- After consent, setup, pairing and PIN, `daily` starts with checked curriculum
-  work even with no ready questions, upload, worker or model. A curriculum
+- After consent, setup, pairing and PIN, the main and generated sides start
+  with checked curriculum work even with no ready questions, upload, worker or model. A curriculum
   question has no school receipt. Optional parent focus does not confirm a
   worksheet. Only eligible, confirmed school evidence may affect selection,
   assessment or rewards. A correct confirmed item can seed Fresh.
-- The plan is deterministic for (kid, date, sequence) and its inputs. The kid may
-  start another mission after completing the previous
-  mission, even after reaching the cap or while a new upload is pending. Each has a distinct
-  (kid, date, sequence) identity and re-entry resumes it without regeneration.
-  At most one mission is active per kid at a time; per-mission workload caps and
-  daily economy caps apply across the sequence.
-- Home offers one daily action. After the daily lesson finishes, offer another
-  12-question curriculum round on the result and home screens. The runner
-  signals completion so the app can read available choices. A child can stop
-  there or return home, where available school choices remain visible. Another
-  round requires an explicit choice tied to the latest completed mission. A
-  choice from an older result cannot start a new round. Done reflects the daily
-  lesson on the server and survives optional practice, including a paused extra.
-  Keep the original result and record each extra separately in practice history.
-  Same-day resume restores
-  the saved exercise ID, step, assistance and retry phase, including legacy work.
+- [DEC-I254](decisions/DEC-I254-main-and-side.md) gives the child two
+  independent saved slots: one main and one side. The child can start either
+  first, return home to switch, and resume either at its saved step. A side
+  can run before, during or after the main, or on a day off. Starting or
+  finishing either mission does not change the other. Each plan is
+  deterministic for (kid, date, sequence) and its inputs; resuming does not
+  generate it again.
+- [Family plans](decisions/DEC-I267-family-plan.md) use every available day.
+  At setup and later, parents preview a recommendation and can adjust it.
+  Start at ten minutes within the family's limit. After two unfinished
+  main missions among the last three on earlier days, suggest one shorter
+  length. Only parent confirmation changes the plan.
+  The main has 6, 12 or 18 questions
+  and is offered once per scheduled Europe/Berlin day. There is no main on
+  a day off. If both focus and review are available, use 4/2, 8/4 or 12/6
+  focus/review slots.
+  If more paused skills return than fit in their group, stagger their return
+  across lessons; each starts with an easy question when it returns.
+  Freeze the planned length and reward classification at start. Routine edits
+  affect unstarted work, not a saved round or completion. Estimate the time left
+  from saved progress on return; never stop a round on a timer.
+- [Tutor-selected adventures](decisions/DEC-I268-tutor-adventures.md) let
+  the child choose a fresh mix, familiar work based on independent success,
+  new examples of earlier difficulties when
+  there is relevant history, or available confirmed school practice. Side
+  choices respect paused skills and do not change the parent's focus. Show
+  the purpose, time and potential reward before starting. Generated sides
+  offer 5 minutes (the default, six questions, 2 base coins) or 10 minutes
+  (twelve questions, 5 base coins), plus existing bonuses. A worksheet
+  mission uses the side slot and keeps its worksheet rules.
+- While a side mission is saved, offer resume rather than a replacement.
+  Once it ends, the child can explicitly choose another side at either
+  length, even after reaching the shared 40-coin Berlin completion-day cap
+  or while an upload is pending. A stale result can refresh choices but
+  cannot start unexpected work. Keep each result separate. Main completion
+  stays visible through side practice; no side completes the day. A stopped
+  main does not complete the day or create another main for that date.
+- Same-day resume restores the saved exercise ID, step, assistance and retry
+  phase independently for each mission, including legacy work.
   At the first visit on a later Europe/Berlin date, before accepting new work,
-  close any old active session as interrupted. Return to today's home. Keep
-  answers, help and earned progress; no grade for unanswered work, completion
+  close each old active mission as interrupted. Return to today's home. Keep
+  its answers, help and earned progress; no grade for unanswered work, completion
   credit, catch-up workload or new grant for closing. An unavailable start clears the start
   key and refreshes home. If the refresh fails, retry the read before offering
   a new start.
-- Concurrent start requests share the active mission. A start replay returns its
-  original mission even after completion or interruption. A closed replay refreshes the home
+- Concurrent start requests for the same slot share its active mission;
+  concurrent starts for different slots can save both missions. A start
+  replay returns its original mission even after completion or interruption.
+  A closed replay refreshes the home
   screen. If the read fails, hide stale data and retry only the read. Postgres
-  enforces unique sequence allocation and at most one active mission. A retried submit returns
+  enforces unique sequence allocation and at most one active mission per slot.
+  A retried submit returns
   the persisted verdict for (mission, exercise, phase) without a second attempt or
   ledger grant. Reject new answers or help for closed steps. A late reply
-  cannot replace today's plan. Only the daily lesson advances FSRS, at most
-  once per skill on its original mission day. An extra prefers fresh verified
-  questions in skills that caused difficulty and can revisit older facts
-  as needed. Its reward is 5 base coins plus existing bonuses, subject to the
-  shared completion-day cap. Worksheet rewards and
+  cannot replace today's plan or the mission the child selected. Only the
+  main advances the curriculum schedule (FSRS), at most once per skill on its
+  original mission day. Side results can inform future practice without
+  advancing that schedule.
+  Worksheet rewards and
   worksheet links use frozen page provenance: a page is new the first mission
   that uses it (10 coins all-new, 7 mixed, 5 review before bonuses). Newly
   confirmed pages join the Fresh queue without altering active work.
@@ -128,6 +155,22 @@ Invariants:
   Neither submits an answer nor earns a grant. After a mistake, guide one
   retry, then show the solution and move on. Keep assisted and revealed
   outcomes distinct from independent success. Unreadable input is not a mistake.
+- After a reveal in a main or generated side mission, use remaining
+  slots for recovery without asking the child to choose. If there is a slot and
+  an eligible easier related question, show it with checked guidance and record
+  that help as assistance. If the child solves it and another slot is available,
+  offer a fresh related question without guidance. The child can still ask for
+  help or retry; success counts as independent only if it was unassisted.
+  When related work is unavailable or the child still struggles in recovery,
+  switch to familiar work rather than starting another recovery loop.
+- Recovery replaces only unanswered curriculum work and never inserts a
+  paused topic. It adds no questions or rewards, and has no effect on
+  explicit worksheet rounds. For example, with two slots left after a reveal,
+  the child can finish with the guided question and one fresh try. With no
+  slots left, the reveal ends the round as usual. Save replacements and guidance
+  with progress: a pause, resume or replay does not rerun recovery or count a
+  second attempt or grant. Keep assisted, revealed and independent results
+  distinct in the parent's practice history.
 - In the [staged layout](15-staged-answers.md), track the active row and draft
   inside the prompt or retry. Confirming a valid entry unlocks the next row;
   editing a dependency invalidates the total. Only a complete submission
@@ -151,9 +194,8 @@ Invariants:
   one block, which can contain multiple exercises.
   A first artifact with one mapped topic yields 12 varied exercises on that
   confirmed topic (DEC-008), not one question or unrelated filler. Same-topic
-  attempts retain separate verdicts/grants but cannot advance FSRS more than
-  once per day.
-  Extra missions may revisit previously practiced topics. Prerequisite drills
+  attempts retain separate verdicts and grants, without advancing FSRS.
+  Side missions may revisit previously practised topics. Prerequisite drills
   and reflection recaps (F-031) are future work, not fallback sources.
 
 ## 2. Artifact pipeline (F-001, F-002, F-020, F-026) — TLA+-specified

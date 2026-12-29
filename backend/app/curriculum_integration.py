@@ -150,7 +150,7 @@ def verify_curriculum(engine: Engine) -> None:
 
         first = _start(tablet, _key(), 201, "daily")
         counts = _counts(engine, first)
-        assert set(counts) == set(SKILLS) and counts.total() == 12
+        assert counts.total() == 12
         assert counts["comparison"] == counts["hundreds"] == 4
         assert sum(counts[skill] for skill in SKILLS if skill not in _FOCUS) == 4
         with TestClient(create_app(auth_clock=lambda: family.now), base_url=COOKIE_ORIGIN,

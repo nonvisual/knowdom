@@ -3,7 +3,8 @@ import type { Page, Route, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
 import { pairTablet } from "../../shared/pairTabletProof";
-import { answer, proveNumberSkills, visibleTask } from "./curriculumProof";
+import { launchSide, sideChooser } from "../../shared/practiceSlotsProof";
+import { answer, proveNumberSkills, visibleSkill, visibleTask } from "./curriculumProof";
 
 const mixedPage = new URL("../../../../docs/fixtures/lesson-focus.png", import.meta.url);
 const focusRoute = "**/api/v1/kids/*/practice-focus";
@@ -36,6 +37,30 @@ async function finishLesson(kid: Page) {
     if ((await answer(kid)).skill === "division") division++;
   }
   return division;
+}
+
+async function proveMentalFocus(page: Page, kid: Page, info: TestInfo) {
+  const document = await upload(page, new URL("../../../../docs/fixtures/mental-arithmetic-focus.png", import.meta.url));
+  const topics = page.getByRole("group", { name: "Topics detected on this page" });
+  await expect(topics.getByRole("checkbox")).toHaveCount(2);
+  await expect(topics.getByRole("checkbox", { name: "Addition" })).toBeChecked();
+  await expect(topics.getByRole("checkbox", { name: "Subtraction" })).toBeChecked();
+  await page.screenshot({ path: info.outputPath("worksheet-mental-focus.png"), fullPage: true });
+  const saved = nextFocusWrite(page);
+  await page.getByRole("button", { name: "Practise these topics" }).click();
+  const selected = await saved;
+  expect(selected.request().postDataJSON()).toEqual({
+    document_id: document, draft_revision: 1, topics: ["addition", "subtraction"],
+  });
+  expect(await selected.json()).toEqual({ topics: ["addition", "subtraction"] });
+  await expect(page.getByText(/Worksheet focus: Addition and Subtraction/)).toBeVisible();
+  await kid.bringToFront();
+  await launchSide(kid, "mix", "en", 10);
+  const skills = [];
+  for (let i = 0; i < 12; i++) skills.push((await answer(kid)).skill);
+  expect(skills.filter((skill) => skill === "addition")).toHaveLength(4);
+  expect(skills.filter((skill) => skill === "subtraction")).toHaveLength(4);
+  await page.bringToFront();
 }
 
 export async function provePracticeFocus(page: Page, info: TestInfo) {
@@ -83,7 +108,7 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   await expect(page.getByText("No worksheets confirmed yet.")).toBeVisible();
 
   await kid.bringToFront();
-  await kid.getByRole("button", { name: "Start today’s practice" }).click();
+  await kid.getByRole("button", { name: "Start main mission" }).click();
   const task = kid.locator(".numeric-calculation");
   await expect(task).toBeVisible();
   const first = await visibleTask(kid);
@@ -98,7 +123,7 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   await kid.bringToFront();
   await kid.getByRole("button", { name: "Take a break" }).click();
   await kid.reload();
-  await kid.getByRole("button", { name: "Continue practice" }).click();
+  await kid.getByRole("button", { name: "Continue main mission" }).click();
   expect(await visibleTask(kid)).toBe(first);
   expect(await finishLesson(kid)).toBe(8);
 
@@ -116,6 +141,7 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   await proveNumberSkills(kid, info);
 
   await page.bringToFront();
+  await proveMentalFocus(page, kid, info);
   await upload(page);
   const both = nextFocusWrite(page);
   await useTopics.click();
@@ -137,12 +163,12 @@ function nextDeferral(kid: Page) {
 }
 
 export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
-  const extra = kid.getByRole("button", { name: "Another round", exact: true });
+  const chooser = sideChooser(kid);
   const task = kid.locator(".numeric-calculation");
   const count = kid.getByRole("progressbar");
   const defer = kid.getByRole("button", { name: "We haven’t learned this yet" });
   await kid.bringToFront();
-  await extra.click();
+  await launchSide(kid, "mix", "en", 10);
   expect((await answer(kid)).skill).toBe("multiplication");
   await expect(task).toHaveAttribute("aria-label", / : /);
   const division = await task.getAttribute("aria-label");
@@ -185,7 +211,7 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   expect(replacement).not.toBe(division);
   await kid.screenshot({ path: info.outputPath("topic-pause-replaced.png") });
   await kid.reload();
-  await kid.getByRole("button", { name: "Continue practice" }).click();
+  await chooser.resume.click();
   expect(await visibleTask(kid)).toBe(replacement);
   await expect(count).toHaveAttribute("value", "1");
   expect(await finishLesson(kid)).toBe(0);
@@ -199,18 +225,23 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   await expect(saved.getByText("Division", { exact: true })).toHaveCount(0);
   await saved.screenshot({ path: info.outputPath("topic-pause-parent-result.png") });
 
+  // An unfocused round includes all remaining skills; pausing only the
+  // skills in a focused snapshot need not exhaust the curriculum.
+  await page.getByRole("button", { name: "Worksheets" }).click();
+  await page.getByRole("button", { name: "Let Knowdom choose" }).click();
+  await expect(page.getByText("Knowdom is choosing from Grade 4 topics.")).toBeVisible();
   await kid.bringToFront();
   await kid.getByRole("button", { name: "Back to the kingdom" }).click();
   const balance = await kid.getByText(/^Coins: /).textContent();
   const started = kid.waitForResponse((response) =>
-    response.request().method() === "POST" && response.url().endsWith("/kid/missions"));
-  await extra.click();
+    response.request().method() === "POST" && response.url().endsWith("/kid/missions/side"));
+  await launchSide(kid, "mix", "en", 10);
   expect((await (await started).json()).blocks.map((block: { topic_id: string }) => block.topic_id).sort())
     .toEqual(["A2", "A9"]);
-  const remaining = new Set(["multiplication", "comparison", "hundreds", "thousands"]);
+  const remaining = new Set(["multiplication", "comparison", "hundreds", "thousands", "addition", "subtraction", "tens"]);
   while (remaining.size > 1) {
     const text = await visibleTask(kid);
-    const skill = text.startsWith("Compare ") ? "comparison" : text.match(/Neighbouring (\w+)/)?.[1] ?? "multiplication";
+    const skill = visibleSkill(text);
     expect(remaining.delete(skill)).toBe(true);
     const change = nextDeferral(kid);
     await defer.click();
@@ -222,21 +253,26 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   await kid.getByRole("button", { name: "Das hatten wir noch nicht" }).click();
   expect(await (await stopped).json()).toEqual({ status: "expired", prompt: null, reward: null });
   await expect(kid.getByRole("status").filter({ hasText: "Für diese Runde gibt es keine anderen Aufgaben." })).toBeVisible();
-  await expect(kid.getByRole("button", { name: "Neue Aufgaben" })).toBeEnabled();
+  const germanChooser = sideChooser(kid, "de");
+  await germanChooser.open.click();
+  await expect(germanChooser.fresh).toBeEnabled();
+  await expect(germanChooser.mix).toHaveCount(0);
   await kid.screenshot({ path: info.outputPath("topic-pause-no-alternative-de.png") });
   await kid.getByRole("button", { name: "English" }).click();
+  await chooser.back.click();
   await expect(kid.getByText(balance ?? "", { exact: true })).toBeVisible();
-  await expect(extra).toHaveCount(0);
-  await expect(kid.getByRole("button", { name: "Start today’s practice" })).toHaveCount(0);
-  await expect(kid.getByRole("button", { name: "Fresh work" })).toBeEnabled();
+  await expect(kid.getByRole("button", { name: "Start main mission" })).toHaveCount(0);
+  await chooser.open.click();
+  await expect(chooser.mix).toHaveCount(0);
+  await expect(chooser.fresh).toBeEnabled();
   await kid.reload();
-  await expect(kid.getByText("There’s no lesson ready right now.")).toBeVisible();
-  await expect(extra).toHaveCount(0);
-  await expect(kid.getByRole("button", { name: "Fresh work" })).toBeEnabled();
+  await expect(kid.getByText(/^Done for today!/)).toBeVisible();
+  await chooser.open.click();
+  await expect(chooser.mix).toHaveCount(0);
+  await expect(chooser.fresh).toBeEnabled();
   await kid.screenshot({ path: info.outputPath("topic-pause-no-alternative-reloaded.png") });
 
   await page.bringToFront();
-  await page.getByRole("button", { name: "Worksheets" }).click();
   await page.getByRole("button", { name: "Upload another worksheet" }).click();
   await upload(page);
   const topics = page.getByRole("group", { name: "Topics detected on this page" });
@@ -245,8 +281,9 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   await page.getByRole("button", { name: "Practise these topics" }).click();
   expect(await (await confirmed).json()).toEqual({ topics: ["division"] });
   await kid.bringToFront();
+  await chooser.back.click();
   await kid.getByRole("button", { name: "Check for practice" }).click();
-  await extra.click();
+  await launchSide(kid, "mix", "en", 10);
   await expect(task).toHaveAttribute("aria-label", / : /);
   await kid.screenshot({ path: info.outputPath("topic-pause-confirmed-division-returns.png") });
 }

@@ -1,9 +1,13 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+
 import { LanguageSwitch, useLanguage } from "../../shared/i18n/LanguageSwitch";
 import { t, type Locale } from "../../shared/i18n/messages";
 import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import { KingdomArtwork } from "./KingdomArtwork";
 import { ParentHome } from "./ParentHome";
+import { PracticePlanFields } from "./PracticeRoutine";
 import "./Onboarding.css";
 import { restoreOnboarding, useOnboarding } from "./useOnboarding";
 
@@ -13,6 +17,7 @@ export function Onboarding({ locale: initialLocale, initial }: {
   locale: Locale; initial: ReturnType<typeof restoreOnboarding>;
 }) {
   const { locale, change } = useLanguage(initialLocale);
+  const [setupClient] = useState(() => new QueryClient());
   const { screen, busy, error, submit, loadScreen, requireSignIn, kingdomNames, token, offerSchoolwork } =
     useOnboarding(initial);
   const names: Record<typeof kingdomNames[number], string> = {
@@ -36,6 +41,11 @@ export function Onboarding({ locale: initialLocale, initial }: {
     pending: t(locale, "onboarding.heading"),
     unavailable: t(locale, "onboarding.unavailableHeading"),
   }[screen.status];
+  const errorMessage = {
+    sign_in: t(locale, "onboarding.loginError"),
+    request: t(locale, "onboarding.error"),
+    routine: t(locale, "routine.invalid"),
+  };
 
   return (
     <main className="kd-theme onboarding">
@@ -69,7 +79,7 @@ export function Onboarding({ locale: initialLocale, initial }: {
           </div>
           {error && (
             <p className="kd-form-error" role="alert">
-              {error === "sign_in" ? t(locale, "onboarding.loginError") : t(locale, "onboarding.error")}
+              {errorMessage[error]}
             </p>
           )}
           {screen.status === "unavailable" && (
@@ -113,7 +123,10 @@ export function Onboarding({ locale: initialLocale, initial }: {
                   <input className="kd-check-control" name="consent" type="checkbox" required />
                   <span>{t(locale, "onboarding.consentV1")}</span>
                 </label>
-                <button className="kd-button onboarding-action">{t(locale, "onboarding.create")}</button>
+                <QueryClientProvider client={setupClient}>
+                  <PracticePlanFields locale={locale} session={{ token, onUnauthorized: requireSignIn }}
+                    buttonLabel={t(locale, "onboarding.create")} />
+                </QueryClientProvider>
               </fieldset>
             </form>
           )}

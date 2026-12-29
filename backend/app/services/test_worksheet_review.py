@@ -6,8 +6,10 @@ from uuid import UUID
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from pydantic import ValidationError
 
-from app.core.arithmetic import FocusTopic, Layout, Operation, topic_for
+from app.core.arithmetic import Layout, Operation, topic_for
+from app.core.curriculum import SkillId
 from app.repositories.first_mission import MissionSource, SourcePage
 from app.repositories.worksheet_review import Worksheet
 from app.services.extraction import extraction_scope
@@ -23,6 +25,7 @@ from app.services.llm.schemas import (
     VisionExtraction,
 )
 from app.services.llm.synthetic_fixture import RECEIVED_SHA256
+from app.services.llm.worksheet_rows import Transcription
 from app.services.practice_plan import plan_block
 from app.services.worksheet_review import (
     ConfirmedItem,
@@ -59,7 +62,7 @@ _ANOTHER_SUM = {**_SUM, "operands": [37, 29]}
 ])
 @pytest.mark.parametrize("mark", ["unmarked", "incorrect", "correct", "uncertain"])
 def test_worksheet_topics_follow_supported_print_not_grades(
-    operation: Operation, topic_id: str | None, answer: str | None, expected: tuple[FocusTopic, ...], mark: Mark,
+    operation: Operation, topic_id: str | None, answer: str | None, expected: tuple[SkillId, ...], mark: Mark,
 ) -> None:
     row = ExtractedItem(
         ordinal=1, page=1, layout="column", operation=operation, operands=(42, 7),
@@ -120,6 +123,28 @@ def test_focus_does_not_guess_at_neighbour_step() -> None:
         coverage="incomplete", items=(row,), issues=("unmapped_item",),
     )
     assert preview_topics(draft) == ()
+
+
+def test_unchanged_worksheet_contract_offers_only_supported_mental_focus() -> None:
+    row = {**_SUM, "layout": "inline", "answer": None, "mark": "unmarked"}
+    for operands, expected in (((630, 370), ("addition", "subtraction")), ((640, 370), ("subtraction",))):
+        response = json.dumps({"rows": [
+            {**row, "operands": operands},
+            {**row, "printed_operator": "−", "operands": (920, 387), "answer": "523"},
+            _SUM,
+            {"kind": "excluded", "reason": "unsupported_layout"},
+        ], "issues": []})
+        assert preview_topics(Transcription.model_validate_json(response).draft(_SCOPE)) == expected
+    with pytest.raises(ValidationError):
+        ExtractedNeighbour.model_validate({
+            "kind": "neighbouring_multiples", "target": 71, "step": 10, "ordinal": 1, "page": 1, "topic_id": "A9",
+            "observed_left": None, "observed_right": None, "observed_mark": "unmarked",
+        })
+    with pytest.raises(ValidationError):
+        Transcription.model_validate_json(
+            '{"rows":[{"kind":"neighbouring_multiples","target":"71","step":10,'
+            '"observed_left":null,"observed_right":null,"mark":"unmarked"}],"issues":[]}',
+        )
 
 
 @given(

@@ -6,6 +6,7 @@ import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 import { expect, test } from "../../shared/browserProof";
 import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
 import { pairTablet } from "../../shared/pairTabletProof";
+import { launchSide, sideChooser } from "../../shared/practiceSlotsProof";
 import {
   checkAdviceCopy, checkArchivePaging, checkComparisonCopy, checkLegacySummary, checkSavedAdvice,
 } from "./practiceAdviceProof";
@@ -28,12 +29,11 @@ async function prepareMission(
 ) {
   await signIn(page);
   await page.getByRole("radio", { name: "Cloudwood" }).check();
-  await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Create profile" }).click();
+  await page.getByRole("checkbox", { name: /I confirm/ }).check();
+  await page.getByRole("button", { name: "Accept plan and create profile" }).click();
   await expect(page.getByText(/Practice hasn’t started/)).toBeVisible();
   const { kid, pin } = await pairTablet(page, tablet);
-  const start = kid.getByRole("button", { name: "Fresh work" });
-  const review = kid.getByRole("button", { name: "Reinforcement" });
+  const chooser = sideChooser(kid);
   await kid.screenshot({ path: testInfo.outputPath("mission-daily.png") });
 
   await page.getByRole("button", { name: "Worksheets" }).click();
@@ -55,11 +55,12 @@ async function prepareMission(
   await expect(page.locator("time")).toBeVisible();
   await page.locator(".worksheet-photo").screenshot({ path: testInfo.outputPath("receipt.png") });
   await kid.getByRole("button", { name: "Check for practice" }).click();
-  await expect(start).toBeEnabled();
-  await expect(review).toBeDisabled();
-  await expect(review).toHaveAccessibleDescription("Finish a Fresh work mission to unlock review.");
+  await chooser.open.click();
+  await expect(chooser.fresh).toBeEnabled();
+  await expect(chooser.review).toHaveCount(0);
+  await chooser.fresh.check();
   await kid.screenshot({ path: testInfo.outputPath("mission-ready.png") });
-  return { kid, pin, start };
+  return { kid, pin, start: chooser.start };
 }
 
 test("the child resumes and practises again with no new worksheet @F-012", async ({
@@ -71,19 +72,23 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   await start.focus();
   await kid.screenshot({ path: testInfo.outputPath("mission-choice-fresh.png") });
   const started = kid.waitForResponse((response) =>
-    response.request().method() === "POST" && response.url().endsWith("/kid/missions"));
+    response.request().method() === "POST" && response.url().endsWith("/kid/missions/side"));
   await start.click();
   const saved = await started;
   expect(saved.status()).toBe(201);
-  expect(saved.request().postDataJSON()).toEqual({ mission_type: "fresh" });
+  expect(saved.request().postDataJSON()).toEqual({
+    practice_date: expect.any(String), latest_side_mission_id: null, selection: { mode: "worksheet", mission_type: "fresh" },
+  });
   const snapshot: unknown = await saved.json();
   await expect(kid.getByRole("heading", { name: "Arithmetic practice" })).toBeVisible();
-  const resumed = kid.waitForResponse((response) => response.url().endsWith("/kid/practice"));
+  const resumed = kid.waitForResponse((response) => response.url().endsWith("/kid/practice/home"));
   await kid.reload();
-  expect(await (await resumed).json()).toMatchObject({ status: "started", mission: snapshot });
-  await expect(kid.getByText("Practice saved. Exercises: 12")).toBeVisible();
-  await expect(start).toBeDisabled();
-  await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeDisabled();
+  expect(await (await resumed).json()).toMatchObject({ side: { mission: snapshot } });
+  await expect(kid.getByText("Questions left: 12")).toBeVisible();
+  const chooser = sideChooser(kid);
+  await expect(chooser.open).toHaveCount(0);
+  await expect(chooser.fresh).toHaveCount(0);
+  await expect(chooser.review).toHaveCount(0);
   await kid.screenshot({ path: testInfo.outputPath("mission-resumed.png") });
   await kid.route("**/missions/*/progress", async (route) => {
     const response = await route.fetch();
@@ -91,17 +96,16 @@ test("the child resumes and practises again with no new worksheet @F-012", async
     const legacy = JSON.parse(body, (key, value: unknown) => key === "remaining" ? undefined : value);
     await route.fulfill({ response, json: legacy });
   }, { times: 1 });
-  await kid.getByRole("button", { name: "Continue practice" }).click();
+  await chooser.resume.click();
   await expect(kid.getByLabel("Your answer", { exact: true })).toBeEditable();
   await expect(kid.getByRole("progressbar")).toHaveCount(0);
   const firstProblems = await finishPerfectPractice(kid);
   await expect(kid.getByText("Coins earned: 15")).toBeVisible();
   await expect(kid.getByText("Coins in your kingdom: 115")).toBeVisible();
   await expect(kid.getByText(/This was new work: 10 coins/)).toBeVisible();
-  const again = kid.getByRole("button", { name: "Practise again" });
-  await expect(again).toBeVisible();
+  await expect(chooser.open).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-first-complete.png") });
-  await repeatAfterLostStart(kid, testInfo);
+  await repeatAfterLostStart(kid, testInfo, (snapshot as { mission_id: string }).mission_id);
   const secondProblems = await finishPerfectPractice(kid);
   expect(secondProblems).toHaveLength(12);
   expect(secondProblems.every((problem) => !firstProblems.includes(problem))).toBe(true);
@@ -111,10 +115,12 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-complete.png") });
   await kid.getByRole("button", { name: "Back to the kingdom" }).click();
   await expect(kid.getByText("Coins: 123")).toBeVisible();
-  await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeEnabled();
+  await chooser.open.click();
+  await expect(chooser.review).toBeEnabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-choice-return.png") });
   await kid.reload();
-  await expect(kid.getByRole("button", { name: "Reinforcement" })).toBeEnabled();
+  await chooser.open.click();
+  await expect(chooser.review).toBeEnabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-home.png") });
 });
 
@@ -167,7 +173,7 @@ async function completePractice(
   await kid.bringToFront();
   const [started] = await Promise.all([
     kid.waitForResponse((response) =>
-      response.request().method() === "POST" && response.url().endsWith("/kid/missions"), { timeout: 120_000 }),
+      response.request().method() === "POST" && response.url().endsWith("/kid/missions/side"), { timeout: 120_000 }),
     start.click(),
   ]);
   expect(started.status()).toBe(201);
@@ -189,7 +195,7 @@ async function completePractice(
   await kid.getByRole("button", { name: "My profile" }).click();
   await kid.getByLabel("Four-digit PIN").fill(pin);
   await kid.getByRole("button", { name: "Unlock", exact: true }).click();
-  await kid.getByRole("button", { name: "Continue practice" }).click();
+  await sideChooser(kid).resume.click();
   await expect(calculation).toHaveAttribute("aria-label", first ?? "");
   await expect(answer).toHaveValue("");
   await expect(kid.getByText(/Carry any tens/)).toBeVisible();
@@ -340,7 +346,7 @@ async function checkAutomaticUpdate(page: Page, kid: Page, testInfo: TestInfo) {
 
 async function completeSecondPractice(kid: Page) {
   await kid.reload();
-  await kid.getByRole("button", { name: "Reinforcement" }).click();
+  await launchSide(kid, "review");
   await finishPerfectPractice(kid);
   await expect(kid.getByText(/^Coins earned: /)).toBeVisible();
 }
@@ -408,8 +414,8 @@ test("parent reconciles mixed results and sees progress update from another tabl
   await other.getByLabel("Password").fill(process.env.KNOWDOM_TEST_PARENT_PASSWORD ?? "");
   await other.getByRole("button", { name: "Sign in" }).click();
   await other.getByRole("radio", { name: "Cloudwood" }).check();
-  await other.getByRole("checkbox").check();
-  await other.getByRole("button", { name: "Create profile" }).click();
+  await other.getByRole("checkbox", { name: /I confirm/ }).check();
+  await other.getByRole("button", { name: "Accept plan and create profile" }).click();
   await expect(other.getByText(/Practice hasn’t started/)).toBeVisible();
   await expect(other.getByRole("definition")).toHaveCount(0);
   await other.getByRole("button", { name: "Practice history", exact: true }).click();
@@ -418,6 +424,7 @@ test("parent reconciles mixed results and sees progress update from another tabl
   const sessions = [15, 14, 13, 12, 11].map((day) => ({
     mission_id: randomUUID(), practice_date: `2026-12-${day}`, sequence: 1,
     status: "completed", coins: 10, active_ms: null,
+    lesson_kind: "worksheet", side_mode: null, side_minutes: null, side_skill: null,
     exercises: [{
       parameters: { operation: "division", operands: [23, 5] },
       answers: ["4R2", "4R3"], outcome: "retry", solution: "4R3", active_ms: null,

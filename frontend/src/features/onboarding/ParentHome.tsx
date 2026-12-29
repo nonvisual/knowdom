@@ -6,6 +6,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import { formatComparison, formatMissingAddend, formatNeighbourPair, neighbourPrompt, signs } from "../../shared/mathNotation";
 import { SessionResult, SessionSummary } from "./SessionResult";
 import { PracticeCalendar } from "./PracticeCalendar";
+import { PracticeRoutineSetting } from "./PracticeRoutine";
 import { ProgressArchive } from "./ProgressArchive";
 import { ProgressSummary } from "./ProgressSummary";
 import { TabletSetup } from "./TabletSetup";
@@ -161,6 +162,7 @@ export function ParentHome({ name, change, offerSchoolwork, ...parent }: Parent 
         {section === "settings" && <section className="parent-panel parent-column">
           <h2>{t(locale, "parent.profile").replace("{name}", name)}</h2>
           <LanguageSwitch locale={locale} change={change} />
+          <PracticeRoutineSetting parent={parent} />
           <TabletSetup {...parent} />
         </section>}
         {section === "worksheets" && <div className="parent-column">
