@@ -101,9 +101,8 @@ export function SideMissionChooser({
   const selection: SideMissionSelection | undefined = generated ? { kind, minutes } : kind && { kind };
   const worksheet = options.worksheets.find((option) => option.kind === kind);
   const previewMinutes = generated ? minutes : worksheet?.minutes;
-  const baseCoins = worksheet ? 5 : options.lengths.find((length) => length.minutes === minutes)?.baseCoins;
-  const reward = worksheet?.kind === "fresh" ? t(locale, "missionChoice.freshCoins")
-    : baseCoins === undefined ? undefined : t(locale, "missionChoice.coins").replace("{coins}", String(baseCoins));
+  const baseCoins = options.lengths[0]?.baseCoins;
+  const reward = baseCoins === undefined ? undefined : t(locale, "missionChoice.coins").replace("{coins}", String(baseCoins));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

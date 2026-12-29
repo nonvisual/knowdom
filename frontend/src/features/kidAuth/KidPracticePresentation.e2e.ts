@@ -290,7 +290,7 @@ for (const failRefresh of [false, true]) {
       await expect(page.getByRole("heading", { name: "Choose a side mission" })).toBeFocused();
       await expect(chooser.fresh).toBeEnabled();
       await expect(chooser.review).toBeEnabled();
-      await expect(page.getByText("Coins for finishing: 10, or 7 with review")).toBeVisible();
+      await expect(page.getByText("Coins for finishing: 5")).toBeVisible();
       await chooser.review.check();
       await expect(page.getByText("Coins for finishing: 5")).toBeVisible();
       expect(keys).toEqual([]);

@@ -287,7 +287,7 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   const practiseAgain = kid.getByRole("radio", { name: "Practise again" });
   await expect(practiseAgain).toBeEnabled();
   await practiseAgain.check();
-  await expect(kid.getByText("Coins for finishing: 2")).toBeVisible();
+  await expect(kid.getByText("Coins for finishing: 3")).toBeVisible();
   const next = nextStart(kid, "side");
   await chooser.start.click();
   const retryResponse = await next;

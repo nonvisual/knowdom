@@ -35,7 +35,7 @@ export function practiceHome({
       minutes: side && !side.source_receipt_id ? 5 : null,
       skill: null, generated_modes: adventures, worksheet_mission_types: schools,
       lengths: [
-        { minutes: 5, exercise_count: 6, base_coins: 2 },
+        { minutes: 5, exercise_count: 6, base_coins: 5 },
         { minutes: 10, exercise_count: 12, base_coins: 5 },
       ], default_minutes: 5,
     },

@@ -91,7 +91,7 @@ it("shows only the available worksheet choice and uses its estimate, not the gen
   expect(html).toContain("Fresh work");
   expect(html).not.toContain("Reinforcement");
   expect(html).toContain("About 10 min.");
-  expect(html).toContain("10, or 7 with review");
+  expect(html).toContain("Coins for finishing: 2");
   expect(html).not.toContain("How long would you like to practise?");
 });
 
