@@ -320,7 +320,7 @@ for (const [status, message, failRead] of [
       await expect(chooser.fresh).toHaveCount(0);
       await expect(chooser.review).toBeEnabled();
     } else await expect(chooser.open).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Back to the kingdom" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Finish for today" })).toHaveCount(0);
     const expectedReads = failRead ? 3 : 2;
     expect({ practiceReads, treasuryReads }).toEqual({ practiceReads: expectedReads, treasuryReads: expectedReads });
     expect(runnerReads).toEqual([]);
@@ -377,6 +377,9 @@ test("a completed side mission on a day off offers another without a daily flag 
   await expect(page.getByRole("radio", { name: "Practise again" })).toHaveCount(0);
   await chooser.start.click();
   await expect(page.getByRole("heading", { name: "Practice complete!" })).toBeVisible();
+  await expect(chooser.open).toHaveCount(0);
+  await expect(page.getByText(/^Done for today!/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Finish for today" }).click();
   await expect(chooser.open).toBeEnabled();
   await expect(page.getByText(/^Done for today!/)).toHaveCount(0);
 });

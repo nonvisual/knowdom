@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 
 import { Bootstrap, bootstrapLocale } from "./features/bootstrap/Bootstrap";
@@ -18,9 +18,13 @@ if (import.meta.env.DEV && import.meta.env.VITE_KNOWDOM_SYNTHETIC_ONBOARDING ===
       import("./features/kidAuth/KidAuth"),
       import("./features/mission/NumericRunner"),
       import("./features/kingdom/KingdomTown"),
-    ]).then(([{ KidAuth, restoreKidSession }, { NumericRunner }, { KingdomTown }]) => {
+      import("./features/kingdom/PetArt"),
+      import("./features/kingdom/Buildings"),
+    ]).then(([{ KidAuth, restoreKidSession }, { NumericRunner }, { KingdomTown }, { PetArt }, { SiteArt }]) => {
       const initial = restoreKidSession();
-      app.render(<Suspense><KidAuth locale={locale} initial={initial} Runner={NumericRunner} Town={KingdomTown} /></Suspense>);
+      const artwork = { PetArt, SiteArt };
+      const Runner: ComponentProps<typeof KidAuth>["Runner"] = (props) => <NumericRunner {...props} artwork={artwork} />;
+      app.render(<Suspense><KidAuth locale={locale} initial={initial} Runner={Runner} Town={KingdomTown} /></Suspense>);
     });
   } else {
     void import("./features/onboarding/Onboarding").then(({ Onboarding, restoreOnboarding }) => {

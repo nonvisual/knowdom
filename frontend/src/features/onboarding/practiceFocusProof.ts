@@ -233,7 +233,7 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   await page.getByRole("button", { name: "Let Knowdom choose" }).click();
   await expect(page.getByText("Knowdom is choosing from Grade 4 topics.")).toBeVisible();
   await kid.bringToFront();
-  await kid.getByRole("button", { name: "Back to the kingdom" }).click();
+  await kid.getByRole("button", { name: "Finish for today" }).click();
   const balance = await kid.getByText(new RegExp(`^${proofMessage("en", "practice.balance")} `)).textContent();
   const started = kid.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/kid/missions/side"));

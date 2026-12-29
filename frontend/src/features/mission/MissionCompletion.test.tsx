@@ -1,13 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
+import type { Kingdom } from "../../api/kingdom";
 import type { MissionProgress } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { MissionCompletion } from "./MissionCompletion";
+import { MissionCompletion, type CompletionArtwork } from "./MissionCompletion";
 
-function render(locale: Locale, reward: MissionProgress["reward"], slot: "main" | "side" = "main") {
+const artwork: CompletionArtwork = {
+  PetArt: ({ pet, lessons }) => <span data-pet={pet} data-lessons={lessons} />,
+  SiteArt: ({ item, owned }) => <span data-item={item} data-owned={owned} />,
+};
+
+function render(locale: Locale, reward: MissionProgress["reward"], slot: "main" | "side" = "main", kingdom?: Kingdom) {
   return renderToStaticMarkup(<MissionCompletion locale={locale} slot={slot} reward={reward} celebrate={false}
-    count={null} onHome={vi.fn()} extraChoice={null} />);
+    count={null} onHome={() => {}} onVisitKingdom={() => {}} kingdom={kingdom} artwork={artwork} />);
 }
 
 test.each(["de", "en"] as const)("shows the committed bonus and its reason on reload in %s", (locale) => {
@@ -24,4 +30,28 @@ test("does not infer a bonus for an old grant, a cap, or a side mission", () => 
     .not.toContain("mission-ember-bonus");
   expect(render("en", { amount: 5, balance_after: 105, bonus: "none", bonus_amount: 0 }, "side"))
     .not.toContain("mission-ember-bonus");
+});
+
+test.each(["de", "en"] as const)("keeps exactly two exits when the kingdom and reward are unavailable in %s", (locale) => {
+  const result = render(locale, null, "side");
+  expect(result.match(/<button\b/g)).toHaveLength(2);
+  expect(result.indexOf(t(locale, "runner.finishToday"))).toBeLessThan(result.indexOf(t(locale, "kingdom.open")));
+  expect(result).toContain(t(locale, "runner.missingReward"));
+  expect(result).not.toContain(t(locale, "runner.reward"));
+  expect(result).not.toContain(t(locale, "daily.done"));
+  expect(result).not.toContain("kingdom-result-goal");
+});
+
+test("shows lesson progress and the chosen goal even at the Ember cap", () => {
+  const result = render("en", { amount: 0, balance_after: 140 }, "side", {
+    balance: 150, lessons: 10, color: "gold", companion: "owl", introduced: true, goal: "castle", owned: [],
+    catalogue: [{ item: "castle", price: 120, requires: null }],
+  });
+  expect(result).toContain(t("en", "practice.capReached"));
+  expect(result).toContain("<strong>150</strong>");
+  expect(result).toContain("Lessons finished: 10");
+  expect(result).toContain('data-pet="dragon" data-lessons="10"');
+  expect(result).toContain("Saving for Castle: 120 of 120 Dragon Embers.");
+  expect(result).toContain('data-item="castle" data-owned="true"');
+  expect(result).not.toContain("numeric-reward");
 });

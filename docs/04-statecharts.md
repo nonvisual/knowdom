@@ -55,16 +55,13 @@ stateDiagram-v2
     VerdictCorrect --> MissionComplete : final exercise resolved
     Reveal --> MissionComplete : final exercise resolved
     MissionComplete --> RewardMoment : Dragon Ember entry committed
-    MissionComplete --> StartingPractice : explicitly start an available side mission
-    RewardMoment --> StartingPractice : explicitly start an available side mission
-    MissionComplete --> KingdomHome : return home to switch or choose practice
-    RewardMoment --> KingdomHome : return home to switch or choose practice
+    MissionComplete --> KingdomHome : finish for today
+    RewardMoment --> KingdomHome : finish for today
     StartingPractice --> MissionBriefing : start or replay returns active mission
     StartingPractice --> KingdomHome : closed replay; refresh current practice and balance
     StartingPractice --> StartFailed : request failed
     StartFailed --> StartingPractice : retry with the same choice and request key
     StartingPractice --> KingdomHome : choice unavailable, refresh choices
-    StartingPractice --> MissionComplete : a result-screen start is stale; refresh choices without discarding the result
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
     ExercisePrompt --> KidPinEntry : lock or close
     RetryWithHint --> KidPinEntry : lock or close
@@ -117,7 +114,8 @@ Invariants:
   All side completions, including worksheets, earn 5, 3, then 1 each
   subject to [the shared limit](kingdom.md).
 - While a side mission is saved, offer resume rather than a replacement.
-  Once it ends, the child can explicitly choose another side at either
+  The result offers two choices. Visiting the valley preserves the result.
+  Finishing returns home, where the child can choose another side at either
   length, even after reaching the shared 40-coin Berlin completion-day cap
   or while an upload is pending. A stale result can refresh choices but
   cannot start unexpected work. Keep each result separate. Main completion

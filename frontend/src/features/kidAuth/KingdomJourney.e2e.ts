@@ -28,7 +28,7 @@ function kingdomCopy(locale: Locale) {
     cap: copy("practice.capReached"),
     stop: copy("kingdom.stopAfterLesson"),
     complete: copy("runner.complete"),
-    home: copy("runner.home"),
+    finish: copy("runner.finishToday"),
     lock: copy("tablet.lock"),
     signIn: copy("tablet.kidHeading"),
     garden: copy("kingdom.item.garden"),
@@ -215,7 +215,7 @@ for (const flow of [
       .replace("{item}", copy.castle).replace("{saved}", String(savedAfter)).replace("{price}", "120"));
     if (!award) await expect(page.getByText(copy.cap, { exact: true })).toBeVisible();
     await expect(page.getByText(copy.stop, { exact: true })).toBeVisible();
-    await expect(button(copy.home)).toBeVisible();
+    await expect(button(copy.finish)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("kingdom-lesson-result.png") });
 
     await openTown();
@@ -224,7 +224,7 @@ for (const flow of [
     await expect(id("dragon-progress")).toContainText(copy.littleDragon);
     await closePanel();
     await id("close").click();
-    await button(copy.home).click();
+    await button(copy.finish).click();
     await expect(resume).toHaveCount(0);
     await expect(button(copy.start)).toHaveCount(0);
     await expect(emberReadout(page, savedAfter, locale)).toBeVisible();

@@ -81,7 +81,7 @@ export async function proveSwitchingSavedSlots(parent: Page, kid: Page, info: Te
   let latest = await answer(kid);
   for (let index = 1; index < 6; index++) latest = await answer(kid);
   await expect(emberReadout(kid, 5, "en", "runner.reward")).toBeVisible();
-  await kid.getByRole("button", { name: "Back to the kingdom" }).click();
+  await kid.getByRole("button", { name: "Finish for today" }).click();
   await proveFamiliarAdventure(parent, kid, info, side.mission_id, latest.skill);
 
   const readingMain = nextProgress(kid, main.mission_id);
@@ -122,7 +122,7 @@ async function proveFamiliarAdventure(
   await kid.getByRole("button", { name: "English" }).click();
   for (let index = 0; index < 12; index++) expect((await answer(kid)).skill).toBe(skill);
   await expect(emberReadout(kid, 3, "en", "runner.reward")).toBeVisible();
-  await kid.getByRole("button", { name: "Back to the kingdom" }).click();
+  await kid.getByRole("button", { name: "Finish for today" }).click();
   await parent.getByRole("button", { name: "Practice history" }).click();
   await expect(parent.getByText(/^.+ · 10 minutes$/)).toBeVisible();
   await parent.screenshot({ path: info.outputPath("side-history-en.png"), fullPage: true });

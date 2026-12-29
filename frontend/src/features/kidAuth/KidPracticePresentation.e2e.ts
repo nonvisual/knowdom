@@ -112,14 +112,14 @@ const proofs = [
     home: "My kingdom", title: "Arithmetic practice", answer: "Your answer",
     check: "Check answer", correct: "Correct!", next: "Continue", done: "Practice complete!",
     progress: "11 done · 1 left",
-    pause: "Take a break", back: "Back to the kingdom", lock: "Lock tablet",
+    pause: "Take a break", finish: "Finish for today", lock: "Lock tablet",
   },
   {
     lang: "de", motion: "reduce", amount: 0,
     home: "Mein Königreich", title: "Rechnen üben", answer: "Deine Antwort",
     check: "Antwort prüfen", correct: "Richtig!", next: "Weiter", done: "Übung geschafft!",
     progress: "11 geschafft · noch 1",
-    pause: "Pause machen", back: "Zurück zum Königreich", lock: "Tablet sperren",
+    pause: "Pause machen", finish: "Für heute fertig", lock: "Tablet sperren",
   },
 ] as const;
 
@@ -198,18 +198,28 @@ for (const { proof, viewport } of proofs.flatMap((proof) => viewports.map((viewp
     }
     await screenshot("completion");
     const readsBeforeReturn = fixture.treasuryReads();
+    const finish = page.getByRole("button", { name: proof.finish });
+    const visit = page.getByRole("button", { name: proofMessage(proof.lang, "kingdom.open"), exact: true });
+    await expect(page.locator(".mission-completion").getByRole("button")).toHaveCount(2);
+    await expect(chooser.open).toHaveCount(0);
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: proof.back })).toBeFocused();
+    await expect(finish).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(page.getByTestId("kingdom-open")).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(chooser.open).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
+    await expect(visit).toBeFocused();
+    await page.keyboard.press("Enter");
+    const town = page.getByTestId("kingdom-town");
+    await expect(town).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(town).toHaveCount(0);
+    await expect(visit).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Enter");
     await expect(home).toBeFocused();
     await expect(emberReadout(page, after, proof.lang)).toBeVisible();
-    await chooser.open.click();
+    await expect(chooser.open).toBeEnabled();
+    await page.keyboard.press("Tab");
+    await expect(chooser.open).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(chooser.fresh).toBeEnabled();
     await expect(chooser.review).toBeEnabled();
     await chooser.back.click();
@@ -275,6 +285,9 @@ for (const failRefresh of [false, true]) {
       await page.getByRole("button", { name: "Check answer" }).click();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await expect(emberReadout(page, 5, "en", "runner.reward")).toBeVisible();
+      await expect(emberReadout(page, balance + 5, "en", "runner.balance")).toBeVisible();
+      await page.getByRole("button", { name: "Finish for today" }).click();
+      await expect(emberReadout(page, balance + 5)).toBeVisible();
 
       const blocks = [{ topic_id: "A4", exercise_ids: Array.from({ length: 12 }, () => randomUUID()) }];
       const closed = {
@@ -330,8 +343,8 @@ for (const failRefresh of [false, true]) {
         await page.getByRole("button", { name: "Check for practice" }).click();
       }
       await expect(resume).toBeEnabled();
-      await expect(emberReadout(page, 5, "en", "runner.reward")).toBeVisible();
-      await expect(emberReadout(page, balance + 5, "en", "runner.balance")).toBeVisible();
+      await expect(emberReadout(page, 137)).toBeVisible();
+      await expect(page.getByText(/^Dragon Embers earned:|^Dragon Embers in your kingdom:/)).toHaveCount(0);
       await expect(error).toHaveCount(0);
       expect({ practiceReads, treasuryReads }).toEqual(failRefresh
         ? { practiceReads: 2, treasuryReads: 2 } : { practiceReads: 1, treasuryReads: 1 });
@@ -340,9 +353,6 @@ for (const failRefresh of [false, true]) {
       expect(keys).toEqual([keys[0], keys[0]]);
       expect(fixture.writes).toEqual(["side", "attempts", "side", "side"]);
 
-      await page.getByRole("button", { name: "Back to the kingdom" }).click();
-      await expect(emberReadout(page, 137)).toBeVisible();
-      await expect(page.getByText(/^Dragon Embers earned:|^Dragon Embers in your kingdom:/)).toHaveCount(0);
       await page.route(`**/api/v1/kid/missions/${current.mission_id}/progress`, (route) => route.fulfill({
         json: {
           status: "started", reward: null,

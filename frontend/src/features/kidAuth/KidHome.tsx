@@ -1,9 +1,8 @@
-import { useCallback, type ComponentType, type ReactNode } from "react";
+import { useCallback, type ComponentType } from "react";
 
-import { kingdomItems } from "../../shared/i18n/kingdomLabels";
+import type { Kingdom } from "../../api/kingdom";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { CoinReadout } from "../../shared/ui/CoinReadout";
-import { KingdomFlag } from "../../shared/ui/KingdomFlag";
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { hasSideChoice } from "./kidMissionChoices";
 import { KingdomEntry } from "./KingdomEntry";
@@ -21,8 +20,9 @@ export type MissionRunner = ComponentType<{
   onHome: (reason?: "topic-paused") => void;
   onComplete: () => void;
   onUnauthorized: () => void;
-  extraChoice: ReactNode;
-  liveBalance?: number;
+  kingdom?: Kingdom;
+  mainCompleted?: boolean;
+  onVisitKingdom: () => void;
 }>;
 
 type KingdomState = ReturnType<typeof useKidKingdom>;
@@ -66,44 +66,15 @@ function MainChoice({ locale, view, busy, failedStart, startMain, resume }: Prop
   }
 }
 
-function SideChoice({ locale, view, options, busy, failedStart, resume, openChooser, focusSideAction }: Props) {
+function SideChoice({ locale, view, options, busy, failedStart, resume, openChooser }: Props) {
   if (!view || !options) return null;
   const disabled = busy || failedStart;
   return view.side.mission?.status === "started"
     ? <SideMissionEntry locale={locale} state="saved" minutes={view.side.estimated_minutes ?? undefined}
       remaining={view.side.remaining_exercises ?? undefined} disabled={disabled} onContinue={() => resume("side")} />
     : hasSideChoice(options)
-      ? <SideMissionEntry locale={locale} state="available" disabled={disabled}
-        focusAction={focusSideAction} onContinue={openChooser} />
+      ? <SideMissionEntry locale={locale} state="available" disabled={disabled} onContinue={openChooser} />
       : null;
-}
-
-function ResultChoice(props: Props) {
-  const currentSide = props.view?.side.mission;
-  const staleResume = currentSide?.status === "started" && currentSide.mission_id === props.running?.id;
-  return <>
-    <ResultKingdom {...props} />
-    {props.view?.main.mission?.status === "completed" && <KingdomFlag locale={props.locale} />}
-    {!staleResume && <SideChoice {...props} />}
-    <PracticeStatus {...props} />
-  </>;
-}
-
-function ResultKingdom({ locale, town }: Props) {
-  const { kingdom, enter } = town;
-  const goal = kingdom?.catalogue.find(({ item }) => item === kingdom.goal);
-  const format = new Intl.NumberFormat(locale);
-  return <div className="kd-form-stack">
-    <p className="kd-panel-subtle" data-testid="kingdom-progress" aria-live="polite">
-      {t(locale, "kingdom.resultProgress")}
-      {kingdom && <> {t(locale, "kingdom.lessonTotal").replace("{count}", format.format(kingdom.lessons))}</>}
-    </p>
-    {kingdom && goal && <p data-testid="kingdom-result-goal">
-      {t(locale, "kingdom.resultGoal").replace("{item}", kingdomItems(locale)[goal.item])
-        .replace("{saved}", format.format(Math.min(kingdom.balance, goal.price))).replace("{price}", format.format(goal.price))}
-    </p>}
-    <KingdomEntry locale={locale} onOpen={enter} result />
-  </div>;
 }
 
 function ChooseSide(props: Props) {
@@ -163,12 +134,10 @@ export function KidHome({ locale, onUnauthorized, Runner, Town }: {
   }, [discardOldSnapshot, showResult]);
   const props = { locale, ...home, town };
   return <>
-    {running && <div hidden={chooserOpen}>
-      <Runner key={running.id} missionId={running.id} exerciseCount={running.count}
-        slot={running.slot} curriculum={running.curriculum} locale={locale} onUnauthorized={onUnauthorized}
-        onHome={returnHome} onComplete={onComplete} liveBalance={home.showingResult ? town.kingdom?.balance : undefined}
-        extraChoice={!chooserOpen && <ResultChoice {...props} />} />
-    </div>}
+    {running && <Runner key={running.id} missionId={running.id} exerciseCount={running.count}
+      slot={running.slot} curriculum={running.curriculum} locale={locale} onUnauthorized={onUnauthorized}
+      onHome={returnHome} onComplete={onComplete} kingdom={home.showingResult ? town.kingdom : undefined}
+      mainCompleted={home.view?.main.mission?.status === "completed"} onVisitKingdom={town.enter} />}
     {chooserOpen && <ChooseSide {...props} />}
     {!running && !chooserOpen && <PracticeHome {...props} />}
     <Town locale={locale} {...town} />

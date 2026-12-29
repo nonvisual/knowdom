@@ -2,7 +2,6 @@ import { useId } from "react";
 
 import { t, type Locale } from "../../shared/i18n/messages";
 import { KingdomFlag } from "../../shared/ui/KingdomFlag";
-import { focusScreen } from "../../shared/ui/focusScreen";
 import "./MissionChoices.css";
 
 type MissionAction = { minutes?: number; remaining?: number; onContinue: () => void };
@@ -46,9 +45,8 @@ export function MainMissionCard(props: MainMissionCardProps) {
 export function SideMissionEntry(props: {
   locale: Locale;
   disabled?: boolean;
-  focusAction?: boolean;
 } & (({ state: "saved" } & MissionAction) | { state: "available"; onContinue: () => void })) {
-  const { locale, disabled, focusAction, state, onContinue } = props;
+  const { locale, disabled, state, onContinue } = props;
   const heading = useId();
   const description = useId();
   const saved = state === "saved";
@@ -61,7 +59,7 @@ export function SideMissionEntry(props: {
       {t(locale, "daily.remainingExercises").replace("{count}", String(props.remaining))}
     </p>}
     <button type="button" className="kd-button mission-choice-secondary" aria-describedby={description}
-      disabled={disabled} ref={focusAction ? focusScreen : undefined} onClick={onContinue}>
+      disabled={disabled} onClick={onContinue}>
       {saved ? t(locale, "missionChoice.resumeSide") : t(locale, "missionChoice.chooseSide")}
     </button>
   </section>;

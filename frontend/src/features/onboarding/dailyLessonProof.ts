@@ -271,12 +271,13 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   const done = kid.getByText(/Done for today!/);
   await expect(done).toBeVisible();
   await expect(emberReadout(kid, 10, "en", "runner.reward")).toBeVisible();
-  await expect(chooser.open).toBeEnabled();
+  await expect(chooser.open).toHaveCount(0);
   await kid.getByRole("button", { name: "Deutsch" }).click();
-  await expect(sideChooser(kid, "de").open).toBeEnabled();
+  await expect(kid.getByRole("button", { name: "Für heute fertig" })).toBeVisible();
   await kid.screenshot({ path: info.outputPath("daily-complete.png") });
   await kid.getByRole("button", { name: "English" }).click();
-  await kid.getByRole("button", { name: "Back to the kingdom" }).click();
+  await kid.getByRole("button", { name: "Finish for today" }).click();
+  await expect(chooser.open).toBeEnabled();
   await kid.reload();
   await expect(done).toBeVisible();
   await expect(start).toHaveCount(0);

@@ -125,7 +125,7 @@ export async function showKingdomAndLesson(kid: Page, info: TestInfo) {
     await expect(emberReadout(kid, 10, "en", "runner.reward")).toBeVisible();
     await expect(emberReadout(kid, 90, "en", "runner.balance")).toBeVisible();
     await expect(id("result-goal")).toHaveText("Saving for Castle: 90 of 120 Dragon Embers.");
-    await expect(button("Back to the kingdom")).toBeVisible();
+    await expect(button("Finish for today")).toBeVisible();
     await show("10-main-lesson-reward");
   });
 
@@ -137,7 +137,7 @@ export async function showKingdomAndLesson(kid: Page, info: TestInfo) {
     await closePanel();
     await showValley("11-return-to-kingdom");
     await id("close").click();
-    await button("Back to the kingdom").click();
+    await button("Finish for today").click();
     await expect(emberReadout(kid, 90)).toBeVisible();
     await expect(button("Start main mission")).toHaveCount(0);
     await show("12-done-for-today");
