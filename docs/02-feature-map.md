@@ -64,15 +64,12 @@ regression cases for confirmed sources.
 | F-030 | RewardPolicy | MVP | Versioned, bounded incentive weights (effort, performance, test milestones, improvement deltas, revisits). v1 ships the default policy plus the deterministic bounds validator; the `reward_tuner` LLM adaptation is deferred to post-pilot. Improvement premium over level. |
 | F-033 | Notifications | MVP | Localized reminders at a parent-controlled time, with opt-out per channel. |
 
-## V1 placeholders (no working behavior)
-
-These are present in v1 only as feature-flagged stubs; the actual features are
-deferred. They do not imply MVP spending or kingdom customization.
+## Kingdom prototype
 
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
-| F-016 | DecorationShop | Stub | Placeholder UI behind a feature flag; purchase endpoint disabled in v1. Spending is deferred (docs/06 scope cut); the economy design in ADR-009 is unchanged and waiting to be unstubbed. |
-| F-017 | KingdomEditor | Stub | Placeholder UI behind a feature flag; layout editing deferred together with spending. |
+| F-016 | DecorationShop | Prototype | Preview a site, choose a goal, or spend Dragon Embers once to restore it. |
+| F-017 | KingdomEditor | Prototype | Choose royal colours and a companion on a fixed settlement. Free placement is deferred. |
 
 ## Future / later
 
