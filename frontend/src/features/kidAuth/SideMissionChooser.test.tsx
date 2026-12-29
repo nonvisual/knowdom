@@ -6,7 +6,7 @@ import { MainMissionCard, SideMissionEntry } from "./MissionHomeCards";
 import { SideMissionChooser, type SideMissionOptions } from "./SideMissionChooser";
 
 const mix = {
-  mix: true, topics: [], practiseAgain: false, worksheets: [], defaultMinutes: 5,
+  mix: true, familiar: false, practiseAgain: false, worksheets: [], defaultMinutes: 5,
   lengths: [{ minutes: 5, baseCoins: 5 }, { minutes: 10, baseCoins: 5 }],
 } satisfies SideMissionOptions;
 const onContinue = vi.fn();
@@ -74,18 +74,18 @@ it("explains new retry examples without treating asking for help as an error", (
   expect(html).toContain("Try new questions like the ones where you got help or made a mistake.");
 });
 
-it("defaults to the only eligible topic and leaves out other topics", () => {
-  const html = renderToStaticMarkup(<SideMissionChooser locale="en"
-    options={{ ...mix, mix: false, topics: ["division"] }} {...actions} />);
-  expect(html).toContain('<option value="division" selected=""');
-  expect(html).not.toContain('value="multiplication"');
-});
-
-it("requires a topic choice when there is more than one eligible topic", () => {
-  const html = renderToStaticMarkup(<SideMissionChooser locale="en"
-    options={{ ...mix, mix: false, topics: ["division", "addition"] }} {...actions} />);
-  expect(html).toContain("Choose a topic");
-  expect(html).toContain('type="submit" disabled=""');
+it.each([
+  ["en", "A familiar trail", "like ones you solved on your own"],
+  ["de", "Ein vertrauter Weg", "die du allein gelöst hast"],
+] as const)("offers a familiar purpose, not a topic or difficulty picker in %s", (locale, title, purpose) => {
+  const first = renderToStaticMarkup(<SideMissionChooser locale={locale} options={mix} {...actions} />);
+  expect(first).not.toContain(title);
+  const html = renderToStaticMarkup(<SideMissionChooser locale={locale}
+    options={{ ...mix, familiar: true }} {...actions} />);
+  expect(html).toContain(title);
+  expect(html).toContain(purpose);
+  expect(html).not.toContain("<select");
+  expect(html.match(/type="radio"/g)).toHaveLength(4); // Two purposes and two lengths.
 });
 
 it("shows only the available worksheet choice and uses its estimate, not the generated lengths", () => {

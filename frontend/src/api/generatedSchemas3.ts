@@ -5,6 +5,22 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** KingdomSnapshot */
+        KingdomSnapshot: {
+            color: components["schemas"]["Color"];
+            /** Introduced */
+            introduced: boolean;
+            goal: components["schemas"]["Item"] | null;
+            companion: components["schemas"]["Companion"];
+            /** Balance */
+            balance: number;
+            /** Lessons */
+            lessons: number;
+            /** Owned */
+            owned: components["schemas"]["Item"][];
+            /** Catalogue */
+            catalogue: components["schemas"]["Restoration"][];
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -208,6 +224,8 @@ export interface Schemas3 {
              *     }
              */
             practice_routine: components["schemas"]["RoutinePreferences"];
+            /** Practice Limit Minutes */
+            practice_limit_minutes?: number | null;
         };
         /** PairingCode */
         PairingCode: {
@@ -283,6 +301,18 @@ export interface Schemas3 {
         PinRequest: {
             /** Pin */
             pin: string;
+        };
+        /** PlanEvidence */
+        PlanEvidence: {
+            /** Unfinished */
+            unfinished: number;
+            /** Considered */
+            considered: number;
+            /**
+             * Latest Unfinished
+             * Format: date
+             */
+            latest_unfinished: string;
         };
         /** Practice */
         Practice: {
@@ -379,6 +409,15 @@ export interface Schemas3 {
             main: components["schemas"]["MainSlot"];
             side: components["schemas"]["SideSlot"];
         };
+        /** PracticePlanView */
+        PracticePlanView: {
+            routine: components["schemas"]["RoutinePreferences"];
+            /** Limit Minutes */
+            limit_minutes: number;
+            /** Version */
+            version: number;
+            recommendation: components["schemas"]["RecommendedPlan"];
+        };
         /** PracticeSession */
         PracticeSession: {
             /** Active Ms */
@@ -428,60 +467,5 @@ export interface Schemas3 {
              * Format: date-time
              */
             confirmed_at: string;
-        };
-        /** Progress */
-        Progress: {
-            /** Updating */
-            updating: boolean;
-            /** Observations */
-            observations: components["schemas"]["Observation"][];
-            /** Through Practice Date */
-            through_practice_date: string | null;
-            /** Through Mission Id */
-            through_mission_id: string | null;
-            advice: components["schemas"]["PracticeAdvice"] | null;
-            /**
-             * Tomorrow
-             * Format: date
-             */
-            tomorrow: string;
-            /** Through Sequence */
-            through_sequence?: number | null;
-        };
-        /** ProgressArchive */
-        ProgressArchive: {
-            /** Entries */
-            entries: components["schemas"]["SavedProgress"][];
-            /** Has Older */
-            has_older: boolean;
-        };
-        /** QueuedPhoto */
-        QueuedPhoto: {
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Photo Id
-             * Format: uuid
-             */
-            photo_id: string;
-            /**
-             * Status
-             * @default extraction_queued
-             * @constant
-             */
-            status: "extraction_queued";
-        };
-        /** Reauthenticate */
-        Reauthenticate: {
-            /** Password */
-            password: string;
-        };
-        /** RefreshRequest */
-        RefreshRequest: {
-            /** Refresh Token */
-            refresh_token: string;
         };
 }

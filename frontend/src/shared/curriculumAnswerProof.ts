@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect } from "./browserProof";
+import type { practiceSkills } from "./practiceSkills";
 
 export async function visibleTask(kid: Page) {
   const task = kid.locator(".numeric-calculation");
@@ -8,7 +9,7 @@ export async function visibleTask(kid: Page) {
   return (await task.getAttribute("aria-label") ?? await task.innerText()).replaceAll(".", "");
 }
 
-export function visibleSkill(text: string) {
+export function visibleSkill(text: string): (typeof practiceSkills)[number] {
   if (text.startsWith("Compare ")) return "comparison";
   if (text.startsWith("Neighbouring ")) {
     if (text.includes("tens")) return "tens";

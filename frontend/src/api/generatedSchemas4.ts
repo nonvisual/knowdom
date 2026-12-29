@@ -5,6 +5,77 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** Progress */
+        Progress: {
+            /** Updating */
+            updating: boolean;
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+            /** Through Practice Date */
+            through_practice_date: string | null;
+            /** Through Mission Id */
+            through_mission_id: string | null;
+            advice: components["schemas"]["PracticeAdvice"] | null;
+            /**
+             * Tomorrow
+             * Format: date
+             */
+            tomorrow: string;
+            /** Through Sequence */
+            through_sequence?: number | null;
+        };
+        /** ProgressArchive */
+        ProgressArchive: {
+            /** Entries */
+            entries: components["schemas"]["SavedProgress"][];
+            /** Has Older */
+            has_older: boolean;
+        };
+        /** QueuedPhoto */
+        QueuedPhoto: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
+            /**
+             * Status
+             * @default extraction_queued
+             * @constant
+             */
+            status: "extraction_queued";
+        };
+        /** Reauthenticate */
+        Reauthenticate: {
+            /** Password */
+            password: string;
+        };
+        /** RecommendedPlan */
+        RecommendedPlan: {
+            /**
+             * Minutes
+             * @enum {integer}
+             */
+            minutes: 5 | 10 | 15;
+            /** Choices */
+            choices: number[];
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "starting" | "current" | "within_limit" | "unfinished";
+            evidence: components["schemas"]["PlanEvidence"] | null;
+        };
+        /** RefreshRequest */
+        RefreshRequest: {
+            /** Refresh Token */
+            refresh_token: string;
+        };
         /** RelationChoices */
         RelationChoices: {
             /**
@@ -123,10 +194,8 @@ export interface Schemas4 {
             remaining_exercises: number | null;
             /** Latest Mission Id */
             latest_mission_id: string | null;
-            /** Available Skills */
-            available_skills: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
-            /** Retry Skills */
-            retry_skills: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
+            /** Generated Modes */
+            generated_modes: ("mixed" | "familiar" | "retry")[];
             /** Worksheet Mission Types */
             worksheet_mission_types: ("fresh" | "reinforcement")[];
             /** Lengths */
@@ -222,7 +291,10 @@ export interface Schemas4 {
             /** Help Sessions */
             help_sessions: number;
         };
-        /** TopicSide */
+        /**
+         * TopicSide
+         * @description Legacy requests can only replay an exact saved start; new work cannot use this selection.
+         */
         TopicSide: {
             /**
              * @description discriminator enum property added by openapi-typescript

@@ -31,9 +31,10 @@ export type KingdomExperience = ComponentType<Pick<KingdomState,
   & { locale: Locale }>;
 type Props = ReturnType<typeof useKidHome> & { locale: Locale; town: KingdomState };
 
-function PracticeStatus({ locale, view, busy, error, failedStart, refresh, retryStart, chooserOpen }: Props) {
+function PracticeStatus({ locale, view, busy, error, failedStart, refresh, retryStart, chooserOpen, notice }: Props) {
   return <>
     {!view && busy && <p role="status">{t(locale, "runner.loading")}</p>}
+    {view && notice === "side-unavailable" && <p role="status">{t(locale, "missionChoice.sideChanged")}</p>}
     {error && <p className="kd-form-error" role="alert">{t(locale, "practice.error")}</p>}
     {failedStart ? <button className="kd-button" type="button" disabled={busy} onClick={retryStart}>
       {t(locale, "runner.retryRequest")}

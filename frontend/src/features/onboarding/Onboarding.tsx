@@ -1,11 +1,13 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+
 import { LanguageSwitch, useLanguage } from "../../shared/i18n/LanguageSwitch";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { defaultRoutine } from "../../shared/practiceRoutine";
 import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import { KingdomArtwork } from "./KingdomArtwork";
 import { ParentHome } from "./ParentHome";
-import { RoutineFields } from "./PracticeRoutine";
+import { PracticePlanFields } from "./PracticeRoutine";
 import "./Onboarding.css";
 import { restoreOnboarding, useOnboarding } from "./useOnboarding";
 
@@ -15,6 +17,7 @@ export function Onboarding({ locale: initialLocale, initial }: {
   locale: Locale; initial: ReturnType<typeof restoreOnboarding>;
 }) {
   const { locale, change } = useLanguage(initialLocale);
+  const [setupClient] = useState(() => new QueryClient());
   const { screen, busy, error, submit, loadScreen, requireSignIn, kingdomNames, token, offerSchoolwork } =
     useOnboarding(initial);
   const names: Record<typeof kingdomNames[number], string> = {
@@ -116,12 +119,14 @@ export function Onboarding({ locale: initialLocale, initial }: {
                     </label>
                   ))}
                 </fieldset>
-                <RoutineFields locale={locale} initial={defaultRoutine} />
                 <label className="kd-panel-subtle onboarding-consent">
                   <input className="kd-check-control" name="consent" type="checkbox" required />
                   <span>{t(locale, "onboarding.consentV1")}</span>
                 </label>
-                <button className="kd-button onboarding-action">{t(locale, "onboarding.create")}</button>
+                <QueryClientProvider client={setupClient}>
+                  <PracticePlanFields locale={locale} session={{ token, onUnauthorized: requireSignIn }}
+                    buttonLabel={t(locale, "onboarding.create")} />
+                </QueryClientProvider>
               </fieldset>
             </form>
           )}

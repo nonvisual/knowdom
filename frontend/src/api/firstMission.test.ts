@@ -39,7 +39,7 @@ test.each([
     side: {
       mission, lesson_kind: curriculum ? "side" : "worksheet", mode: null, minutes: null, skill: null,
       estimated_minutes: null, remaining_exercises: null, latest_mission_id: mission.mission_id,
-      available_skills: [], retry_skills: [], worksheet_mission_types: [], default_minutes: 5,
+      generated_modes: [], worksheet_mission_types: [], default_minutes: 5,
       lengths: [
         { minutes: 5, exercise_count: 6, base_coins: 5 },
         { minutes: 10, exercise_count: 12, base_coins: 5 },
@@ -78,10 +78,10 @@ test("a lost reply reuses the key only for the same choice, predecessor and day"
   const side = (latest_side_mission_id: string, selection: Extract<MissionStart, { slot: "side" }>["body"]["selection"],
     practice_date = day): MissionStart => ({ slot: "side", body: { practice_date, latest_side_mission_id, selection } });
   const main = (practice_date: string): MissionStart => ({ slot: "main", body: { practice_date } });
-  const topic = { mode: "topic", skill: "addition", minutes: 5 } as const;
+  const familiar = { mode: "familiar", minutes: 5 } as const;
   const requests = [
-    side(first, topic), main(day), side(first, { skill: topic.skill, minutes: 5, mode: "topic" }), main(day),
-    side(next, topic), side(next, { ...topic, minutes: 10 }), side(next, { ...topic, skill: "division" }),
+    side(first, familiar), main(day), side(first, { minutes: 5, mode: "familiar" }), main(day),
+    side(next, familiar), side(next, { ...familiar, minutes: 10 }), side(next, { ...familiar, mode: "mixed" }),
     side(next, { mode: "retry", minutes: 5 }), side(next, { mode: "retry", minutes: 5 }, "2026-12-28"),
     main("2026-12-28"), side(next, { mode: "worksheet", mission_type: "fresh" }, "2026-12-28"),
     side(next, { mode: "worksheet", mission_type: "reinforcement" }, "2026-12-28"),

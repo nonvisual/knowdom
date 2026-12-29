@@ -58,7 +58,7 @@ export interface Schemas1 {
              * Code
              * @enum {string}
              */
-            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "mission_type_unavailable" | "invalid_answer" | "mission_closed" | "exercise_not_current" | "already_owned" | "item_locked" | "companion_locked" | "insufficient_embers";
+            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "stale_plan" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "mission_type_unavailable" | "invalid_answer" | "mission_closed" | "exercise_not_current" | "already_owned" | "item_locked" | "companion_locked" | "insufficient_embers";
         };
         /** CheckedGuidance */
         CheckedGuidance: {
@@ -215,6 +215,21 @@ export interface Schemas1 {
             draft_revision: number;
             /** Topics */
             topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
+        };
+        /** ConfirmPracticePlan */
+        ConfirmPracticePlan: {
+            /** Weekdays */
+            weekdays: number[];
+            /**
+             * Minutes
+             * @enum {integer}
+             */
+            minutes: 5 | 10 | 15;
+            /** Limit Minutes */
+            limit_minutes: number;
+            /** Version */
+            version: number;
+            evidence: components["schemas"]["PlanEvidence"] | null;
         };
         /** ConfirmWorksheet */
         ConfirmWorksheet: {

@@ -1,8 +1,7 @@
 import type { Page, TestInfo } from "@playwright/test";
+import { expect } from "../../shared/browserProof";
 import { answer, visibleSkill, visibleTask } from "../../shared/curriculumAnswerProof";
 import { launchSide } from "../../shared/practiceSlotsProof";
-
-import { expect } from "../../shared/browserProof";
 
 export { answer, visibleSkill, visibleTask };
 

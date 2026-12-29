@@ -13,6 +13,7 @@ from sqlalchemy import Engine, MetaData, Table, func, select
 
 from app.api import create_app
 from app.core.economy.ledger import MissionGrant, TreasuryScope
+from app.core.lesson_policy import SIDE_HISTORY_DAYS, topic_returns_on
 from app.family_data_integration import ERASE, EXPORT
 from app.first_mission_routes import MissionSummary, PracticeHome
 from app.kid_auth_integration import (
@@ -33,8 +34,8 @@ from app.repeat_practice_integration import (
     _key,
     _prompt,
 )
-from app.repositories import economy, economy_test_support
-from app.services.curriculum import skill_for
+from app.repositories import economy, economy_test_support, topic_pause
+from app.services.curriculum import SKILLS, skill_for
 from app.services.curriculum_skills import freshness_key
 from app.services.parent_auth import provision_local_parent
 from app.test_api import bearer, login
@@ -119,7 +120,9 @@ def _side_first(tablet: TestClient, app_tablet: TestClient, engine: Engine) -> t
     assert [(item.minutes, item.exercise_count, item.base_coins) for item in before.side.lengths] == [
         (5, 6, 5), (10, 12, 5),
     ]
-    assert before.side.default_minutes == 5 and not before.side.retry_skills
+    assert before.side.default_minutes == 5 and before.side.generated_modes == ("mixed",)
+    rejected = _post(tablet, SIDE, _side_body(before, mode="topic", skill="addition"))
+    _unavailable(rejected)  # On 197d826 this request started an Addition side on first use.
     _unavailable(_post(tablet, SIDE, _side_body(before, mode="retry")))
     side, key = _racing_start(tablet, before)
     assert side.sequence == 1 and _prompt(tablet, side).remaining == 6
@@ -136,7 +139,7 @@ def _side_first(tablet: TestClient, app_tablet: TestClient, engine: Engine) -> t
     help_key = _key()
     helped = _post(tablet, _exercise(side, side_prompt.exercise_id, "help"), {"kind": "hint"}, help_key)
     assert helped.status_code == 200, helped.text
-    assert _home(tablet).side.retry_skills == ()  # Help is not evidence before the question is resolved.
+    assert "retry" not in _home(tablet).side.generated_modes  # Help is not evidence before the question is resolved.
     saved = _prompt(tablet, side)
     assert saved.guidance is not None and saved.guidance.kind == "hint"
     assert _prompt(tablet, main) == main_prompt
@@ -158,19 +161,20 @@ def _side_first(tablet: TestClient, app_tablet: TestClient, engine: Engine) -> t
 
 
 def _retry_and_pause(tablet: TestClient, engine: Engine, main: MissionSummary) -> MissionSummary:
-    # A resolved helped first answer was enough for same-day retry. Use a
-    # known topic for the next round and show unresolved/disputed variants.
+    # A resolved helped first answer was enough for same-day retry. The
+    # tutor takes the recent independent evidence for a familiar round.
     current = _home(tablet)
-    assert current.side.retry_skills and current.main.status == "completed"
-    chosen = _summary(_post(tablet, SIDE, _side_body(current, mode="topic", skill="addition", minutes=5)))
-    assert {skill_for(d) for d in _drafts(engine, chosen)} == {"addition"}
+    assert current.side.generated_modes == ("mixed", "familiar", "retry") and current.main.status == "completed"
+    chosen = _summary(_post(tablet, SIDE, _side_body(current, mode="familiar", minutes=5)))
+    skill, = {skill_for(d) for d in _drafts(engine, chosen)}
+    assert skill is not None and _home(tablet).side.skill == skill
     initial = _prompt(tablet, chosen)
     failed = _answer(tablet, chosen, initial, _key(), wrong=True)
-    assert failed.status_code == 201 and "addition" not in _home(tablet).side.retry_skills
+    assert failed.status_code == 201
     retry_key = _key()
     retry = _prompt(tablet, chosen)
     resolved = _answer(tablet, chosen, retry, retry_key)
-    assert resolved.status_code == 201 and "addition" in _home(tablet).side.retry_skills
+    assert resolved.status_code == 201
     assert _answer(tablet, chosen, retry, retry_key).json() == resolved.json()
     # A key used inside the side cannot replay into a different mission.
     main_exercise = main.blocks[0].exercise_ids[0]
@@ -179,18 +183,18 @@ def _retry_and_pause(tablet: TestClient, engine: Engine, main: MissionSummary) -
     assert crossed.status_code == 409 and crossed.json() == {"code": "idempotency_conflict"}, crossed.text
     report = _post(tablet, f"{MISSIONS}/{chosen.mission_id}/attempts/{resolved.json()['attempt_id']}/dispute",
                    {"reason": "answer"})
-    assert report.status_code == 201 and "addition" not in _home(tablet).side.retry_skills
+    assert report.status_code == 201
     defer = _post(tablet, _exercise(chosen, _prompt(tablet, chosen).exercise_id, "defer"), {})
     assert defer.status_code == 200 and defer.json()["status"] == "expired"
     after_pause = _home(tablet)
     assert after_pause.side.mission is not None and after_pause.side.mission.status == "expired"
-    assert "addition" not in after_pause.side.available_skills and "addition" not in after_pause.side.retry_skills
-    _unavailable(_post(tablet, SIDE, _side_body(after_pause, mode="topic", skill="addition")))
+    assert "retry" in after_pause.side.generated_modes
+    _unavailable(_post(tablet, SIDE, _side_body(after_pause, mode="topic", skill=skill)))
     retry_round = _summary(_post(tablet, SIDE, _side_body(after_pause, mode="retry", minutes=10)))
     assert _prompt(tablet, retry_round).remaining == 12
     inputs = _drafts(engine, retry_round)
     assert len({freshness_key(d) for d in inputs}) == 12
-    assert {skill_for(d) for d in inputs} <= set(after_pause.side.retry_skills)
+    assert skill not in {skill_for(d) for d in inputs}
     return retry_round
 
 
@@ -237,27 +241,23 @@ def _rollover_before(tablet: TestClient) -> tuple[MissionSummary, MissionSummary
     home = _home(tablet)
     main = _main(tablet, home)
     main_prompt = _prompt(tablet, main)
-    skill = skill_for(main_prompt.parameters)
-    assert skill is not None and skill in home.side.available_skills
     key = _key()
-    body = _side_body(home, mode="topic", skill=skill)
+    body = _side_body(home, mode="mixed")
     side = _summary(_post(tablet, SIDE, body, key))
     saved = _prompt(tablet, side)
     assert _post(tablet, _exercise(side, saved.exercise_id, "help"), {"kind": "hint"}).status_code == 200
     saved = _prompt(tablet, side)
-    # A pause affects only the mission where it was requested. The other
-    # mission already has a question and help frozen for that same skill.
+    # A pause does not rewrite the other slot's frozen current question or guidance.
     defer = _post(tablet, _exercise(main, main_prompt.exercise_id, "defer"), {})
     assert defer.status_code == 200 and _prompt(tablet, main).exercise_id != main_prompt.exercise_id
-    assert _prompt(tablet, side) == saved and skill not in _home(tablet).side.available_skills
-    # Two failures install the checked guided recovery step in this saved side.
-    # This paused skill cannot become a replacement; the fallback remains verifiable.
+    assert _prompt(tablet, side) == saved
+    # Two failures install a checked recovery step in this saved side.
     _answer(tablet, side, saved, _key(), wrong=True).raise_for_status()
     second = _prompt(tablet, side)
     assert second.phase == 2 and second.guidance == saved.guidance
     _answer(tablet, side, second, _key(), wrong=True).raise_for_status()
     recovered = _prompt(tablet, side)
-    assert recovered.recovery_stage == "familiar" and recovered.remaining == 5
+    assert recovered.recovery_stage in ("guided", "familiar") and recovered.remaining == 5
     return main, side, body, key
 
 
@@ -305,13 +305,21 @@ def verify_mission_slots(engine: Engine) -> None:
     family = provision_local_parent(url, email, PASSWORD)
     provision_local_parent(url, other, PASSWORD)
     now = datetime(2026, 7, 1, 21, 20, tzinfo=UTC)
+
+    def clock() -> datetime:
+        # A later answer in an earlier-started mission must sort after the
+        # main answers. Equal timestamps break ties by mission sequence.
+        nonlocal now
+        now += timedelta(microseconds=1)
+        return now
+
     with MonkeyPatch.context() as config:
         config.setenv("KNOWDOM_DATABASE_URL", url)
         config.setenv("KNOWDOM_PARENT_AUTH_KEY", token_hex(32))
         config.setenv("KNOWDOM_SYNTHETIC_ONBOARDING", "1")
-        app = create_app(auth_clock=lambda: now)
+        app = create_app(auth_clock=clock)
         with TestClient(app) as parent, TestClient(app, base_url=COOKIE_ORIGIN) as tablet, TestClient(
-            create_app(auth_clock=lambda: now), base_url=COOKIE_ORIGIN,
+            create_app(auth_clock=clock), base_url=COOKIE_ORIGIN,
         ) as restarted:
             owner, kid = _onboard(parent, email, PASSWORD, PIN)
             routine = f"/api/v1/kids/{kid}/practice-routine"
@@ -360,7 +368,8 @@ def verify_mission_slots(engine: Engine) -> None:
                 for name in ("missions", "mission_start_requests", "mission_help", "economy_entry"):
                     table = Table(name, metadata, autoload_with=connection, schema="public")
                     assert connection.scalar(select(func.count()).select_from(table).where(table.c.kid_id == UUID(kid))) == 0
-    print("PASS: #254/#253 real Postgres two saved slots, retry, races, rewards, rollover, history and erasure")
+    _verify_tutor_evidence(engine)
+    print("PASS: #268/#254 real Postgres two saved slots, retry, races, rewards, rollover, history and erasure")
 
 
 def verify_stopped_main(engine: Engine) -> None:
@@ -372,7 +381,7 @@ def verify_stopped_main(engine: Engine) -> None:
         body: dict[str, object] = {"practice_date": home.practice_date.isoformat()}
         main = _summary(_post(tablet, MAIN, body, key))
         worksheet = family.upload(55, _DIVISION_WORK)
-        for _ in home.side.available_skills:
+        for _ in SKILLS:
             exercise = _prompt(tablet, main)
             paused = _post(tablet, _exercise(main, exercise.exercise_id, "defer"), {})
             assert paused.status_code == 200, paused.text
@@ -382,12 +391,13 @@ def verify_stopped_main(engine: Engine) -> None:
         restored = _home(tablet)
         assert restored.main.status == "stopped"
         assert restored.main.mission is not None and restored.main.mission.mission_id == main.mission_id
-        assert restored.side.available_skills == ("division",)
+        assert restored.side.generated_modes == ("mixed",)
         assert _summary(_post(tablet, MAIN, body, key), 200).status == "expired"
         _unavailable(_post(tablet, MAIN, body))
         _unavailable(_post(tablet, MISSIONS, {"mission_type": "daily"}))
         assert "daily" not in tablet.get(PRACTICE).json()["available_mission_types"]
-        side = _summary(_post(tablet, SIDE, _side_body(restored, mode="topic", skill="division")))
+        side = _summary(_post(tablet, SIDE, _side_body(restored, mode="mixed")))
+        assert {skill_for(d) for d in _drafts(engine, side)} == {"division"}
         _reward(tablet, side, 5, 6)
         assert _home(tablet).main.status == "stopped" and family.daily_result() is None
         family.advance(family.now + timedelta(days=1))
@@ -404,3 +414,118 @@ def verify_stopped_main(engine: Engine) -> None:
         _reward(tablet, next_main, 11, 18, "perfect", 1)
         family.erase()
     print("PASS: #254 a stopped main stays closed after same-day topic restoration; side and tomorrow are available")
+
+
+def _next_answer(tablet: TestClient, main: MissionSummary, *, wrong: bool = False) -> dict[str, str]:
+    answer = _answer(tablet, main, _prompt(tablet, main), _key(), wrong=wrong)
+    assert answer.status_code == 201, answer.text
+    result: dict[str, str] = answer.json()
+    return result
+
+
+def _report(tablet: TestClient, main: MissionSummary, answer: dict[str, str]) -> None:
+    report = _post(tablet, f"{MISSIONS}/{main.mission_id}/attempts/{answer['attempt_id']}/dispute", {"reason": "answer"})
+    assert report.status_code == 201, report.text
+
+
+def _check_evidence(tablet: TestClient, main: MissionSummary) -> None:
+    first = _prompt(tablet, main)
+    assert _post(tablet, _exercise(main, first.exercise_id, "help"), {"kind": "hint"}).status_code == 200
+    assert _home(tablet).side.generated_modes == ("mixed",)
+    helped = _next_answer(tablet, main)
+    retry_available = _home(tablet)
+    assert retry_available.side.generated_modes == ("mixed", "retry")
+    _report(tablet, main, helped)
+    assert _home(tablet).side.generated_modes == ("mixed",)
+    _unavailable(_post(tablet, SIDE, _side_body(retry_available, mode="retry")))
+    _next_answer(tablet, main, wrong=True)
+    assert _home(tablet).side.generated_modes == ("mixed",)
+    _next_answer(tablet, main)
+    assert _home(tablet).side.generated_modes == ("mixed", "retry")
+    better = _next_answer(tablet, main)
+    before_dispute = _home(tablet)
+    assert before_dispute.side.generated_modes == ("mixed", "familiar", "retry")
+    _report(tablet, main, better)
+    assert _home(tablet).side.generated_modes == ("mixed", "retry")
+    _unavailable(_post(tablet, SIDE, _side_body(before_dispute, mode="familiar")))
+
+
+def _check_legacy_replay(tablet: TestClient, engine: Engine, home: PracticeHome) -> MissionSummary:
+    key = _key()
+    body = _side_body(home, mode="familiar")
+    mission = _summary(_post(tablet, SIDE, body, key))
+    saved = _home(tablet).side
+    assert saved.mode == "topic" and saved.skill is not None
+    # Historical storage fixture: the same verified single-skill rows and the exact pre-#268 binding format.
+    legacy = _side_body(home, mode="topic", skill=saved.skill)
+    binding = f"side:{home.practice_date}:{home.side.latest_mission_id}:topic:5:{saved.skill}"
+    with engine.begin() as connection:
+        requests = Table("mission_start_requests", MetaData(), autoload_with=connection, schema="public")
+        connection.execute(requests.update().where(requests.c.mission_id == mission.mission_id).values(binding=binding))
+    assert _home(tablet).side.mission == mission
+    assert _summary(_post(tablet, SIDE, legacy, key), 200) == mission
+    _unavailable(_post(tablet, SIDE, legacy))
+    assert _prompt(tablet, mission).remaining == 6
+    _reward(tablet, mission, 5, 6)
+    _unavailable(_post(tablet, SIDE, _side_body(_home(tablet), mode="topic", skill=saved.skill)))
+    return mission
+
+
+def _verify_tutor_evidence(engine: Engine) -> None:
+    with _family(engine, "tutor-adventures", datetime(2026, 7, 1, 13, tzinfo=UTC)) as family:
+        tablet = family.tablet
+        routine = f"/api/v1/kids/{family.kid}/practice-routine"
+        assert family.parent.put(routine, headers=family.owner, json={"weekdays": [3], "minutes": 10}).status_code == 200
+        main = _main(tablet, _home(tablet))
+        _check_evidence(tablet, main)
+        prompt = _prompt(tablet, main)
+        skill = skill_for(prompt.parameters)
+        assert skill is not None
+        independent = _next_answer(tablet, main)
+        available, key = _home(tablet), _key()
+        body = _side_body(available, mode="familiar", minutes=10)
+        for override in ({"skill": skill}, {"difficulty": "hard"}):
+            forged = _post(tablet, SIDE, _side_body(available, mode="familiar", **override), key)
+            assert forged.status_code == 422  # A familiar request accepts neither topic nor difficulty.
+        with engine.begin() as connection:
+            # Persist the same pause record the defer endpoint writes. Use the actual skill/evidence to
+            # isolate the pause predicate without also changing the side predecessor or losing evidence.
+            topic_pause.record(connection, UUID(family.kid), uuid4(), skill, prompt.exercise_id,
+                               family.now, topic_returns_on(available.practice_date))
+        assert _home(tablet).side.generated_modes == ("mixed", "retry")
+        _unavailable(_post(tablet, SIDE, body, key))
+        with engine.begin() as connection:
+            topic_pause.clear(connection, UUID(family.kid), (skill,))
+        side = _summary(_post(tablet, SIDE, body, key))
+        assert _home(tablet).main.mission == main and _home(tablet).side.skill == skill
+        assert {skill_for(draft) for draft in _drafts(engine, side)} == {skill}
+        _report(tablet, main, independent)
+        assert "familiar" not in _home(tablet).side.generated_modes
+        assert _summary(_post(tablet, SIDE, body, key), 200) == side
+        changed = _post(tablet, SIDE, _side_body(available, mode="familiar", minutes=5), key)
+        assert changed.status_code == 409 and changed.json() == {"code": "idempotency_conflict"}
+        _reward(tablet, side, 5, 12)
+        origin = family.now
+        family.advance(origin + timedelta(days=1))
+        rest_day = _home(tablet)
+        assert rest_day.main.status == "day_off" and "familiar" in rest_day.side.generated_modes
+        legacy = _check_legacy_replay(tablet, engine, rest_day)
+        history = family.parent.get(f"/api/v1/documents/practice-history?kid_id={family.kid}", headers=family.owner)
+        assert history.status_code == 200, history.text
+        saved = {row["mission_id"]: row for row in history.json()}
+        for mission, length in ((side, 10), (legacy, 5)):
+            row = saved[str(mission.mission_id)]
+            assert (row["status"], row["side_mode"], row["side_minutes"], row["side_skill"]) == (
+                "completed", "topic", length, skill,
+            )
+        family.now = origin + timedelta(days=SIDE_HISTORY_DAYS + 1)
+        family.owner = bearer(login(family.parent, family.email, PASSWORD).access_token)
+        assert _pair(tablet, _code(family.parent, family.owner)) == 204 and _unlock(tablet, PIN) == 200
+        assert "familiar" in _home(tablet).side.generated_modes  # Inclusive cutoff for day-two answers.
+        family.advance(origin + timedelta(days=SIDE_HISTORY_DAYS + 2))
+        stale = _home(tablet)
+        assert stale.side.generated_modes == ("mixed",)
+        _unavailable(_post(tablet, SIDE, _side_body(stale, mode="familiar")))
+        assert _summary(_post(tablet, SIDE, body, key), 200).status == "completed"
+        family.erase()
+    print("PASS: #268 real Postgres evidence, stale choices, replay, day off, legacy provenance and expiry")

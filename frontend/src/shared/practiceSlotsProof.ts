@@ -11,7 +11,7 @@ type Mission = {
 };
 
 export function practiceHome({
-  day = "2026-12-15", mainStatus = "day_off", main = null, side = null, schools = [], skills = [], retries = [],
+  day = "2026-12-15", mainStatus = "day_off", main = null, side = null, schools = [], adventures = [],
   sideAward = 5,
 }: {
   day?: string;
@@ -19,9 +19,8 @@ export function practiceHome({
   main?: Mission | null;
   side?: Mission | null;
   schools?: ("fresh" | "reinforcement")[];
-  skills?: string[];
-  retries?: string[];
   sideAward?: number;
+  adventures?: ("mixed" | "familiar" | "retry")[];
 } = {}) {
   function slot(mission: Mission | null) {
     const remaining = mission?.status === "started"
@@ -38,7 +37,7 @@ export function practiceHome({
       lesson_kind: side ? (side.source_receipt_id ? "worksheet" : "side") : null,
       mode: side && !side.source_receipt_id ? "mixed" : null,
       minutes: side && !side.source_receipt_id ? 5 : null,
-      skill: null, available_skills: skills, retry_skills: retries, worksheet_mission_types: schools,
+      skill: null, generated_modes: adventures, worksheet_mission_types: schools,
       lengths: [
         { minutes: 5, exercise_count: 6, base_coins: sideAward },
         { minutes: 10, exercise_count: 12, base_coins: sideAward },
@@ -64,12 +63,12 @@ export function sideEmberPreview(page: Page, amount: number, locale: Locale = "e
 export const choiceCopy = {
   en: {
     choose: "Choose a side mission", start: "Start side mission", resume: "Continue side mission",
-    mix: "A bit of everything", fresh: "Fresh work", review: "Reinforcement",
+    mix: "A bit of everything", familiar: "A familiar trail", again: "Practise again", fresh: "Fresh work", review: "Reinforcement",
     back: "Go back", ten: "10 minutes",
   },
   de: {
     choose: "Such dir eine Nebenmission aus", start: "Nebenmission starten", resume: "Nebenmission fortsetzen",
-    mix: "Von allem etwas", fresh: "Neue Aufgaben", review: "Wiederholung",
+    mix: "Von allem etwas", familiar: "Ein vertrauter Weg", again: "Noch mal üben", fresh: "Neue Aufgaben", review: "Wiederholung",
     back: "Zurück", ten: "10 Minuten",
   },
 } as const;
@@ -81,6 +80,8 @@ export function sideChooser(page: Page, locale: keyof typeof choiceCopy = "en") 
     start: page.getByRole("button", { name: copy.start, exact: true }),
     resume: page.getByRole("button", { name: copy.resume, exact: true }),
     mix: page.getByRole("radio", { name: copy.mix, exact: true }),
+    familiar: page.getByRole("radio", { name: copy.familiar, exact: true }),
+    again: page.getByRole("radio", { name: copy.again, exact: true }),
     fresh: page.getByRole("radio", { name: copy.fresh, exact: true }),
     review: page.getByRole("radio", { name: copy.review, exact: true }),
     ten: page.getByRole("radio", { name: copy.ten, exact: true }),

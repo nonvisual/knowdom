@@ -56,7 +56,7 @@ export async function routeKingdomJourney(page: Page, pricedSite: Item, amount: 
   });
   await page.route("**/api/v1/kid/practice/home", (route) => {
     const status = completed ? "completed" : "started";
-    const home = practiceHome({ mainStatus: status, main: { ...mission, status }, skills: ["addition"], sideAward: amount ? 5 : 0 });
+    const home = practiceHome({ mainStatus: status, main: { ...mission, status }, adventures: ["mixed"], sideAward: amount ? 5 : 0 });
     if (!completed) {
       home.main.remaining_exercises = 1;
       home.main.estimated_minutes = 1;

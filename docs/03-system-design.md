@@ -1,7 +1,7 @@
 # Knowdom: target system design
 
 Knowdom helps one child per family practise Grade 4 maths in Brandenburg.
-The parent sets a routine on their phone. The child opens the tablet and
+The parent confirms a learning plan on their phone. The child opens the tablet and
 gets one short lesson. The tutor decides what to teach, helps when the
 child gets stuck and uses the results to plan the next lesson.
 
@@ -23,16 +23,18 @@ how to reach this design. Codes in headings identify features for engineers.
 
 ### First use: from parent setup to the child's first lesson (F-005, F-012)
 
-1. **Set a routine.** The parent gives consent, confirms the grade and
-   region, and chooses practice days and a usual lesson length. The default is
-   every day for 10 minutes. A parent can change either choice in Settings.
+1. **Agree on a plan.** The parent gives consent, confirms the grade and
+   region, and says which days work and how much time is available.
+   Knowdom proposes a main mission on each available day. Start with
+   ten minutes or less if the family has less time. Show the plan before
+   the parent accepts it. They can adjust it at setup or later in Settings.
 2. **Choose a starting point.** Offer **Share recent schoolwork** or
    **Let Knowdom choose**. Explain that Knowdom can start from grade
    expectations. Parents can [share a photo](#how-a-worksheet-becomes-evidence-f-001-f-002-f-026)
    now or later without having to name the method.
 3. **Hand over the tablet.** The parent pairs it with a one-time code and
-   sets a child PIN. The child sees **Start your first practice** and
-   the estimated time. Photo processing never blocks this step.
+   sets a child PIN. The child sees today's main mission if scheduled and
+   can choose optional practice any day. Photo processing never blocks this step.
 4. **Find a comfortable starting point.** Begin with familiar work. If the
    class topic is unknown, try a short mix of accessible Grade 4 questions.
    Tell the parent when the curriculum supplied the starting point. Leave
@@ -50,7 +52,7 @@ mission and optional practice separately. A child can start either first.
 | Scheduled day | **Start main mission** | Plan one lesson at the parent's chosen length. After missed days, begin with a familiar question. |
 | Day off | No main mission | Keep side missions available. |
 | Main finished | **Done for today** | Keep the goal complete while the child practises more. |
-| No saved side | **Choose a side mission** | Offer a mix, one available topic, **Practise again** when eligible, and available worksheet practice. |
+| No saved side | **Choose a side mission** | Offer a mix, familiar work after independent success, **Practise again** when eligible, and available worksheet practice. |
 | Either mission in progress | Continue that mission and see the time left | Restore its question, help and retry. Leave the other mission where the child stopped. |
 
 A 5-, 10- or 15-minute routine plans 6, 12 or 18 questions. The estimate
@@ -60,9 +62,21 @@ Started missions keep their questions and rewards when the routine changes.
 Only the main mission completes the daily goal and advances the curriculum
 schedule. Side results can inform future lessons.
 
+If two of the last three main missions on earlier Berlin days ended
+unfinished, suggest one shorter length in Settings. For example, a family
+with ten minutes available can try five minutes on the same days.
+Show the evidence and keep the saved plan until the parent accepts a
+change. Skip missed days and optional practice. Unfinished work alone
+cannot tell us why the child stopped.
+
 Generated sides offer 5 minutes (default, six questions) or 10 minutes
 (twelve questions). Both lengths and schoolwork share the same side reward
 sequence. Children can keep practising after reaching the daily limit.
+
+The child chooses the purpose of the adventure. Knowdom chooses the skill
+and difficulty. For example, after a child solves multiplication questions
+independently, a familiar adventure can offer new multiplication questions.
+Until there is suitable evidence, the child can still choose a mixed mission.
 
 For example, a child solves a division question with a hint before school.
 That afternoon **Practise again** can offer new division questions. The

@@ -4,8 +4,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import insert
 
-revision = "0030_ember_rewards"
-down_revision = "0029_mission_slots"
+revision = "0031_ember_rewards"
+down_revision = "0030_family_plan"
 
 _policy = sa.table("economy_policy", *(sa.column(name) for name in (
     "version", "starter_coins", "first_mission_coins", "later_mission_coins", "perfect_bonus_percent",

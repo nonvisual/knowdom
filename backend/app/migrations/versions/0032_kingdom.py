@@ -3,8 +3,8 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0031_kingdom"
-down_revision = "0030_ember_rewards"
+revision = "0032_kingdom"
+down_revision = "0031_ember_rewards"
 
 _REWARD_CAUSES = (
     "(cause_type = 'starter' AND cause_id = kid_id AND amount > 0)"

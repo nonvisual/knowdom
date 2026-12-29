@@ -18,7 +18,8 @@ from app.test_cli import COMMAND, serves, service, wait_for
 def onboarding_browser(
     *, worker_env: Mapping[str, str] | None = None, m1: bool = False, second_family: bool = False,
     progress_cache: Path | None = None, api_env: Mapping[str, str] | None = None,
-    teacher_choices: tuple[str, ...] = (), comparison_history: bool = False, native_postgres: bool = False,
+    teacher_choices: tuple[str, ...] = (), comparison_history: bool = False, plan_history: bool = False,
+    native_postgres: bool = False,
 ) -> Iterator[tuple[dict[str, str], Callable[[], None], Callable[[], bool]]]:
     with isolated_stack(native_postgres=native_postgres) as env:
         if native_postgres:
@@ -32,21 +33,27 @@ def onboarding_browser(
         family = provision_local_parent(url, email, password)
         if second_family:
             provision_local_parent(url, "another@example.test", password)
-        history_env = {}
+        history_env: dict[str, str] = {}
+        if plan_history:
+            from app.family_plan_integration import family_plan_browser_fixture
+
+            plan_email, plan_password, plan_kid = family_plan_browser_fixture(url)
+            history_env.update(KNOWDOM_TEST_PLAN_EMAIL=plan_email, KNOWDOM_TEST_PLAN_PASSWORD=plan_password,
+                               KNOWDOM_TEST_PLAN_KID=plan_kid)
         if comparison_history:
             from app.comparison_practice_integration import comparison_history_fixture
             from app.neighbour_practice_integration import neighbour_history_fixture
 
             history_email, history_password = comparison_history_fixture(url)
             neighbour_email, neighbour_password, neighbour_kid, neighbour_pending = neighbour_history_fixture(url)
-            history_env = {
+            history_env.update({
                 "KNOWDOM_TEST_HISTORY_EMAIL": history_email,
                 "KNOWDOM_TEST_HISTORY_PASSWORD": history_password,
                 "KNOWDOM_TEST_NEIGHBOUR_EMAIL": neighbour_email,
                 "KNOWDOM_TEST_NEIGHBOUR_PASSWORD": neighbour_password,
                 "KNOWDOM_TEST_NEIGHBOUR_KID": neighbour_kid,
                 "KNOWDOM_TEST_NEIGHBOUR_PENDING": neighbour_pending,
-            }
+            })
         env.update(KNOWDOM_PARENT_AUTH_KEY=token_hex(32), KNOWDOM_SYNTHETIC_ONBOARDING="1")
         if api_env and api_env.get("KNOWDOM_AI_TEACHER") == "1":
             env["KNOWDOM_TEACHER_SYNTHETIC_FAMILY"] = str(family)

@@ -48,7 +48,7 @@ export function useKidHome(onUnauthorized: () => void) {
   const [showingResult, setShowingResult] = useState(false);
   const [chooser, setChooser] = useState<string>();
   const [focusSideAction, setFocusSideAction] = useState(false);
-  const [notice, setNotice] = useState<"topic-paused" | "completed" | "expired">();
+  const [notice, setNotice] = useState<"topic-paused" | "completed" | "expired" | "side-unavailable">();
   const awaitingStart = useRef(false);
   const home = useQuery({
     queryKey: homeKey,
@@ -116,6 +116,7 @@ export function useKidHome(onUnauthorized: () => void) {
         if (error.status === 401) onUnauthorized();
         else if (mustRefresh(error)) {
           clearPendingStart(command.slot);
+          if (command.slot === "side" && error.code === "mission_type_unavailable") setNotice("side-unavailable");
           reload();
         }
       },
@@ -142,6 +143,7 @@ export function useKidHome(onUnauthorized: () => void) {
     },
     openChooser: () => {
       if (view && options && !busy && !failedStart && hasSideChoice(options) && view.side.mission?.status !== "started") {
+        setNotice(undefined);
         setFocusSideAction(false);
         setChooser(chooserScope(view));
       }

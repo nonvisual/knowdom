@@ -93,8 +93,12 @@ Invariants:
   finishing either mission does not change the other. Each plan is
   deterministic for (kid, date, sequence) and its inputs; resuming does not
   generate it again.
-- At setup and later, parents can choose weekdays and 5, 10 or 15 minutes.
-  The default is every day for 10 minutes. The main has 6, 12 or 18 questions
+- [Family plans](decisions/DEC-I267-family-plan.md) use every available day.
+  At setup and later, parents preview a recommendation and can adjust it.
+  Start at ten minutes within the family's limit. After two unfinished
+  main missions among the last three on earlier days, suggest one shorter
+  length. Only parent confirmation changes the plan.
+  The main has 6, 12 or 18 questions
   and is offered once per scheduled Europe/Berlin day. There is no main on
   a day off. If both focus and review are available, use 4/2, 8/4 or 12/6
   focus/review slots.
@@ -103,8 +107,9 @@ Invariants:
   Freeze the planned length and reward classification at start. Routine edits
   affect unstarted work, not a saved round or completion. Estimate the time left
   from saved progress on return; never stop a round on a timer.
-- [DEC-I253](decisions/DEC-I253-side-choices.md) lets the child choose a
-  fresh mix, an eligible skill, new examples of earlier difficulties when
+- [Tutor-selected adventures](decisions/DEC-I268-tutor-adventures.md) let
+  the child choose a fresh mix, familiar work based on independent success,
+  new examples of earlier difficulties when
   there is relevant history, or available confirmed school practice. Side
   choices respect paused skills and do not change the parent's focus. Show
   the purpose, time and potential reward before starting. Generated sides

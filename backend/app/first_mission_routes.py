@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.curriculum import SkillId
-from app.core.practice import MissionType, SideMinutes, SideMode
+from app.core.practice import AdventureMode, MissionType, SideMinutes, SideMode
 from app.core.practice_calendar import estimated_minutes
 from app.repositories.first_mission import LessonKind, MissionSnapshot
 from app.services.first_mission import (
@@ -86,8 +86,7 @@ class SideSlot(BaseModel):
     estimated_minutes: int | None
     remaining_exercises: int | None
     latest_mission_id: UUID | None
-    available_skills: tuple[SkillId, ...]
-    retry_skills: tuple[SkillId, ...]
+    generated_modes: tuple[AdventureMode, ...]
     worksheet_mission_types: tuple[MissionType, ...]
     lengths: tuple[SideLength, ...]
     default_minutes: SideMinutes
@@ -108,11 +107,13 @@ class StartMain(BaseModel):
 class GeneratedSide(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    mode: Literal["mixed", "retry"]
+    mode: AdventureMode
     minutes: SideMinutes = 5
 
 
 class TopicSide(BaseModel):
+    """Legacy requests can only replay an exact saved start; new work cannot use this selection."""
+
     model_config = ConfigDict(extra="forbid")
 
     mode: Literal["topic"]
@@ -226,7 +227,7 @@ def first_mission_router(
                 skill=side.side_skill if side else None,
                 estimated_minutes=estimated_minutes(remaining) if remaining is not None else None,
                 remaining_exercises=remaining, latest_mission_id=side.id if side else None,
-                available_skills=view.available_skills, retry_skills=view.retry_skills,
+                generated_modes=view.generated_modes,
                 worksheet_mission_types=view.worksheet_types, lengths=view.side_lengths, default_minutes=5,
             ),
         )

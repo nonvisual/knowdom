@@ -93,13 +93,14 @@ These are affordability estimates. Voluntary return needs family observation.
 
 ## Rollout and recovery
 
-Apply migrations 0030 and 0031 before enabling the new service and tablet.
+Apply migrations 0031 and 0032 after the family plan migration, before
+enabling the new service and tablet.
 Keep earlier policies and grant amounts intact. Introducing a returning
 child uses their actual balance. The settlement has one server catalogue;
 keep item IDs stable and coordinate price changes with client refresh.
-Back up before deployment. After a purchase, 0031 refuses a destructive
+Back up before deployment. After a purchase, 0032 refuses a destructive
 downgrade. Fix forward to preserve ownership. Before any purchase, reverting
-0031 drops the new preferences. Retain version 4 while grants refer to it.
+0032 drops the new preferences. Retain version 4 while grants refer to it.
 
 Exercise the transaction boundaries with `knowdom test-postgres --kingdom`
 and the tablet with `knowdom e2e --flow F-013`. The routed browser cases

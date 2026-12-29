@@ -82,8 +82,8 @@ def _verify_ember_migration(engine: Engine) -> None:
     url = engine.url.render_as_string(hide_password=False)
     family = provision_local_parent(url, "pre-ember@example.test", "synthetic-password")
     now = datetime(2026, 12, 27, 16, tzinfo=BERLIN)
-    prior = "0029_mission_slots"
-    revision = "0030_ember_rewards"
+    prior = "0030_family_plan"
+    revision = "0031_ember_rewards"
     with engine.connect() as connection, connection.begin() as transaction:
         lock_migrations(connection)
         config.attributes["connection"] = connection
