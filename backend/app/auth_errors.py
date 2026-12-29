@@ -7,6 +7,7 @@ AuthErrorCode = Literal[
     "pin_already_set", "pairing_required", "invalid_pin", "pin_locked",
     "draft_not_confirmable", "stale_draft", "photo_expired", "already_confirmed",
     "waiting_for_confirmation", "mission_type_unavailable", "invalid_answer", "mission_closed", "exercise_not_current",
+    "already_owned", "item_locked", "companion_locked", "insufficient_embers",
 ]
 ERROR_STATUS: dict[AuthErrorCode, int] = {
     "unauthorized": 401, "forbidden": 403, "not_found": 404,
@@ -16,6 +17,7 @@ ERROR_STATUS: dict[AuthErrorCode, int] = {
     "already_confirmed": 409,
     "waiting_for_confirmation": 409, "mission_type_unavailable": 409,
     "invalid_answer": 422, "mission_closed": 409, "exercise_not_current": 409,
+    "already_owned": 409, "item_locked": 409, "companion_locked": 409, "insufficient_embers": 409,
 }
 
 

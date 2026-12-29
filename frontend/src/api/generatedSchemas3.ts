@@ -5,6 +5,61 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** LoginRequest */
+        LoginRequest: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** MainSlot */
+        MainSlot: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "started" | "completed" | "stopped" | "day_off" | "unavailable";
+            mission: components["schemas"]["MissionSummary"] | null;
+            /** Estimated Minutes */
+            estimated_minutes: number | null;
+            /** Remaining Exercises */
+            remaining_exercises: number | null;
+        };
+        /** MissionBlock */
+        MissionBlock: {
+            /** Topic Id */
+            topic_id: string;
+            /** Exercise Ids */
+            exercise_ids: string[];
+        };
+        /** MissionProgress */
+        MissionProgress: {
+            /** Status */
+            status: string;
+            prompt: components["schemas"]["NumericPrompt"] | null;
+            reward: components["schemas"]["CommittedReward"] | null;
+        };
+        /** MissionSummary */
+        MissionSummary: {
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /** Source Receipt Id */
+            source_receipt_id: string | null;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Sequence */
+            sequence: number;
+            /** Status */
+            status: string;
+            /** Blocks */
+            blocks: components["schemas"]["MissionBlock"][];
+        };
         /** NeighbourDraft */
         NeighbourDraft: {
             /**
@@ -428,53 +483,5 @@ export interface Schemas3 {
         RefreshRequest: {
             /** Refresh Token */
             refresh_token: string;
-        };
-        /** RelationChoices */
-        RelationChoices: {
-            /**
-             * Kind
-             * @default single_choice
-             * @constant
-             */
-            kind: "single_choice";
-            /**
-             * Choices
-             * @default [
-             *       "<",
-             *       "=",
-             *       ">"
-             *     ]
-             */
-            choices: [
-                "<",
-                "=",
-                ">"
-            ];
-        };
-        /** ReportVerdict */
-        ReportVerdict: {
-            /**
-             * Reason
-             * @enum {string}
-             */
-            reason: "answer" | "wording" | "rule";
-        };
-        /** RequestHelp */
-        RequestHelp: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "hint" | "example";
-        };
-        /** RoutinePreferences */
-        RoutinePreferences: {
-            /** Weekdays */
-            weekdays: number[];
-            /**
-             * Minutes
-             * @enum {integer}
-             */
-            minutes: 5 | 10 | 15;
         };
 }

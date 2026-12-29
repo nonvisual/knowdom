@@ -36,7 +36,7 @@ def verify_result(url: str, port: str, email: str, password: str) -> None:
         receipt = document["receipt"]["id"]
         assert mission["source_receipt_ids"] == [receipt] and mission["completed_at"]
         assert starter["cause_type"] == "starter" and grant["cause_type"] == "mission_complete"
-        assert grant["amount"] == 10 and grant["balance_after"] == 110
+        assert grant["amount"] == 5 and grant["balance_after"] == 105
         catalog = load_taxonomy(document["curriculum_id"], document["taxonomy_version"])
         exercises = mission["exercises"]
         assert len({exercise["id"] for exercise in exercises}) == len(exercises) == 12

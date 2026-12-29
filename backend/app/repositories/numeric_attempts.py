@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, text
 
-from app.core.economy.policy import PracticeMaterial
+from app.core.economy.policy import EMBER_POLICY_VERSION, EmberBonus, PracticeMaterial
 from app.core.numeric_grading import ReviewRating, Verdict
 from app.core.practice import SideMinutes
 from app.repositories.first_mission import LessonKind, RecoveryStage
@@ -59,6 +59,8 @@ class Reward:
     amount: int
     balance_after: int
     material: PracticeMaterial | None
+    bonus: EmberBonus = "none"
+    bonus_amount: int = 0
 
 
 @dataclass(frozen=True)
@@ -249,9 +251,15 @@ def complete(connection: Connection, mission: UUID, now: datetime) -> int:
 def reward(connection: Connection, family: UUID, kid: UUID, mission: UUID) -> Reward | None:
     row = connection.execute(text("""
         SELECT amount, balance_after,
-               CASE WHEN reward_policy_version = 2 THEN split_part(basis, ':', 3) END
+               CASE reward_policy_version
+                   WHEN 2 THEN split_part(basis, ':', 3)
+                   WHEN :ember_policy THEN NULLIF(split_part(basis, ':', 2), '')
+               END,
+               CASE WHEN reward_policy_version = :ember_policy THEN split_part(basis, ':', 4) ELSE 'none' END,
+               CASE WHEN reward_policy_version = :ember_policy THEN CAST(split_part(basis, ':', 5) AS integer)
+                    ELSE 0 END
         FROM public.economy_entry
         WHERE family_id = :family AND kid_id = :kid
           AND cause_type = 'mission_complete' AND cause_id = :mission
-    """), {"family": family, "kid": kid, "mission": mission}).one_or_none()
+    """), {"family": family, "kid": kid, "mission": mission, "ember_policy": EMBER_POLICY_VERSION}).one_or_none()
     return None if row is None else Reward(*row)

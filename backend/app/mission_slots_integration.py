@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from secrets import token_hex
 from threading import Barrier
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
@@ -12,6 +12,7 @@ from pytest import MonkeyPatch
 from sqlalchemy import Engine, MetaData, Table, func, select
 
 from app.api import create_app
+from app.core.economy.ledger import MissionGrant, TreasuryScope
 from app.family_data_integration import ERASE, EXPORT
 from app.first_mission_routes import MissionSummary, PracticeHome
 from app.kid_auth_integration import (
@@ -32,6 +33,7 @@ from app.repeat_practice_integration import (
     _key,
     _prompt,
 )
+from app.repositories import economy, economy_test_support
 from app.services.curriculum import skill_for
 from app.services.curriculum_skills import freshness_key
 from app.services.parent_auth import provision_local_parent
@@ -74,9 +76,20 @@ def _unavailable(result: Response) -> None:
     assert result.status_code == 409 and result.json() == {"code": "mission_type_unavailable"}, result.text
 
 
-def _reward(tablet: TestClient, mission: MissionSummary, amount: int, count: int) -> None:
+def _reward(
+    tablet: TestClient, mission: MissionSummary, amount: int, count: int,
+    bonus: str = "none", bonus_amount: int = 0,
+) -> None:
     committed, _ = _finish(tablet, mission, count=count)
-    assert committed.progress.reward is not None and committed.progress.reward.amount == amount
+    reward = committed.progress.reward
+    assert reward is not None
+    assert (reward.amount, reward.bonus, reward.bonus_amount) == (amount, bonus, bonus_amount)
+    restored = tablet.get(f"{MISSIONS}/{mission.mission_id}/progress")
+    assert restored.status_code == 200 and restored.json()["reward"] == reward.model_dump()
+
+
+def _preview(tablet: TestClient, amount: int) -> None:
+    assert tuple(item.base_coins for item in _home(tablet).side.lengths) == (amount, amount)
 
 
 def _exercise(mission: MissionSummary, exercise: UUID, action: str) -> str:
@@ -104,7 +117,7 @@ def _side_first(tablet: TestClient, app_tablet: TestClient, engine: Engine) -> t
     before = _home(tablet)
     assert before.main.status == "ready" and before.main.estimated_minutes == 5
     assert [(item.minutes, item.exercise_count, item.base_coins) for item in before.side.lengths] == [
-        (5, 6, 2), (10, 12, 5),
+        (5, 6, 5), (10, 12, 5),
     ]
     assert before.side.default_minutes == 5 and not before.side.retry_skills
     _unavailable(_post(tablet, SIDE, _side_body(before, mode="retry")))
@@ -133,8 +146,11 @@ def _side_first(tablet: TestClient, app_tablet: TestClient, engine: Engine) -> t
     assert _prompt(app_tablet, side) == saved
     assert _post(app_tablet, _exercise(side, saved.exercise_id, "help"), {"kind": "hint"}, help_key).json() == helped.json()
     assert _home(tablet).main.status == "started"
-    _reward(app_tablet, main, 15, 6)
-    _reward(app_tablet, side, 3, 6)
+    _answer(app_tablet, main, main_prompt, _key(), wrong=True).raise_for_status()
+    _reward(app_tablet, main, 10, 6)
+    _preview(tablet, 5)  # A main completion does not advance the side award.
+    _reward(app_tablet, side, 5, 6)
+    _preview(tablet, 3)
     assert _summary(_post(tablet, SIDE, _side_body(before), key), 200).status == "completed"
     _unavailable(_post(tablet, SIDE, _side_body(before)))  # Loser cannot allocate even after winner completes.
     assert _main(tablet, before, 200).status == "completed"
@@ -178,11 +194,19 @@ def _retry_and_pause(tablet: TestClient, engine: Engine, main: MissionSummary) -
     return retry_round
 
 
-def _cap(tablet: TestClient, first: MissionSummary) -> None:
-    _reward(tablet, first, 8, 12)
-    for amount in (8, 6, 0):
+def _cap(tablet: TestClient, first: MissionSummary, engine: Engine, scope: TreasuryScope, now: datetime) -> None:
+    _preview(tablet, 3)  # A stopped side does not count.
+    _reward(tablet, first, 3, 12)
+    for index, amount in enumerate((1, 1, 0)):
         state = _home(tablet)
         assert state.main.status == "completed"
+        if index == 1:
+            # Simulated historical grants fill all but one Ember of today's cap.
+            with engine.begin() as connection:
+                for sequence in (1, 2):
+                    economy.apply(connection, scope, MissionGrant(uuid4(), sequence, 2 if sequence == 2 else 0),
+                                  f"pre-ember-{sequence}", lambda: now)
+        _preview(tablet, amount)
         round_ = _summary(_post(tablet, SIDE, _side_body(state, mode="mixed", minutes=10)))
         _reward(tablet, round_, amount, 12)
     assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 140}
@@ -197,10 +221,15 @@ def _main_first_worksheet(tablet: TestClient, engine: Engine, family: UUID, kid:
     assert _home(tablet).side.worksheet_mission_types == ("fresh",)
     side = _summary(_post(tablet, SIDE, _side_body(home, mode="worksheet", mission_type="fresh")))
     assert side.source_receipt_id == receipt and side.sequence == 2
-    # The worksheet retains its own reward and doesn't replace the main.
-    _reward(tablet, side, 15, 12)
+    # A worksheet in the side slot has no performance bonus, and does not replace the main.
+    _reward(tablet, side, 5, 12)
     assert _home(tablet).main.mission == main
-    _reward(tablet, main, 15, 6)
+    prompt = _prompt(tablet, main)
+    _post(tablet, _exercise(main, prompt.exercise_id, "help"), {"kind": "hint"}).raise_for_status()
+    # Improvement over yesterday wins over perfection, even with help.
+    _reward(tablet, main, 13, 6, "improved", 3)
+    with engine.connect() as connection:
+        assert economy_test_support.mission_basis(connection, family, kid, main.mission_id) == "ember::main:improved:3"
     assert _home(tablet).side.worksheet_mission_types == ("reinforcement",)
 
 
@@ -243,7 +272,8 @@ def _rollover_after(tablet: TestClient, old_main: MissionSummary, old_side: Miss
         assert tablet.get(f"{MISSIONS}/{old.mission_id}/progress").json() == {
             "status": "expired", "prompt": None, "reward": None,
         }
-    _reward(tablet, new_side, 3, 6)
+    _preview(tablet, 5)
+    _reward(tablet, new_side, 5, 6)
 
 
 def _check_parent(
@@ -264,7 +294,7 @@ def _check_parent(
     assert {row["side_minutes"] for row in by_id.values() if row["side_mode"] == "mixed"} == {5, 10}
     assert any(exercise["help"] for row in by_id.values() if row["lesson_kind"] == "side"
                for exercise in row["exercises"])
-    assert any(entry["reward_policy_version"] == 3 and entry["amount"] == 0 for entry in exported["ledger_entries"])
+    assert any(entry["reward_policy_version"] == 4 and entry["amount"] == 0 for entry in exported["ledger_entries"])
     outsider = parent.post(EXPORT, headers=other, json={"password": PASSWORD}).json()
     assert outsider["missions"] == []
 
@@ -291,7 +321,7 @@ def verify_mission_slots(engine: Engine) -> None:
             assert parent.get(HOME, headers=owner).status_code == 403
             first_main, first_side = _side_first(tablet, restarted, engine)
             retry = _retry_and_pause(tablet, engine, first_main)
-            _cap(tablet, retry)
+            _cap(tablet, retry, engine, TreasuryScope(family, UUID(kid)), now)
             result_path = f"/api/v1/documents/kids/{kid}/daily-result"
             assert parent.get(result_path, headers=owner).json()["mission_id"] == str(first_main.mission_id)
             with engine.connect() as connection:
@@ -358,10 +388,19 @@ def verify_stopped_main(engine: Engine) -> None:
         _unavailable(_post(tablet, MISSIONS, {"mission_type": "daily"}))
         assert "daily" not in tablet.get(PRACTICE).json()["available_mission_types"]
         side = _summary(_post(tablet, SIDE, _side_body(restored, mode="topic", skill="division")))
-        _reward(tablet, side, 3, 6)
+        _reward(tablet, side, 5, 6)
         assert _home(tablet).main.status == "stopped" and family.daily_result() is None
         family.advance(family.now + timedelta(days=1))
         tomorrow = _home(tablet)
-        assert tomorrow.main.status == "ready" and _main(tablet, tomorrow).practice_date == tomorrow.practice_date
+        assert tomorrow.main.status == "ready"
+        next_main = _main(tablet, tomorrow)
+        assert next_main.practice_date == tomorrow.practice_date
+        # Simulated historical grants leave only 11 Embers for this real completion.
+        with engine.begin() as connection:
+            scope = TreasuryScope(family.family_id, UUID(family.kid))
+            for sequence, mistakes in ((1, 0), (2, 0), (3, 1)):
+                economy.apply(connection, scope, MissionGrant(uuid4(), sequence, mistakes), f"old-{sequence}",
+                              lambda: family.now)
+        _reward(tablet, next_main, 11, 18, "perfect", 1)
         family.erase()
     print("PASS: #254 a stopped main stays closed after same-day topic restoration; side and tomorrow are available")

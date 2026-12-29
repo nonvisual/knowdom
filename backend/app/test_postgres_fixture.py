@@ -11,6 +11,7 @@ from app.daily_practice_integration import verify_daily_practice
 from app.family_data_integration import verify_family_data_postgres
 from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
+from app.kingdom_integration import verify_kingdom_migration, verify_kingdom_postgres
 from app.legacy_repeat_practice_integration import verify_legacy_repeat_practice
 from app.legacy_review_migration_integration import (
     verify_legacy_review_completion_under_rollback,
@@ -96,6 +97,8 @@ def run_postgres_smoke() -> None:
         verify_onboarding_postgres(first)
         verify_kid_auth_postgres(first)
         verify_family_data_postgres(first)
+        verify_kingdom_migration(first)
+        verify_kingdom_postgres(first)
         verify_practice_routine(first)
         verify_worksheet_review_postgres(first)
         verify_practice_focus(first)

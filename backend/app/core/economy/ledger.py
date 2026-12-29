@@ -11,6 +11,7 @@ class Cause(StrEnum):
     STARTER = "starter"
     MISSION_COMPLETE = "mission_complete"
     COMPENSATION = "compensation"
+    PURCHASE = "purchase"
 
 
 @dataclass(frozen=True)
@@ -34,12 +35,18 @@ class MissionGrant:
 
 
 @dataclass(frozen=True)
+class EmberGrant:
+    mission_id: UUID
+    material: PracticeMaterial | None = None
+
+
+@dataclass(frozen=True)
 class Compensation:
     remediation_id: UUID
     requested_debit: int
 
 
-type LedgerCommand = StarterGrant | MissionGrant | Compensation
+type LedgerCommand = StarterGrant | MissionGrant | EmberGrant | Compensation
 
 
 @dataclass(frozen=True)

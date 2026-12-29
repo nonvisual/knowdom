@@ -58,7 +58,7 @@ export interface Schemas1 {
              * Code
              * @enum {string}
              */
-            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "mission_type_unavailable" | "invalid_answer" | "mission_closed" | "exercise_not_current";
+            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "mission_type_unavailable" | "invalid_answer" | "mission_closed" | "exercise_not_current" | "already_owned" | "item_locked" | "companion_locked" | "insufficient_embers";
         };
         /** CheckedGuidance */
         CheckedGuidance: {
@@ -93,6 +93,11 @@ export interface Schemas1 {
         };
         /** ClearPracticeFocus */
         ClearPracticeFocus: Record<string, never>;
+        /**
+         * Color
+         * @enum {string}
+         */
+        Color: "gold" | "berry" | "ocean" | "forest" | "violet" | "sunset";
         /** CommittedReward */
         CommittedReward: {
             /** Amount */
@@ -101,6 +106,13 @@ export interface Schemas1 {
             balance_after: number;
             /** Material */
             material: ("new" | "mixed" | "review") | null;
+            /**
+             * Bonus
+             * @enum {string}
+             */
+            bonus?: "none" | "improved" | "perfect";
+            /** Bonus Amount */
+            bonus_amount?: number;
         };
         /** CommittedRewardSummary */
         CommittedRewardSummary: {
@@ -109,6 +121,11 @@ export interface Schemas1 {
             /** Mission Completion Amount */
             mission_completion_amount: number;
         };
+        /**
+         * Companion
+         * @enum {string}
+         */
+        Companion: "dragon" | "fox" | "owl" | "turtle";
         /** ComparisonDraft */
         ComparisonDraft: {
             /**
@@ -446,27 +463,5 @@ export interface Schemas1 {
              */
             reported_at: string;
             exercise: components["schemas"]["ExportedFrozenExercise"];
-        };
-        /** ExportedDocument */
-        ExportedDocument: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /** Curriculum Id */
-            curriculum_id: string;
-            /** Taxonomy Version */
-            taxonomy_version: string;
-            /** Status */
-            status: string;
-            /** Notices */
-            notices: components["schemas"]["ExportedNotice"][];
-            receipt: components["schemas"]["ExportedReceipt"] | null;
         };
 }

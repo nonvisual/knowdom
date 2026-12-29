@@ -5,6 +5,28 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExportedDocument */
+        ExportedDocument: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kid Id
+             * Format: uuid
+             */
+            kid_id: string;
+            /** Curriculum Id */
+            curriculum_id: string;
+            /** Taxonomy Version */
+            taxonomy_version: string;
+            /** Status */
+            status: string;
+            /** Notices */
+            notices: components["schemas"]["ExportedNotice"][];
+            receipt: components["schemas"]["ExportedReceipt"] | null;
+        };
         /** ExportedExercise */
         ExportedExercise: {
             /**
@@ -82,6 +104,7 @@ export interface Schemas2 {
             id: string;
             /** Kingdom Name */
             kingdom_name: string;
+            kingdom: components["schemas"]["KingdomChoices"];
             /** Practice Focus */
             practice_focus: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
             practice_routine: components["schemas"]["RoutinePreferences"];
@@ -106,6 +129,7 @@ export interface Schemas2 {
              * Format: uuid
              */
             cause_id: string;
+            item: components["schemas"]["Item"] | null;
             /** Reward Policy Version */
             reward_policy_version: number;
             /** Amount */
@@ -408,6 +432,11 @@ export interface Schemas2 {
             /** Max */
             max: number;
         };
+        /**
+         * Item
+         * @enum {string}
+         */
+        Item: "flowers" | "banner" | "bridge" | "garden" | "nest" | "pond" | "treehouse" | "mill" | "sanctuary" | "tower" | "market" | "castle";
         /** KidSession */
         KidSession: {
             /**
@@ -420,59 +449,38 @@ export interface Schemas2 {
             /** Expires At */
             expires_at?: string | null;
         };
-        /** LoginRequest */
-        LoginRequest: {
-            /** Email */
-            email: string;
-            /** Password */
-            password: string;
+        /** KingdomChoices */
+        KingdomChoices: {
+            color: components["schemas"]["Color"];
+            /** Introduced */
+            introduced: boolean;
+            goal: components["schemas"]["Item"] | null;
+            companion: components["schemas"]["Companion"];
         };
-        /** MainSlot */
-        MainSlot: {
+        /** KingdomMutation */
+        KingdomMutation: {
             /**
-             * Status
+             * Action
              * @enum {string}
              */
-            status: "ready" | "started" | "completed" | "stopped" | "day_off" | "unavailable";
-            mission: components["schemas"]["MissionSummary"] | null;
-            /** Estimated Minutes */
-            estimated_minutes: number | null;
-            /** Remaining Exercises */
-            remaining_exercises: number | null;
+            action: "buy" | "goal" | "color" | "companion" | "introduce";
+            /** Value */
+            value: string;
         };
-        /** MissionBlock */
-        MissionBlock: {
-            /** Topic Id */
-            topic_id: string;
-            /** Exercise Ids */
-            exercise_ids: string[];
-        };
-        /** MissionProgress */
-        MissionProgress: {
-            /** Status */
-            status: string;
-            prompt: components["schemas"]["NumericPrompt"] | null;
-            reward: components["schemas"]["CommittedReward"] | null;
-        };
-        /** MissionSummary */
-        MissionSummary: {
-            /**
-             * Mission Id
-             * Format: uuid
-             */
-            mission_id: string;
-            /** Source Receipt Id */
-            source_receipt_id: string | null;
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-            /** Sequence */
-            sequence: number;
-            /** Status */
-            status: string;
-            /** Blocks */
-            blocks: components["schemas"]["MissionBlock"][];
+        /** KingdomSnapshot */
+        KingdomSnapshot: {
+            color: components["schemas"]["Color"];
+            /** Introduced */
+            introduced: boolean;
+            goal: components["schemas"]["Item"] | null;
+            companion: components["schemas"]["Companion"];
+            /** Balance */
+            balance: number;
+            /** Lessons */
+            lessons: number;
+            /** Owned */
+            owned: components["schemas"]["Item"][];
+            /** Catalogue */
+            catalogue: components["schemas"]["Restoration"][];
         };
 }

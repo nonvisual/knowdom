@@ -18,7 +18,6 @@ from app.services.first_mission import (
     WaitingForConfirmation,
 )
 from app.services.mission_slots import (
-    SIDE_LENGTHS,
     MainStatus,
     MissionTypeUnavailable,
     SideLength,
@@ -228,7 +227,7 @@ def first_mission_router(
                 estimated_minutes=estimated_minutes(remaining) if remaining is not None else None,
                 remaining_exercises=remaining, latest_mission_id=side.id if side else None,
                 available_skills=view.available_skills, retry_skills=view.retry_skills,
-                worksheet_mission_types=view.worksheet_types, lengths=SIDE_LENGTHS, default_minutes=5,
+                worksheet_mission_types=view.worksheet_types, lengths=view.side_lengths, default_minutes=5,
             ),
         )
 

@@ -204,7 +204,7 @@ def _verify_route(
 
         _frozen(engine, fresh, model=True)
         fresh_result, first_identities = _finish(tablet, fresh)
-        assert fresh_result.progress.reward is not None and fresh_result.progress.reward.amount == 15
+        assert fresh_result.progress.reward is not None and fresh_result.progress.reward.amount == 5
         next_receipt, next_document = confirm_sheet(engine, clock, parent, owner, family, kid, provider, (21, 22, 23))
         worker.prepare_next()
         worker.prepare_next()
@@ -228,7 +228,7 @@ def _verify_route(
             assert _prompt(resumed, repeat).exercise_id == frozen[0].id
             assert _frozen(engine, repeat, model=True) == frozen
             second, second_identities = _finish(resumed, repeat)
-            assert second.progress.reward is not None and second.progress.reward.amount == 8
+            assert second.progress.reward is not None and second.progress.reward.amount == 3
             assert not (first_identities & second_identities)
             report_path = f"/api/v1/kid/missions/{repeat.mission_id}/attempts/{second.attempt_id}/dispute"
             first_report = resumed.post(report_path, headers=GUARD, json={"reason": "wording"})

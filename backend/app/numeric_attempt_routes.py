@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Reason
-from app.core.economy.policy import PracticeMaterial
+from app.core.economy.policy import EmberBonus, PracticeMaterial
 from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
 from app.repositories.first_mission import RecoveryStage
 from app.repositories.numeric_attempts import HelpKind
@@ -64,6 +64,8 @@ class CommittedReward(BaseModel):
     amount: int
     balance_after: int
     material: PracticeMaterial | None
+    bonus: EmberBonus = Field(default_factory=lambda: "none")
+    bonus_amount: Annotated[int, Field(ge=0, le=3)] = Field(default_factory=lambda: 0)
 
 
 class MissionProgress(BaseModel):
@@ -91,6 +93,7 @@ class MissionProgress(BaseModel):
             ),
             reward=None if reward is None else CommittedReward(
                 amount=reward.amount, balance_after=reward.balance_after, material=reward.material,
+                bonus=reward.bonus, bonus_amount=reward.bonus_amount,
             ),
         )
 

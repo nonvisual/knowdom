@@ -115,14 +115,14 @@ def _complete(tablet: TestClient, lesson: MissionSummary, amount: int) -> None:
     assert saved.progress.reward is not None and saved.progress.reward.amount == amount
 
 
-def _one_slot(tablet: TestClient, lesson: MissionSummary) -> tuple[int, int, int]:
+def _one_slot(tablet: TestClient, lesson: MissionSummary, reward: int) -> tuple[int, int, int]:
     while (stuck := _prompt(tablet, lesson)).remaining > 2:
         assert _answer(tablet, lesson, stuck, _key()).status_code == 201
     _, _, revealed = _reveal(tablet, lesson, stuck)
     last = _prompt(tablet, lesson)
     assert last == revealed.progress.prompt and last.remaining == 1
     assert last.exercise_id not in _ids(lesson) and last.recovery_stage in ("guided", "familiar")
-    _complete(tablet, lesson, 5)
+    _complete(tablet, lesson, reward)
     assisted = int(last.assistance is not None)
     return len(_ids(lesson)) - 1 - assisted, assisted, 1
 
@@ -149,7 +149,7 @@ def _recovery_day(tablet: TestClient, lesson: MissionSummary, i: int) -> tuple[i
         if i == 2:
             _reveal(tablet, lesson, upcoming)
             assert _prompt(tablet, lesson).recovery_stage == "familiar"  # No second guide.
-    _complete(tablet, lesson, 10)
+    _complete(tablet, lesson, 13 if i == 5 else 10)
     size = len(_ids(lesson))
     return (size - 2, 1, 1) if i == 1 else (size - 3, 0, 3) if i == 2 else (size - 1, 0, 1)
 
@@ -251,15 +251,16 @@ def verify_recovery_fortnight(engine: Engine) -> None:
                 if i in (0, 1, 2, 5):
                     totals = _recovery_day(tablet, lesson, i)
                 elif choice == "voluntary":
-                    totals = _one_slot(tablet, lesson)
+                    totals = _one_slot(tablet, lesson, 5)
                 else:
-                    _complete(tablet, lesson, 15)
+                    # The first perfect main for each of the three lengths improves on its missed predecessor.
+                    _complete(tablet, lesson, 13 if i in (6, 7, 8) else 12)
                     totals = (size, 0, 0)
                 skills.update(_assert_history(parent, owner, kid, lesson, totals, daily=choice == "daily"))
                 completed.add(lesson.mission_id)
                 if choice == "voluntary":
                     extra = _start(tablet, _key(), 201, "extra", after=lesson.mission_id)
-                    extra_totals = _one_slot(tablet, extra)
+                    extra_totals = _one_slot(tablet, extra, 3)
                     skills.update(_assert_history(parent, owner, kid, extra, extra_totals, daily=False))
                     completed.add(extra.mission_id)
             assert skills == set(SKILLS)

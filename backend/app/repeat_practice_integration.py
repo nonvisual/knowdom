@@ -203,7 +203,7 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert daily.source_receipt_id == first_receipt.receipt_id
             _prove_single_active(engine, UUID(kid), daily)
             first, first_problems = _finish(tablet, daily)
-            assert first.progress.reward is not None and first.progress.reward.amount == 15
+            assert first.progress.reward is not None and first.progress.reward.amount == 5
             assert tablet.get(PRACTICE).json()["status"] == "completed"
             assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily", "reinforcement"]
             pending = upload((21, 13, 1), SECOND_PAGE)
@@ -220,11 +220,11 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert parent.get(pending + "/result", headers=owner).json() == {"status": "pending"}
             second, second_problems = _finish(tablet, review)
             assert not (first_problems & second_problems)
-            assert second.progress.reward is not None and second.progress.reward.amount == 8
+            assert second.progress.reward is not None and second.progress.reward.amount == 3
             assert second.progress.reward.material == "review"
             prior_result = parent.get(original + "/result", headers=owner).json()
             assert prior_result["mission_id"] == str(review.mission_id)
-            assert prior_result["committed_reward_summary"]["mission_completion_amount"] == 8
+            assert prior_result["committed_reward_summary"]["mission_completion_amount"] == 3
 
             assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily", "fresh", "reinforcement"]
             mixed = _start(tablet, _key(), 201, "fresh")
@@ -236,20 +236,20 @@ def verify_repeat_practice(engine: Engine) -> None:
             assert parent.get(original + "/result", headers=owner).json() == prior_result
             third, _ = _finish(tablet, mixed, active_ms=None)
             assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily", "reinforcement"]
-            assert third.progress.reward is not None and third.progress.reward.amount == 11
+            assert third.progress.reward is not None and third.progress.reward.amount == 1
             assert third.progress.reward.material == "mixed"
             for worksheet in (original, pending):
                 result = parent.get(worksheet + "/result", headers=owner).json()
                 assert result["mission_id"] == str(mixed.mission_id)
                 assert result["attempt_ids"][-1] == str(third.attempt_id)
-                assert result["committed_reward_summary"]["mission_completion_amount"] == 11
+                assert result["committed_reward_summary"]["mission_completion_amount"] == 1
             saved = _verify_same_day_reporting(parent, engine, now, owner, family, kid, (mixed, review, daily))
-            for sequence, expected in ((4, 6), (5, 0)):
+            for sequence in (4, 5):
                 extra = _start(tablet, _key(), 201)
                 assert extra.sequence == sequence
                 completed, _ = _finish(tablet, extra)
-                assert completed.progress.reward is not None and completed.progress.reward.amount == expected
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 140}
+                assert completed.progress.reward is not None and completed.progress.reward.amount == 1
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 111}
             _refresh_progress(engine, now)
             assert _read_archive(parent, owner, kid)[2:] == saved
 
@@ -268,7 +268,7 @@ def verify_repeat_practice(engine: Engine) -> None:
                 assert reloaded.get(f"{MISSIONS}/{extra.mission_id}/progress").json() == {
                     "status": "expired", "prompt": None, "reward": None,
                 }
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 140}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 111}
 
             now += timedelta(hours=23, minutes=58)
             assert _unlock(tablet, pin) == 200
@@ -294,7 +294,7 @@ def verify_repeat_practice(engine: Engine) -> None:
             reinforcement = _start(tablet, choice_key, 201, "reinforcement")
             completed, _ = _finish(tablet, reinforcement)
             assert completed.progress.reward is not None
-            assert completed.progress.reward.material == "review" and completed.progress.reward.amount == 8
+            assert completed.progress.reward.material == "review" and completed.progress.reward.amount == 3
             assert parent.get(waiting + "/result", headers=owner).json() == {"status": "pending"}
             assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily", "fresh", "reinforcement"]
             fresh = _start(tablet, _key(), 201, "fresh")
@@ -349,7 +349,7 @@ def _verify_same_day_reporting(
 ) -> list[SavedProgress]:
     history = parent.get(f"/api/v1/documents/practice-history?kid_id={kid}", headers=owner).json()
     assert [(row["mission_id"], row["coins"]) for row in history] == [
-        (str(mission.mission_id), coins) for mission, coins in zip(missions, (11, 8, 15), strict=True)
+        (str(mission.mission_id), coins) for mission, coins in zip(missions, (1, 3, 5), strict=True)
     ]
     with engine.begin() as connection:
         for index, mission in enumerate(missions):

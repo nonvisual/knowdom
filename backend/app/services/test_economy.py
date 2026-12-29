@@ -18,7 +18,14 @@ from app.core.economy.ledger import (
     StarterGrant,
     TreasuryScope,
 )
-from app.core.economy.policy import PracticeMaterial, RewardPolicy, compensation_amount
+from app.core.economy.policy import (
+    EMBER_POLICY_VERSION,
+    EmberAward,
+    MissionPerformance,
+    PracticeMaterial,
+    RewardPolicy,
+    compensation_amount,
+)
 from app.core.practice import SideMinutes
 from app.determinism import frozen_clock
 from app.repositories import economy
@@ -34,7 +41,7 @@ DAY_CLOCK = frozen_clock(BEFORE_MIDNIGHT)
 )
 def test_pbt_019_invalid_policy_terms_are_rejected(field: str, change: int) -> None:
     policy = RewardPolicy()
-    if field == "version" and change in (1, 2):
+    if field == "version" and change in (1, 2, 3):
         assert replace(policy, version=1 + change) == RewardPolicy(version=1 + change)
         return
     with pytest.raises(ValueError, match="approved version"):
@@ -84,6 +91,33 @@ def test_side_grants_follow_length_not_order(minutes: SideMinutes, sequence: int
         sequence=sequence, side_minutes=minutes, mistakes=mistakes, earned_today=earned_today,
     )
     assert grant == min(expected[min(mistakes, 2)], 40 - earned_today)
+
+
+def test_ember_main_bonus_prefers_improvement_and_preserves_base_when_clipped() -> None:
+    policy = RewardPolicy(version=EMBER_POLICY_VERSION)
+    perfect, missed, better = MissionPerformance(0, 6), MissionPerformance(2, 6), MissionPerformance(1, 6)
+    assert policy.main_ember_award(current=missed, previous=None, earned_today=0) == EmberAward(10)
+    assert policy.main_ember_award(current=perfect, previous=None, earned_today=0) == EmberAward(12, "perfect", 2)
+    assert policy.main_ember_award(current=perfect, previous=missed, earned_today=0) == EmberAward(13, "improved", 3)
+    assert policy.main_ember_award(current=better, previous=missed, earned_today=29) == EmberAward(11, "improved", 1)
+    assert policy.main_ember_award(current=better, previous=missed, earned_today=31) == EmberAward(9)
+    assert policy.main_ember_award(current=perfect, previous=perfect, earned_today=0) == EmberAward(12, "perfect", 2)
+    # Exact comparisons must distinguish values that round to the same float.
+    n = 2 ** 60
+    assert policy.main_ember_award(current=MissionPerformance(n - 1, n), previous=MissionPerformance(n, n),
+                                   earned_today=0) == EmberAward(13, "improved", 3)
+    assert policy.main_ember_award(current=MissionPerformance(1, 3), previous=MissionPerformance(2, 6),
+                                   earned_today=0) == EmberAward(10)
+
+
+@given(rounds=st.integers(min_value=0, max_value=80), main_paid=st.integers(min_value=0, max_value=13))
+def test_ember_side_awards_follow_completion_order_with_shared_cap(rounds: int, main_paid: int) -> None:
+    policy = RewardPolicy(version=EMBER_POLICY_VERSION)
+    earned = main_paid
+    for completed_sides in range(rounds):
+        earned += policy.side_ember_award(completed_sides=completed_sides, earned_today=earned).amount
+    unbounded = sum((5, 3)[:rounds]) + max(0, rounds - 2)
+    assert earned == min(main_paid + unbounded, 40)
 
 
 @given(st.lists(st.tuples(st.integers(min_value=0), st.integers(min_value=1))))

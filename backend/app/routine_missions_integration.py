@@ -73,14 +73,14 @@ def _off_day(tablet: TestClient, parent: TestClient, owner: dict[str, str], rout
     assert (saved.exercise_id, saved.phase, saved.assistance) == (two.exercise_id, 2, "hint")
     assert _allocate(tablet, "voluntary", "2026-07-04", 200, key) == optional
     response, _ = _finish(tablet, optional, count=5)
-    assert response.progress.reward is not None and response.progress.reward.amount == 6
+    assert response.progress.reward is not None and response.progress.reward.amount == 5
     finished = _view(tablet)
     assert finished.available_mission_types == ("extra",) and not finished.daily_completed
     _allocate(tablet, "daily", "2026-07-04", 409, _key())
     extra = _start(tablet, _key(), 201, "extra", after=optional.mission_id)
     assert extra.sequence == 2 and _prompt(tablet, extra).remaining == 12
     response, _ = _finish(tablet, extra)
-    assert response.progress.reward is not None and response.progress.reward.amount == 8
+    assert response.progress.reward is not None and response.progress.reward.amount == 3
     stale = tablet.post(MISSIONS, headers={**GUARD, **_key()}, json={
         "mission_type": "extra", "after_mission_id": str(optional.mission_id),
     })
@@ -155,7 +155,7 @@ def verify_routine_missions(engine: Engine) -> None:
             remaining = _view(tablet)
             assert remaining.remaining_exercises == 17 and remaining.estimated_minutes == 15
             committed, _ = _finish(tablet, monday, count=17)
-            assert committed.progress.reward is not None and committed.progress.reward.amount == 15
+            assert committed.progress.reward is not None and committed.progress.reward.amount == 12
             assert _view(tablet).daily_completed and _view(tablet).available_mission_types == ("extra",)
             result = parent.get(result_path, headers=owner).json()
             assert result["independent"] == 18 and result["mission_id"] == str(monday.mission_id)

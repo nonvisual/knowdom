@@ -40,6 +40,10 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
             ),
             'kids', ARRAY(
                 SELECT jsonb_build_object('id', k.id, 'kingdom_name', k.kingdom_name,
+                    'kingdom', jsonb_build_object(
+                        'color', k.kingdom_color, 'introduced', k.kingdom_introduced,
+                        'goal', k.kingdom_goal, 'companion', k.kingdom_companion
+                    ),
                     'practice_focus', COALESCE(f.topics, ARRAY[]::text[]),
                     'practice_routine', jsonb_build_object(
                         'weekdays', COALESCE(r.weekdays, ARRAY[1, 2, 3, 4, 5, 6, 7]),
@@ -82,6 +86,7 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
             'ledger_entries', ARRAY(
                 SELECT jsonb_build_object(
                     'id', CAST(id AS text), 'kid_id', kid_id, 'cause_type', cause_type, 'cause_id', cause_id,
+                    'item', CASE WHEN cause_type = 'purchase' THEN basis END,
                     'reward_policy_version', reward_policy_version, 'amount', amount,
                     'committed_at', committed_at, 'balance_after', balance_after
                 )

@@ -80,7 +80,8 @@ def verify_numeric_attempts(
     assert results[0].json() == results[1].json()
     completed = tablet.get(progress).json()
     assert completed == {
-        "status": "completed", "prompt": None, "reward": {"amount": 10, "balance_after": 110, "material": "new"},
+        "status": "completed", "prompt": None,
+        "reward": {"amount": 5, "balance_after": 105, "material": "new", "bonus": "none", "bonus_amount": 0},
     }
 
     exported = parent.post("/api/v1/data/export", headers=owner, json={"password": password}).json()

@@ -8,11 +8,12 @@ from uuid import UUID
 from sqlalchemy import Connection
 
 from app.core.curriculum import SkillId
-from app.core.economy.policy import SIDE_BASE_COINS
+from app.core.economy.ledger import TreasuryScope
 from app.core.lesson_policy import TopicMode
 from app.core.practice import CurriculumOutcome, MissionType, SideMinutes, SideMode
 from app.core.practice_calendar import ROUTINE_QUESTIONS, estimated_minutes
 from app.repositories import (
+    economy,
     first_mission,
     numeric_attempts,
     practice_focus,
@@ -62,11 +63,6 @@ class SideLength:
     base_coins: int
 
 
-SIDE_LENGTHS = tuple(
-    SideLength(minutes, ROUTINE_QUESTIONS[minutes], coins) for minutes, coins in SIDE_BASE_COINS.items()
-)
-
-
 @dataclass(frozen=True)
 class MissionHome:
     day: date
@@ -77,6 +73,7 @@ class MissionHome:
     available_skills: tuple[SkillId, ...]
     retry_skills: tuple[SkillId, ...]
     worksheet_types: tuple[MissionType, ...]
+    side_lengths: tuple[SideLength, ...]
 
 
 def bound_replay(connection: Connection, kid: Principal, key: UUID, binding: str | None) -> MissionSnapshot | None:
@@ -163,7 +160,10 @@ def read_home(connection: Connection, kid: Principal, now: datetime, routine: Pr
         status = "ready" if skills else "unavailable"
     minutes = (estimated_minutes(main_slot.remaining) if main_slot.remaining is not None
                else routine.minutes if status == "ready" else None)
+    coins = economy.side_ember_preview(connection, TreasuryScope(kid.family_id, kid.id), day)
+    lengths: tuple[SideLength, ...] = (SideLength(5, ROUTINE_QUESTIONS[5], coins),
+                                      SideLength(10, ROUTINE_QUESTIONS[10], coins))
     return MissionHome(
         day, status, main_slot, minutes, saved(side), skills, retry_skills(outcomes, skills),
-        tuple(first_mission.sources(connection, kid.family_id, kid.id, now)),
+        tuple(first_mission.sources(connection, kid.family_id, kid.id, now)), lengths,
     )
