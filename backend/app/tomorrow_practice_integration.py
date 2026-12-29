@@ -11,6 +11,7 @@ from pytest import MonkeyPatch
 from sqlalchemy import Engine, MetaData, Table, select
 
 from app.api import create_app
+from app.core.lesson_policy import DELAYED_CHECK_DAYS
 from app.family_data_integration import ERASE
 from app.first_mission_routes import MissionSummary
 from app.kid_auth_integration import (
@@ -32,9 +33,13 @@ from app.repeat_practice_integration import (
     _prompt,
     _start,
 )
-from app.repositories.first_mission import curriculum_encounters, recent_curriculum_outcomes
+from app.repositories.first_mission import (
+    curriculum_encounters,
+    recent_curriculum_outcomes,
+)
 from app.repositories.numeric_attempts import HelpKind
 from app.services.curriculum import curriculum_exercises
+from app.services.curriculum_skills import difficulty_band, freshness_key
 from app.services.exercise_contracts import ExerciseDraft
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.parent_auth import provision_local_parent
@@ -188,6 +193,27 @@ def verify_tomorrow_practice(engine: Engine) -> None:
             seed=a_day.isoformat(), previous=_previous(b_plan, first), modes=ARITHMETIC_MODES,
         ))
         assert set(_division_tables(b_third_plan).values()) != {bands[other_slot]}
+
+        # The control child left the second lesson unanswered. Its unused
+        # questions affect freshness but cannot count as learning evidence.
+        check_day = original[2].practice_date + timedelta(days=DELAYED_CHECK_DAYS)
+        now += timedelta(days=(check_day - a_day).days)
+        assert _unlock(control, pin) == 200
+        with engine.connect() as connection:
+            history = curriculum_encounters(connection, *scopes[2], check_day)
+            assert len(history) == 11 and {row.outcome for row in history} == {"independent"}
+        check = _start(control, _key(), 201, "daily")
+        planned = _drafts(engine, check)
+        previous = _previous(c_plan, first)
+        assert planned == tuple(e.draft for e in curriculum_exercises(
+            seed=check_day.isoformat(), previous=previous, modes=ARITHMETIC_MODES, history=history, day=check_day,
+        ))
+        assert planned != tuple(e.draft for e in curriculum_exercises(
+            seed=check_day.isoformat(), previous=previous, modes=ARITHMETIC_MODES,
+        ))
+        assert difficulty_band(planned[0]) in {difficulty_band(draft) for draft in first}
+        assert not {freshness_key(d) for d in planned} & {freshness_key(d) for d in (*first, *c_plan)}
+        assert _start(control, _key(), 200, "daily") == check
 
         for email in emails:
             owner = bearer(login(parent, email, password).access_token)

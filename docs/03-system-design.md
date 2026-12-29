@@ -195,6 +195,22 @@ Record which steps the child completed and which the app demonstrated.
 
 ### When to revisit a skill (F-022)
 
+For a new main mission the tutor uses the most recent 24 resolved curriculum
+questions from earlier Berlin days for immediate support. Two assisted answers
+in the same skill and difficulty since the last independent success prompt
+a different approach. For example, two difficult divisions by seven can
+prompt a fresh multiplication by seven in an existing multiplication slot.
+
+For delayed checks the tutor looks back up to 30 days, capped at 540 resolved
+questions including extra curriculum practice. When the latest answer at that
+difficulty was independent at least three days ago, prefer a new example.
+A newer hint, retry or reveal cancels that check. Immediate support takes
+priority, followed by related work and then the oldest due check. A check
+waits if no fresh matching question fits. It never adds questions, changes
+the school focus split or overrides a pause. The child can still ask for help.
+These [teaching rules](../backend/app/core/lesson_policy.py) use existing
+records without a new profile or a stored mastery score.
+
 The planner compares attempts on the **same skill and method** at similar
 difficulty. These are starting rules to test against example histories.
 

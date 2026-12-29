@@ -3,11 +3,12 @@
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from random import Random
 
 from app.core import lesson_policy as policy
 from app.core.curriculum import SkillId
-from app.core.practice import CurriculumOutcome
+from app.core.practice import CurriculumOutcome, Encounter
 from app.services.curriculum_skills import (
     SKILLS,
     Band,
@@ -24,6 +25,12 @@ from app.services.exercise_contracts import (
     TaskIdentity,
     VerifiedExercise,
     read_draft,
+)
+from app.services.learning_history import (
+    delayed_checks,
+    difficulty_revisits,
+    history_band,
+    related_practice,
 )
 from app.taxonomy.catalog import load_taxonomy
 
@@ -114,34 +121,13 @@ def _schedule(
     return slots
 
 
-def _history_band(raw: str, *, curriculum: bool = False) -> Band | None:
-    try:
-        return difficulty_band(read_draft(raw), curriculum=curriculum)
-    except ValueError:
-        return None  # Older or unrelated exercise formats are not teaching evidence.
-
-
 def familiar_skill(
     outcomes: tuple[tuple[str, CurriculumOutcome], ...], eligible: tuple[SkillId, ...],
 ) -> SkillId | None:
     for raw, outcome in outcomes:  # Prefer the most recent independent success.
-        if outcome == "independent" and (band := _history_band(raw, curriculum=True)) and band[0] in eligible:
+        if outcome == "independent" and (band := history_band(raw, curriculum=True)) and band[0] in eligible:
             return band[0]
     return None
-
-
-def difficulty_revisits(outcomes: tuple[tuple[str, CurriculumOutcome], ...]) -> Counter[Band]:
-    revisits: Counter[Band] = Counter()
-    cleared: set[Band] = set()
-    for raw, outcome in outcomes:  # Newest first.
-        band = _history_band(raw, curriculum=True)
-        if band is None or band in cleared:
-            continue
-        if outcome == "independent":
-            cleared.add(band)
-        else:
-            revisits[band] += 1
-    return revisits
 
 
 def curriculum_exercises(
@@ -149,6 +135,8 @@ def curriculum_exercises(
     lesson_size: int = policy.DAILY_LESSON_SIZE, count: int | None = None,
     mistakes: tuple[str, ...] = (),
     outcomes: tuple[tuple[str, CurriculumOutcome], ...] = (),
+    history: tuple[Encounter, ...] = (),
+    day: date | None = None,
     focus: tuple[SkillId, ...] = (),
     modes: Mapping[SkillId, policy.TopicMode] | None = None,
     exclude: tuple[str, ...] = (),
@@ -160,6 +148,14 @@ def curriculum_exercises(
         count = lesson_size
     if not isinstance(seed, str) or not seed.strip() or type(count) is not int or not 1 <= count <= lesson_size:
         raise ValueError(f"Expected a daily seed and 1–{lesson_size} questions.")
+
+    due: dict[Band, int] = {}
+    if history:
+        if day is None or outcomes:
+            raise ValueError("Dated history requires a practice day and replaces undated outcomes.")
+        earlier = tuple(row for row in history if row.day < day)
+        outcomes = tuple((row.parameters, row.outcome) for row in earlier[:policy.RECENT_SUPPORT_LIMIT])
+        due = delayed_checks(earlier, day)
 
     recency: dict[TaskIdentity, int] = {}
     skill_recency: dict[SkillId, int] = {}
@@ -174,12 +170,13 @@ def curriculum_exercises(
     if not slots:
         return ()
     used = {freshness_key(read_draft(raw)) for raw in exclude}
-    struggles = Counter(band for raw in mistakes if (band := _history_band(raw)) is not None)
+    struggles = Counter(band for raw in mistakes if (band := history_band(raw)) is not None)
     revisits = difficulty_revisits(outcomes)
+    related = related_practice(revisits) if history else set()
     rng = Random(seed)
     catalog = load_taxonomy("DE-BB", "taxonomy/v0.1")
 
-    def rank(draft: ExerciseDraft) -> tuple[bool, bool, int, int]:
+    def rank(draft: ExerciseDraft) -> tuple[bool, bool, int, bool, int, int]:
         key = freshness_key(draft)
         age = recency.get(key, len(previous))
         unseen = key not in recency
@@ -191,7 +188,9 @@ def curriculum_exercises(
                 weight += struggles[band]
             if unseen:
                 weight += revisits[band]
-        return unseen, old, weight, age
+        # A check fits an existing slot. Never repeat a seen fact to force it.
+        check_age = due.get(band, 0) if unseen and band is not None else 0
+        return unseen, old, weight, unseen and band in related, check_age, age
 
     result: list[VerifiedExercise] = []
     for slot in slots:
@@ -205,6 +204,12 @@ def curriculum_exercises(
                 continue
             result.append(exercise)
             used.add(freshness_key(draft))
+            if (chosen := difficulty_band(draft)) is not None:
+                due.pop(chosen, None)
+                related.discard(chosen)
+                if history and revisits[chosen] >= policy.REPEATED_DIFFICULTY:
+                    # Leave room for a different approach after the direct revisit.
+                    del revisits[chosen]
             break
         else:
             raise ValueError("No verified daily exercise available.")

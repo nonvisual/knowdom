@@ -1,5 +1,6 @@
 from collections import Counter
 from collections.abc import Mapping
+from datetime import date, timedelta
 from typing import get_args
 
 import pytest
@@ -9,6 +10,7 @@ from hypothesis import strategies as st
 from app.core import lesson_policy as policy
 from app.core.curriculum import SkillId
 from app.core.neighbours import NEIGHBOUR_STEPS
+from app.core.practice import CurriculumOutcome, Encounter
 from app.services import curriculum_skills
 from app.services.curriculum import (
     SKILLS,
@@ -40,6 +42,64 @@ def _raw(lesson: tuple[VerifiedExercise, ...]) -> tuple[str, ...]:
 
 def _modes(*active: SkillId) -> dict[SkillId, policy.TopicMode]:
     return {skill: "normal" if skill in active else "paused" for skill in SKILLS}
+
+
+def _division(divisor: int, groups: int) -> str:
+    return ArithmeticDraft(
+        layout="inline", operation="division", operands=(divisor * groups, divisor), topic_id="A3",
+    ).model_dump_json()
+
+
+def test_delayed_check_is_fresh_and_uses_berlin_dates(monkeypatch: pytest.MonkeyPatch) -> None:
+    start = date(2026, 10, 23)
+    solved = _division(7, 6)
+    row = Encounter(solved, "independent", start)
+
+    def plan(days: int, *history: Encounter) -> tuple[VerifiedExercise, ...]:
+        return curriculum_exercises(
+            seed="autumn", day=start + timedelta(days=days), previous=(solved,),
+            history=history, modes=_modes("division"), lesson_size=6,
+        )
+
+    baseline = plan(3)
+    assert plan(0, row) == plan(2, row) == plan(31, row) == baseline
+    delayed = plan(3, row)
+    assert delayed != baseline and delayed == plan(7, row)
+    assert difficulty_band(delayed[0].draft) == ("division", 7, False)
+    assert solved not in _raw(delayed)
+    # A more recent success restarts the delay, even on a different fact.
+    newer = Encounter(_division(7, 5), "independent", start + timedelta(days=2))
+    assert plan(3, newer, row) == baseline
+    monkeypatch.setattr(policy, "DELAYED_CHECK_DAYS", 5)
+    assert plan(3, row) == baseline and plan(5, row) == delayed
+
+
+@pytest.mark.parametrize("support", ["hint", "retry", "reveal"])
+def test_repeat_division_difficulty_checks_multiplication_without_adding_work(support: CurriculumOutcome) -> None:
+    today = date(2026, 12, 8)
+    older = Encounter(_division(8, 6), "independent", today - timedelta(days=5))
+    first = Encounter(_division(7, 5), support, today - timedelta(days=2))
+    second = Encounter(_division(7, 4), support, today - timedelta(days=1))
+    previous = tuple(row.parameters for row in (second, first, older))
+
+    def plan(*history: Encounter) -> tuple[VerifiedExercise, ...]:
+        return curriculum_exercises(
+            seed="related", day=today, previous=previous, history=history, lesson_size=12,
+        )
+
+    once = plan(first, older)
+    repeated = plan(second, first, older)
+    assert _counts(once) == _counts(repeated)
+    assert difficulty_band(repeated[0].draft) == ("multiplication", 7, False)
+    assert difficulty_band(repeated[1].draft) == ("division", 7, False)
+    assert repeated[0] != once[0]
+    recovered = Encounter(_division(7, 3), "independent", second.day)
+    assert plan(recovered, second, first, older) == plan(older)
+    paused = curriculum_exercises(
+        seed="related", day=today, previous=previous, history=(second, first, older),
+        modes={"multiplication": "paused"},
+    )
+    assert "multiplication" not in _counts(paused)
 
 
 def test_registry_distinguishes_four_a9_skills() -> None:
