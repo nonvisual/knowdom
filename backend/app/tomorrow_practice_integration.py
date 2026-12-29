@@ -32,7 +32,7 @@ from app.repeat_practice_integration import (
     _prompt,
     _start,
 )
-from app.repositories.first_mission import recent_curriculum_outcomes
+from app.repositories.first_mission import curriculum_encounters, recent_curriculum_outcomes
 from app.repositories.numeric_attempts import HelpKind
 from app.services.curriculum import curriculum_exercises
 from app.services.exercise_contracts import ExerciseDraft
@@ -127,6 +127,7 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         assert control.post(reports[2], headers=GUARD, json=report).status_code == 201
         with engine.connect() as connection:
             assert recent_curriculum_outcomes(connection, *scopes[0], original[0].practice_date) == ()
+            assert curriculum_encounters(connection, *scopes[0], original[0].practice_date) == ()
 
         now += timedelta(minutes=2)
         for tablet, key, old in zip(tablets, keys, original, strict=True):
@@ -162,8 +163,13 @@ def verify_tomorrow_practice(engine: Engine) -> None:
         assert _unlock(a, pin) == _unlock(b, pin) == 200
         a_day = a_next.practice_date + timedelta(days=1)
         with engine.connect() as connection:
+            dated = curriculum_encounters(connection, *scopes[0], a_day)
+            assert {row.day for row in dated} == {a_next.practice_date, original[0].practice_date}
+            assert all(row.day == a_next.practice_date for row in dated[:3])
+            assert curriculum_encounters(connection, scopes[1][0], scopes[0][1], a_day) == ()
             outcomes = {ArithmeticDraft.model_validate_json(raw): outcome
                         for raw, outcome in recent_curriculum_outcomes(connection, *scopes[0], a_day)}
+            assert {ArithmeticDraft.model_validate_json(row.parameters): row.outcome for row in dated} == outcomes
             assert [outcomes.get(draft) for draft in drafts] == ["retry", "reveal", "hint", None]
             assert recent_curriculum_outcomes(connection, scopes[1][0], scopes[0][1], a_day) == ()
         # A report about either attempt excludes the whole encounter, not just that attempt.

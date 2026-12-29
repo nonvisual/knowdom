@@ -12,6 +12,13 @@ DAILY_LESSON_SIZE = 12
 DAILY_LESSON_SIZES = (6, DAILY_LESSON_SIZE, 18)
 DAILY_FOCUS_QUESTIONS = 8
 DAILY_FRESHNESS_WINDOW = DAILY_LESSON_SIZE
+# Immediate support uses recent encounters. A separate lookback keeps a
+# delayed check possible even after several full-length lessons.
+RECENT_SUPPORT_LIMIT = 24
+DELAYED_CHECK_DAYS = 3
+DELAYED_HISTORY_DAYS = 30
+DELAYED_HISTORY_LIMIT = DELAYED_HISTORY_DAYS * max(DAILY_LESSON_SIZES)
+REPEATED_DIFFICULTY = 2
 # Both evidence-based adventures use the same bounded history of resolved encounters.
 SIDE_HISTORY_DAYS = 30
 SIDE_HISTORY_LIMIT = 24
