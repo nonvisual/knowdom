@@ -367,7 +367,9 @@ async function completeSecondPractice(kid: Page) {
   await kid.reload();
   await launchSide(kid, "review");
   await finishPerfectPractice(kid);
-  await expect(emberReadout(kid, 3, "en", "runner.reward")).toBeVisible();
+  // The progress fixture crossed Berlin midnight before this side mission.
+  await expect(emberReadout(kid, 5, "en", "runner.reward")).toBeVisible();
+  await expect(emberReadout(kid, 110, "en", "runner.balance")).toBeVisible();
 }
 
 test("parent reconciles mixed results and sees progress update from another tablet @F-003", async ({
