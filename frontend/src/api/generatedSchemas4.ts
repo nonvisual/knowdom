@@ -5,6 +5,54 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** RelationChoices */
+        RelationChoices: {
+            /**
+             * Kind
+             * @default single_choice
+             * @constant
+             */
+            kind: "single_choice";
+            /**
+             * Choices
+             * @default [
+             *       "<",
+             *       "=",
+             *       ">"
+             *     ]
+             */
+            choices: [
+                "<",
+                "=",
+                ">"
+            ];
+        };
+        /** ReportVerdict */
+        ReportVerdict: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "answer" | "wording" | "rule";
+        };
+        /** RequestHelp */
+        RequestHelp: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hint" | "example";
+        };
+        /** RoutinePreferences */
+        RoutinePreferences: {
+            /** Weekdays */
+            weekdays: number[];
+            /**
+             * Minutes
+             * @enum {integer}
+             */
+            minutes: 5 | 10 | 15;
+        };
         /** SavedProgress */
         SavedProgress: {
             /**

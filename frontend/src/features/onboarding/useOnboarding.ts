@@ -3,7 +3,7 @@ import { use, useRef, useState, type FormEvent } from "react";
 import {
   completeOnboarding, kingdomNames, readOnboarding, RequestError, signIn,
 } from "../../api/onboarding";
-import { routineFromForm } from "../../shared/practiceRoutine";
+import { startingPlanFromForm } from "../../shared/practiceRoutine";
 
 const accessKey = "knowdom.synthetic.parent";
 type Screen = Awaited<ReturnType<typeof readOnboarding>> | { status: "sign_in" | "unavailable" };
@@ -60,8 +60,8 @@ export function useOnboarding(initial: Promise<Screen>) {
           setScreen({ status: "sign_in" });
           return;
         }
-        const routine = routineFromForm(form);
-        if (!routine.success) {
+        const plan = startingPlanFromForm(form);
+        if (!plan.success) {
           setError("routine");
           return;
         }
@@ -69,7 +69,8 @@ export function useOnboarding(initial: Promise<Screen>) {
           kingdom_name: String(form.get("kingdom")),
           consent: form.has("consent"),
           consent_version: 1 as const,
-          practice_routine: routine.data,
+          practice_routine: { weekdays: plan.data.weekdays, minutes: plan.data.minutes },
+          practice_limit_minutes: plan.data.limit_minutes,
         };
         const fingerprint = JSON.stringify(submission);
         if (retry.current?.submission !== fingerprint) {

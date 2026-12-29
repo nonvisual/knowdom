@@ -12,7 +12,7 @@ from app.core.disputes import Disposition, Reason
 from app.core.practice import SideMinutes, SideMode
 from app.core.practice_advice import PracticeAdvice
 from app.core.progress import Language, Observation
-from app.practice_routine_schema import RoutinePreferences
+from app.practice_routine_schema import PracticeLimit, RoutinePreferences
 from app.repositories.first_mission import LessonKind
 from app.repositories.numeric_attempts import HelpKind
 from app.services.exercise_contracts import ExerciseDraft
@@ -50,6 +50,8 @@ class ExportedKid(BaseModel):
     kingdom_name: str
     practice_focus: tuple[SkillId, ...]
     practice_routine: RoutinePreferences
+    practice_limit_minutes: PracticeLimit | None
+    practice_shorter_evidence_through: date | None
     topic_pauses: list[ExportedTopicPause]
     consent: list[ExportedConsent]
 

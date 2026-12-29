@@ -25,7 +25,7 @@ test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", 
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox", { name: /I confirm/ }).check();
-  await page.getByRole("button", { name: "Create profile" }).click();
+  await page.getByRole("button", { name: "Accept plan and create profile" }).click();
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByText("Set up a tablet", { exact: true }).click();
   await expect(page.getByRole("link", { name: "Open child sign-in" })).toHaveAttribute("href", "/kid?lang=en");

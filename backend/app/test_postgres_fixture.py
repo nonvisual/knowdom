@@ -9,6 +9,7 @@ from app.curriculum_integration import verify_curriculum
 from app.curriculum_migration_integration import verify_curriculum_migration
 from app.daily_practice_integration import verify_daily_practice
 from app.family_data_integration import verify_family_data_postgres
+from app.family_plan_integration import verify_family_plan, verify_family_plan_migration
 from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
 from app.legacy_repeat_practice_integration import verify_legacy_repeat_practice
@@ -97,6 +98,7 @@ def run_postgres_smoke() -> None:
         verify_kid_auth_postgres(first)
         verify_family_data_postgres(first)
         verify_practice_routine(first)
+        verify_family_plan(first)
         verify_worksheet_review_postgres(first)
         verify_practice_focus(first)
         verify_curriculum(first)
@@ -135,6 +137,7 @@ def run_postgres_smoke() -> None:
         verify_resumed_practice_advice(second)
         verify_photo_retry_migration(second)
         verify_practice_routine_migration(second)
+        verify_family_plan_migration(second)
         verify_optional_rounds_migration(second)
         verify_practice_focus_migration(second)
         verify_topic_pause_migration(second)
