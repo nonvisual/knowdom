@@ -276,13 +276,21 @@ def verify_mission_slots(engine: Engine) -> None:
     family = provision_local_parent(url, email, PASSWORD)
     provision_local_parent(url, other, PASSWORD)
     now = datetime(2026, 7, 1, 21, 20, tzinfo=UTC)
+
+    def clock() -> datetime:
+        # A later answer in an earlier-started mission must sort after the
+        # main answers. Equal timestamps break ties by mission sequence.
+        nonlocal now
+        now += timedelta(microseconds=1)
+        return now
+
     with MonkeyPatch.context() as config:
         config.setenv("KNOWDOM_DATABASE_URL", url)
         config.setenv("KNOWDOM_PARENT_AUTH_KEY", token_hex(32))
         config.setenv("KNOWDOM_SYNTHETIC_ONBOARDING", "1")
-        app = create_app(auth_clock=lambda: now)
+        app = create_app(auth_clock=clock)
         with TestClient(app) as parent, TestClient(app, base_url=COOKIE_ORIGIN) as tablet, TestClient(
-            create_app(auth_clock=lambda: now), base_url=COOKIE_ORIGIN,
+            create_app(auth_clock=clock), base_url=COOKIE_ORIGIN,
         ) as restarted:
             owner, kid = _onboard(parent, email, PASSWORD, PIN)
             routine = f"/api/v1/kids/{kid}/practice-routine"
