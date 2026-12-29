@@ -3,6 +3,7 @@ import type { Locale } from "../../shared/i18n/messages";
 import { proofMessage } from "../../shared/localeProof";
 import { emberReadout, sideChooser } from "../../shared/practiceSlotsProof";
 import { routeKingdomJourney } from "./kingdomProof";
+import { proveReturnAfterWeek } from "./returnJourney";
 
 function kingdomCopy(locale: Locale) {
   const copy = (key: Parameters<typeof proofMessage>[1]) => proofMessage(locale, key);
@@ -240,3 +241,8 @@ for (const flow of [
     expect(fixture.purchaseKeys).toEqual(Array(normalStory ? 2 : 1).fill(fixture.purchaseKeys[0]));
   });
 }
+
+test("finish a guided lesson and return a week later @F-013", async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await proveReturnAfterWeek(page, info);
+});
