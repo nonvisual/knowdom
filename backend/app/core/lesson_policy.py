@@ -12,8 +12,14 @@ DAILY_LESSON_SIZE = 12
 DAILY_LESSON_SIZES = (6, DAILY_LESSON_SIZE, 18)
 DAILY_FOCUS_QUESTIONS = 8
 DAILY_FRESHNESS_WINDOW = DAILY_LESSON_SIZE
-RETRY_HISTORY_DAYS = 30
-RETRY_HISTORY_LIMIT = 24
+# Both evidence-based adventures use the same bounded history of resolved encounters.
+SIDE_HISTORY_DAYS = 30
+SIDE_HISTORY_LIMIT = 24
+
+
+def side_history_cutoff(day: date) -> date:
+    return day - timedelta(days=SIDE_HISTORY_DAYS)
+
 
 DAILY_TABLES = range(2, 10)
 DAILY_EASY_GROUPS = range(3, 11)

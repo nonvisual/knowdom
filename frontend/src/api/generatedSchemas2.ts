@@ -384,7 +384,7 @@ export interface Schemas2 {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            mode: "mixed" | "retry";
+            mode: "familiar" | "mixed" | "retry";
             /**
              * Minutes
              * @default 5

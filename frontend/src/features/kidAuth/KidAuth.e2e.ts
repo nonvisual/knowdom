@@ -84,7 +84,7 @@ test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", 
     await kid.getByLabel("Vierstellige PIN").fill(pin);
     await kid.getByRole("button", { name: "Entsperren" }).click();
     await expect(kid.getByRole("heading", { name: "Mein Königreich" })).toBeVisible();
-    await proveSwitchingSavedSlots(kid, testInfo);
+    await proveSwitchingSavedSlots(page, kid, testInfo);
     expect(errors).toEqual([]);
   } finally {
     await tablet.close();

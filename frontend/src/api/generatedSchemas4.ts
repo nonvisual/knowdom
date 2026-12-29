@@ -116,10 +116,8 @@ export interface Schemas4 {
             remaining_exercises: number | null;
             /** Latest Mission Id */
             latest_mission_id: string | null;
-            /** Available Skills */
-            available_skills: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
-            /** Retry Skills */
-            retry_skills: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
+            /** Generated Modes */
+            generated_modes: ("mixed" | "familiar" | "retry")[];
             /** Worksheet Mission Types */
             worksheet_mission_types: ("fresh" | "reinforcement")[];
             /** Lengths */
@@ -215,7 +213,10 @@ export interface Schemas4 {
             /** Help Sessions */
             help_sessions: number;
         };
-        /** TopicSide */
+        /**
+         * TopicSide
+         * @description Legacy requests can only replay an exact saved start; new work cannot use this selection.
+         */
         TopicSide: {
             /**
              * @description discriminator enum property added by openapi-typescript
