@@ -16,6 +16,9 @@ so that I can leave the daily choice of practice to the tutor.**
   choose**. The first lesson finds a comfortable starting point without
   waiting for photo processing. It doesn't grade the child on everything
   expected by year end.
+- The parent tells Knowdom when practice fits and confirms a suggested plan.
+  Knowdom can suggest shorter sessions after repeated unfinished missions.
+  A parent must accept a change before it affects the schedule.
 - The parent can change the focus by confirming topics from another page,
   let Knowdom choose again, or adjust the routine. No daily approval is needed.
 - If no new schoolwork arrives for two weeks, the child still has useful
@@ -42,7 +45,8 @@ finish feeling that I made progress.**
 - The child can see what they accomplished and how the kingdom progressed,
   even on a hard day. Only the main mission completes the scheduled goal.
 - Choose optional side missions before or after the main mission and on
-  days off. Switch between one saved main and one saved side without losing
+  days off. The child chooses the kind of adventure. Knowdom chooses the
+  maths and difficulty. Switch between one saved main and one saved side without losing
   the current question, retry or help.
 
 ## MVP-3 — Adapt practice to what the child needs

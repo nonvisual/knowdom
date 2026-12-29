@@ -10,7 +10,13 @@ from sqlalchemy import Connection
 from app.core.curriculum import SkillId
 from app.core.economy.policy import SIDE_BASE_COINS
 from app.core.lesson_policy import TopicMode
-from app.core.practice import CurriculumOutcome, MissionType, SideMinutes, SideMode
+from app.core.practice import (
+    AdventureMode,
+    CurriculumOutcome,
+    MissionType,
+    SideMinutes,
+    SideMode,
+)
 from app.core.practice_calendar import ROUTINE_QUESTIONS, estimated_minutes
 from app.repositories import (
     first_mission,
@@ -21,7 +27,12 @@ from app.repositories import (
 from app.repositories.economy import BERLIN
 from app.repositories.first_mission import MissionSnapshot
 from app.repositories.practice_routine import PracticeRoutine
-from app.services.curriculum import SKILLS, curriculum_exercises, difficulty_revisits
+from app.services.curriculum import (
+    SKILLS,
+    curriculum_exercises,
+    difficulty_revisits,
+    familiar_skill,
+)
 from app.services.exercise_contracts import VerifiedExercise
 from app.services.parent_auth import Principal
 
@@ -40,13 +51,34 @@ class StartConflict(Exception):
 class SideStart:
     day: date
     latest: UUID | None
-    mode: SideMode | MissionType
+    mode: AdventureMode | MissionType | Literal["topic"]
     minutes: SideMinutes | None = None
-    skill: SkillId | None = None
+    legacy_skill: SkillId | None = None
 
     @property
     def binding(self) -> str:
-        return f"side:{self.day}:{self.latest}:{self.mode}:{self.minutes}:{self.skill}"
+        return f"side:{self.day}:{self.latest}:{self.mode}:{self.minutes}:{self.legacy_skill}"
+
+
+@dataclass(frozen=True)
+class SidePurpose:
+    mode: SideMode
+    minutes: SideMinutes
+    skill: SkillId | None = None
+
+
+@dataclass(frozen=True)
+class GeneratedAdventure:
+    exercises: tuple[VerifiedExercise, ...]
+    returns: dict[SkillId, UUID]
+    purpose: SidePurpose
+
+
+@dataclass(frozen=True)
+class AdventureEvidence:
+    outcomes: tuple[tuple[str, CurriculumOutcome], ...]
+    familiar: SkillId | None
+    retry: tuple[SkillId, ...]
 
 
 @dataclass(frozen=True)
@@ -74,8 +106,7 @@ class MissionHome:
     main: SlotView
     main_minutes: int | None
     side: SlotView
-    available_skills: tuple[SkillId, ...]
-    retry_skills: tuple[SkillId, ...]
+    generated_modes: tuple[AdventureMode, ...]
     worksheet_types: tuple[MissionType, ...]
 
 
@@ -100,43 +131,57 @@ def side_replay(
     return None
 
 
-def available_skills(modes: dict[SkillId, TopicMode]) -> tuple[SkillId, ...]:
+def _available_skills(modes: dict[SkillId, TopicMode]) -> tuple[SkillId, ...]:
     return tuple(skill for skill in SKILLS if modes.get(skill) != "paused")
 
 
-def retry_skills(
+def _retry_skills(
     outcomes: tuple[tuple[str, CurriculumOutcome], ...], eligible: tuple[SkillId, ...],
 ) -> tuple[SkillId, ...]:
     difficult = {skill for skill, _, _ in difficulty_revisits(outcomes)}
     return tuple(skill for skill in eligible if skill in difficult)
 
 
-def generate_side(
-    connection: Connection, kid: Principal, choice: SideStart, sequence: int,
-) -> tuple[tuple[VerifiedExercise, ...], dict[SkillId, UUID]]:
-    if choice.minutes is None:
-        return (), {}
+def _adventure_evidence(
+    connection: Connection, kid: Principal, day: date, skills: tuple[SkillId, ...],
+) -> AdventureEvidence:
+    outcomes = first_mission.recent_curriculum_outcomes(connection, kid.family_id, kid.id, day, for_side=True)
+    return AdventureEvidence(outcomes, familiar_skill(outcomes, skills), _retry_skills(outcomes, skills))
+
+
+def generate_side(connection: Connection, kid: Principal, choice: SideStart, sequence: int) -> GeneratedAdventure:
+    mode, minutes = choice.mode, choice.minutes
+    if minutes is None or mode not in ("mixed", "familiar", "retry"):
+        # Old topic requests can replay a saved mission but never create work.
+        raise MissionTypeUnavailable
     day = choice.day
     pauses = topic_pause.load(connection, kid.id)
     modes = topic_pause.modes(pauses, day)
-    eligible = available_skills(modes)
+    eligible = _available_skills(modes)
     outcomes: tuple[tuple[str, CurriculumOutcome], ...] = ()
-    if choice.mode == "topic":
-        eligible = (choice.skill,) if choice.skill is not None and choice.skill in eligible else ()
-    elif choice.mode == "retry":
-        outcomes = first_mission.recent_curriculum_outcomes(connection, kid.family_id, kid.id, day, for_retry=True)
-        eligible = retry_skills(outcomes, eligible)
+    selected = None
+    if mode != "mixed":
+        evidence = _adventure_evidence(connection, kid, day, eligible)
+        if mode == "familiar":
+            selected = evidence.familiar
+            eligible = (selected,) if selected is not None else ()
+        else:
+            eligible = evidence.retry
+            outcomes = evidence.outcomes
     if not eligible:
-        return (), {}
+        raise MissionTypeUnavailable
     selection_modes = {skill: modes.get(skill, "normal") if skill in eligible else "paused" for skill in SKILLS}
     _, focus = practice_focus.load(connection, kid.family_id, kid.id)
     exercises = curriculum_exercises(
-        seed=f"{kid.id}:{day}:{sequence}", lesson_size=ROUTINE_QUESTIONS[choice.minutes],
+        seed=f"{kid.id}:{day}:{sequence}", lesson_size=ROUTINE_QUESTIONS[minutes],
         previous=first_mission.previous_curriculum(connection, kid.id),
-        modes=selection_modes, focus=focus.topics if focus and choice.mode == "mixed" else (),
+        modes=selection_modes, focus=focus.topics if focus and mode == "mixed" else (),
         outcomes=outcomes, exclude=first_mission.active_parameters(connection, kid.id),
     )
-    return exercises, {topic: pause.exercise_id for topic, pause in pauses.items()}
+    if not exercises:
+        raise MissionTypeUnavailable
+    purpose = SidePurpose("topic" if mode == "familiar" else mode, minutes, selected)
+    return GeneratedAdventure(exercises, {topic: pause.exercise_id for topic, pause in pauses.items()}, purpose)
 
 
 def read_home(connection: Connection, kid: Principal, now: datetime, routine: PracticeRoutine) -> MissionHome:
@@ -144,8 +189,15 @@ def read_home(connection: Connection, kid: Principal, now: datetime, routine: Pr
     main = first_mission.last(connection, kid.family_id, kid.id, slot="main", on_day=day)
     side = first_mission.last(connection, kid.family_id, kid.id, slot="side", on_day=day)
     modes = topic_pause.modes(topic_pause.load(connection, kid.id), day)
-    skills = available_skills(modes)
-    outcomes = first_mission.recent_curriculum_outcomes(connection, kid.family_id, kid.id, day, for_retry=True)
+    skills = _available_skills(modes)
+    evidence = _adventure_evidence(connection, kid, day, skills)
+    adventures: list[AdventureMode] = []
+    if skills:
+        adventures.append("mixed")
+    if evidence.familiar is not None:
+        adventures.append("familiar")
+    if evidence.retry:
+        adventures.append("retry")
 
     def saved(mission: MissionSnapshot | None) -> SlotView:
         if mission is None or mission.status != "started":
@@ -164,6 +216,6 @@ def read_home(connection: Connection, kid: Principal, now: datetime, routine: Pr
     minutes = (estimated_minutes(main_slot.remaining) if main_slot.remaining is not None
                else routine.minutes if status == "ready" else None)
     return MissionHome(
-        day, status, main_slot, minutes, saved(side), skills, retry_skills(outcomes, skills),
+        day, status, main_slot, minutes, saved(side), tuple(adventures),
         tuple(first_mission.sources(connection, kid.family_id, kid.id, now)),
     )

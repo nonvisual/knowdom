@@ -350,7 +350,7 @@ test("a completed side mission on a day off offers another without a daily flag 
   let completed = false;
   await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 108 } }));
   await page.route(`**${homePath}`, (route) => route.fulfill({ json: practiceHome({
-    side: completed ? { ...mission, status: "completed" } : null, skills: ["addition"],
+    side: completed ? { ...mission, status: "completed" } : null, adventures: ["mixed"],
   }) }));
   await page.route(`**${sidePath}`, (route) => {
     expect(route.request().postDataJSON()).toEqual({
@@ -387,9 +387,9 @@ test("a stale side choice refreshes to today's main mission without replacing sc
   await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 110 } }));
   await page.route(`**${homePath}`, (route) => route.fulfill({
     json: rolledOver
-      ? practiceHome({ day: "2026-12-16", mainStatus: "ready", schools: [...schoolChoices], skills: ["addition"] })
+      ? practiceHome({ day: "2026-12-16", mainStatus: "ready", schools: [...schoolChoices], adventures: ["mixed"] })
       : practiceHome({ mainStatus: "completed", main: completed, side: lastSide,
-        schools: [...schoolChoices], skills: ["addition"] }),
+        schools: [...schoolChoices], adventures: ["mixed"] }),
   }));
   await page.route(`**${sidePath}`, (route) => {
     expect(route.request().postDataJSON()).toEqual({

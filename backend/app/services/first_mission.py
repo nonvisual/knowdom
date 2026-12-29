@@ -48,6 +48,7 @@ from app.services.mission_publication import (
 from app.services.mission_slots import (
     MissionHome,
     MissionTypeUnavailable,
+    SidePurpose,
     SideStart,
     bound_replay,
     generate_side,
@@ -159,12 +160,10 @@ class FirstMission:
                 return replay, False
             day = choice.day
             sequence = first_mission.next_sequence(connection, kid.id, day)
-            exercises, returns = generate_side(connection, kid, choice, sequence)
-            if not exercises:
-                raise MissionTypeUnavailable
+            plan = generate_side(connection, kid, choice, sequence)
             mission = self._freeze(
-                connection, kid, key, now, day, sequence, None, tuple((None, item) for item in exercises),
-                kind="side", returns=returns, binding=choice.binding, side=choice,
+                connection, kid, key, now, day, sequence, None, tuple((None, item) for item in plan.exercises),
+                kind="side", returns=plan.returns, binding=choice.binding, side=plan.purpose,
             )
             return mission, True
 
@@ -462,14 +461,13 @@ class FirstMission:
         kind: LessonKind = "worksheet",
         returns: dict[SkillId, UUID] | None = None,
         binding: str | None = None,
-        side: SideStart | None = None,
+        side: SidePurpose | None = None,
     ) -> MissionSnapshot:
         snapshots = tuple(freeze_exercise(receipt, exercise, returns or {}) for receipt, exercise in items)
-        mode = side.mode if side else None
         mission = MissionSnapshot(
             uuid4(), snapshots[0].receipt_id, day, sequence, "started",
             tuple(e.topic_id for _, e in items), tuple(exercise.id for exercise in snapshots), kind,
-            binding is not None, mode if mode == "mixed" or mode == "topic" or mode == "retry" else None,
+            binding is not None, side.mode if side else None,
             side.minutes if side else None, side.skill if side else None,
         )
         self._reauthorize(connection, kid)

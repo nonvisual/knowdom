@@ -15,6 +15,7 @@ from pydantic import (
     Field,
     StrictBool,
     StrictInt,
+    model_validator,
 )
 
 from app.auth_errors import ERROR_STATUS, AuthError, AuthErrorResponse
@@ -26,7 +27,8 @@ from app.first_mission_routes import first_mission_router
 from app.kid_routes import KID_COOKIE, TABLET_COOKIE, kid_router
 from app.numeric_attempt_routes import numeric_attempt_router
 from app.photo_routes import photo_router
-from app.practice_routine_schema import RoutinePreferences
+from app.practice_plan_routes import practice_plan_router
+from app.practice_routine_schema import PracticeLimit, RoutinePreferences
 from app.services.family_data import FamilyData
 from app.services.first_mission import FirstMission
 from app.services.kid_auth import KidAuth
@@ -79,6 +81,13 @@ class OnboardingRequest(BaseModel):
     practice_routine: RoutinePreferences = RoutinePreferences(
         weekdays=DEFAULT_ROUTINE.weekdays, minutes=DEFAULT_ROUTINE.minutes,
     )
+    practice_limit_minutes: PracticeLimit | None = None
+
+    @model_validator(mode="after")
+    def practice_within_limit(self) -> "OnboardingRequest":
+        if self.practice_limit_minutes is not None and self.practice_routine.minutes > self.practice_limit_minutes:
+            raise ValueError("The plan must fit within the family's time.")
+        return self
 
 
 class PendingOnboarding(BaseModel):
@@ -239,6 +248,7 @@ def _onboarding_router(onboarding: Onboarding | None) -> APIRouter:
         try:
             profile = service.complete(
                 principal, payload.kingdom_name, request_key, payload.practice_routine.as_routine(),
+                limit_minutes=payload.practice_limit_minutes,
             )
         except IdempotencyConflict as error:
             raise AuthError("idempotency_conflict") from error
@@ -273,6 +283,7 @@ def _onboarding_router(onboarding: Onboarding | None) -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         return payload
 
+    router.include_router(practice_plan_router(parent_principal, enabled))
     return router
 
 

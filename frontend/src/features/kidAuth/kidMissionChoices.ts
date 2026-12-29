@@ -3,9 +3,9 @@ import type { SideMissionOptions, SideMissionSelection } from "./SideMissionChoo
 
 export function sideOptions({ side }: KidPracticeHome): SideMissionOptions {
   return {
-    mix: side.available_skills.length > 0,
-    topics: side.available_skills,
-    practiseAgain: side.retry_skills.length > 0,
+    mix: side.generated_modes.includes("mixed"),
+    familiar: side.generated_modes.includes("familiar"),
+    practiseAgain: side.generated_modes.includes("retry"),
     // Both worksheet plans keep the existing twelve-question estimate.
     worksheets: side.worksheet_mission_types.map((kind) => ({ kind, minutes: 10 })),
     defaultMinutes: side.default_minutes,
@@ -14,16 +14,15 @@ export function sideOptions({ side }: KidPracticeHome): SideMissionOptions {
 }
 
 export function hasSideChoice(options: SideMissionOptions) {
-  return options.mix || options.topics.length > 0 || options.practiseAgain || options.worksheets.length > 0;
+  return options.mix || options.familiar || options.practiseAgain || options.worksheets.length > 0;
 }
 
 export function allowedSide(selection: SideMissionSelection, options: SideMissionOptions): StartSelection | undefined {
   switch (selection.kind) {
     case "mix":
       return options.mix ? { mode: "mixed", minutes: selection.minutes } : undefined;
-    case "topic":
-      return options.topics.includes(selection.topic)
-        ? { mode: "topic", skill: selection.topic, minutes: selection.minutes } : undefined;
+    case "familiar":
+      return options.familiar ? { mode: "familiar", minutes: selection.minutes } : undefined;
     case "again":
       return options.practiseAgain ? { mode: "retry", minutes: selection.minutes } : undefined;
     default:

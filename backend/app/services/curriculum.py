@@ -27,7 +27,9 @@ from app.services.exercise_contracts import (
 )
 from app.taxonomy.catalog import load_taxonomy
 
-__all__ = ["SKILLS", "SkillGuide", "checked_help", "curriculum_exercises", "difficulty_revisits", "skill_for"]
+__all__ = [
+    "SKILLS", "SkillGuide", "checked_help", "curriculum_exercises", "difficulty_revisits", "familiar_skill", "skill_for",
+]
 
 
 @dataclass(frozen=True)
@@ -117,6 +119,15 @@ def _history_band(raw: str, *, curriculum: bool = False) -> Band | None:
         return difficulty_band(read_draft(raw), curriculum=curriculum)
     except ValueError:
         return None  # Older or unrelated exercise formats are not teaching evidence.
+
+
+def familiar_skill(
+    outcomes: tuple[tuple[str, CurriculumOutcome], ...], eligible: tuple[SkillId, ...],
+) -> SkillId | None:
+    for raw, outcome in outcomes:  # Prefer the most recent independent success.
+        if outcome == "independent" and (band := _history_band(raw, curriculum=True)) and band[0] in eligible:
+            return band[0]
+    return None
 
 
 def difficulty_revisits(outcomes: tuple[tuple[str, CurriculumOutcome], ...]) -> Counter[Band]:

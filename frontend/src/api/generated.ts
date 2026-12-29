@@ -111,6 +111,41 @@ export interface paths extends More {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parent/practice-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Starting Plan */
+        get: operations["preview_starting_plan_api_v1_parent_practice_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kids/{kid_id}/practice-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Practice Plan */
+        get: operations["preview_practice_plan_api_v1_kids__kid_id__practice_plan_get"];
+        /** Confirm Practice Plan */
+        put: operations["confirm_practice_plan_api_v1_kids__kid_id__practice_plan_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parent/kid-pin": {
         parameters: {
             query?: never;
@@ -445,41 +480,6 @@ export interface paths extends More {
         put?: never;
         /** Discard */
         post: operations["discard_api_v1_documents__document_id__discard_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/kids/{kid_id}/practice-focus": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Practice Focus */
-        get: operations["read_practice_focus_api_v1_kids__kid_id__practice_focus_get"];
-        /** Write Practice Focus */
-        put: operations["write_practice_focus_api_v1_kids__kid_id__practice_focus_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/kid/practice": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Practice */
-        get: operations["practice_api_v1_kid_practice_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;

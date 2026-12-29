@@ -153,6 +153,8 @@ export interface Schemas3 {
              *     }
              */
             practice_routine: components["schemas"]["RoutinePreferences"];
+            /** Practice Limit Minutes */
+            practice_limit_minutes?: number | null;
         };
         /** PairingCode */
         PairingCode: {
@@ -228,6 +230,18 @@ export interface Schemas3 {
         PinRequest: {
             /** Pin */
             pin: string;
+        };
+        /** PlanEvidence */
+        PlanEvidence: {
+            /** Unfinished */
+            unfinished: number;
+            /** Considered */
+            considered: number;
+            /**
+             * Latest Unfinished
+             * Format: date
+             */
+            latest_unfinished: string;
         };
         /** Practice */
         Practice: {
@@ -323,6 +337,15 @@ export interface Schemas3 {
             practice_date: string;
             main: components["schemas"]["MainSlot"];
             side: components["schemas"]["SideSlot"];
+        };
+        /** PracticePlanView */
+        PracticePlanView: {
+            routine: components["schemas"]["RoutinePreferences"];
+            /** Limit Minutes */
+            limit_minutes: number;
+            /** Version */
+            version: number;
+            recommendation: components["schemas"]["RecommendedPlan"];
         };
         /** PracticeSession */
         PracticeSession: {
@@ -424,57 +447,25 @@ export interface Schemas3 {
             /** Password */
             password: string;
         };
-        /** RefreshRequest */
-        RefreshRequest: {
-            /** Refresh Token */
-            refresh_token: string;
-        };
-        /** RelationChoices */
-        RelationChoices: {
-            /**
-             * Kind
-             * @default single_choice
-             * @constant
-             */
-            kind: "single_choice";
-            /**
-             * Choices
-             * @default [
-             *       "<",
-             *       "=",
-             *       ">"
-             *     ]
-             */
-            choices: [
-                "<",
-                "=",
-                ">"
-            ];
-        };
-        /** ReportVerdict */
-        ReportVerdict: {
-            /**
-             * Reason
-             * @enum {string}
-             */
-            reason: "answer" | "wording" | "rule";
-        };
-        /** RequestHelp */
-        RequestHelp: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "hint" | "example";
-        };
-        /** RoutinePreferences */
-        RoutinePreferences: {
-            /** Weekdays */
-            weekdays: number[];
+        /** RecommendedPlan */
+        RecommendedPlan: {
             /**
              * Minutes
              * @enum {integer}
              */
             minutes: 5 | 10 | 15;
+            /** Choices */
+            choices: number[];
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "starting" | "current" | "within_limit" | "unfinished";
+            evidence: components["schemas"]["PlanEvidence"] | null;
+        };
+        /** RefreshRequest */
+        RefreshRequest: {
+            /** Refresh Token */
+            refresh_token: string;
         };
 }

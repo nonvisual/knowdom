@@ -17,7 +17,7 @@ test("a parent chooses a worksheet focus or confirms individual answers @F-002",
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox", { name: /I confirm/ }).check();
-  await page.getByRole("button", { name: "Create profile" }).click();
+  await page.getByRole("button", { name: "Accept plan and create profile" }).click();
   await page.getByRole("button", { name: "Share a worksheet photo" }).click();
   const kid = await provePracticeFocus(page, testInfo);
 
