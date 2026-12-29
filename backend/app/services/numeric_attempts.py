@@ -10,7 +10,7 @@ from sqlalchemy import Connection
 
 from app.core.curriculum import SkillId
 from app.core.disputes import Reason
-from app.core.economy.ledger import MissionGrant, TreasuryScope
+from app.core.economy.ledger import EmberGrant, TreasuryScope
 from app.core.lesson_policy import TopicMode, topic_returns_on
 from app.core.numeric_grading import (
     InvalidAnswer,
@@ -250,18 +250,11 @@ class NumericAttempts:
                         connection, kid.id, rule, rule.practice_date, attempt.id, review_rating(verdict, phase),
                     )
                 if numeric_attempts.prompt(connection, mission) is None:
-                    mistakes = numeric_attempts.complete(connection, mission, now)
+                    numeric_attempts.complete(connection, mission, now)
                     material = first_mission.reward_material(connection, mission) if rule.has_frozen_source else None
-                    # A voluntary day-off round earns the later-round rate even at sequence 1.
-                    if rule.lesson_kind == "daily" and rule.independent:
-                        reward_sequence = 1
-                    elif rule.lesson_kind == "voluntary":
-                        reward_sequence = max(rule.sequence, 2)
-                    else:
-                        reward_sequence = rule.sequence
                     economy.apply(
                         connection, TreasuryScope(kid.family_id, kid.id),
-                        MissionGrant(mission, reward_sequence, mistakes, material, rule.side_minutes),
+                        EmberGrant(mission, material),
                         f"mission_complete:{mission}", lambda: now,
                     )
             return self._submission(connection, kid, mission, attempt, rule.version, rule.key, True)

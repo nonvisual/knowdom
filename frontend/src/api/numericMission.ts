@@ -14,11 +14,15 @@ type Report = paths["/api/v1/kid/missions/{mission_id}/attempts/{attempt_id}/dis
 type ReportBody = Report["requestBody"]["content"]["application/json"];
 export const reportReason = z.enum(["answer", "wording", "rule"] satisfies ReportBody["reason"][]);
 const phase = z.union([z.literal(1), z.literal(2)]);
-type Material = NonNullable<components["schemas"]["CommittedReward"]["material"]>;
+type CommittedReward = components["schemas"]["CommittedReward"];
+type Material = NonNullable<CommittedReward["material"]>;
 const reward = z.object({
   amount: z.int().nonnegative(), balance_after: z.int().nonnegative(),
   material: z.enum(["new", "mixed", "review"] satisfies Material[]).nullish(),
-});
+  bonus: z.enum(["improved", "perfect", "none"] satisfies NonNullable<CommittedReward["bonus"]>[]).nullish(),
+  bonus_amount: z.int().min(0).max(3).nullish(),
+}).refine(({ amount, bonus, bonus_amount }) =>
+  !bonus_amount || (bonus_amount <= amount && (bonus === "improved" || bonus === "perfect")));
 const factor = z.int().min(0).max(99999);
 const whole = z.int().min(0).max(10_000);
 const order = z.union([z.literal(-1), z.literal(0), z.literal(1)]);

@@ -47,7 +47,6 @@ export function useKidHome(onUnauthorized: () => void) {
   const [running, setRunning] = useState<ReturnType<typeof runnerInput>>();
   const [showingResult, setShowingResult] = useState(false);
   const [chooser, setChooser] = useState<string>();
-  const [focusSideAction, setFocusSideAction] = useState(false);
   const [notice, setNotice] = useState<"topic-paused" | "completed" | "expired" | "side-unavailable">();
   const awaitingStart = useRef(false);
   const home = useQuery({
@@ -71,11 +70,13 @@ export function useKidHome(onUnauthorized: () => void) {
   const failedStart = start.isError;
 
   const showResult = useCallback(() => setShowingResult(true), []);
+  const updateBalance = useCallback((balance: number) => {
+    client.setQueryData<KidPracticeHome>(homeKey, (current) => current && { ...current, balance });
+  }, [client]);
 
   function reload() {
     awaitingStart.current = false;
     setChooser(undefined);
-    setFocusSideAction(false);
     start.reset();
     void client.resetQueries({ queryKey: homeKey });
   }
@@ -121,7 +122,8 @@ export function useKidHome(onUnauthorized: () => void) {
   }
 
   return {
-    view, options, busy, running, notice, showResult, returnHome, chooserOpen, failedStart, focusSideAction,
+    client, view, options, busy, running, notice, showResult, showingResult, updateBalance, returnHome, chooserOpen,
+    failedStart,
     error: home.isError || failedStart,
     refresh: () => { if (!failedStart) void home.refetch(); },
     retryStart: () => { if (failedStart && start.variables) sendStart(start.variables); },
@@ -140,15 +142,11 @@ export function useKidHome(onUnauthorized: () => void) {
     openChooser: () => {
       if (view && options && !busy && !failedStart && hasSideChoice(options) && view.side.mission?.status !== "started") {
         setNotice(undefined);
-        setFocusSideAction(false);
         setChooser(chooserScope(view));
       }
     },
     closeChooser: () => {
-      if (!busy && !failedStart) {
-        setChooser(undefined);
-        setFocusSideAction(showingResult);
-      }
+      if (!busy && !failedStart) setChooser(undefined);
     },
     resume: (slot: MissionSlot) => {
       const mission = view?.[slot].mission;

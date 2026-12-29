@@ -120,7 +120,7 @@ def _finish_remaining(tablet: TestClient, mission: MissionSummary, start: int) -
         assert current.remaining == remaining and current.assistance is None
         response = _answer(tablet, mission, current, _key())
         assert response.status_code == 201 and response.json()["verdict"] == "correct"
-    assert response.json()["progress"]["reward"]["amount"] == 15
+    assert response.json()["progress"]["reward"]["amount"] == 12
 
 
 def _assert_fresh_revisit(engine: Engine, first: MissionSummary, daily: MissionSummary) -> None:

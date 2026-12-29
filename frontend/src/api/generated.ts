@@ -248,6 +248,24 @@ export interface paths extends More {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kid/kingdom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Kingdom */
+        get: operations["read_kingdom_api_v1_kid_kingdom_get"];
+        put?: never;
+        /** Change Kingdom */
+        post: operations["change_kingdom_api_v1_kid_kingdom_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kids/{kid_id}/documents": {
         parameters: {
             query?: never;
@@ -463,23 +481,6 @@ export interface paths extends More {
         put?: never;
         /** Retry */
         post: operations["retry_api_v1_documents__document_id__retry_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/documents/{document_id}/discard": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Discard */
-        post: operations["discard_api_v1_documents__document_id__discard_post"];
         delete?: never;
         options?: never;
         head?: never;

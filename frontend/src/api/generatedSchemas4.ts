@@ -5,6 +5,77 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** Progress */
+        Progress: {
+            /** Updating */
+            updating: boolean;
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+            /** Through Practice Date */
+            through_practice_date: string | null;
+            /** Through Mission Id */
+            through_mission_id: string | null;
+            advice: components["schemas"]["PracticeAdvice"] | null;
+            /**
+             * Tomorrow
+             * Format: date
+             */
+            tomorrow: string;
+            /** Through Sequence */
+            through_sequence?: number | null;
+        };
+        /** ProgressArchive */
+        ProgressArchive: {
+            /** Entries */
+            entries: components["schemas"]["SavedProgress"][];
+            /** Has Older */
+            has_older: boolean;
+        };
+        /** QueuedPhoto */
+        QueuedPhoto: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
+            /**
+             * Status
+             * @default extraction_queued
+             * @constant
+             */
+            status: "extraction_queued";
+        };
+        /** Reauthenticate */
+        Reauthenticate: {
+            /** Password */
+            password: string;
+        };
+        /** RecommendedPlan */
+        RecommendedPlan: {
+            /**
+             * Minutes
+             * @enum {integer}
+             */
+            minutes: 5 | 10 | 15;
+            /** Choices */
+            choices: number[];
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "starting" | "current" | "within_limit" | "unfinished";
+            evidence: components["schemas"]["PlanEvidence"] | null;
+        };
+        /** RefreshRequest */
+        RefreshRequest: {
+            /** Refresh Token */
+            refresh_token: string;
+        };
         /** RelationChoices */
         RelationChoices: {
             /**
@@ -42,6 +113,13 @@ export interface Schemas4 {
              * @enum {string}
              */
             kind: "hint" | "example";
+        };
+        /** Restoration */
+        Restoration: {
+            item: components["schemas"]["Item"];
+            /** Price */
+            price: number;
+            requires: components["schemas"]["Item"] | null;
         };
         /** RoutinePreferences */
         RoutinePreferences: {

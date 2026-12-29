@@ -1,12 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
+import { t } from "../../shared/i18n/messages";
 import { MainMissionCard, SideMissionEntry } from "./MissionHomeCards";
 import { SideMissionChooser, type SideMissionOptions } from "./SideMissionChooser";
 
 const mix = {
   mix: true, familiar: false, practiseAgain: false, worksheets: [], defaultMinutes: 5,
-  lengths: [{ minutes: 5, baseCoins: 2 }, { minutes: 10, baseCoins: 5 }],
+  lengths: [{ minutes: 5, baseCoins: 5 }, { minutes: 10, baseCoins: 5 }],
 } satisfies SideMissionOptions;
 const onContinue = vi.fn();
 const actions = { onStart: vi.fn(), onBack: vi.fn() };
@@ -21,6 +22,7 @@ it.each([
   </>);
   expect(html).toContain(`${title}</h2>`);
   expect(html).toContain(goal);
+  expect(html).toContain(t(locale, "missionChoice.mainEmbers"));
   expect(html).toContain(`${start}</button>`);
   expect(html).toContain(`${choose}</button>`);
   expect(html).not.toContain('type="radio"');
@@ -53,13 +55,14 @@ it.each([
 });
 
 it.each([
-  ["en", "A bit of everything", "About 5 min.", "Coins for finishing: 2", "10 minutes", "Practise again"],
-  ["de", "Von allem etwas", "Etwa 5 Min.", "Münzen fürs Abschließen: 2", "10 Minuten", "Noch mal üben"],
-] as const)("defaults to five minutes and omits unavailable cards in %s", (locale, title, time, reward, length, retry) => {
+  ["en", "A bit of everything", "About 5 min.", "Dragon Embers", "10 minutes", "Practise again"],
+  ["de", "Von allem etwas", "Etwa 5 Min.", "Drachenglut", "10 Minuten", "Noch mal üben"],
+] as const)("defaults to five minutes and omits unavailable cards in %s", (locale, title, time, currency, length, retry) => {
   const html = renderToStaticMarkup(<SideMissionChooser locale={locale} options={mix} {...actions} />);
   expect(html).toContain(title);
   expect(html).toContain(time);
-  expect(html).toContain(reward);
+  expect(html).toContain(currency);
+  expect(html).toContain(t(locale, "missionChoice.sideEmbers").replace("{embers}", "5"));
   expect(html).toContain(length);
   expect(html).not.toContain(retry);
   expect(html).not.toContain("<select");
@@ -91,13 +94,14 @@ it("shows only the available worksheet choice and uses its estimate, not the gen
   expect(html).toContain("Fresh work");
   expect(html).not.toContain("Reinforcement");
   expect(html).toContain("About 10 min.");
-  expect(html).toContain("10, or 7 with review");
+  expect(html).toContain(t("en", "missionChoice.sideEmbers").replace("{embers}", "5"));
   expect(html).not.toContain("How long would you like to practise?");
 });
 
-it("still lets the child start practice at the coin limit", () => {
-  const html = renderToStaticMarkup(<SideMissionChooser locale="en" options={mix} coinLimitReached {...actions} />);
-  expect(html).toContain("You can still practise!");
-  expect(html).not.toContain("Coins for finishing:");
+it("still lets the child start practice at the Ember limit", () => {
+  const capped = { ...mix, lengths: mix.lengths.map((length) => ({ ...length, baseCoins: 0 })) };
+  const html = renderToStaticMarkup(<SideMissionChooser locale="en" options={capped} {...actions} />);
+  expect(html).toContain(t("en", "practice.capReached"));
+  expect(html).not.toContain(t("en", "missionChoice.sideEmbers").replace("{embers}", "0"));
   expect(html).not.toContain('type="submit" disabled=""');
 });

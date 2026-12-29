@@ -184,7 +184,7 @@ def verify_legacy_repeat_practice(engine: Engine) -> None:
         assert prompt is not None and prompt.phase == 2 and prompt.remaining == 12
         retried_miss = attempts.submit(principal, legacy.active, legacy.exercise_ids[0], 1, "0", uuid4())
         assert not retried_miss.created and retried_miss.attempt.id == legacy.attempt_id
-        assert _finish(attempts, principal, legacy.active, resumed.exercise_ids) == numeric_attempts.Reward(11, 26, None)
+        assert _finish(attempts, principal, legacy.active, resumed.exercise_ids) == numeric_attempts.Reward(5, 20, None)
         with engine.begin() as connection:
             assert parent_result.read(connection, family, legacy.skipped_document) == (None, True)
             assert economy.apply(connection, scope, prior_grant, "legacy-completed", lambda: NOW) == original
@@ -192,7 +192,7 @@ def verify_legacy_repeat_practice(engine: Engine) -> None:
         one, created = starts.start(principal, uuid4(), "fresh")
         assert created and one.sequence == 2
         first = _verify_links(engine, one.id, {**dict.fromkeys(FIRST_TWELVE[:8], True), PROVEN: False})
-        assert _finish(attempts, principal, one.id, one.exercise_ids) == numeric_attempts.Reward(11, 37, "mixed")
+        assert _finish(attempts, principal, one.id, one.exercise_ids) == numeric_attempts.Reward(3, 23, "mixed")
         with engine.connect() as connection:
             source = first_mission.sources(connection, family, KID, NOW).get("fresh")
             assert source is not None
@@ -203,7 +203,7 @@ def verify_legacy_repeat_practice(engine: Engine) -> None:
             PROVEN: False, **dict.fromkeys(FIRST_TWELVE[8:], True), OVERFLOW: True,
         })
         assert not first & second
-        assert _finish(attempts, principal, two.id, two.exercise_ids) == numeric_attempts.Reward(11, 48, "mixed")
+        assert _finish(attempts, principal, two.id, two.exercise_ids) == numeric_attempts.Reward(1, 24, "mixed")
         with engine.begin() as connection:
             assert set(first_mission.sources(connection, family, KID, NOW)) == {"reinforcement"}
             result, _ = parent_result.read(connection, family, legacy.skipped_document)

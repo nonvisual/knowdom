@@ -67,17 +67,18 @@ function MissionOptionCard({ locale, kind, name, checked, onChoose }: {
   </label>;
 }
 
-function SidePreview({ locale, minutes, reward, coinLimitReached }: {
+function SidePreview({ locale, minutes, embers, coinLimitReached }: {
   locale: Locale;
   minutes: number;
-  reward?: string;
+  embers?: number;
   coinLimitReached: boolean;
 }) {
   return <div className="mission-preview">
     <p><strong>{t(locale, "daily.duration").replace("{minutes}", String(minutes))}</strong></p>
-    {!coinLimitReached && reward && <p>{reward}</p>}
+    {!coinLimitReached && embers !== undefined &&
+      <p>{t(locale, "missionChoice.sideEmbers").replace("{embers}", String(embers))}</p>}
     <p className="mission-preview-note">
-      {coinLimitReached ? t(locale, "practice.capReached") : t(locale, "missionChoice.coinNote")}
+      {coinLimitReached ? t(locale, "practice.capReached") : t(locale, "missionChoice.sideEmbersNote")}
     </p>
   </div>;
 }
@@ -101,9 +102,7 @@ export function SideMissionChooser({
   const selection: SideMissionSelection | undefined = generated ? { kind, minutes } : kind && { kind };
   const worksheet = options.worksheets.find((option) => option.kind === kind);
   const previewMinutes = generated ? minutes : worksheet?.minutes;
-  const baseCoins = worksheet ? 5 : options.lengths.find((length) => length.minutes === minutes)?.baseCoins;
-  const reward = worksheet?.kind === "fresh" ? t(locale, "missionChoice.freshCoins")
-    : baseCoins === undefined ? undefined : t(locale, "missionChoice.coins").replace("{coins}", String(baseCoins));
+  const embers = options.lengths[0]?.baseCoins;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -138,7 +137,8 @@ export function SideMissionChooser({
       </fieldset>}
       <div role="status">
         {previewMinutes !== undefined &&
-          <SidePreview locale={locale} minutes={previewMinutes} reward={reward} coinLimitReached={coinLimitReached} />}
+          <SidePreview locale={locale} minutes={previewMinutes} embers={embers}
+            coinLimitReached={coinLimitReached || embers === 0} />}
       </div>
       <div className="mission-choice-actions">
         {kinds.length > 0 && <button className="kd-button" type="submit" disabled={disabled || !selection}>

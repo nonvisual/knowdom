@@ -75,7 +75,7 @@ def _first_day(tablet: TestClient, initial: MissionSummary, helped: int) -> str:
         if slot == helped:
             report_path = f"{MISSIONS}/{initial.mission_id}/attempts/{response.json()['attempt_id']}/dispute"
         if slot == 11:
-            assert response.json()["progress"]["reward"]["amount"] == 15
+            assert response.json()["progress"]["reward"]["amount"] == 12
     assert report_path is not None
     return report_path
 

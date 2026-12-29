@@ -69,10 +69,9 @@ Show the evidence and keep the saved plan until the parent accepts a
 change. Skip missed days and optional practice. Unfinished work alone
 cannot tell us why the child stopped.
 
-For each generated side the child chooses 5 minutes (default, six questions,
-2 base coins) or 10 minutes (twelve questions, 5 base coins). Schoolwork
-uses the same side slot and keeps its worksheet rewards. All missions share
-the 40-coin daily cap. Children can keep practising after reaching it.
+Generated sides offer 5 minutes (default, six questions) or 10 minutes
+(twelve questions). Both lengths and schoolwork share the same side reward
+sequence. Children can keep practising after reaching the daily limit.
 
 The child chooses the purpose of the adventure. Knowdom chooses the skill
 and difficulty. For example, after a child solves multiplication questions
@@ -490,13 +489,10 @@ don't trigger reminders.
 
 ### Rewards (F-024, F-030)
 
-Each completed lesson visibly advances the kingdom, even after guided work.
-For example, reveal the next section of a path and show where it leads.
-Occasionally let the child choose which area to advance. Missing a day
-never removes progress. Reopening the screen never repeats a grant.
-Record each grant once under the applicable reward rules. Daily coin caps
-never block practice. Reports earn nothing and spending is out of scope
-(ADR-009).
+Each completion advances the dragon's lesson count, including guided lessons
+and completions after the daily limit. Children spend Dragon Embers on lasting
+changes to a settlement. See [Kingdom design](kingdom.md) for the reward
+calculation, purchase transaction, tablet behaviour and deployment.
 
 ## AI, security and operations
 

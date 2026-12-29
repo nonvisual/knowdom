@@ -20,6 +20,42 @@ const mental = {
 const mentalHint = { kind: "hint", facts: [], guide: { skill: "addition", example: null } } as const;
 const mentalExample = { kind: "example", facts: [], guide: { skill: "addition", example: [46, 27, 73] } } as const;
 const saved = (prompt: unknown) => ({ status: "started", prompt, reward: null });
+const committed = { amount: 13, balance_after: 113 };
+const completed = (reward: unknown) => ({ status: "completed", prompt: null, reward });
+
+test.each([
+  committed,
+  { ...committed, bonus: null, bonus_amount: null },
+  { ...committed, bonus: "improved", bonus_amount: 3 },
+  { amount: 11, balance_after: 111, bonus: "improved", bonus_amount: 1 },
+  { amount: 12, balance_after: 112, bonus: "perfect", bonus_amount: 2 },
+  { amount: 0, balance_after: 100, bonus: "none", bonus_amount: 0 },
+])("restore committed bonus details and allow legacy results (%j)", async (reward) => {
+  const result = completed(reward);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(result)));
+  try {
+    await expect(readNumericMission("curriculum")).resolves.toEqual(result);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test.each([
+  { ...committed, bonus: "mastery", bonus_amount: 3 },
+  { ...committed, bonus: "improved", bonus_amount: -1 },
+  { ...committed, bonus: "perfect", bonus_amount: 1.5 },
+  { ...committed, bonus: "improved", bonus_amount: 4 },
+  { ...committed, amount: 2, bonus: "improved", bonus_amount: 3 },
+  { ...committed, bonus: "none", bonus_amount: 3 },
+  { ...committed, bonus_amount: 3 },
+])("reject malformed or contradictory committed bonus details (%j)", async (reward) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(completed(reward))));
+  try {
+    await expect(readNumericMission("curriculum")).rejects.toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 test.each([
   ordinary,

@@ -1,0 +1,190 @@
+.mission-completion {
+  --completion-gold: #f3cb80;
+  --kd-color-focus: var(--completion-gold);
+  min-width: 0;
+  overflow: clip;
+  color: #fff4d8;
+  background: #102e2a;
+  border: 1px solid #aa8b50;
+  border-radius: 1.1rem;
+  box-shadow: 0 0.6rem 1.8rem #163a3029;
+}
+
+.mission-completion h1,
+.mission-completion p {
+  margin: 0;
+}
+
+.completion-hero {
+  display: grid;
+  place-content: end center;
+  gap: 0.4rem;
+  min-height: 8rem;
+  padding: 1rem;
+  text-align: center;
+  background:
+    linear-gradient(0deg, #12302b 4%, #12302be8 27%, #12302b58 85%),
+    #234638 url("../kingdom/valley.webp") center 48% / cover no-repeat;
+  border-bottom: 1px solid #8a743e;
+}
+
+.completion-slot {
+  color: var(--completion-gold);
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.completion-body {
+  display: grid;
+  gap: .6rem;
+  min-width: 0;
+  padding: 1rem;
+  background: radial-gradient(ellipse at 50% 5%, #335044, transparent 75%);
+}
+
+.mission-completion .practice-count {
+  color: #f2e6c8;
+  text-align: center;
+}
+
+.mission-completion progress {
+  accent-color: var(--completion-gold);
+}
+
+.completion-coins,
+.completion-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--kd-space-3);
+}
+
+.completion-coin,
+.completion-bonus,
+.completion-milestones {
+  min-width: 0;
+  padding: var(--kd-space-3);
+  background: #1b3c34;
+  border: 1px solid #8d7950;
+  border-radius: var(--kd-radius-panel);
+}
+
+.completion-coin {
+  display: grid;
+  align-items: center;
+  text-align: center;
+}
+
+.completion-coin .coin-readout {
+  color: #fff0cf;
+}
+
+.completion-coin .coin-readout strong,
+.completion-bonus strong,
+.completion-milestone strong {
+  color: var(--completion-gold);
+}
+
+.completion-bonus {
+  display: grid;
+  gap: var(--kd-space-1);
+}
+
+.completion-milestone {
+  display: flex;
+  align-items: center;
+  gap: var(--kd-space-3);
+}
+
+.completion-milestone + .completion-milestone {
+  margin-block-start: var(--kd-space-3);
+  padding-block-start: var(--kd-space-3);
+  border-top: 1px solid #aa8b507d;
+}
+
+.completion-pet-art,
+.completion-site-art {
+  flex: none;
+  width: clamp(3rem, 18vw, 5.5rem);
+  aspect-ratio: 1;
+  background: radial-gradient(ellipse, #eac37c59, transparent 72%);
+}
+
+.completion-milestone progress {
+  display: block;
+  width: 100%;
+  margin-top: .3rem;
+  height: .65rem;
+}
+
+@media (min-width: 640px) {
+  .completion-milestones { display: flex; gap: .75rem; }
+  .completion-milestone { flex: 1; gap: .55rem; }
+  .completion-milestone + .completion-milestone {
+    margin: 0;
+    padding: 0 0 0 .75rem;
+    border-top: 0;
+    border-left: 1px solid #aa8b507d;
+  }
+  .completion-pet-art, .completion-site-art { width: 4.6rem; }
+  .completion-hero h1 { font-size: 2.45rem; }
+}
+
+.mission-completion .kingdom-site-art,
+.mission-completion .kingdom-pet-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.completion-actions .completion-finish {
+  color: #2a2519;
+  background: linear-gradient(#ffe8af, #e5bb6e);
+  border-color: #f5d490;
+}
+
+.completion-actions .completion-finish:hover {
+  background: #fff0c7;
+}
+
+.completion-actions .completion-visit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kd-space-2);
+  color: #fff0cf;
+  background: #193b34;
+  border-color: #af8d50;
+}
+
+.completion-actions .completion-visit:hover {
+  background: #244b3e;
+}
+
+.completion-visit svg {
+  flex: none;
+  color: var(--completion-gold);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .completion-body:has(.numeric-reward) .completion-pet-art {
+    animation: dragon-cheer .8s ease-in-out;
+  }
+  .numeric-reward {
+    animation: numeric-coin-reward 650ms ease-out;
+  }
+}
+
+@keyframes dragon-cheer {
+  35% { transform: translateY(-12px) rotate(-8deg); }
+  70% { transform: translateY(-3px) rotate(4deg); }
+}
+
+@keyframes numeric-coin-reward {
+  from {
+    box-shadow: inset 0 0 1.5rem #eec47844, 0 0 1rem #eec47836;
+    transform: translateY(0.2rem);
+  }
+}

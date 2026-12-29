@@ -54,17 +54,14 @@ stateDiagram-v2
     Practice --> ExercisePrompt : next practice exercise
     VerdictCorrect --> MissionComplete : final exercise resolved
     Reveal --> MissionComplete : final exercise resolved
-    MissionComplete --> RewardMoment : coins granted (ledger entry)
-    MissionComplete --> StartingPractice : explicitly start an available side mission
-    RewardMoment --> StartingPractice : explicitly start an available side mission
-    MissionComplete --> KingdomHome : return home to switch or choose practice
-    RewardMoment --> KingdomHome : return home to switch or choose practice
+    MissionComplete --> RewardMoment : Dragon Ember entry committed
+    MissionComplete --> KingdomHome : finish for today
+    RewardMoment --> KingdomHome : finish for today
     StartingPractice --> MissionBriefing : start or replay returns active mission
     StartingPractice --> KingdomHome : closed replay; refresh current practice and balance
     StartingPractice --> StartFailed : request failed
     StartFailed --> StartingPractice : retry with the same choice and request key
     StartingPractice --> KingdomHome : choice unavailable, refresh choices
-    StartingPractice --> MissionComplete : a result-screen start is stale; refresh choices without discarding the result
     KingdomHome --> KidPinEntry : lock (idle timeout / explicit)
     ExercisePrompt --> KidPinEntry : lock or close
     RetryWithHint --> KidPinEntry : lock or close
@@ -113,11 +110,12 @@ Invariants:
   there is relevant history, or available confirmed school practice. Side
   choices respect paused skills and do not change the parent's focus. Show
   the purpose, time and potential reward before starting. Generated sides
-  offer 5 minutes (the default, six questions, 2 base coins) or 10 minutes
-  (twelve questions, 5 base coins), plus existing bonuses. A worksheet
-  mission uses the side slot and keeps its worksheet rules.
+  offer 5 minutes (the default, six questions) or 10 minutes (twelve).
+  All side completions, including worksheets, earn 5, 3, then 1 each
+  subject to [the shared limit](kingdom.md).
 - While a side mission is saved, offer resume rather than a replacement.
-  Once it ends, the child can explicitly choose another side at either
+  The result offers two choices. Visiting the valley preserves the result.
+  Finishing returns home, where the child can choose another side at either
   length, even after reaching the shared 40-coin Berlin completion-day cap
   or while an upload is pending. A stale result can refresh choices but
   cannot start unexpected work. Keep each result separate. Main completion
@@ -144,9 +142,8 @@ Invariants:
   main advances the curriculum schedule (FSRS), at most once per skill on its
   original mission day. Side results can inform future practice without
   advancing that schedule.
-  Worksheet rewards and
-  worksheet links use frozen page provenance: a page is new the first mission
-  that uses it (10 coins all-new, 7 mixed, 5 review before bonuses). Newly
+  Worksheet links use frozen page provenance: a page is new the first mission
+  that uses it. This classification no longer sets the award. Newly
   confirmed pages join the Fresh queue without altering active work.
   Ambiguous legacy page links do not count as use or establish a worksheet
   result; the next proven use gets new-page credit (DEC-045).
@@ -279,10 +276,11 @@ Invariants (checked by TLC in `specs/ArtifactPipeline.tla`, mirrored by Hypothes
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Proposed : rule fired (attempt/mission/streak or future purchase)
+    [*] --> Proposed : inheritance, mission or confirmed purchase
     Proposed --> Applied : transaction committed
     Applied --> Compensated : overturn remediation (refund entries only)
-    Proposed --> Rejected : idempotency key already seen
+    Proposed --> Rejected : conflicting key or invalid purchase
+    Proposed --> Applied : same request replays without another entry
     Rejected --> [*]
     Applied --> [*]
     Compensated --> [*]
@@ -290,11 +288,8 @@ stateDiagram-v2
 
 Event rules (the statechart is deliberately trivial; the *invariants* carry the weight):
 
-- Earn events: effort (first-try correct, retry correct, mission complete, streak),
-  revisits (warm-up completion, overdue-topic bonus), and verified performance
-  (parent-confirmed test milestones, mastery improvement deltas — improvement earns
-  more than level). Every amount is bounded by the active validated RewardPolicy;
-  hard daily earn caps are enforced at the ledger.
+- The [mission policy](decisions/DEC-I270-ember-rewards.md) rewards main
+  completion, improvement and optional practice. The ledger enforces the daily cap.
 - RewardPolicy versions are bounded: per-event min/max, max adjustment delta, no
   negative amounts; LLM-proposed adjustments must pass the deterministic bounds
   validator before a version exists. The ledger executes versions, never proposals.
@@ -303,8 +298,11 @@ Event rules (the statechart is deliberately trivial; the *invariants* carry the 
 - `balance(kid) >= 0` at all times; `cumulative_spend <= cumulative_earn`. The initial grant is an earn entry counted once.
 - Remediation after an overturned dispute only appends compensating entries; history is
   never rewritten (event-sourced). Negative compensation is capped at the current balance.
-- v1 exposes earning and treasury. The future spend transition requires a catalog
-  item at its server-side price.
+- Opening the town from home or the result preserves the underlying mission
+  state. The town shows the story or the settlement. Site selection opens
+  a preview. Cancel returns unchanged. A confirmed affordable purchase at
+  the server price updates ownership and balance together. On a lost reply,
+  retry the same request. Closing the town restores the original screen.
 
 ## 4. Verdict dispute lifecycle (F-014, F-028; F-006 later)
 

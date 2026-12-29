@@ -25,6 +25,7 @@ from app.determinism import Clock
 from app.family_data_routes import family_data_router
 from app.first_mission_routes import first_mission_router
 from app.kid_routes import KID_COOKIE, TABLET_COOKIE, kid_router
+from app.kingdom_routes import kingdom_router
 from app.numeric_attempt_routes import numeric_attempt_router
 from app.photo_routes import photo_router
 from app.practice_plan_routes import practice_plan_router
@@ -32,6 +33,7 @@ from app.practice_routine_schema import PracticeLimit, RoutinePreferences
 from app.services.family_data import FamilyData
 from app.services.first_mission import FirstMission
 from app.services.kid_auth import KidAuth
+from app.services.kingdom import Kingdom
 from app.services.numeric_attempts import NumericAttempts
 from app.services.onboarding import (
     CONSENT_VERSION,
@@ -293,6 +295,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     auth = ParentAuth(url, signing_key, auth_clock) if signing_key is not None else None
     onboarding = Onboarding(url, auth_clock) if getenv("KNOWDOM_SYNTHETIC_ONBOARDING") == "1" else None
     kid_auth = KidAuth(url, signing_key, auth_clock) if onboarding and signing_key is not None else None
+    kingdom = Kingdom(url, auth_clock) if kid_auth is not None else None
     photo_uploads = PhotoUploads(url, auth_clock) if onboarding and signing_key is not None else None
     family_data = FamilyData(url, auth_clock) if auth is not None else None
     worksheet_review = WorksheetReview(url, auth_clock) if photo_uploads is not None else None
@@ -312,6 +315,8 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
                 onboarding.close()
             if kid_auth is not None:
                 kid_auth.close()
+            if kingdom is not None:
+                kingdom.close()
             if photo_uploads is not None:
                 photo_uploads.close()
             if family_data is not None:
@@ -329,6 +334,7 @@ def create_app(*, auth_clock: Clock = _utc_clock) -> FastAPI:
     app.include_router(_auth_router())
     app.include_router(_onboarding_router(onboarding))
     app.include_router(kid_router(kid_auth, parent_principal))
+    app.include_router(kingdom_router(kingdom, kid_principal))
     app.include_router(photo_router(photo_uploads, parent_principal))
     app.include_router(family_data_router(family_data, parent_principal))
     app.include_router(worksheet_review_router(worksheet_review, parent_principal))

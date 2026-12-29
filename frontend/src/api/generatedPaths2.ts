@@ -6,6 +6,23 @@
 import type { operations } from "./generatedOperations";
 
 export interface paths {
+    "/api/v1/documents/{document_id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard */
+        post: operations["discard_api_v1_documents__document_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kids/{kid_id}/practice-focus": {
         parameters: {
             query?: never;

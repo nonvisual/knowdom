@@ -5,6 +5,77 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** KingdomSnapshot */
+        KingdomSnapshot: {
+            color: components["schemas"]["Color"];
+            /** Introduced */
+            introduced: boolean;
+            goal: components["schemas"]["Item"] | null;
+            companion: components["schemas"]["Companion"];
+            /** Balance */
+            balance: number;
+            /** Lessons */
+            lessons: number;
+            /** Owned */
+            owned: components["schemas"]["Item"][];
+            /** Catalogue */
+            catalogue: components["schemas"]["Restoration"][];
+        };
+        /** LoginRequest */
+        LoginRequest: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** MainSlot */
+        MainSlot: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "started" | "completed" | "stopped" | "day_off" | "unavailable";
+            mission: components["schemas"]["MissionSummary"] | null;
+            /** Estimated Minutes */
+            estimated_minutes: number | null;
+            /** Remaining Exercises */
+            remaining_exercises: number | null;
+        };
+        /** MissionBlock */
+        MissionBlock: {
+            /** Topic Id */
+            topic_id: string;
+            /** Exercise Ids */
+            exercise_ids: string[];
+        };
+        /** MissionProgress */
+        MissionProgress: {
+            /** Status */
+            status: string;
+            prompt: components["schemas"]["NumericPrompt"] | null;
+            reward: components["schemas"]["CommittedReward"] | null;
+        };
+        /** MissionSummary */
+        MissionSummary: {
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /** Source Receipt Id */
+            source_receipt_id: string | null;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Sequence */
+            sequence: number;
+            /** Status */
+            status: string;
+            /** Blocks */
+            blocks: components["schemas"]["MissionBlock"][];
+        };
         /** NeighbourDraft */
         NeighbourDraft: {
             /**
@@ -396,76 +467,5 @@ export interface Schemas3 {
              * Format: date-time
              */
             confirmed_at: string;
-        };
-        /** Progress */
-        Progress: {
-            /** Updating */
-            updating: boolean;
-            /** Observations */
-            observations: components["schemas"]["Observation"][];
-            /** Through Practice Date */
-            through_practice_date: string | null;
-            /** Through Mission Id */
-            through_mission_id: string | null;
-            advice: components["schemas"]["PracticeAdvice"] | null;
-            /**
-             * Tomorrow
-             * Format: date
-             */
-            tomorrow: string;
-            /** Through Sequence */
-            through_sequence?: number | null;
-        };
-        /** ProgressArchive */
-        ProgressArchive: {
-            /** Entries */
-            entries: components["schemas"]["SavedProgress"][];
-            /** Has Older */
-            has_older: boolean;
-        };
-        /** QueuedPhoto */
-        QueuedPhoto: {
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Photo Id
-             * Format: uuid
-             */
-            photo_id: string;
-            /**
-             * Status
-             * @default extraction_queued
-             * @constant
-             */
-            status: "extraction_queued";
-        };
-        /** Reauthenticate */
-        Reauthenticate: {
-            /** Password */
-            password: string;
-        };
-        /** RecommendedPlan */
-        RecommendedPlan: {
-            /**
-             * Minutes
-             * @enum {integer}
-             */
-            minutes: 5 | 10 | 15;
-            /** Choices */
-            choices: number[];
-            /**
-             * Reason
-             * @enum {string}
-             */
-            reason: "starting" | "current" | "within_limit" | "unfinished";
-            evidence: components["schemas"]["PlanEvidence"] | null;
-        };
-        /** RefreshRequest */
-        RefreshRequest: {
-            /** Refresh Token */
-            refresh_token: string;
         };
 }

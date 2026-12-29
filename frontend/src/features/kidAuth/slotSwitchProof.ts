@@ -2,7 +2,7 @@ import type { Page, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
 import { answer } from "../../shared/curriculumAnswerProof";
-import { sideChooser } from "../../shared/practiceSlotsProof";
+import { emberReadout, sideChooser, sideEmberPreview } from "../../shared/practiceSlotsProof";
 
 function nextStart(kid: Page, slot: "main" | "side") {
   return kid.waitForResponse((response) =>
@@ -25,8 +25,13 @@ export async function proveSwitchingSavedSlots(parent: Page, kid: Page, info: Te
   await expect(chooser.familiar).toHaveCount(0);
   await expect(chooser.mix).toBeChecked();
   await expect(kid.getByRole("combobox")).toHaveCount(0);
-  await expect(kid.getByRole("radio", { name: "5 minutes" })).toBeChecked();
-  await expect(kid.getByText("Coins for finishing: 2")).toBeVisible();
+  const five = kid.getByRole("radio", { name: "5 minutes" });
+  await expect(five).toBeChecked();
+  await expect(sideEmberPreview(kid, 5)).toBeVisible();
+  await chooser.ten.check();
+  await expect(sideEmberPreview(kid, 5)).toBeVisible();
+  await five.check();
+  await expect(sideEmberPreview(kid, 5)).toBeVisible();
   await kid.screenshot({ path: info.outputPath("side-first-choice-en.png"), fullPage: true });
 
   const startingSide = nextStart(kid, "side");
@@ -75,8 +80,8 @@ export async function proveSwitchingSavedSlots(parent: Page, kid: Page, info: Te
   await expect(kid.getByText("Start with this fact.")).toBeVisible();
   let latest = await answer(kid);
   for (let index = 1; index < 6; index++) latest = await answer(kid);
-  await expect(kid.getByText(/^Coins earned: /)).toBeVisible();
-  await kid.getByRole("button", { name: "Back to the kingdom" }).click();
+  await expect(emberReadout(kid, 5, "en", "runner.reward")).toBeVisible();
+  await kid.getByRole("button", { name: "Finish for today" }).click();
   await proveFamiliarAdventure(parent, kid, info, side.mission_id, latest.skill);
 
   const readingMain = nextProgress(kid, main.mission_id);
@@ -105,7 +110,7 @@ async function proveFamiliarAdventure(
   await expect(de.familiar).toBeChecked();
   await expect(kid.getByText("Probier neue Aufgaben wie die, die du allein gelöst hast.")).toBeVisible();
   await de.ten.check();
-  await expect(kid.getByText("Münzen fürs Abschließen: 5")).toBeVisible();
+  await expect(sideEmberPreview(kid, 3, "de")).toBeVisible();
   await kid.screenshot({ path: info.outputPath("side-familiar-de.png"), fullPage: true });
   const starting = nextStart(kid, "side");
   await de.start.click();
@@ -116,8 +121,8 @@ async function proveFamiliarAdventure(
   });
   await kid.getByRole("button", { name: "English" }).click();
   for (let index = 0; index < 12; index++) expect((await answer(kid)).skill).toBe(skill);
-  await expect(kid.getByText("Coins earned: 8")).toBeVisible();
-  await kid.getByRole("button", { name: "Back to the kingdom" }).click();
+  await expect(emberReadout(kid, 3, "en", "runner.reward")).toBeVisible();
+  await kid.getByRole("button", { name: "Finish for today" }).click();
   await parent.getByRole("button", { name: "Practice history" }).click();
   await expect(parent.getByText(/^.+ · 10 minutes$/)).toBeVisible();
   await parent.screenshot({ path: info.outputPath("side-history-en.png"), fullPage: true });

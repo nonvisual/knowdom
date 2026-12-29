@@ -12,6 +12,7 @@ from app.core.disputes import Disposition, Reason
 from app.core.practice import SideMinutes, SideMode
 from app.core.practice_advice import PracticeAdvice
 from app.core.progress import Language, Observation
+from app.kingdom_schema import Item, KingdomChoices
 from app.practice_routine_schema import PracticeLimit, RoutinePreferences
 from app.repositories.first_mission import LessonKind
 from app.repositories.numeric_attempts import HelpKind
@@ -48,6 +49,7 @@ class ExportedTopicPause(BaseModel):
 class ExportedKid(BaseModel):
     id: UUID
     kingdom_name: str
+    kingdom: KingdomChoices
     practice_focus: tuple[SkillId, ...]
     practice_routine: RoutinePreferences
     practice_limit_minutes: PracticeLimit | None
@@ -84,6 +86,7 @@ class ExportedLedgerEntry(BaseModel):
     kid_id: UUID
     cause_type: str
     cause_id: UUID
+    item: Item | None
     reward_policy_version: int
     amount: int
     committed_at: datetime

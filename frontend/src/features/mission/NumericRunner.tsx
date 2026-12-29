@@ -1,13 +1,14 @@
 import { useMachine } from "@xstate/react";
-import type { FormEvent, ReactNode, RefCallback } from "react";
+import type { FormEvent, RefCallback } from "react";
 import type { SnapshotFrom } from "xstate";
 
+import type { Kingdom } from "../../api/kingdom";
 import type { DailyHelp, NumericPrompt } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatComparison, formatFact, formatMathNumber, formatNeighbourPair, formatMissingAddend, neighbourPrompt, signs } from "../../shared/mathNotation";
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { useActiveTime } from "./activeTime";
-import { MissionCompletion } from "./MissionCompletion";
+import { MissionCompletion, type CompletionArtwork } from "./MissionCompletion";
 import { NumberGuide } from "./NumberGuide";
 import { canDeferTopic, numericRunner } from "./numericRunnerMachine";
 import { SingleChoice } from "./SingleChoice";
@@ -301,7 +302,10 @@ function RunnerPrompt({ state, prompt, promptKey, curriculum, locale, attach, an
   </>;
 }
 
-export function NumericRunner({ missionId, exerciseCount, curriculum, slot, locale, onHome, onComplete, onUnauthorized, extraChoice }: {
+export function NumericRunner({
+  missionId, exerciseCount, curriculum, slot, locale, onHome, onComplete, onUnauthorized,
+  kingdom, mainCompleted, onVisitKingdom, artwork,
+}: {
   missionId: string;
   exerciseCount: number;
   curriculum: boolean;
@@ -310,7 +314,10 @@ export function NumericRunner({ missionId, exerciseCount, curriculum, slot, loca
   onHome: (reason?: "topic-paused") => void;
   onComplete: () => void;
   onUnauthorized: () => void;
-  extraChoice: ReactNode;
+  kingdom?: Kingdom;
+  mainCompleted?: boolean;
+  onVisitKingdom: () => void;
+  artwork: CompletionArtwork;
 }) {
   const [state, send] = useMachine(numericRunner.provide({ actions: {
     returnHome: ({ context }) => onHome(context.topicDeferred && context.progress?.status === "expired" ? "topic-paused" : undefined),
@@ -331,7 +338,8 @@ export function NumericRunner({ missionId, exerciseCount, curriculum, slot, loca
   if (state.matches("KingdomHome")) return null;
   if (showsCompletion(state)) {
     return <MissionCompletion locale={locale} slot={slot} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
-      count={count} onHome={() => onHome()} extraChoice={extraChoice} />;
+      count={count} onHome={() => onHome()} kingdom={kingdom} mainCompleted={mainCompleted}
+      onVisitKingdom={onVisitKingdom} artwork={artwork} />;
   }
 
   return (

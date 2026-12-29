@@ -207,7 +207,7 @@ def _complete_after_defer(
         answer = _answer(tablet, lesson, prompt, _key())
         assert answer.status_code == 201, answer.text
         assert answer.json()["verdict"] == "correct" and answer.json()["reveal_answer"] is None
-    assert answer.json()["progress"]["reward"]["amount"] == 15
+    assert answer.json()["progress"]["reward"]["amount"] == 12
 
 
 def _counts(tablet: TestClient, lesson: MissionSummary, *, easy_division: bool = False) -> Counter[str]:
@@ -307,7 +307,7 @@ def _verify_resume_and_result(engine: Engine, family: _Family) -> tuple[MissionS
     attempts = [attempt for item in saved["exercises"] for attempt in item["attempts"]]
     assert len(attempts) == 12 and {attempt["active_ms"] for attempt in attempts} == {2000}
     assert original.json()["attempt_id"] in {attempt["id"] for attempt in attempts}
-    assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 115}
+    assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 112}
     return lesson, unfamiliar, key
 
 
@@ -473,7 +473,7 @@ def verify_topic_pause_return_only(engine: Engine) -> None:
             multiply = _prompt(tablet, second)
             assert _draft(multiply).operation == "multiplication"
             _stop(tablet, second, multiply)
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 115}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 112}
 
             family.advance(start + timedelta(days=14))
             assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily"]
@@ -488,7 +488,7 @@ def verify_topic_pause_return_only(engine: Engine) -> None:
                 easy = _replacement(_defer(tablet, returns, easy, _key()), easy)
             _easy_division(_draft(easy))
             _complete_after_defer(tablet, returns, 12, "division")
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 130}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 124}
             assert family.daily_result() == {
                 "mission_id": str(returns.mission_id), "practice_date": returns.practice_date.isoformat(),
                 "independent": 12, "assisted": 0, "revealed": 0,

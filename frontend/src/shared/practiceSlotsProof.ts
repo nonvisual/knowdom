@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import type { Locale } from "./i18n/messages";
+import { proofMessage } from "./localeProof";
 
 type Mission = {
   mission_id: string;
@@ -10,12 +12,14 @@ type Mission = {
 
 export function practiceHome({
   day = "2026-12-15", mainStatus = "day_off", main = null, side = null, schools = [], adventures = [],
+  sideAward = 5,
 }: {
   day?: string;
   mainStatus?: "ready" | "day_off" | "unavailable" | "started" | "completed" | "stopped";
   main?: Mission | null;
   side?: Mission | null;
   schools?: ("fresh" | "reinforcement")[];
+  sideAward?: number;
   adventures?: ("mixed" | "familiar" | "retry")[];
 } = {}) {
   function slot(mission: Mission | null) {
@@ -35,11 +39,25 @@ export function practiceHome({
       minutes: side && !side.source_receipt_id ? 5 : null,
       skill: null, generated_modes: adventures, worksheet_mission_types: schools,
       lengths: [
-        { minutes: 5, exercise_count: 6, base_coins: 2 },
-        { minutes: 10, exercise_count: 12, base_coins: 5 },
+        { minutes: 5, exercise_count: 6, base_coins: sideAward },
+        { minutes: 10, exercise_count: 12, base_coins: sideAward },
       ], default_minutes: 5,
     },
   };
+}
+
+export function emberReadout(page: Page, amount: number, locale: Locale = "en",
+  key: "practice.balance" | "runner.reward" | "runner.balance" = "practice.balance") {
+  const labels = {
+    "practice.balance": proofMessage(locale, "practice.balance"),
+    "runner.reward": proofMessage(locale, "runner.reward"),
+    "runner.balance": proofMessage(locale, "runner.balance"),
+  };
+  return page.getByText(`${labels[key]} ${new Intl.NumberFormat(locale).format(amount)}`, { exact: true });
+}
+
+export function sideEmberPreview(page: Page, amount: number, locale: Locale = "en") {
+  return page.getByText(proofMessage(locale, "missionChoice.sideEmbers").replace("{embers}", String(amount)), { exact: true });
 }
 
 export const choiceCopy = {

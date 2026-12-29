@@ -3,7 +3,8 @@ import type { Page, Route, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
 import { pairTablet } from "../../shared/pairTabletProof";
-import { launchSide, sideChooser } from "../../shared/practiceSlotsProof";
+import { emberReadout, launchSide, sideChooser } from "../../shared/practiceSlotsProof";
+import { proofMessage } from "../../shared/localeProof";
 import { answer, proveNumberSkills, visibleSkill, visibleTask } from "./curriculumProof";
 
 const mixedPage = new URL("../../../../docs/fixtures/lesson-focus.png", import.meta.url);
@@ -60,6 +61,7 @@ async function proveMentalFocus(page: Page, kid: Page, info: TestInfo) {
   for (let i = 0; i < 12; i++) skills.push((await answer(kid)).skill);
   expect(skills.filter((skill) => skill === "addition")).toHaveLength(4);
   expect(skills.filter((skill) => skill === "subtraction")).toHaveLength(4);
+  await kid.getByRole("button", { name: "Finish for today" }).click();
   await page.bringToFront();
 }
 
@@ -126,6 +128,8 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   await kid.getByRole("button", { name: "Continue main mission" }).click();
   expect(await visibleTask(kid)).toBe(first);
   expect(await finishLesson(kid)).toBe(8);
+  await expect(emberReadout(kid, 12, "en", "runner.reward")).toBeVisible();
+  await kid.getByRole("button", { name: "Finish for today" }).click();
 
   await page.bringToFront();
   await upload(page, new URL("../../../../docs/fixtures/curriculum-numbers.png", import.meta.url));
@@ -139,6 +143,7 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   expect((await (await numbers).json()).topics.sort()).toEqual(["comparison", "hundreds", "thousands"]);
   await expect(page.getByText("No worksheets confirmed yet.")).toBeVisible();
   await proveNumberSkills(kid, info);
+  await kid.getByRole("button", { name: "Finish for today" }).click();
 
   await page.bringToFront();
   await proveMentalFocus(page, kid, info);
@@ -231,8 +236,8 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   await page.getByRole("button", { name: "Let Knowdom choose" }).click();
   await expect(page.getByText("Knowdom is choosing from Grade 4 topics.")).toBeVisible();
   await kid.bringToFront();
-  await kid.getByRole("button", { name: "Back to the kingdom" }).click();
-  const balance = await kid.getByText(/^Coins: /).textContent();
+  await kid.getByRole("button", { name: "Finish for today" }).click();
+  const balance = await kid.getByText(new RegExp(`^${proofMessage("en", "practice.balance")} `)).textContent();
   const started = kid.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/kid/missions/side"));
   await launchSide(kid, "mix", "en", 10);

@@ -41,7 +41,7 @@ test.each([
       estimated_minutes: null, remaining_exercises: null, latest_mission_id: mission.mission_id,
       generated_modes: [], worksheet_mission_types: [], default_minutes: 5,
       lengths: [
-        { minutes: 5, exercise_count: 6, base_coins: 2 },
+        { minutes: 5, exercise_count: 6, base_coins: 5 },
         { minutes: 10, exercise_count: 12, base_coins: 5 },
       ],
     },

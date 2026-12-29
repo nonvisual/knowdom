@@ -12,16 +12,31 @@ from pytest import MonkeyPatch
 from sqlalchemy import Engine, MetaData, Table, func, select
 
 from app.api import create_app
-from app.core.lesson_policy import SIDE_HISTORY_DAYS, topic_returns_on
+from app.core.economy.ledger import MissionGrant, TreasuryScope
 from app.family_data_integration import ERASE, EXPORT
 from app.first_mission_routes import MissionSummary, PracticeHome
 from app.kid_auth_integration import (
     COOKIE_ORIGIN,
-    GUARD,
     _code,
     _onboard,
     _pair,
     _unlock,
+)
+from app.mission_slot_adventures_integration import (
+    HOME,
+    MAIN,
+    PASSWORD,
+    PIN,
+    SIDE,
+    _exercise,
+    _home,
+    _main,
+    _post,
+    _reward,
+    _side_body,
+    _summary,
+    _unavailable,
+    verify_tutor_evidence,
 )
 from app.progress_integration import _seed_receipt
 from app.repeat_practice_integration import (
@@ -29,60 +44,19 @@ from app.repeat_practice_integration import (
     PRACTICE,
     _answer,
     _drafts,
-    _finish,
     _key,
     _prompt,
 )
-from app.repositories import topic_pause
+from app.repositories import economy, economy_test_support
 from app.services.curriculum import SKILLS, skill_for
 from app.services.curriculum_skills import freshness_key
 from app.services.parent_auth import provision_local_parent
 from app.test_api import bearer, login
 from app.topic_pause_integration import _DIVISION_WORK, _family
 
-HOME = f"{PRACTICE}/home"
-MAIN = f"{MISSIONS}/main"
-SIDE = f"{MISSIONS}/side"
-PASSWORD = "synthetic-password"
-PIN = "2473"
 
-
-def _home(tablet: TestClient) -> PracticeHome:
-    response = tablet.get(HOME)
-    assert response.status_code == 200 and response.headers["cache-control"] == "no-store", response.text
-    return PracticeHome.model_validate_json(response.content)
-
-
-def _side_body(home: PracticeHome, **selection: str | int) -> dict[str, object]:
-    latest = home.side.latest_mission_id
-    return {"practice_date": home.practice_date.isoformat(), "latest_side_mission_id": str(latest) if latest else None,
-            "selection": selection or {"mode": "mixed"}}
-
-
-def _post(tablet: TestClient, path: str, body: dict[str, object], key: dict[str, str] | None = None) -> Response:
-    return tablet.post(path, headers={**GUARD, **(key or _key())}, json=body)
-
-
-def _summary(response: Response, status: int = 201) -> MissionSummary:
-    assert response.status_code == status, response.text
-    return MissionSummary.model_validate_json(response.content)
-
-
-def _main(tablet: TestClient, home: PracticeHome, status: int = 201) -> MissionSummary:
-    return _summary(_post(tablet, MAIN, {"practice_date": home.practice_date.isoformat()}), status)
-
-
-def _unavailable(result: Response) -> None:
-    assert result.status_code == 409 and result.json() == {"code": "mission_type_unavailable"}, result.text
-
-
-def _reward(tablet: TestClient, mission: MissionSummary, amount: int, count: int) -> None:
-    committed, _ = _finish(tablet, mission, count=count)
-    assert committed.progress.reward is not None and committed.progress.reward.amount == amount
-
-
-def _exercise(mission: MissionSummary, exercise: UUID, action: str) -> str:
-    return f"{MISSIONS}/{mission.mission_id}/exercises/{exercise}/{action}"
+def _preview(tablet: TestClient, amount: int) -> None:
+    assert tuple(item.base_coins for item in _home(tablet).side.lengths) == (amount, amount)
 
 
 def _racing_start(tablet: TestClient, day: PracticeHome) -> tuple[MissionSummary, dict[str, str]]:
@@ -106,7 +80,7 @@ def _side_first(tablet: TestClient, app_tablet: TestClient, engine: Engine) -> t
     before = _home(tablet)
     assert before.main.status == "ready" and before.main.estimated_minutes == 5
     assert [(item.minutes, item.exercise_count, item.base_coins) for item in before.side.lengths] == [
-        (5, 6, 2), (10, 12, 5),
+        (5, 6, 5), (10, 12, 5),
     ]
     assert before.side.default_minutes == 5 and before.side.generated_modes == ("mixed",)
     rejected = _post(tablet, SIDE, _side_body(before, mode="topic", skill="addition"))
@@ -137,8 +111,11 @@ def _side_first(tablet: TestClient, app_tablet: TestClient, engine: Engine) -> t
     assert _prompt(app_tablet, side) == saved
     assert _post(app_tablet, _exercise(side, saved.exercise_id, "help"), {"kind": "hint"}, help_key).json() == helped.json()
     assert _home(tablet).main.status == "started"
-    _reward(app_tablet, main, 15, 6)
-    _reward(app_tablet, side, 3, 6)
+    _answer(app_tablet, main, main_prompt, _key(), wrong=True).raise_for_status()
+    _reward(app_tablet, main, 10, 6)
+    _preview(tablet, 5)  # A main completion does not advance the side award.
+    _reward(app_tablet, side, 5, 6)
+    _preview(tablet, 3)
     assert _summary(_post(tablet, SIDE, _side_body(before), key), 200).status == "completed"
     _unavailable(_post(tablet, SIDE, _side_body(before)))  # Loser cannot allocate even after winner completes.
     assert _main(tablet, before, 200).status == "completed"
@@ -183,11 +160,19 @@ def _retry_and_pause(tablet: TestClient, engine: Engine, main: MissionSummary) -
     return retry_round
 
 
-def _cap(tablet: TestClient, first: MissionSummary) -> None:
-    _reward(tablet, first, 8, 12)
-    for amount in (8, 6, 0):
+def _cap(tablet: TestClient, first: MissionSummary, engine: Engine, scope: TreasuryScope, now: datetime) -> None:
+    _preview(tablet, 3)  # A stopped side does not count.
+    _reward(tablet, first, 3, 12)
+    for index, amount in enumerate((1, 1, 0)):
         state = _home(tablet)
         assert state.main.status == "completed"
+        if index == 1:
+            # Simulated historical grants fill all but one Ember of today's cap.
+            with engine.begin() as connection:
+                for sequence in (1, 2):
+                    economy.apply(connection, scope, MissionGrant(uuid4(), sequence, 2 if sequence == 2 else 0),
+                                  f"pre-ember-{sequence}", lambda: now)
+        _preview(tablet, amount)
         round_ = _summary(_post(tablet, SIDE, _side_body(state, mode="mixed", minutes=10)))
         _reward(tablet, round_, amount, 12)
     assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 140}
@@ -202,10 +187,15 @@ def _main_first_worksheet(tablet: TestClient, engine: Engine, family: UUID, kid:
     assert _home(tablet).side.worksheet_mission_types == ("fresh",)
     side = _summary(_post(tablet, SIDE, _side_body(home, mode="worksheet", mission_type="fresh")))
     assert side.source_receipt_id == receipt and side.sequence == 2
-    # The worksheet retains its own reward and doesn't replace the main.
-    _reward(tablet, side, 15, 12)
+    # A worksheet in the side slot has no performance bonus, and does not replace the main.
+    _reward(tablet, side, 5, 12)
     assert _home(tablet).main.mission == main
-    _reward(tablet, main, 15, 6)
+    prompt = _prompt(tablet, main)
+    _post(tablet, _exercise(main, prompt.exercise_id, "help"), {"kind": "hint"}).raise_for_status()
+    # Improvement over yesterday wins over perfection, even with help.
+    _reward(tablet, main, 13, 6, "improved", 3)
+    with engine.connect() as connection:
+        assert economy_test_support.mission_basis(connection, family, kid, main.mission_id) == "ember::main:improved:3"
     assert _home(tablet).side.worksheet_mission_types == ("reinforcement",)
 
 
@@ -244,7 +234,8 @@ def _rollover_after(tablet: TestClient, old_main: MissionSummary, old_side: Miss
         assert tablet.get(f"{MISSIONS}/{old.mission_id}/progress").json() == {
             "status": "expired", "prompt": None, "reward": None,
         }
-    _reward(tablet, new_side, 3, 6)
+    _preview(tablet, 5)
+    _reward(tablet, new_side, 5, 6)
 
 
 def _check_parent(
@@ -265,7 +256,7 @@ def _check_parent(
     assert {row["side_minutes"] for row in by_id.values() if row["side_mode"] == "mixed"} == {5, 10}
     assert any(exercise["help"] for row in by_id.values() if row["lesson_kind"] == "side"
                for exercise in row["exercises"])
-    assert any(entry["reward_policy_version"] == 3 and entry["amount"] == 0 for entry in exported["ledger_entries"])
+    assert any(entry["reward_policy_version"] == 4 and entry["amount"] == 0 for entry in exported["ledger_entries"])
     outsider = parent.post(EXPORT, headers=other, json={"password": PASSWORD}).json()
     assert outsider["missions"] == []
 
@@ -300,7 +291,7 @@ def verify_mission_slots(engine: Engine) -> None:
             assert parent.get(HOME, headers=owner).status_code == 403
             first_main, first_side = _side_first(tablet, restarted, engine)
             retry = _retry_and_pause(tablet, engine, first_main)
-            _cap(tablet, retry)
+            _cap(tablet, retry, engine, TreasuryScope(family, UUID(kid)), now)
             result_path = f"/api/v1/documents/kids/{kid}/daily-result"
             assert parent.get(result_path, headers=owner).json()["mission_id"] == str(first_main.mission_id)
             with engine.connect() as connection:
@@ -339,7 +330,7 @@ def verify_mission_slots(engine: Engine) -> None:
                 for name in ("missions", "mission_start_requests", "mission_help", "economy_entry"):
                     table = Table(name, metadata, autoload_with=connection, schema="public")
                     assert connection.scalar(select(func.count()).select_from(table).where(table.c.kid_id == UUID(kid))) == 0
-    _verify_tutor_evidence(engine)
+    verify_tutor_evidence(engine)
     print("PASS: #268/#254 real Postgres two saved slots, retry, races, rewards, rollover, history and erasure")
 
 
@@ -369,125 +360,19 @@ def verify_stopped_main(engine: Engine) -> None:
         assert "daily" not in tablet.get(PRACTICE).json()["available_mission_types"]
         side = _summary(_post(tablet, SIDE, _side_body(restored, mode="mixed")))
         assert {skill_for(d) for d in _drafts(engine, side)} == {"division"}
-        _reward(tablet, side, 3, 6)
+        _reward(tablet, side, 5, 6)
         assert _home(tablet).main.status == "stopped" and family.daily_result() is None
         family.advance(family.now + timedelta(days=1))
         tomorrow = _home(tablet)
-        assert tomorrow.main.status == "ready" and _main(tablet, tomorrow).practice_date == tomorrow.practice_date
+        assert tomorrow.main.status == "ready"
+        next_main = _main(tablet, tomorrow)
+        assert next_main.practice_date == tomorrow.practice_date
+        # Simulated historical grants leave only 11 Embers for this real completion.
+        with engine.begin() as connection:
+            scope = TreasuryScope(family.family_id, UUID(family.kid))
+            for sequence, mistakes in ((1, 0), (2, 0), (3, 1)):
+                economy.apply(connection, scope, MissionGrant(uuid4(), sequence, mistakes), f"old-{sequence}",
+                              lambda: family.now)
+        _reward(tablet, next_main, 11, 18, "perfect", 1)
         family.erase()
     print("PASS: #254 a stopped main stays closed after same-day topic restoration; side and tomorrow are available")
-
-
-def _next_answer(tablet: TestClient, main: MissionSummary, *, wrong: bool = False) -> dict[str, str]:
-    answer = _answer(tablet, main, _prompt(tablet, main), _key(), wrong=wrong)
-    assert answer.status_code == 201, answer.text
-    result: dict[str, str] = answer.json()
-    return result
-
-
-def _report(tablet: TestClient, main: MissionSummary, answer: dict[str, str]) -> None:
-    report = _post(tablet, f"{MISSIONS}/{main.mission_id}/attempts/{answer['attempt_id']}/dispute", {"reason": "answer"})
-    assert report.status_code == 201, report.text
-
-
-def _check_evidence(tablet: TestClient, main: MissionSummary) -> None:
-    first = _prompt(tablet, main)
-    assert _post(tablet, _exercise(main, first.exercise_id, "help"), {"kind": "hint"}).status_code == 200
-    assert _home(tablet).side.generated_modes == ("mixed",)
-    helped = _next_answer(tablet, main)
-    retry_available = _home(tablet)
-    assert retry_available.side.generated_modes == ("mixed", "retry")
-    _report(tablet, main, helped)
-    assert _home(tablet).side.generated_modes == ("mixed",)
-    _unavailable(_post(tablet, SIDE, _side_body(retry_available, mode="retry")))
-    _next_answer(tablet, main, wrong=True)
-    assert _home(tablet).side.generated_modes == ("mixed",)
-    _next_answer(tablet, main)
-    assert _home(tablet).side.generated_modes == ("mixed", "retry")
-    better = _next_answer(tablet, main)
-    before_dispute = _home(tablet)
-    assert before_dispute.side.generated_modes == ("mixed", "familiar", "retry")
-    _report(tablet, main, better)
-    assert _home(tablet).side.generated_modes == ("mixed", "retry")
-    _unavailable(_post(tablet, SIDE, _side_body(before_dispute, mode="familiar")))
-
-
-def _check_legacy_replay(tablet: TestClient, engine: Engine, home: PracticeHome) -> MissionSummary:
-    key = _key()
-    body = _side_body(home, mode="familiar")
-    mission = _summary(_post(tablet, SIDE, body, key))
-    saved = _home(tablet).side
-    assert saved.mode == "topic" and saved.skill is not None
-    # Historical storage fixture: the same verified single-skill rows and the exact pre-#268 binding format.
-    legacy = _side_body(home, mode="topic", skill=saved.skill)
-    binding = f"side:{home.practice_date}:{home.side.latest_mission_id}:topic:5:{saved.skill}"
-    with engine.begin() as connection:
-        requests = Table("mission_start_requests", MetaData(), autoload_with=connection, schema="public")
-        connection.execute(requests.update().where(requests.c.mission_id == mission.mission_id).values(binding=binding))
-    assert _home(tablet).side.mission == mission
-    assert _summary(_post(tablet, SIDE, legacy, key), 200) == mission
-    _unavailable(_post(tablet, SIDE, legacy))
-    assert _prompt(tablet, mission).remaining == 6
-    _reward(tablet, mission, 3, 6)
-    _unavailable(_post(tablet, SIDE, _side_body(_home(tablet), mode="topic", skill=saved.skill)))
-    return mission
-
-
-def _verify_tutor_evidence(engine: Engine) -> None:
-    with _family(engine, "tutor-adventures", datetime(2026, 7, 1, 13, tzinfo=UTC)) as family:
-        tablet = family.tablet
-        routine = f"/api/v1/kids/{family.kid}/practice-routine"
-        assert family.parent.put(routine, headers=family.owner, json={"weekdays": [3], "minutes": 10}).status_code == 200
-        main = _main(tablet, _home(tablet))
-        _check_evidence(tablet, main)
-        prompt = _prompt(tablet, main)
-        skill = skill_for(prompt.parameters)
-        assert skill is not None
-        independent = _next_answer(tablet, main)
-        available, key = _home(tablet), _key()
-        body = _side_body(available, mode="familiar", minutes=10)
-        for override in ({"skill": skill}, {"difficulty": "hard"}):
-            forged = _post(tablet, SIDE, _side_body(available, mode="familiar", **override), key)
-            assert forged.status_code == 422  # A familiar request accepts neither topic nor difficulty.
-        with engine.begin() as connection:
-            # Persist the same pause record the defer endpoint writes. Use the actual skill/evidence to
-            # isolate the pause predicate without also changing the side predecessor or losing evidence.
-            topic_pause.record(connection, UUID(family.kid), uuid4(), skill, prompt.exercise_id,
-                               family.now, topic_returns_on(available.practice_date))
-        assert _home(tablet).side.generated_modes == ("mixed", "retry")
-        _unavailable(_post(tablet, SIDE, body, key))
-        with engine.begin() as connection:
-            topic_pause.clear(connection, UUID(family.kid), (skill,))
-        side = _summary(_post(tablet, SIDE, body, key))
-        assert _home(tablet).main.mission == main and _home(tablet).side.skill == skill
-        assert {skill_for(draft) for draft in _drafts(engine, side)} == {skill}
-        _report(tablet, main, independent)
-        assert "familiar" not in _home(tablet).side.generated_modes
-        assert _summary(_post(tablet, SIDE, body, key), 200) == side
-        changed = _post(tablet, SIDE, _side_body(available, mode="familiar", minutes=5), key)
-        assert changed.status_code == 409 and changed.json() == {"code": "idempotency_conflict"}
-        _reward(tablet, side, 8, 12)
-        origin = family.now
-        family.advance(origin + timedelta(days=1))
-        rest_day = _home(tablet)
-        assert rest_day.main.status == "day_off" and "familiar" in rest_day.side.generated_modes
-        legacy = _check_legacy_replay(tablet, engine, rest_day)
-        history = family.parent.get(f"/api/v1/documents/practice-history?kid_id={family.kid}", headers=family.owner)
-        assert history.status_code == 200, history.text
-        saved = {row["mission_id"]: row for row in history.json()}
-        for mission, length in ((side, 10), (legacy, 5)):
-            row = saved[str(mission.mission_id)]
-            assert (row["status"], row["side_mode"], row["side_minutes"], row["side_skill"]) == (
-                "completed", "topic", length, skill,
-            )
-        family.now = origin + timedelta(days=SIDE_HISTORY_DAYS + 1)
-        family.owner = bearer(login(family.parent, family.email, PASSWORD).access_token)
-        assert _pair(tablet, _code(family.parent, family.owner)) == 204 and _unlock(tablet, PIN) == 200
-        assert "familiar" in _home(tablet).side.generated_modes  # Inclusive cutoff for day-two answers.
-        family.advance(origin + timedelta(days=SIDE_HISTORY_DAYS + 2))
-        stale = _home(tablet)
-        assert stale.side.generated_modes == ("mixed",)
-        _unavailable(_post(tablet, SIDE, _side_body(stale, mode="familiar")))
-        assert _summary(_post(tablet, SIDE, body, key), 200).status == "completed"
-        family.erase()
-    print("PASS: #268 real Postgres evidence, stale choices, replay, day off, legacy provenance and expiry")
