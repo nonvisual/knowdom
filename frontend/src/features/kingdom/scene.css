@@ -1,0 +1,261 @@
+.kingdom-scene {
+  --kingdom-roof: #b3803f;
+  --kingdom-roof-shade: #765839;
+  --kingdom-roof-light: #ead09a;
+  --kingdom-cloth: #dca549;
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  overflow: clip;
+  border-radius: 1.125rem;
+  background: #96ac84 url("./valley.webp") center / 100% 100% no-repeat;
+}
+
+.kingdom-scene::after {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #fff3cc90, inset 0 0 0 3px #4e5e4129, inset 0 -12px 25px #29372535;
+  pointer-events: none;
+  content: "";
+}
+
+.kingdom-scene[data-color="berry"] {
+  --kingdom-roof: #a64e5f;
+  --kingdom-roof-shade: #713e53;
+  --kingdom-roof-light: #e7af9b;
+  --kingdom-cloth: #c65f75;
+}
+
+.kingdom-scene[data-color="ocean"] {
+  --kingdom-roof: #4a8296;
+  --kingdom-roof-shade: #3a566f;
+  --kingdom-roof-light: #a9cecb;
+  --kingdom-cloth: #63abc1;
+}
+
+.kingdom-scene[data-color="forest"] {
+  --kingdom-roof: #638554;
+  --kingdom-roof-shade: #445e48;
+  --kingdom-roof-light: #bfcb88;
+  --kingdom-cloth: #80a15d;
+}
+
+.kingdom-scene[data-color="violet"] {
+  --kingdom-roof: #7d6696;
+  --kingdom-roof-shade: #594970;
+  --kingdom-roof-light: #cdb5cd;
+  --kingdom-cloth: #a17dbc;
+}
+
+.kingdom-scene[data-color="sunset"] {
+  --kingdom-roof: #c4754c;
+  --kingdom-roof-shade: #8e503e;
+  --kingdom-roof-light: #f1bd86;
+  --kingdom-cloth: #e18b60;
+}
+
+.kingdom-site {
+  --site-size: 19%;
+  display: contents;
+}
+
+.kingdom-site[data-item="castle"]    { --site-x: 50%; --site-y: 39%; --site-size: 24%; }
+.kingdom-site[data-item="tower"]     { --site-x: 71%; --site-y: 33%; --site-size: 17%; }
+.kingdom-site[data-item="treehouse"] { --site-x: 15%; --site-y: 42%; --site-size: 21%; }
+.kingdom-site[data-item="mill"]      { --site-x: 86%; --site-y: 51%; --site-size: 20%; }
+.kingdom-site[data-item="sanctuary"] { --site-x: 32%; --site-y: 51%; --site-size: 19%; }
+.kingdom-site[data-item="garden"]    { --site-x: 14%; --site-y: 68%; --site-size: 22%; }
+.kingdom-site[data-item="bridge"]    { --site-x: 79%; --site-y: 71%; --site-size: 22%; }
+.kingdom-site[data-item="banner"]    { --site-x: 58%; --site-y: 60%; --site-size: 16%; }
+.kingdom-site[data-item="nest"]      { --site-x: 37%; --site-y: 68%; --site-size: 17%; }
+.kingdom-site[data-item="market"]    { --site-x: 63%; --site-y: 81%; --site-size: 22%; }
+.kingdom-site[data-item="pond"]      { --site-x: 28%; --site-y: 85%; --site-size: 23%; }
+.kingdom-site[data-item="flowers"]   { --site-x: 45%; --site-y: 89%; --site-size: 21%; }
+
+.kingdom-site-illustration {
+  position: absolute;
+  inset-inline-start: var(--site-x);
+  inset-block-start: var(--site-y);
+  width: var(--site-size);
+  transform: translate(-50%, -87%);
+  pointer-events: none;
+}
+
+.kingdom-site-art,
+.kingdom-pet-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+}
+
+.kingdom-site[data-owned="true"] .kingdom-site-illustration {
+  animation: kingdom-settle .46s ease-out both;
+}
+
+.kingdom-site:has(.kingdom-site-button:focus-visible) .kingdom-site-illustration {
+  filter: drop-shadow(0 0 2px #fff4c0);
+}
+
+.kingdom-site-button {
+  position: absolute;
+  z-index: 5;
+  inset-inline-start: var(--site-x);
+  inset-block-start: var(--site-y);
+  display: grid;
+  place-items: center;
+  width: min(44px, 14cqw);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #4e4029;
+  transform: translate(-50%, -32%);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.kingdom-site-button:focus-visible {
+  z-index: 6;
+  outline: 2px solid #fff3c6;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 2px #29463c;
+}
+
+/* Extend the marker's hit area over the drawing without moving its label. */
+.kingdom-site-button::before {
+  content: "";
+  position: absolute;
+  bottom: 45%;
+  width: 13cqw;
+  height: 8cqw;
+}
+
+.kingdom-site-mark {
+  display: grid;
+  place-items: center;
+  width: clamp(17px, 2.35cqw, 23px);
+  aspect-ratio: 1;
+  border: 1px solid #806744;
+  border-radius: 50%;
+  background: #fff0c8;
+  box-shadow: inset 0 0 0 1px #fff7dd, 0 2px 3px #30402e63;
+}
+
+.kingdom-site-mark svg { width: 71%; }
+
+.kingdom-site[data-owned="true"] .kingdom-site-mark {
+  width: clamp(16px, 1.95cqw, 19px);
+  border-color: #e3c28b;
+  background: #395943;
+  color: #fff2ca;
+  box-shadow: 0 2px 3px #30402e63;
+}
+
+.kingdom-site[data-goal="true"] .kingdom-site-mark {
+  border-color: #78522e;
+  background: #ffda7f;
+  color: #604120;
+  box-shadow: 0 0 0 2px #fff0bdad, 0 2px 4px #30402e73;
+}
+
+.kingdom-site-label {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: 50%;
+  display: none;
+  width: max-content;
+  max-width: 24cqw;
+  padding: .3em .65em;
+  border: 1px solid #edcd91;
+  border-radius: .4rem;
+  background: #2e473b;
+  color: #fff3d4;
+  font: 700 clamp(.68rem, 1.9cqw, .92rem) / 1.2 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.kingdom-site-button:focus-visible .kingdom-site-label { display: block; }
+
+@media (hover: hover) {
+  .kingdom-site-button:hover {
+    z-index: 6;
+  }
+  .kingdom-site-button:hover .kingdom-site-label { display: block; }
+  .kingdom-site-button:hover .kingdom-site-mark { box-shadow: 0 0 0 3px #fff0bdab; }
+  .kingdom-site:has(.kingdom-site-button:hover) .kingdom-site-illustration {
+    filter: drop-shadow(0 0 2px #fff4c0);
+  }
+}
+
+.kingdom-royal-pennant,
+.kingdom-scene-pet {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -90%);
+  pointer-events: none;
+}
+
+.kingdom-royal-pennant {
+  inset-inline-start: 45%;
+  inset-block-start: 59%;
+  width: 6%;
+}
+
+.kingdom-scene-pet {
+  width: 6%;
+  min-width: 20px;
+  animation: kingdom-pet-arrive .6s ease-out both;
+}
+
+.kingdom-scene-pet[data-favorite="true"] {
+  filter: drop-shadow(0 0 3px #ffe4a6);
+}
+
+.kingdom-scene-pet[data-pet="dragon"] { inset-inline-start: 48%; inset-block-start: 62%; width: 9%; }
+.kingdom-scene-pet[data-pet="fox"]    { inset-inline-start: 22%; inset-block-start: 74%; }
+.kingdom-scene-pet[data-pet="owl"]    { inset-inline-start: 19%; inset-block-start: 35%; width: 4.5%; }
+.kingdom-scene-pet[data-pet="turtle"] { inset-inline-start: 34%; inset-block-start: 85%; width: 4.5%; }
+
+.kingdom-mill-blades {
+  rotate: -22deg;
+  animation: kingdom-turn-mill 3.8s ease-out both;
+}
+
+/* Preserve the layout without letting the foreground control hide the next site. */
+@container (max-width: 380px) {
+  .kingdom-site[data-item="pond"] { --site-x: 25%; }
+  .kingdom-site[data-item="flowers"] { --site-x: 43%; --site-y: 86%; }
+  .kingdom-site[data-item="market"] { --site-y: 84%; }
+  .kingdom-site[data-item="nest"] { --site-x: 34%; }
+}
+
+@keyframes kingdom-settle {
+  from { opacity: .7; transform: translate(-50%, -92%); }
+  to { opacity: 1; transform: translate(-50%, -87%); }
+}
+
+@keyframes kingdom-pet-arrive {
+  from { opacity: .55; transform: translate(-50%, -106%); }
+  to { opacity: 1; transform: translate(-50%, -90%); }
+}
+
+@keyframes kingdom-turn-mill {
+  from { rotate: -115deg; }
+  to { rotate: -22deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kingdom-scene-pet,
+  .kingdom-site[data-owned="true"] .kingdom-site-illustration,
+  .kingdom-mill-blades { animation: none; }
+}

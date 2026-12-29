@@ -6,7 +6,8 @@ import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 import { expect, test } from "../../shared/browserProof";
 import { reviewLocalWorksheet } from "../../shared/localWorksheetProof";
 import { pairTablet } from "../../shared/pairTabletProof";
-import { launchSide, sideChooser } from "../../shared/practiceSlotsProof";
+import { emberReadout, launchSide, sideChooser } from "../../shared/practiceSlotsProof";
+import { showKingdomAndLesson } from "./kingdomVideoProof";
 import {
   checkAdviceCopy, checkArchivePaging, checkComparisonCopy, checkLegacySummary, checkSavedAdvice,
 } from "./practiceAdviceProof";
@@ -15,11 +16,11 @@ import { finishPerfectPractice, repeatAfterLostStart } from "./repeatPracticePro
 
 const worksheet = new URL("../../../../docs/fixtures/m1-a4-single-error/worksheet.png", import.meta.url);
 
-async function signIn(page: Page) {
+async function signIn(page: Page, separateFamily?: string) {
   const { KNOWDOM_TEST_PARENT_EMAIL: email, KNOWDOM_TEST_PARENT_PASSWORD: password } = process.env;
   if (!email || !password) throw new Error("Missing synthetic parent fixture");
   await page.goto("/?lang=en");
-  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Email").fill(separateFamily ?? email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
@@ -100,21 +101,19 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   await expect(kid.getByLabel("Your answer", { exact: true })).toBeEditable();
   await expect(kid.getByRole("progressbar")).toHaveCount(0);
   const firstProblems = await finishPerfectPractice(kid);
-  await expect(kid.getByText("Coins earned: 15")).toBeVisible();
-  await expect(kid.getByText("Coins in your kingdom: 115")).toBeVisible();
-  await expect(kid.getByText(/This was new work: 10 coins/)).toBeVisible();
+  await expect(emberReadout(kid, 5, "en", "runner.reward")).toBeVisible();
+  await expect(emberReadout(kid, 105, "en", "runner.balance")).toBeVisible();
   await expect(chooser.open).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-first-complete.png") });
   await repeatAfterLostStart(kid, testInfo, (snapshot as { mission_id: string }).mission_id);
   const secondProblems = await finishPerfectPractice(kid);
   expect(secondProblems).toHaveLength(12);
   expect(secondProblems.every((problem) => !firstProblems.includes(problem))).toBe(true);
-  await expect(kid.getByText("Coins earned: 8")).toBeVisible();
-  await expect(kid.getByText("Coins in your kingdom: 123")).toBeVisible();
-  await expect(kid.getByText(/This was review: 5 coins/)).toBeVisible();
+  await expect(emberReadout(kid, 3, "en", "runner.reward")).toBeVisible();
+  await expect(emberReadout(kid, 108, "en", "runner.balance")).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-complete.png") });
   await kid.getByRole("button", { name: "Back to the kingdom" }).click();
-  await expect(kid.getByText("Coins: 123")).toBeVisible();
+  await expect(emberReadout(kid, 108)).toBeVisible();
   await chooser.open.click();
   await expect(chooser.review).toBeEnabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-choice-return.png") });
@@ -129,7 +128,26 @@ function additionTotal(calculation: string | null) {
   return calculation.split(" + ").reduce((sum, operand) => sum + Number(operand.replaceAll(".", "")), 0);
 }
 
-test("numeric practice resumes the retry, reveals the answer and shows a committed reward @F-013", async ({
+test("the child restores a kingdom, resumes a main mission retry and earns a committed reward @F-013", async ({
+  page, context,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  await signIn(page, "another@example.test");
+  await page.getByRole("radio", { name: "Cloudwood" }).check();
+  await page.getByRole("checkbox", { name: /I confirm/ }).check();
+  await page.getByRole("button", { name: "Create profile" }).click();
+  const { kid } = await pairTablet(page, context);
+  await kid.bringToFront();
+  await showKingdomAndLesson(kid, testInfo);
+  const recording = kid.video();
+  if (!recording) throw new Error("Missing browser recording for the real Kingdom journey");
+  await kid.close();
+  const path = testInfo.outputPath("kingdom-real-backend.webm");
+  await recording.saveAs(path);
+  await testInfo.attach("Kingdom journey (real backend)", { path, contentType: "video/webm" });
+});
+
+test("worksheet practice resumes the retry, reveals the answer and shows a committed reward @F-013", async ({
   page, context,
 }, testInfo) => {
   await completePractice(page, context, testInfo, false);
@@ -146,7 +164,7 @@ test("local worksheet through committed practice and report @F-001-m1", async ({
   await page.getByRole("button", { name: "Worksheets" }).click();
   await page.getByRole("button", { name: "View practice result" }).click();
   await expect(page.getByText("11 of 12", { exact: true })).toBeVisible();
-  await expect(page.getByRole("definition").last()).toHaveText("10");
+  await expect(page.getByRole("definition").last()).toHaveText("5");
   await page.screenshot({ path: testInfo.outputPath("restarted-result.png"), fullPage: true });
 });
 
@@ -163,7 +181,8 @@ async function completePractice(
   const submit = kid.getByRole("button", { name: "Check answer", exact: true });
   const next = kid.getByRole("button", { name: "Continue", exact: true });
   const calculation = kid.getByRole("img", { name: /^\d.* \+ \d/ });
-  const reward = kid.getByText(/^Coins earned: /);
+  const earned = 5;
+  const reward = emberReadout(kid, earned, "en", "runner.reward");
   const viewResult = page.getByRole("button", { name: "View practice result" });
 
   await viewResult.click();
@@ -237,13 +256,11 @@ async function completePractice(
   await expect(reward).toBeVisible();
   await expect(kid.getByText("12 done · 0 left")).toBeVisible();
   await expect(reward).toHaveCSS("opacity", "1");
-  const earned = Number((await reward.textContent())?.split(": ")[1]);
-  expect(earned).toBeGreaterThan(0);
   await kid.screenshot({ path: testInfo.outputPath("runner-reward.png") });
   await kid.getByRole("button", { name: "Back to the kingdom" }).click();
-  await expect(kid.getByText(`Coins: ${100 + earned}`, { exact: true })).toBeVisible();
+  await expect(emberReadout(kid, 100 + earned)).toBeVisible();
   await kid.reload();
-  await expect(kid.getByText(`Coins: ${100 + earned}`, { exact: true })).toBeVisible();
+  await expect(emberReadout(kid, 100 + earned)).toBeVisible();
   await expect(reward).toHaveCount(0);
 
   await page.bringToFront();
@@ -348,7 +365,7 @@ async function completeSecondPractice(kid: Page) {
   await kid.reload();
   await launchSide(kid, "review");
   await finishPerfectPractice(kid);
-  await expect(kid.getByText(/^Coins earned: /)).toBeVisible();
+  await expect(emberReadout(kid, 3, "en", "runner.reward")).toBeVisible();
 }
 
 test("parent reconciles mixed results and sees progress update from another tablet @F-003", async ({

@@ -1,13 +1,16 @@
-import type { ComponentType, ReactNode } from "react";
+import { useCallback, type ComponentType, type ReactNode } from "react";
 
+import { kingdomItems } from "../../shared/i18n/kingdomLabels";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { CoinReadout } from "../../shared/ui/CoinReadout";
 import { KingdomFlag } from "../../shared/ui/KingdomFlag";
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { hasSideChoice } from "./kidMissionChoices";
+import { KingdomEntry } from "./KingdomEntry";
 import { MainMissionCard, SideMissionEntry } from "./MissionHomeCards";
 import { SideMissionChooser } from "./SideMissionChooser";
 import { useKidHome } from "./useKidHome";
+import { useKidKingdom } from "./useKidKingdom";
 
 export type MissionRunner = ComponentType<{
   missionId: string;
@@ -19,9 +22,14 @@ export type MissionRunner = ComponentType<{
   onComplete: () => void;
   onUnauthorized: () => void;
   extraChoice: ReactNode;
+  liveBalance?: number;
 }>;
 
-type Props = ReturnType<typeof useKidHome> & { locale: Locale };
+type KingdomState = ReturnType<typeof useKidKingdom>;
+export type KingdomExperience = ComponentType<Pick<KingdomState,
+  "open" | "kingdom" | "error" | "saving" | "saveError" | "act" | "leave" | "retry" | "clearSaveError">
+  & { locale: Locale }>;
+type Props = ReturnType<typeof useKidHome> & { locale: Locale; town: KingdomState };
 
 function PracticeStatus({ locale, view, busy, error, failedStart, refresh, retryStart, chooserOpen }: Props) {
   return <>
@@ -73,10 +81,28 @@ function ResultChoice(props: Props) {
   const currentSide = props.view?.side.mission;
   const staleResume = currentSide?.status === "started" && currentSide.mission_id === props.running?.id;
   return <>
+    <ResultKingdom {...props} />
     {props.view?.main.mission?.status === "completed" && <KingdomFlag locale={props.locale} />}
     {!staleResume && <SideChoice {...props} />}
     <PracticeStatus {...props} />
   </>;
+}
+
+function ResultKingdom({ locale, town }: Props) {
+  const { kingdom, enter } = town;
+  const goal = kingdom?.catalogue.find(({ item }) => item === kingdom.goal);
+  const format = new Intl.NumberFormat(locale);
+  return <div className="kd-form-stack">
+    <p className="kd-panel-subtle" data-testid="kingdom-progress" aria-live="polite">
+      {t(locale, "kingdom.resultProgress")}
+      {kingdom && <> {t(locale, "kingdom.lessonTotal").replace("{count}", format.format(kingdom.lessons))}</>}
+    </p>
+    {kingdom && goal && <p data-testid="kingdom-result-goal">
+      {t(locale, "kingdom.resultGoal").replace("{item}", kingdomItems(locale)[goal.item])
+        .replace("{saved}", format.format(Math.min(kingdom.balance, goal.price))).replace("{price}", format.format(goal.price))}
+    </p>}
+    <KingdomEntry locale={locale} onOpen={enter} result />
+  </div>;
 }
 
 function ChooseSide(props: Props) {
@@ -90,8 +116,9 @@ function ChooseSide(props: Props) {
   </div>;
 }
 
-function Kingdom(props: Props) {
-  const { locale, view, notice } = props;
+function PracticeHome(props: Props) {
+  const { locale, view, notice, town } = props;
+  const balance = view?.balance ?? town.kingdom?.balance;
   return (
     <section className="kid-home" aria-labelledby="kid-home-title">
       <header className="kid-home-banner">
@@ -109,30 +136,40 @@ function Kingdom(props: Props) {
         {notice === "topic-paused" && <p role="status">{t(locale, "daily.topicStopped")}</p>}
         {notice === "completed" && view && <p role="status">{t(locale, "runner.complete")}</p>}
         {notice === "expired" && view && <p role="status">{t(locale, "runner.closed")}</p>}
-        {view && <CoinReadout locale={locale} label={t(locale, "practice.balance")} amount={view.balance} />}
         <MainChoice {...props} />
         <SideChoice {...props} />
+        <KingdomEntry locale={locale} onOpen={town.enter} />
+        {balance !== undefined && <CoinReadout locale={locale} label={t(locale, "practice.balance")} amount={balance} />}
         <PracticeStatus {...props} />
       </div>
     </section>
   );
 }
 
-export function KidHome({ locale, onUnauthorized, Runner }: {
+export function KidHome({ locale, onUnauthorized, Runner, Town }: {
   locale: Locale;
   onUnauthorized: () => void;
   Runner: MissionRunner;
+  Town: KingdomExperience;
 }) {
   const home = useKidHome(onUnauthorized);
   const { running, returnHome, showResult, chooserOpen } = home;
-  const props = { locale, ...home };
+  const town = useKidKingdom(home.client, home.showingResult, onUnauthorized, home.updateBalance);
+  const { discardOldSnapshot } = town;
+  const onComplete = useCallback(() => {
+    discardOldSnapshot();
+    showResult();
+  }, [discardOldSnapshot, showResult]);
+  const props = { locale, ...home, town };
   return <>
     {running && <div hidden={chooserOpen}>
       <Runner key={running.id} missionId={running.id} exerciseCount={running.count}
         slot={running.slot} curriculum={running.curriculum} locale={locale} onUnauthorized={onUnauthorized}
-        onHome={returnHome} onComplete={showResult} extraChoice={!chooserOpen && <ResultChoice {...props} />} />
+        onHome={returnHome} onComplete={onComplete} liveBalance={home.showingResult ? town.kingdom?.balance : undefined}
+        extraChoice={!chooserOpen && <ResultChoice {...props} />} />
     </div>}
     {chooserOpen && <ChooseSide {...props} />}
-    {!running && !chooserOpen && <Kingdom {...props} />}
+    {!running && !chooserOpen && <PracticeHome {...props} />}
+    <Town locale={locale} {...town} />
   </>;
 }

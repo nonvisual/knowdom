@@ -3,7 +3,8 @@ import type { Page, Route, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
 import { pairTablet } from "../../shared/pairTabletProof";
-import { launchSide, sideChooser } from "../../shared/practiceSlotsProof";
+import { emberReadout, launchSide, sideChooser } from "../../shared/practiceSlotsProof";
+import { proofMessage } from "../../shared/localeProof";
 import { answer, proveNumberSkills, visibleSkill, visibleTask } from "./curriculumProof";
 
 const mixedPage = new URL("../../../../docs/fixtures/lesson-focus.png", import.meta.url);
@@ -126,6 +127,7 @@ export async function provePracticeFocus(page: Page, info: TestInfo) {
   await kid.getByRole("button", { name: "Continue main mission" }).click();
   expect(await visibleTask(kid)).toBe(first);
   expect(await finishLesson(kid)).toBe(8);
+  await expect(emberReadout(kid, 12, "en", "runner.reward")).toBeVisible();
 
   await page.bringToFront();
   await upload(page, new URL("../../../../docs/fixtures/curriculum-numbers.png", import.meta.url));
@@ -232,7 +234,7 @@ export async function proveTopicPause(page: Page, kid: Page, info: TestInfo) {
   await expect(page.getByText("Knowdom is choosing from Grade 4 topics.")).toBeVisible();
   await kid.bringToFront();
   await kid.getByRole("button", { name: "Back to the kingdom" }).click();
-  const balance = await kid.getByText(/^Coins: /).textContent();
+  const balance = await kid.getByText(new RegExp(`^${proofMessage("en", "practice.balance")} `)).textContent();
   const started = kid.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/kid/missions/side"));
   await launchSide(kid, "mix", "en", 10);

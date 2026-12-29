@@ -18,6 +18,7 @@ M1_FLOW = "F-001-m1"
 OLLAMA_FLOWS = {"F-027-ollama", M1_FLOW}
 FAKE_WORKER_FLOWS = {"F-002", "F-003", "F-012", "F-013", "F-014"}
 RELEASE_FLOW = "F-027-release"
+NATIVE_POSTGRES_FLOWS = {"F-013", RELEASE_FLOW}
 ONBOARDING_FLOWS = {"F-001", "F-005", "F-010", RELEASE_FLOW} | OLLAMA_FLOWS | FAKE_WORKER_FLOWS
 CHECK_FIRST = (
     ("Repository hygiene", [sys.executable, "-m", "tools.repository_hygiene"]),
@@ -257,8 +258,8 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
         from app.onboarding_browser import onboarding_browser
 
         with onboarding_browser(
-            native_postgres=flow == RELEASE_FLOW and os.environ.get("KNOWDOM_E2E_NATIVE_POSTGRES") == "1",
-            worker_env=worker_env, m1=flow == M1_FLOW, second_family=flow == "F-003",
+            native_postgres=flow in NATIVE_POSTGRES_FLOWS and os.environ.get("KNOWDOM_E2E_NATIVE_POSTGRES") == "1",
+            worker_env=worker_env, m1=flow == M1_FLOW, second_family=flow in {"F-003", "F-013"},
             progress_cache=Path(cache) if flow == "F-003" else None,
             api_env=api_env,
             teacher_choices=(("fresh", "reinforcement") if flow == "F-012" else ("fresh",)) if ai_teacher else (),

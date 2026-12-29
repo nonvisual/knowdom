@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import type { Page } from "@playwright/test";
 
 import { expect } from "./browserProof";
+import { emberReadout } from "./practiceSlotsProof";
 
 export async function pairTablet(page: Page, tablet = page.context()) {
   const pin = String(randomInt(10_000)).padStart(4, "0");
@@ -24,7 +25,7 @@ export async function pairTablet(page: Page, tablet = page.context()) {
   await kid.getByRole("button", { name: "My profile" }).click();
   await kid.getByLabel("Four-digit PIN").fill(pin);
   await kid.getByRole("button", { name: "Unlock" }).click();
-  await expect(kid.getByText("Coins: 100")).toBeVisible();
+  await expect(emberReadout(kid, 100)).toBeVisible();
   await expect(kid.getByRole("button", { name: "Start main mission" })).toBeEnabled();
   await kid.getByRole("button", { name: "Choose a side mission" }).click();
   await expect(kid.getByRole("radio", { name: "Fresh work" })).toHaveCount(0);

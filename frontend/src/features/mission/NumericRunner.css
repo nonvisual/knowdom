@@ -70,6 +70,17 @@
   background: var(--kd-color-notice-surface);
 }
 
+.completion-bonus {
+  display: grid;
+  gap: var(--kd-space-1);
+  margin: 0;
+  padding: var(--kd-space-3);
+  border: 1px solid #b1c3a5;
+  border-radius: var(--kd-radius-control);
+  color: var(--kd-color-primary-hover);
+  background: var(--kd-color-primary-subtle);
+}
+
 .numeric-reward {
   animation: numeric-coin-reward 420ms ease-out;
 }

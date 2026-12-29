@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
-import { sideChooser } from "../../shared/practiceSlotsProof";
+import { sideChooser, sideEmberPreview } from "../../shared/practiceSlotsProof";
 
 function nextStart(kid: Page, slot: "main" | "side") {
   return kid.waitForResponse((response) =>
@@ -24,8 +24,13 @@ export async function proveSwitchingSavedSlots(kid: Page, info: TestInfo) {
   await kid.getByRole("radio", { name: "One topic" }).check();
   await expect(chooser.start).toBeDisabled();
   await kid.getByLabel("Which topic?").selectOption("multiplication");
-  await expect(kid.getByRole("radio", { name: "5 minutes" })).toBeChecked();
-  await expect(kid.getByText("Coins for finishing: 2")).toBeVisible();
+  const five = kid.getByRole("radio", { name: "5 minutes" });
+  await expect(five).toBeChecked();
+  await expect(sideEmberPreview(kid, 5)).toBeVisible();
+  await chooser.ten.check();
+  await expect(sideEmberPreview(kid, 5)).toBeVisible();
+  await five.check();
+  await expect(sideEmberPreview(kid, 5)).toBeVisible();
   await kid.screenshot({ path: info.outputPath("side-topic-choice.png"), fullPage: true });
 
   const startingSide = nextStart(kid, "side");

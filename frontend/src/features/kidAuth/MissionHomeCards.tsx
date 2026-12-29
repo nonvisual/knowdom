@@ -10,7 +10,7 @@ type MainMissionCardProps = {
   locale: Locale;
   disabled?: boolean;
 } & (
-  | ({ state: "ready"; baseCoins?: number } & MissionAction)
+  | ({ state: "ready" } & MissionAction)
   | ({ state: "saved" } & MissionAction)
   | { state: "done" | "day-off" | "unavailable" | "stopped" }
 );
@@ -34,10 +34,7 @@ export function MainMissionCard(props: MainMissionCardProps) {
       {props.remaining !== undefined && <p>
         {t(locale, "daily.remainingExercises").replace("{count}", String(props.remaining))}
       </p>}
-      {state === "ready" && props.baseCoins !== undefined && <p>
-        {t(locale, "missionChoice.coins").replace("{coins}", String(props.baseCoins))}
-        {" "}{t(locale, "missionChoice.coinNote")}
-      </p>}
+      {state === "ready" && <p className="mission-preview-note">{t(locale, "missionChoice.mainEmbers")}</p>}
       <button type="button" className="kd-button" aria-describedby={description} disabled={disabled}
         onClick={props.onContinue}>
         {state === "ready" ? t(locale, "missionChoice.startMain") : t(locale, "missionChoice.resumeMain")}

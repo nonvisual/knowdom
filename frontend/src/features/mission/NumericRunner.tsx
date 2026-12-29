@@ -301,7 +301,7 @@ function RunnerPrompt({ state, prompt, promptKey, curriculum, locale, attach, an
   </>;
 }
 
-export function NumericRunner({ missionId, exerciseCount, curriculum, slot, locale, onHome, onComplete, onUnauthorized, extraChoice }: {
+export function NumericRunner({ missionId, exerciseCount, curriculum, slot, locale, onHome, onComplete, onUnauthorized, extraChoice, liveBalance }: {
   missionId: string;
   exerciseCount: number;
   curriculum: boolean;
@@ -311,6 +311,7 @@ export function NumericRunner({ missionId, exerciseCount, curriculum, slot, loca
   onComplete: () => void;
   onUnauthorized: () => void;
   extraChoice: ReactNode;
+  liveBalance?: number;
 }) {
   const [state, send] = useMachine(numericRunner.provide({ actions: {
     returnHome: ({ context }) => onHome(context.topicDeferred && context.progress?.status === "expired" ? "topic-paused" : undefined),
@@ -331,7 +332,7 @@ export function NumericRunner({ missionId, exerciseCount, curriculum, slot, loca
   if (state.matches("KingdomHome")) return null;
   if (showsCompletion(state)) {
     return <MissionCompletion locale={locale} slot={slot} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
-      count={count} onHome={() => onHome()} extraChoice={extraChoice} />;
+      count={count} onHome={() => onHome()} extraChoice={extraChoice} liveBalance={liveBalance} />;
   }
 
   return (

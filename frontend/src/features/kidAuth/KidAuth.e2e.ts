@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
 
-import { practiceHome } from "../../shared/practiceSlotsProof";
+import { emberReadout, practiceHome } from "../../shared/practiceSlotsProof";
 import { proveSwitchingSavedSlots } from "./slotSwitchProof";
 
 test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", async ({
@@ -118,12 +118,12 @@ for (const exit of ["lock", "expiry"] as const) {
     });
 
     await page.goto("/kid?lang=en");
-    const oldCoins = page.getByText("Coins: 123", { exact: true });
-    await expect(oldCoins).toBeVisible();
+    const oldEmbers = emberReadout(page, 123);
+    await expect(oldEmbers).toBeVisible();
     if (exit === "lock") await page.getByRole("button", { name: "Lock tablet" }).click();
     else await page.clock.fastForward(61_000);
     await expect(page.getByRole("heading", { name: "Child sign-in" })).toBeVisible();
-    await expect(oldCoins).toHaveCount(0);
+    await expect(oldEmbers).toHaveCount(0);
 
     await page.getByRole("button", { name: "My profile" }).click();
     await page.getByLabel("Four-digit PIN").fill("1234");
@@ -131,10 +131,10 @@ for (const exit of ["lock", "expiry"] as const) {
     try {
       await expect(page.getByRole("heading", { name: "My kingdom" })).toBeVisible();
       await expect(page.getByText("One moment…")).toBeVisible();
-      await expect(oldCoins).toHaveCount(0);
+      await expect(oldEmbers).toHaveCount(0);
     } finally {
       release();
     }
-    await expect(page.getByText("Coins: 321", { exact: true })).toBeVisible();
+    await expect(emberReadout(page, 321)).toBeVisible();
   });
 }

@@ -2,12 +2,18 @@ import { use, useCallback, useState, type FormEvent } from "react";
 
 import { clearPendingStart } from "../../api/firstMission";
 import { lockKid, pairTablet, readKidSession, unlockKid, type KidSession } from "../../api/kidAuth";
+import { clearPendingKingdomBuy } from "../../api/kingdom";
 import { RequestError } from "../../api/onboarding";
 
 type Screen = KidSession | { status: "unavailable" };
 type Message = "tablet.error" | "tablet.badCode" | "tablet.badPin" | "tablet.pinLocked";
 
 const locked: KidSession = { status: "locked", kid_id: null, expires_at: null };
+
+function clearPendingActions() {
+  clearPendingStart();
+  clearPendingKingdomBuy();
+}
 
 export async function restoreKidSession(): Promise<Screen> {
   try {
@@ -28,7 +34,7 @@ export function useKidAuth(initial: Promise<Screen>) {
   const watchExpiry = useCallback((element: HTMLElement | null) => {
     if (!element || !expires) return;
     const timer = window.setTimeout(() => {
-      clearPendingStart();
+      clearPendingActions();
       setSelected(false);
       setScreen(locked);
     }, Math.max(0, Date.parse(expires) - Date.now()));
@@ -71,7 +77,7 @@ export function useKidAuth(initial: Promise<Screen>) {
     setMessage(undefined);
     try {
       await lockKid();
-      clearPendingStart();
+      clearPendingActions();
       setSelected(false);
       setScreen(locked);
     } catch {
@@ -88,6 +94,6 @@ export function useKidAuth(initial: Promise<Screen>) {
   return {
     pairing, togglePairing: () => { setMessage(undefined); setSwitching(!switching); },
     screen, selected, setSelected, busy, message, submit, lock, retry, watchExpiry,
-    onUnauthorized: () => { clearPendingStart(); setSelected(false); setScreen(locked); },
+    onUnauthorized: () => { clearPendingActions(); setSelected(false); setScreen(locked); },
   };
 }

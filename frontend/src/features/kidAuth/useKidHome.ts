@@ -71,6 +71,9 @@ export function useKidHome(onUnauthorized: () => void) {
   const failedStart = start.isError;
 
   const showResult = useCallback(() => setShowingResult(true), []);
+  const updateBalance = useCallback((balance: number) => {
+    client.setQueryData<KidPracticeHome>(homeKey, (current) => current && { ...current, balance });
+  }, [client]);
 
   function reload() {
     awaitingStart.current = false;
@@ -120,7 +123,8 @@ export function useKidHome(onUnauthorized: () => void) {
   }
 
   return {
-    view, options, busy, running, notice, showResult, returnHome, chooserOpen, failedStart, focusSideAction,
+    client, view, options, busy, running, notice, showResult, showingResult, updateBalance, returnHome, chooserOpen,
+    failedStart, focusSideAction,
     error: home.isError || failedStart,
     refresh: () => { if (!failedStart) void home.refetch(); },
     retryStart: () => { if (failedStart && start.variables) sendStart(start.variables); },

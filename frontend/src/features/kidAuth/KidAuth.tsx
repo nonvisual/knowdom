@@ -3,13 +3,13 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import "./KidAuth.css";
-import { KidHome, type MissionRunner } from "./KidHome";
+import { KidHome, type KingdomExperience, type MissionRunner } from "./KidHome";
 import { restoreKidSession, useKidAuth } from "./useKidAuth";
 
 export { restoreKidSession };
 
-export function KidAuth({ locale: initialLocale, initial, Runner }: {
-  locale: Locale; initial: ReturnType<typeof restoreKidSession>; Runner: MissionRunner;
+export function KidAuth({ locale: initialLocale, initial, Runner, Town }: {
+  locale: Locale; initial: ReturnType<typeof restoreKidSession>; Runner: MissionRunner; Town: KingdomExperience;
 }) {
   const { locale, change } = useLanguage(initialLocale);
   const { screen, selected, setSelected, pairing, togglePairing, busy, message, submit, lock, retry, watchExpiry, onUnauthorized } =
@@ -23,7 +23,7 @@ export function KidAuth({ locale: initialLocale, initial, Runner }: {
   if (screen.status === "unlocked") {
     return <main className="kd-theme kid-space" ref={watchExpiry}>
       <div className="kid-space-layout">
-        <KidHome key={`${screen.kid_id}:${screen.expires_at}`} locale={locale} Runner={Runner}
+        <KidHome key={`${screen.kid_id}:${screen.expires_at}`} locale={locale} Runner={Runner} Town={Town}
           onUnauthorized={onUnauthorized} />
         {message && <p className="kd-form-error" role="alert">{messages[message]}</p>}
         <footer className="kid-tools">

@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
+import { emberReadout, launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
+import { kingdomSnapshot } from "./kingdomProof";
 
 const waiting = practiceHome();
 const ready = practiceHome({ schools: ["fresh"] });
@@ -78,11 +79,11 @@ test("a current home read rejected with 401 returns to PIN @F-010", async ({ pag
     : route.fulfill({ status: 401, json: unauthorized }));
 
   await page.goto("/kid?lang=en");
-  const coins = page.getByText("Coins: 123", { exact: true });
-  await expect(coins).toBeVisible();
+  const embers = emberReadout(page, 123);
+  await expect(embers).toBeVisible();
   await page.getByRole("button", { name: "Check for practice" }).click();
   await expect(page.getByRole("heading", { name: "Child sign-in" })).toBeVisible();
-  await expect(coins).toHaveCount(0);
+  await expect(embers).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "My kingdom" })).toHaveCount(0);
   await openPin(page);
   await expect(page.getByLabel("Four-digit PIN")).toBeEditable();
@@ -107,12 +108,12 @@ for (const status of [200, 401]) {
     await openPin(page);
     await page.getByLabel("Four-digit PIN").fill("1234");
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
-    const freshCoins = page.getByText("Coins: 321", { exact: true });
-    await expect(freshCoins).toBeVisible();
+    const freshEmbers = emberReadout(page, 321);
+    await expect(freshEmbers).toBeVisible();
 
     await releaseResponseBody(page);
-    await expect(freshCoins).toBeVisible();
-    await expect(page.getByText("Coins: 123", { exact: true })).toHaveCount(0);
+    await expect(freshEmbers).toBeVisible();
+    await expect(emberReadout(page, 123)).toHaveCount(0);
     await expect(sideChooser(page).open).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Child sign-in" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Lock tablet" })).toBeEnabled();
@@ -133,7 +134,7 @@ test("a transient home read failure recovers on refresh @F-010", async ({ page }
   await expect(sideChooser(page).open).toHaveCount(0);
   await page.getByRole("button", { name: "Check for practice" }).click();
   await expect(sideChooser(page).open).toBeEnabled();
-  await expect(page.getByText("Coins: 456", { exact: true })).toBeVisible();
+  await expect(emberReadout(page, 456)).toBeVisible();
   await expect(error).toHaveCount(0);
   expect(practiceReads).toBe(2);
 });
@@ -205,12 +206,12 @@ test("a Start POST rejected with 401 locks the sending session @F-010", async ({
     return route.fulfill({ status: 401, json: unauthorized });
   });
   await page.goto("/kid?lang=en");
-  const coins = page.getByText("Coins: 123", { exact: true });
-  await expect(coins).toBeVisible();
+  const embers = emberReadout(page, 123);
+  await expect(embers).toBeVisible();
   await launchSide(page, "fresh");
   await expect(page.getByRole("heading", { name: "Child sign-in" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "My kingdom" })).toHaveCount(0);
-  await expect(coins).toHaveCount(0);
+  await expect(embers).toHaveCount(0);
   await expect(sideChooser(page).start).toHaveCount(0);
   await openPin(page);
   await expect(page.getByLabel("Four-digit PIN")).toBeEditable();
@@ -237,7 +238,7 @@ for (const status of [401, 200]) {
     await holdResponseBody(page, sidePath);
 
     await page.goto("/kid?lang=en");
-    await expect(page.getByText("Coins: 123", { exact: true })).toBeVisible();
+    await expect(emberReadout(page, 123)).toBeVisible();
     await launchSide(page, "fresh");
     await expect(page.locator("html")).toHaveAttribute("data-held-response-status", String(status));
     await expect(sideChooser(page).start).toBeDisabled();
@@ -246,12 +247,12 @@ for (const status of [401, 200]) {
     await openPin(page);
     await page.getByLabel("Four-digit PIN").fill("1234");
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
-    const freshCoins = page.getByText("Coins: 321", { exact: true });
-    await expect(freshCoins).toBeVisible();
+    const freshEmbers = emberReadout(page, 321);
+    await expect(freshEmbers).toBeVisible();
 
     await releaseResponseBody(page);
-    await expect(freshCoins).toBeVisible();
-    await expect(page.getByText("Coins: 123", { exact: true })).toHaveCount(0);
+    await expect(freshEmbers).toBeVisible();
+    await expect(emberReadout(page, 123)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Child sign-in" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Check for practice" })).toBeEnabled();
     expect({ practiceReads, treasuryReads }).toEqual({ practiceReads: 2, treasuryReads: 2 });
@@ -289,7 +290,7 @@ for (const [status, message, failRead] of [
     await page.route("**/api/v1/kid/treasury", (route) => {
       treasuryReads++;
       if (failRead === "treasury" && treasuryReads === 2) return route.fulfill({ status: 503, json: { code: "unavailable" } });
-      return route.fulfill({ json: { balance: replayed ? 107 : 100 } });
+      return route.fulfill({ json: { balance: replayed ? 105 : 100 } });
     });
     await page.route(`**${sidePath}`, (route) => {
       replayed = true;
@@ -298,21 +299,21 @@ for (const [status, message, failRead] of [
 
     await page.goto("/kid?lang=en");
     const chooser = sideChooser(page);
-    await expect(page.getByText("Coins: 100", { exact: true })).toBeVisible();
+    await expect(emberReadout(page, 100)).toBeVisible();
     await launchSide(page, "fresh");
     await expect(page.getByRole("heading", { name: "My kingdom" })).toBeVisible();
     const error = page.getByRole("alert");
     if (failRead) {
       await expect(error).toHaveText(homeError);
       await expect(chooser.open).toHaveCount(0);
-      await expect(page.getByText("Coins: 100", { exact: true })).toHaveCount(0);
+      await expect(emberReadout(page, 100)).toHaveCount(0);
       await page.getByRole("button", { name: "Check for practice" }).click();
     }
 
     await expect(page.getByText(message, { exact: true })).toBeVisible();
-    await expect(page.getByText("Coins: 107", { exact: true })).toBeVisible();
+    await expect(emberReadout(page, 105)).toBeVisible();
     await expect(error).toHaveCount(0);
-    await expect(page.getByText("Coins: 100", { exact: true })).toHaveCount(0);
+    await expect(emberReadout(page, 100)).toHaveCount(0);
     await expect(chooser.resume).toHaveCount(0);
     if (status === "completed") {
       await chooser.open.click();
@@ -348,9 +349,10 @@ test("a completed side mission on a day off offers another without a daily flag 
     blocks: [{ topic_id: "A4", exercise_ids: saved.blocks[0]!.exercise_ids.slice(0, 6) }],
   };
   let completed = false;
-  await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 108 } }));
+  await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: completed ? 105 : 100 } }));
+  await page.route("**/api/v1/kid/kingdom", (route) => route.fulfill({ json: kingdomSnapshot(105, 1) }));
   await page.route(`**${homePath}`, (route) => route.fulfill({ json: practiceHome({
-    side: completed ? { ...mission, status: "completed" } : null, skills: ["addition"],
+    side: completed ? { ...mission, status: "completed" } : null, skills: ["addition"], sideAward: completed ? 3 : 5,
   }) }));
   await page.route(`**${sidePath}`, (route) => {
     expect(route.request().postDataJSON()).toEqual({
@@ -363,7 +365,7 @@ test("a completed side mission on a day off offers another without a daily flag 
   await page.route("**/api/v1/kid/missions/*/progress", (route) => {
     completed = true;
     return route.fulfill({ json: {
-      status: "completed", prompt: null, reward: { amount: 8, balance_after: 108 },
+      status: "completed", prompt: null, reward: { amount: 5, balance_after: 105 },
     } });
   });
   await page.goto("/kid?lang=en");

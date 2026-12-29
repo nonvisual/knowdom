@@ -2,7 +2,7 @@ import type { Page, TestInfo } from "@playwright/test";
 
 import { expect } from "../../shared/browserProof";
 import { pairTablet } from "../../shared/pairTabletProof";
-import { launchSide, sideChooser } from "../../shared/practiceSlotsProof";
+import { emberReadout, launchSide, sideChooser, sideEmberPreview } from "../../shared/practiceSlotsProof";
 
 import { answer, checkGuide, visibleSkill, visibleTask } from "./curriculumProof";
 
@@ -94,6 +94,7 @@ async function proveExtraRound(kid: Page, dailyFacts: string[], info: TestInfo) 
   expect(new Set(extraFacts).size).toBe(12);
   expect(extraFacts.filter((fact) => dailyFacts.includes(fact))).toEqual([]);
   await expect(done).toBeVisible();
+  await expect(emberReadout(kid, 5, "en", "runner.reward")).toBeVisible();
   await expect(chooser.open).toBeEnabled();
   await kid.screenshot({ path: info.outputPath("extra-complete.png") });
   return sideId;
@@ -268,6 +269,7 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
     .toEqual(["addition", "comparison", "division", "hundreds", "multiplication", "subtraction", "tens", "thousands"]);
   const done = kid.getByText(/Done for today!/);
   await expect(done).toBeVisible();
+  await expect(emberReadout(kid, 10, "en", "runner.reward")).toBeVisible();
   await expect(chooser.open).toBeEnabled();
   await kid.getByRole("button", { name: "Deutsch" }).click();
   await expect(sideChooser(kid, "de").open).toBeEnabled();
@@ -286,7 +288,7 @@ export async function proveDailyLesson(page: Page, info: TestInfo) {
   const practiseAgain = kid.getByRole("radio", { name: "Practise again" });
   await expect(practiseAgain).toBeEnabled();
   await practiseAgain.check();
-  await expect(kid.getByText("Coins for finishing: 2")).toBeVisible();
+  await expect(sideEmberPreview(kid, 3)).toBeVisible();
   const next = nextStart(kid, "side");
   await chooser.start.click();
   const retryResponse = await next;

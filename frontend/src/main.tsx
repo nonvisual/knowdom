@@ -17,9 +17,10 @@ if (import.meta.env.DEV && import.meta.env.VITE_KNOWDOM_SYNTHETIC_ONBOARDING ===
     void Promise.all([
       import("./features/kidAuth/KidAuth"),
       import("./features/mission/NumericRunner"),
-    ]).then(([{ KidAuth, restoreKidSession }, { NumericRunner }]) => {
+      import("./features/kingdom/KingdomTown"),
+    ]).then(([{ KidAuth, restoreKidSession }, { NumericRunner }, { KingdomTown }]) => {
       const initial = restoreKidSession();
-      app.render(<Suspense><KidAuth locale={locale} initial={initial} Runner={NumericRunner} /></Suspense>);
+      app.render(<Suspense><KidAuth locale={locale} initial={initial} Runner={NumericRunner} Town={KingdomTown} /></Suspense>);
     });
   } else {
     void import("./features/onboarding/Onboarding").then(({ Onboarding, restoreOnboarding }) => {
