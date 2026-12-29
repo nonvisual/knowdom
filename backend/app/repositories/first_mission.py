@@ -7,7 +7,7 @@ from sqlalchemy import Connection, text
 
 from app.core.curriculum import SkillId
 from app.core.economy.policy import PracticeMaterial
-from app.core.lesson_policy import RETRY_HISTORY_DAYS, RETRY_HISTORY_LIMIT
+from app.core.lesson_policy import SIDE_HISTORY_LIMIT, side_history_cutoff
 from app.core.practice import (
     CurriculumOutcome,
     DailyReview,
@@ -203,7 +203,7 @@ def previous_curriculum(
 
 def recent_curriculum_outcomes(
     connection: Connection, family: UUID, kid: UUID, today: date,
-    *, for_retry: bool = False,
+    *, for_side: bool = False,
 ) -> tuple[tuple[str, CurriculumOutcome], ...]:
     # Bound the history like recent_attempts. Each row here describes an
     # answered, resolved curriculum encounter.
@@ -227,8 +227,8 @@ def recent_curriculum_outcomes(
         LEFT JOIN public.mission_attempts b ON b.exercise_id = e.id AND b.phase = 2
         WHERE k.family_id = :family AND k.id = :kid
           AND m.practice_date <= :through_day
-          AND (m.lesson_kind <> 'worksheet' OR :for_retry)
-          AND (NOT :for_retry OR m.practice_date >= :cutoff)
+          AND (m.lesson_kind <> 'worksheet' OR :for_side)
+          AND (NOT :for_side OR m.practice_date >= :cutoff)
           AND (a.verdict = 'correct' OR b.id IS NOT NULL)
           AND NOT EXISTS (
               SELECT 1 FROM public.verdict_disputes d WHERE d.attempt_id IN (a.id, b.id)
@@ -236,8 +236,8 @@ def recent_curriculum_outcomes(
         ORDER BY coalesce(b.submitted_at, a.submitted_at) DESC, m.practice_date DESC, m.sequence DESC, e.ordinal DESC
         LIMIT :limit
     """), {"family": family, "kid": kid,
-           "through_day": today if for_retry else today - timedelta(days=1), "for_retry": for_retry,
-           "cutoff": today - timedelta(days=RETRY_HISTORY_DAYS), "limit": RETRY_HISTORY_LIMIT if for_retry else 24})
+           "through_day": today if for_side else today - timedelta(days=1), "for_side": for_side,
+           "cutoff": side_history_cutoff(today), "limit": SIDE_HISTORY_LIMIT if for_side else 24})
     return tuple((row[0], row[1]) for row in rows)
 
 

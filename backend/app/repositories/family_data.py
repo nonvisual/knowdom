@@ -49,6 +49,8 @@ def export_json(connection: Connection, family: UUID, now: datetime) -> str:
                         'weekdays', COALESCE(r.weekdays, ARRAY[1, 2, 3, 4, 5, 6, 7]),
                         'minutes', COALESCE(r.minutes, 10)
                     ),
+                    'practice_limit_minutes', r.limit_minutes,
+                    'practice_shorter_evidence_through', r.used_through,
                     'topic_pauses', ARRAY(
                         SELECT jsonb_build_object('topic', topic, 'exercise_id', exercise_id, 'returns_on', returns_on)
                         FROM public.topic_pauses WHERE kid_id = k.id ORDER BY topic

@@ -11,10 +11,12 @@ type HomeResponse = paths[typeof homePath]["get"]["responses"][200]["content"]["
 type MainStart = paths[typeof mainPath]["post"];
 type SideStart = paths[typeof sidePath]["post"];
 type StartBody<T extends MainStart | SideStart> = T["requestBody"]["content"]["application/json"];
-export type StartSelection = StartBody<SideStart>["selection"];
+type SideBody = StartBody<SideStart>;
+// The server accepts old topic requests only to replay them; this client never sends one.
+export type StartSelection = Exclude<SideBody["selection"], { mode: "topic" }>;
 export type MissionStart =
   | { slot: "main"; body: StartBody<MainStart> }
-  | { slot: "side"; body: StartBody<SideStart> };
+  | { slot: "side"; body: Omit<SideBody, "selection"> & { selection: StartSelection } };
 export type MissionSlot = MissionStart["slot"];
 
 const topic = z.enum(["A2", "A3", "A4", "A5", "A6", "A9"]);
@@ -53,8 +55,7 @@ const side = z.object({
   minutes: minutes.nullable(),
   skill: skill.nullable(),
   latest_mission_id: z.uuid().nullable(),
-  available_skills: z.array(skill),
-  retry_skills: z.array(skill),
+  generated_modes: z.array(z.enum(["mixed", "familiar", "retry"])).max(3),
   worksheet_mission_types: z.array(z.enum(["fresh", "reinforcement"])),
   lengths: z.array(z.object({
     minutes, exercise_count: z.int().positive(), base_coins: z.int().nonnegative(),
@@ -113,8 +114,7 @@ function startBinding(command: MissionStart) {
   const { practice_date, latest_side_mission_id, selection } = command.body;
   if (selection.mode === "worksheet") return JSON.stringify([practice_date, latest_side_mission_id,
     selection.mode, selection.mission_type]);
-  return JSON.stringify([practice_date, latest_side_mission_id, selection.mode, selection.minutes ?? 5,
-    selection.mode === "topic" ? selection.skill : null]);
+  return JSON.stringify([practice_date, latest_side_mission_id, selection.mode, selection.minutes ?? 5, null]);
 }
 
 export async function startPractice(command: MissionStart) {

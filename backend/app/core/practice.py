@@ -8,6 +8,8 @@ from app.core.numeric_grading import ReviewRating
 
 T = TypeVar("T")
 MissionType = Literal["fresh", "reinforcement"]
+AdventureMode = Literal["mixed", "familiar", "retry"]
+# Persisted purpose: both older topic picks and tutor-selected skills use topic provenance.
 SideMode = Literal["mixed", "topic", "retry"]
 SideMinutes = Literal[5, 10]
 CurriculumOutcome = Literal["independent", "hint", "retry", "reveal"]

@@ -108,6 +108,10 @@ export interface Schemas2 {
             /** Practice Focus */
             practice_focus: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
             practice_routine: components["schemas"]["RoutinePreferences"];
+            /** Practice Limit Minutes */
+            practice_limit_minutes: number | null;
+            /** Practice Shorter Evidence Through */
+            practice_shorter_evidence_through: string | null;
             /** Topic Pauses */
             topic_pauses: components["schemas"]["ExportedTopicPause"][];
             /** Consent */
@@ -404,7 +408,7 @@ export interface Schemas2 {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            mode: "mixed" | "retry";
+            mode: "familiar" | "mixed" | "retry";
             /**
              * Minutes
              * @default 5
@@ -466,21 +470,5 @@ export interface Schemas2 {
             action: "buy" | "goal" | "color" | "companion" | "introduce";
             /** Value */
             value: string;
-        };
-        /** KingdomSnapshot */
-        KingdomSnapshot: {
-            color: components["schemas"]["Color"];
-            /** Introduced */
-            introduced: boolean;
-            goal: components["schemas"]["Item"] | null;
-            companion: components["schemas"]["Companion"];
-            /** Balance */
-            balance: number;
-            /** Lessons */
-            lessons: number;
-            /** Owned */
-            owned: components["schemas"]["Item"][];
-            /** Catalogue */
-            catalogue: components["schemas"]["Restoration"][];
         };
 }

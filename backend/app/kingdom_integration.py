@@ -41,7 +41,7 @@ from app.services.parent_auth import provision_local_parent
 from app.test_api import bearer, login
 
 PATH = "/api/v1/kid/kingdom"
-PRIOR = "0030_ember_rewards"
+PRIOR = "0031_ember_rewards"
 
 
 def _action(client: TestClient, action: str, value: str, key: UUID | None = None) -> Response:
@@ -68,7 +68,7 @@ def verify_kingdom_migration(engine: Engine) -> None:
             economy.apply(connection, scope, grant, str(uuid4()), lambda: now)
         before = economy_test_support.ledger_snapshot(connection, family)
         for _ in range(2):
-            command.upgrade(config, "0031_kingdom")
+            command.upgrade(config, "0032_kingdom")
             state = kingdom.snapshot(connection, scope)
             assert (state.balance, state.lessons, state.owned) == (106, 1, ())
             assert (state.color, state.introduced, state.goal, state.companion) == ("gold", False, None, "dragon")

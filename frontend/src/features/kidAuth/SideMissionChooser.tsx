@@ -1,24 +1,21 @@
 import { useId, useState, type FormEvent } from "react";
 
 import { t, type Locale } from "../../shared/i18n/messages";
-import { practiceSkillLabel, type practiceSkills } from "../../shared/practiceSkills";
 import { focusScreen } from "../../shared/ui/focusScreen";
 import "./MissionChoices.css";
 
-type Topic = typeof practiceSkills[number];
 type WorksheetKind = "fresh" | "reinforcement";
-type GeneratedKind = "mix" | "topic" | "again";
+type GeneratedKind = "mix" | "familiar" | "again";
 type SideKind = GeneratedKind | WorksheetKind;
 type SideMinutes = 5 | 10;
 
 export type SideMissionSelection =
-  | { kind: "mix" | "again"; minutes: SideMinutes }
-  | { kind: "topic"; topic: Topic; minutes: SideMinutes }
+  | { kind: GeneratedKind; minutes: SideMinutes }
   | { kind: WorksheetKind };
 
 export type SideMissionOptions = {
   mix: boolean;
-  topics: readonly Topic[];
+  familiar: boolean;
   practiseAgain: boolean;
   worksheets: readonly { kind: WorksheetKind; minutes: number }[];
   defaultMinutes: SideMinutes;
@@ -27,8 +24,8 @@ export type SideMissionOptions = {
 
 const cards = {
   mix: (locale) => ({ title: t(locale, "missionChoice.mix"), purpose: t(locale, "missionChoice.mixPurpose"), mark: "✦" }),
-  topic: (locale) => ({
-    title: t(locale, "missionChoice.topic"), purpose: t(locale, "missionChoice.topicPurpose"), mark: "◎",
+  familiar: (locale) => ({
+    title: t(locale, "missionChoice.familiar"), purpose: t(locale, "missionChoice.familiarPurpose"), mark: "★",
   }),
   again: (locale) => ({ title: t(locale, "practice.again"), purpose: t(locale, "missionChoice.againPurpose"), mark: "↻" }),
   fresh: (locale) => ({ title: t(locale, "practice.fresh"), purpose: t(locale, "missionChoice.freshPurpose"), mark: "＋" }),
@@ -40,13 +37,13 @@ const cards = {
 function availableKinds(options: SideMissionOptions): SideKind[] {
   const kinds: SideKind[] = [];
   if (options.mix) kinds.push("mix");
-  if (options.topics.length > 0) kinds.push("topic");
+  if (options.familiar) kinds.push("familiar");
   if (options.practiseAgain) kinds.push("again");
   return kinds.concat(options.worksheets.map((worksheet) => worksheet.kind));
 }
 
 function isGenerated(kind: SideKind | undefined): kind is GeneratedKind {
-  return kind === "mix" || kind === "topic" || kind === "again";
+  return kind === "mix" || kind === "familiar" || kind === "again";
 }
 
 function MissionOptionCard({ locale, kind, name, checked, onChoose }: {
@@ -59,7 +56,7 @@ function MissionOptionCard({ locale, kind, name, checked, onChoose }: {
   const title = useId();
   const purpose = useId();
   const card = cards[kind](locale);
-  return <label className="kd-choice-card mission-option-card">
+  return <label className="kd-choice-card mission-option-card" data-purpose={kind}>
     <span className="mission-option-mark" aria-hidden="true">{card.mark}</span>
     <span className="mission-option-copy">
       <strong id={title}>{card.title}</strong>
@@ -85,19 +82,6 @@ function SidePreview({ locale, minutes, reward, coinLimitReached }: {
   </div>;
 }
 
-function selectedTopic(picked: Topic | undefined, topics: readonly Topic[]): Topic | undefined {
-  if (picked) return topics.includes(picked) ? picked : undefined;
-  return topics.length === 1 ? topics[0] : undefined;
-}
-
-function selectionFor(
-  kind: SideKind | undefined, topic: Topic | undefined, minutes: SideMinutes,
-): SideMissionSelection | undefined {
-  if (!kind) return undefined;
-  if (kind === "topic") return topic ? { kind, topic, minutes } : undefined;
-  return isGenerated(kind) ? { kind, minutes } : { kind };
-}
-
 export function SideMissionChooser({
   locale, options, disabled, coinLimitReached = false, onBack, onStart,
 }: {
@@ -111,13 +95,11 @@ export function SideMissionChooser({
   const name = useId();
   const kinds = availableKinds(options);
   const [picked, setPicked] = useState<SideKind | undefined>(kinds[0]);
-  const [pickedTopic, setPickedTopic] = useState<Topic | undefined>();
   const [minutes, setMinutes] = useState<SideMinutes>(options.defaultMinutes);
   const kind = picked && kinds.includes(picked) ? picked : undefined;
-  const topic = selectedTopic(pickedTopic, options.topics);
-  const selection = selectionFor(kind, topic, minutes);
-  const worksheet = options.worksheets.find((option) => option.kind === kind);
   const generated = isGenerated(kind);
+  const selection: SideMissionSelection | undefined = generated ? { kind, minutes } : kind && { kind };
+  const worksheet = options.worksheets.find((option) => option.kind === kind);
   const previewMinutes = generated ? minutes : worksheet?.minutes;
   const baseCoins = worksheet ? 5 : options.lengths.find((length) => length.minutes === minutes)?.baseCoins;
   const reward = worksheet?.kind === "fresh" ? t(locale, "missionChoice.freshCoins")
@@ -134,7 +116,7 @@ export function SideMissionChooser({
       <h1 className="kd-display-heading" id={`${name}-title`} tabIndex={-1} ref={focusScreen}>
         {t(locale, "missionChoice.chooseSide")}
       </h1>
-      <p>{t(locale, "missionChoice.sidePurpose")}</p>
+      <p>{t(locale, "missionChoice.tutorPicks")}</p>
     </header>
     <form className="kd-form-stack" onSubmit={submit}>
       {kinds.length > 0 ? <fieldset className="kd-fieldset" disabled={disabled}>
@@ -144,16 +126,6 @@ export function SideMissionChooser({
             checked={kind === option} onChoose={() => setPicked(option)} />)}
         </div>
       </fieldset> : <p>{t(locale, "missionChoice.noSide")}</p>}
-      {kind === "topic" && <label className="kd-field kd-field-label">
-        {t(locale, "missionChoice.whichTopic")}
-        <select className="kd-text-input" value={topic ?? ""} disabled={disabled}
-          onChange={(event) => setPickedTopic(options.topics.find((option) => option === event.target.value))}>
-          <option value="" disabled>{t(locale, "missionChoice.pickTopic")}</option>
-          {options.topics.map((option) => <option key={option} value={option}>
-            {practiceSkillLabel(locale, option)}
-          </option>)}
-        </select>
-      </label>}
       {generated && <fieldset className="kd-fieldset" disabled={disabled}>
         <legend>{t(locale, "missionChoice.howLong")}</legend>
         <div className="mission-lengths">

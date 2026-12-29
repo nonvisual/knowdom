@@ -139,6 +139,7 @@ async function editRoutine(page: Page, day: string, scheduled: boolean, minutes:
   await page.getByRole("button", { name: "Settings" }).click();
   const routine = page.getByRole("region", { name: "Practice routine" });
   await routine.getByRole("checkbox", { name: day, exact: true }).setChecked(scheduled);
+  if (minutes === "15") await routine.getByLabel("Time available per practice day (minutes)").fill("15");
   await routine.getByLabel("Practice length").selectOption(minutes);
   await routine.getByRole("button", { name: "Save practice routine" }).click();
   await expect(routine.getByRole("status")).toHaveText("Practice routine saved.");

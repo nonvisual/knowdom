@@ -82,6 +82,16 @@
   font: 700 1rem/1 var(--kd-font-body);
 }
 
+.mission-option-card[data-purpose="familiar"] .mission-option-mark {
+  color: var(--kd-color-primary-hover);
+  background: var(--kd-color-primary-subtle);
+}
+
+.mission-option-card:has(:checked) {
+  background: var(--kd-color-primary-subtle);
+  border-color: var(--kd-color-primary-hover);
+}
+
 .mission-option-copy {
   display: grid;
   gap: var(--kd-space-1);
