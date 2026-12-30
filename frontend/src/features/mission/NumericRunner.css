@@ -91,6 +91,23 @@
   color: var(--kd-color-muted);
 }
 
+.split-working {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--kd-space-2);
+}
+
+.split-working p {
+  overflow-wrap: anywhere;
+}
+
+.split-solution {
+  margin-block: var(--kd-space-2) 0;
+  padding-inline-start: var(--kd-space-4);
+}
+
 .single-choice {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

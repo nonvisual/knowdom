@@ -173,6 +173,7 @@ export interface Schemas3 {
             /** Recovery Stage */
             recovery_stage?: ("guided" | "fresh" | "familiar") | null;
             guidance?: components["schemas"]["CheckedGuidance"] | null;
+            split_retry?: components["schemas"]["SplitRetry"] | null;
             /** Parameters */
             parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonPrompt"] | components["schemas"]["NeighbourDraft"];
         };

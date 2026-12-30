@@ -6,12 +6,14 @@ from hashlib import sha256
 from json import dumps
 from uuid import UUID, uuid4
 
+from app.core.arithmetic import SPLIT_DIVISION_LAYOUT
 from app.core.curriculum import SkillId
 from app.core.practice import DailyReview, MissionType
 from app.determinism import Clock
 from app.repositories.first_mission import ExerciseSnapshot, MissionSource, Trial
 from app.services.curriculum import SkillGuide, checked_help, skill_for
 from app.services.exercise_contracts import VerifiedExercise
+from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.teacher import TeacherRun
 from app.services.llm.trace import document_links
 from app.services.practice_plan import PracticeExercise, plan_block
@@ -36,10 +38,12 @@ class PracticeInputs:
 
 
 def freeze_exercise(
-    receipt: UUID | None, exercise: VerifiedExercise, returns: dict[SkillId, UUID],
+    receipt: UUID | None, exercise: VerifiedExercise, returns: dict[SkillId, UUID], *, curriculum_help: bool = True,
 ) -> ExerciseSnapshot:
+    if isinstance(exercise.draft, ArithmeticDraft) and exercise.draft.layout == SPLIT_DIVISION_LAYOUT and receipt is None:
+        raise ValueError("Graded split division needs a confirmed worksheet source.")
     facts, return_for_pause = None, None
-    if receipt is None and (skill := skill_for(exercise.draft)) is not None:
+    if curriculum_help and receipt is None and (skill := skill_for(exercise.draft)) is not None:
         help_content = checked_help(exercise.draft)
         facts = help_content.model_dump_json() if isinstance(help_content, SkillGuide) else dumps(help_content)
         return_for_pause = returns.get(skill)

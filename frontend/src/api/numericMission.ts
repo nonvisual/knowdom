@@ -7,6 +7,9 @@ import { comparisonPrompt, relation } from "./comparison";
 import type { components, paths } from "./generated";
 import { neighbourPair, neighbourTask } from "./neighbours";
 import { request, requestResponse } from "./onboarding";
+import {
+  canonicalSplitNumber, matchesSplitReveal, splitAnswer, splitLayout, splitParameters, splitRetry, splitReveal, type SplitAnswer,
+} from "./splitDivision";
 
 type Submit = paths["/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/attempts"]["post"];
 type Defer = paths["/api/v1/kid/missions/{mission_id}/exercises/{exercise_id}/defer"]["post"];
@@ -62,6 +65,7 @@ export type DailyHelp = z.infer<typeof help>;
 const promptParameters = z.union([
     comparisonPrompt,
     neighbourTask,
+    splitParameters,
     z.object({
       kind: z.undefined().optional(), layout: z.enum(["column", "inline"]), operation, operands,
       blank_position: blankPosition,
@@ -81,9 +85,14 @@ const prompt = z.object({
   remaining: z.int().min(1).max(18).optional(),
   phase,
   parameters: promptParameters,
+  split_retry: splitRetry.nullish(),
   recovery_stage: z.enum(["guided", "fresh", "familiar"] satisfies RecoveryStage[]).nullish(),
   guidance: help.nullish(),
-}).refine(({ parameters: task, assistance, recovery_stage, guidance }) => {
+}).refine(({ parameters: task, phase, split_retry, assistance, recovery_stage, guidance }) => {
+  if ("layout" in task && task.layout === splitLayout) {
+    return (phase === 2) === Boolean(split_retry) && !assistance && !recovery_stage && !guidance;
+  }
+  if (split_retry) return false;
   if (!guidance) return recovery_stage !== "guided";
   if (!matchesHelp(task, guidance)) return false;
   if (recovery_stage !== "guided") return assistance === guidance.kind;
@@ -102,7 +111,8 @@ const verdict = z.object({
   exercise_id: z.uuid(),
   ordinal: phase,
   verdict: z.enum(["correct", "incorrect"]),
-  reveal_answer: z.union([numericResult, relation, neighbourPair]).nullable(),
+  reveal_answer: z.union([numericResult, relation, neighbourPair, splitReveal]).nullable(),
+  rule_version: z.string().optional(),
   progress,
 }).refine(({ verdict, ordinal, reveal_answer }) =>
   (verdict === "incorrect" && ordinal === 2) === (reveal_answer !== null));
@@ -110,6 +120,7 @@ const verdict = z.object({
 export type MissionProgress = z.infer<typeof progress>;
 export type NumericVerdict = z.infer<typeof verdict> & { created: boolean };
 export type NumericPrompt = z.infer<typeof prompt>;
+export type NumericAnswer = string | SplitAnswer;
 
 function missionPath(id: string) {
   return `/api/v1/kid/missions/${encodeURIComponent(id)}`;
@@ -189,8 +200,12 @@ export async function requestDailyHelp(id: string, exercise: NumericPrompt, kind
 }
 
 export async function submitNumericAnswer(
-  id: string, exercise: NumericPrompt, answer: string, key: string, activeMs?: number,
+  id: string, exercise: NumericPrompt, answer: NumericAnswer, key: string, activeMs?: number,
 ): Promise<NumericVerdict> {
+  const task = exercise.parameters;
+  const staged = "layout" in task && task.layout === splitLayout;
+  if (staged) splitAnswer.parse(answer);
+  else z.string().parse(answer);
   const body: Submit["requestBody"]["content"]["application/json"] = { answer, phase: exercise.phase };
   if (activeMs !== undefined && activeMs <= 86_400_000) body.active_ms = activeMs;
   const response = await requestResponse(
@@ -202,13 +217,34 @@ export async function submitNumericAnswer(
     },
   );
   const result = verdict.parse(await response.json());
+  const created = response.status === 201;
   if (result.exercise_id !== exercise.exercise_id || result.ordinal !== exercise.phase) {
     throw new Error("Verdict does not match the submitted exercise and phase.");
   }
-  const reveal = exercise.parameters.kind === "compare_natural" ? relation
-    : exercise.parameters.kind === "neighbouring_multiples" ? neighbourPair : numericResult;
-  if (result.reveal_answer !== null) reveal.parse(result.reveal_answer);
-  return { ...result, created: response.status === 201 };
+  if (staged) {
+    if (result.rule_version !== "split-division.v1"
+      || (result.reveal_answer !== null && !matchesSplitReveal(task, splitReveal.parse(result.reveal_answer)))) {
+      throw new Error("Verdict does not match the split division contract.");
+    }
+    const next = result.progress.prompt;
+    const firstFailure = exercise.phase === 1 && result.verdict === "incorrect";
+    if ((firstFailure && created) || next?.exercise_id === exercise.exercise_id) {
+      const saved = next?.split_retry;
+      const nextTask = next?.parameters;
+      if (!firstFailure || next?.exercise_id !== exercise.exercise_id || !saved || typeof answer === "string"
+        || nextTask?.kind !== undefined || nextTask?.layout !== splitLayout
+        || task.operands.some((operand, index) => operand !== nextTask.operands[index])
+        || saved.left !== canonicalSplitNumber(answer.left) || saved.right !== canonicalSplitNumber(answer.right)
+        || saved.total !== canonicalSplitNumber(answer.total)) {
+        throw new Error("Saved retry does not match the submitted working.");
+      }
+    }
+  } else {
+    const reveal = task.kind === "compare_natural" ? relation
+      : task.kind === "neighbouring_multiples" ? neighbourPair : numericResult;
+    if (result.reveal_answer !== null) reveal.parse(result.reveal_answer);
+  }
+  return { ...result, created };
 }
 
 export async function reportNumericVerdict(id: string, attempt: string, body: ReportBody) {

@@ -1,5 +1,5 @@
 import { useMachine } from "@xstate/react";
-import type { FormEvent, RefCallback } from "react";
+import type { ComponentProps, FormEvent, RefCallback } from "react";
 import type { SnapshotFrom } from "xstate";
 
 import type { Kingdom } from "../../api/kingdom";
@@ -12,10 +12,19 @@ import { MissionCompletion, type CompletionArtwork } from "./MissionCompletion";
 import { NumberGuide } from "./NumberGuide";
 import { canDeferTopic, numericRunner } from "./numericRunnerMachine";
 import { SingleChoice } from "./SingleChoice";
+import { SplitControls, SplitQuestion, SplitSolution } from "./SplitDivision";
+import { splitLayout } from "./splitWorking";
 import { VerdictReport } from "./VerdictReport";
 import "./NumericRunner.css";
 
 type RunnerState = SnapshotFrom<typeof numericRunner>;
+
+function invalidAnswerMessage(state: RunnerState, locale: Locale) {
+  const task = state.context.pending?.prompt.parameters;
+  if (task?.kind === "neighbouring_multiples") return t(locale, "neighbours.invalid");
+  if (task && task.kind === undefined && task.layout === splitLayout) return t(locale, "split.invalid");
+  return t(locale, "runner.invalid");
+}
 
 function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
   state: RunnerState;
@@ -27,8 +36,7 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
     VerdictCorrect: t(locale, "runner.correct"),
     VerdictIncorrect: t(locale, "runner.incorrect"),
     Reveal: t(locale, "runner.reveal"),
-    InvalidAnswer: state.context.pending?.prompt.parameters.kind === "neighbouring_multiples"
-      ? t(locale, "neighbours.invalid") : t(locale, "runner.invalid"),
+    InvalidAnswer: invalidAnswerMessage(state, locale),
   };
   switch (state.value) {
     case "VerdictCorrect":
@@ -36,14 +44,16 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
     case "Reveal":
     case "InvalidAnswer": {
       const revealed = state.context.verdict?.reveal_answer;
+      const parameters = state.context.pending?.prompt.parameters;
+      const staged = parameters?.kind === undefined && parameters?.layout === splitLayout;
       const attempt = state.value !== "InvalidAnswer" && state.context.verdict?.attempt_id;
       return <>
-        <p role={state.value === "InvalidAnswer" ? "alert" : "status"} tabIndex={-1} ref={focusScreen}>
+        <div role={state.value === "InvalidAnswer" ? "alert" : "status"} tabIndex={-1} ref={focusScreen}>
           {feedbackMessages[state.value]}
-          {state.value === "Reveal" && revealed && <> <strong>
-            {formatReveal(revealed, state.context.pending?.prompt.parameters.kind, state.context.daily)}
-          </strong></>}
-        </p>
+          {state.value === "Reveal" && revealed && (staged
+            ? <SplitSolution task={parameters} answer={revealed} />
+            : <> <strong>{formatReveal(revealed, parameters?.kind, state.context.daily)}</strong></>)}
+        </div>
         <button className="kd-button" onClick={onContinue}>{t(locale, "runner.continue")}</button>
         {attempt && <VerdictReport key={attempt} attempt={attempt} mission={state.context.missionId}
           locale={locale} onUnauthorized={onUnauthorized} />}
@@ -264,7 +274,8 @@ function RunnerError({ state, locale, retry, reload }: {
   return <>
     <p role="alert">{t(locale, "runner.error")}</p>
     {!loadFailed && <button className="kd-button" onClick={retry}>{t(locale, "runner.retryRequest")}</button>}
-    <button className="kd-button" onClick={reload}>{t(locale, "runner.reload")}</button>
+    {!(state.matches("SubmitFailed") && state.context.split) &&
+      <button className="kd-button" onClick={reload}>{t(locale, "runner.reload")}</button>}
   </>;
 }
 
@@ -277,12 +288,25 @@ function TopicPauseAction({ state, locale, defer }: { state: RunnerState; locale
   return <button className="kd-button kid-secondary" onClick={defer}>{t(locale, "daily.deferTopic")}</button>;
 }
 
-function RunnerPrompt({ state, prompt, promptKey, curriculum, locale, attach, answer, ask, pause, defer }: {
+function RunnerPrompt({ state, prompt, promptKey, curriculum, locale, attach, answer, ask, pause, defer, splitActions }: {
   state: RunnerState; prompt: NumericPrompt; promptKey: string; curriculum: boolean; locale: Locale;
   attach: RefCallback<HTMLElement>;
   answer: (value: string) => void; ask: (kind: DailyHelp["kind"]) => void; pause: () => void; defer: () => void;
+  splitActions: Pick<ComponentProps<typeof SplitControls>, "change" | "edit" | "confirm" | "submit">;
 }) {
   const canAnswer = state.matches("ExercisePrompt") || state.matches("RetryWithHint");
+  const task = prompt.parameters;
+  if (task.kind === undefined && task.layout === splitLayout) {
+    return <>
+      <SplitQuestion task={task} locale={locale} />
+      {canAnswer && state.context.split && <>
+        <SplitControls key={promptKey} task={task} locale={locale} working={state.context.split}
+          retry={prompt.split_retry} attach={attach} {...splitActions} />
+        <button className="kd-button kid-secondary" onClick={pause}>{t(locale, "daily.pause")}</button>
+        <TopicPauseAction state={state} locale={locale} defer={defer} />
+      </>}
+    </>;
+  }
   const support = state.context.support ?? prompt.guidance;
   return <>
     {canAnswer && state.context.topicDeferred && <p role="status">{t(locale, "daily.topicPaused")}</p>}
@@ -349,6 +373,12 @@ export function NumericRunner({
       {prompt && <RunnerPrompt state={state} prompt={prompt} promptKey={promptKey} curriculum={curriculum}
         locale={locale} attach={timer.attach} answer={choose} pause={() => send({ type: "PAUSE" })}
         ask={(kind) => send({ type: "HELP", kind, key: crypto.randomUUID() })}
+        splitActions={{
+          change: (value) => send({ type: "SPLIT_CHANGE", value }),
+          edit: (row) => send({ type: "SPLIT_EDIT", row }),
+          confirm: () => send({ type: "SPLIT_CONFIRM" }),
+          submit: () => send({ type: "SPLIT_SUBMIT", key: crypto.randomUUID(), activeMs: timer.measure() }),
+        }}
         defer={() => send({ type: "DEFER", key: crypto.randomUUID() })} />}
       <RunnerFeedback state={state} locale={locale} onContinue={advance} onUnauthorized={onUnauthorized} />
       <RunnerError state={state} locale={locale} retry={() => send({ type: "RETRY_REQUEST" })}

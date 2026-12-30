@@ -220,6 +220,34 @@ export interface Schemas4 {
                 number
             ] | null;
         };
+        /** SplitAnswer */
+        SplitAnswer: {
+            /**
+             * Layout
+             * @constant
+             */
+            layout: "a3_split_division_v1";
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /** Total */
+            total: string;
+        };
+        /** SplitRetry */
+        SplitRetry: {
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /** Total */
+            total: string;
+            /**
+             * Wrong
+             * @enum {string}
+             */
+            wrong: "left" | "right" | "total";
+        };
         /** StartMain */
         StartMain: {
             /**
@@ -252,7 +280,7 @@ export interface Schemas4 {
         /** SubmitAnswer */
         SubmitAnswer: {
             /** Answer */
-            answer: string;
+            answer: string | components["schemas"]["SplitAnswer"];
             /** Phase */
             phase: number;
             /** Active Ms */
@@ -455,18 +483,5 @@ export interface Schemas4 {
              * Format: date-time
              */
             expires_at: string;
-        };
-        /** WorksheetSide */
-        WorksheetSide: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            mode: "worksheet";
-            /**
-             * Mission Type
-             * @enum {string}
-             */
-            mission_type: "fresh" | "reinforcement";
         };
 }

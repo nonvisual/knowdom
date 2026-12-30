@@ -2,17 +2,20 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sqlalchemy import Connection
 
+from app.core.arithmetic import SPLIT_DIVISION_LAYOUT
 from app.core.curriculum import SkillId
 from app.core.disputes import Reason
 from app.core.economy.ledger import EmberGrant, TreasuryScope
 from app.core.lesson_policy import TopicMode, topic_returns_on
 from app.core.numeric_grading import (
+    MAX_ANSWER_LENGTH,
+    SPLIT_DIVISION_RULE,
     InvalidAnswer,
     frozen_numeric_rule,
     resolved,
@@ -42,6 +45,38 @@ AttemptFailure = Literal[
     "not_found", "idempotency_conflict", "mission_closed", "invalid_answer", "exercise_not_current", "unauthorized",
 ]
 _checked_help = TypeAdapter(tuple[Fact, Fact, Fact] | SkillGuide)
+AnswerText = Annotated[str, Field(min_length=1, max_length=MAX_ANSWER_LENGTH, strict=True)]
+SplitField = Literal["left", "right", "total"]
+_SPLIT_FIELDS: tuple[SplitField, ...] = ("left", "right", "total")
+
+
+class SplitAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    layout: Literal["a3_split_division_v1"]
+    left: AnswerText
+    right: AnswerText
+    total: AnswerText
+
+
+class SplitRetry(BaseModel):
+    left: str
+    right: str
+    total: str
+    wrong: SplitField
+
+
+def saved_split_retry(prompt: Prompt) -> SplitRetry | None:
+    if prompt.phase != 2 or prompt.split_retry_data is None:
+        return None
+    answer, key = prompt.split_retry_data
+    entries, expected = answer.split("|"), key.split("|")
+    if len(entries) != 3 or len(expected) != 3:
+        return None
+    for field, entry, correct in zip(_SPLIT_FIELDS, entries, expected, strict=True):
+        if entry != correct:
+            return SplitRetry(left=entries[0], right=entries[1], total=entries[2], wrong=field)
+    return None
 
 
 def _help_content(raw: str, kind: HelpKind) -> tuple[tuple[Fact, ...], SkillGuide | None]:
@@ -196,16 +231,26 @@ class NumericAttempts:
         ))
 
     def submit(
-        self, kid: Principal, mission: UUID, exercise: UUID, phase: int, answer: str, key: UUID,
+        self, kid: Principal, mission: UUID, exercise: UUID, phase: int, answer: str | SplitAnswer, key: UUID,
         active_ms: int | None = None,
     ) -> Submission:
         with self._locked(kid) as (connection, now):
             rule = numeric_attempts.rule(connection, kid.family_id, kid.id, mission, exercise)
             if rule is None:
                 raise AttemptRejected("not_found")
+            if isinstance(answer, SplitAnswer):
+                if rule.layout != answer.layout or any("|" in part for part in (answer.left, answer.right, answer.total)):
+                    raise AttemptRejected("invalid_answer")
+                if rule.version != SPLIT_DIVISION_RULE:
+                    raise AttemptRejected("exercise_not_current")
+                submitted = f"{answer.left}|{answer.right}|{answer.total}"
+            else:
+                if rule.layout == SPLIT_DIVISION_LAYOUT or rule.version == SPLIT_DIVISION_RULE:
+                    raise AttemptRejected("invalid_answer")
+                submitted = answer
             answer_rule = frozen_numeric_rule(rule.version)
             try:
-                canonical = answer if answer_rule is None else answer_rule.normalize_submission(answer)
+                canonical = submitted if answer_rule is None else answer_rule.normalize_submission(submitted)
             except InvalidAnswer as error:
                 raise AttemptRejected("invalid_answer") from error
             existing = numeric_attempts.request_replay(connection, kid.id, key)

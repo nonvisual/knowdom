@@ -31,6 +31,7 @@ class ExerciseRule:
     lesson_kind: LessonKind = "worksheet"
     independent: bool = False
     side_minutes: SideMinutes | None = None
+    layout: str | None = None
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class Prompt:
     assistance: HelpKind | None = None
     recovery_stage: RecoveryStage | None = None
     saved_help: str | None = None
+    split_retry_data: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -81,13 +83,20 @@ def rule(
     row = connection.execute(text("""
         SELECT e.id, m.status, CASE e.parameters->>'topic_id'
                  WHEN 'A2' THEN 'A2:' || left(e.parameters->>'operation', 3)
-                 WHEN 'A3' THEN CASE WHEN e.answer_key LIKE '%R0' THEN 'A3:exact' ELSE 'A3:remainder' END
+                 WHEN 'A3' THEN CASE
+                     WHEN e.parameters->>'layout' = 'a3_split_division_v1' OR e.answer_key LIKE '%R0'
+                     THEN 'A3:exact' ELSE 'A3:remainder' END
                  ELSE COALESCE(e.parameters->>'topic_id', m.topic_id) END,
                coalesce(d.curriculum_id, 'DE-BB'), coalesce(d.taxonomy_version, 'taxonomy/v0.1'),
                e.answer_key, CAST(e.acceptance AS text), e.rule_version, m.practice_date, m.sequence,
-               e.source_receipt_id IS NOT NULL,
+               e.source_receipt_id IS NOT NULL OR (m.lesson_kind = 'worksheet' AND EXISTS (
+                   SELECT 1 FROM public.mission_exercises staged
+                   WHERE staged.mission_id = m.id AND staged.ordinal IS NOT NULL
+                     AND staged.source_receipt_id IS NOT NULL
+                     AND staged.rule_version = 'split-division.v1'
+               )),
                CASE WHEN m.lesson_kind <> 'worksheet' THEN CAST(e.help_facts AS text) END,
-               m.lesson_kind, m.independent, m.side_minutes
+               m.lesson_kind, m.independent, m.side_minutes, e.parameters->>'layout'
         FROM public.mission_exercises e
         JOIN public.missions m ON m.id = e.mission_id
         JOIN public.kids k ON k.id = m.kid_id
@@ -126,14 +135,21 @@ def prompt_with_help(connection: Connection, mission: UUID) -> Prompt | None:
     current = prompt(connection, mission)
     if current is None:
         return None
-    assistance, stage, facts = connection.execute(text("""
+    assistance, stage, facts, split_answer, split_key = connection.execute(text("""
         SELECT (SELECT kind FROM public.mission_help WHERE exercise_id = e.id
                 ORDER BY (kind = 'example') DESC LIMIT 1), e.recovery_stage,
-               CAST(e.help_facts AS text)
-        FROM public.mission_exercises e WHERE e.id = :exercise
+               CAST(e.help_facts AS text), a.answer, a.exercise_snapshot->>'answer_key'
+        FROM public.mission_exercises e
+        LEFT JOIN public.mission_attempts a ON a.exercise_id = e.id
+          AND a.phase = 1 AND a.verdict = 'incorrect'
+          AND e.parameters->>'layout' = 'a3_split_division_v1'
+          AND a.exercise_snapshot->'parameters'->>'layout' = 'a3_split_division_v1'
+        WHERE e.id = :exercise
     """), {"exercise": current.exercise_id}).one()
     return replace(current, assistance=assistance, recovery_stage=stage,
-                   saved_help=facts if assistance is not None else None)
+                   saved_help=facts if assistance is not None else None,
+                   split_retry_data=(split_answer, split_key) if split_answer is not None and split_key is not None
+                   else None)
 
 
 def lesson_slots(connection: Connection, mission: UUID) -> tuple[FrozenSlot, ...]:
