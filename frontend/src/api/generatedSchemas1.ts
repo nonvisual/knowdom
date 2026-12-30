@@ -291,7 +291,7 @@ export interface Schemas1 {
              * @default column
              * @enum {string}
              */
-            layout: "inline" | "column";
+            layout: "inline" | "column" | "a3_split_division_v1";
             /**
              * Operation
              * @default addition

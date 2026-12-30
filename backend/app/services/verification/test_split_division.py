@@ -78,7 +78,8 @@ def test_f021_rejects_invalid_split_even_without_pydantic_validation(change: dic
     with pytest.raises(ValidationError):
         read_draft(json.dumps(fields))
     with pytest.raises(ValueError):
-        verify(ArithmeticDraft.model_construct(**fields), _CATALOG)
+        valid = ArithmeticDraft.model_validate(_WORKED_EXAMPLE)
+        verify(valid.model_copy(update=change), _CATALOG)
 
 
 def test_f021_split_cannot_use_an_unreviewed_taxonomy() -> None:
