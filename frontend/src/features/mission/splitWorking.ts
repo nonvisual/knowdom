@@ -1,6 +1,7 @@
-import type { NumericPrompt } from "../../api/numericMission";
+import type { NumericAnswer, NumericPrompt, NumericVerdict } from "../../api/numericMission";
 import {
-  splitLayout, splitNumber, splitNumberPattern, splitRows, type SplitAnswer, type SplitRow,
+  canonicalSplitNumber, matchesSplitReveal, splitAnswer, splitLayout, splitNumber, splitNumberPattern,
+  splitReveal, splitRows, type SplitAnswer, type SplitParameters, type SplitRow,
 } from "../../api/splitDivision";
 
 export { splitLayout, splitNumberPattern, splitRows };
@@ -48,4 +49,20 @@ export function completeSplit(working: SplitWorking): SplitAnswer | undefined {
     return undefined;
   }
   return { layout: splitLayout, ...working.values };
+}
+
+export function resolvedSplit(
+  task: SplitParameters,
+  verdict: Pick<NumericVerdict, "verdict" | "ordinal" | "reveal_answer"> | undefined,
+  submitted: NumericAnswer,
+): Values | undefined {
+  if (!verdict) return undefined;
+  const saved = splitAnswer.safeParse(submitted);
+  const candidate = verdict.verdict === "correct"
+    ? saved.success && splitRows.map((row) => canonicalSplitNumber(saved.data[row])).join("|")
+    : verdict.ordinal === 2 && verdict.reveal_answer;
+  const result = splitReveal.safeParse(candidate);
+  if (!result.success || !matchesSplitReveal(task, result.data)) return undefined;
+  const [left, right, total] = result.data.split("|");
+  return { left, right, total };
 }

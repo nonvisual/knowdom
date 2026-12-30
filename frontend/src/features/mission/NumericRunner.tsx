@@ -13,7 +13,7 @@ import { NumberGuide } from "./NumberGuide";
 import { canDeferTopic, numericRunner } from "./numericRunnerMachine";
 import { SingleChoice } from "./SingleChoice";
 import { SplitControls, SplitQuestion, SplitSolution } from "./SplitDivision";
-import { splitLayout } from "./splitWorking";
+import { resolvedSplit, splitLayout } from "./splitWorking";
 import { VerdictReport } from "./VerdictReport";
 import "./NumericRunner.css";
 
@@ -24,6 +24,18 @@ function invalidAnswerMessage(state: RunnerState, locale: Locale) {
   if (task?.kind === "neighbouring_multiples") return t(locale, "neighbours.invalid");
   if (task && task.kind === undefined && task.layout === splitLayout) return t(locale, "split.invalid");
   return t(locale, "runner.invalid");
+}
+
+function FeedbackAnswer({ state }: { state: RunnerState }) {
+  const { pending, verdict, daily } = state.context;
+  const task = pending?.prompt.parameters;
+  if (pending && task?.kind === undefined && task?.layout === splitLayout) {
+    const answer = resolvedSplit(task, verdict, pending.answer);
+    return answer ? <SplitSolution task={task} answer={answer} /> : null;
+  }
+  const revealed = verdict?.reveal_answer;
+  return state.matches("Reveal") && revealed
+    ? <> <strong>{formatReveal(revealed, task?.kind, daily)}</strong></> : null;
 }
 
 function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
@@ -43,16 +55,11 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
     case "VerdictIncorrect":
     case "Reveal":
     case "InvalidAnswer": {
-      const revealed = state.context.verdict?.reveal_answer;
-      const parameters = state.context.pending?.prompt.parameters;
-      const staged = parameters?.kind === undefined && parameters?.layout === splitLayout;
       const attempt = state.value !== "InvalidAnswer" && state.context.verdict?.attempt_id;
       return <>
         <div role={state.value === "InvalidAnswer" ? "alert" : "status"} tabIndex={-1} ref={focusScreen}>
           {feedbackMessages[state.value]}
-          {state.value === "Reveal" && revealed && (staged
-            ? <SplitSolution task={parameters} answer={revealed} />
-            : <> <strong>{formatReveal(revealed, parameters?.kind, state.context.daily)}</strong></>)}
+          <FeedbackAnswer state={state} />
         </div>
         <button className="kd-button" onClick={onContinue}>{t(locale, "runner.continue")}</button>
         {attempt && <VerdictReport key={attempt} attempt={attempt} mission={state.context.missionId}
@@ -300,6 +307,7 @@ function RunnerPrompt({ state, prompt, promptKey, curriculum, locale, attach, an
   const canAnswer = state.matches("ExercisePrompt") || state.matches("RetryWithHint");
   const task = prompt.parameters;
   if (task.kind === undefined && task.layout === splitLayout) {
+    if (state.matches("VerdictCorrect") || state.matches("Reveal")) return null;
     return <>
       <SplitQuestion task={task} locale={locale} />
       {canAnswer && state.context.split && <>

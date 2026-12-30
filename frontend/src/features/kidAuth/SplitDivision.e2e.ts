@@ -72,6 +72,9 @@ async function splitFixture(page: Page, reveal: boolean) {
 
 for (const locale of ["en", "de"] as const) {
   const copy = (key: Parameters<typeof proofMessage>[1]) => proofMessage(locale, key);
+  const method = locale === "de"
+    ? "Teile beide Teile durch 4. Addiere die Ergebnisse." : "Divide both parts by 4. Then add the results.";
+  const checkAll = locale === "de" ? "Prüfe auch deine anderen Antworten." : "Check your other answers too.";
   for (const reveal of [false, true]) {
     test(`split working, ${reveal ? "reveal" : "corrected retry"} (${locale}, simulated API) @F-013`, async ({ page }, info) => {
       await page.setViewportSize({ width: 375, height: 760 });
@@ -97,7 +100,12 @@ for (const locale of ["en", "de"] as const) {
       await expect(left).toBeFocused();
       await expect(left).toHaveValue("");
       await expect(page.getByText("96 : 4 = □", { exact: true })).toBeVisible();
-      await expect(page.getByText(copy("split.use").replace("{parts}", "96 = 80 + 16"))).toBeVisible();
+      await expect(page.getByText(copy("split.use"), { exact: true })).toBeVisible();
+      const splitLine = page.getByText("96 = 80 + 16", { exact: true });
+      await expect(splitLine).toBeVisible();
+      await expect(splitLine).toHaveCSS("white-space", "nowrap");
+      await expect(page.getByText(method, { exact: true })).toBeVisible();
+      await page.screenshot({ path: info.outputPath("split-method-phone.png"), fullPage: true });
       await expect(right).toHaveCount(0);
       await expect(total).toHaveCount(0);
       await left.fill("1");
@@ -137,12 +145,14 @@ for (const locale of ["en", "de"] as const) {
       await expect(page.getByText(copy("runner.incorrect"), { exact: true })).toBeVisible();
       expect(fixture.phase()).toBe(2);
       await expect(page.getByText("80 : 4 = 20", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("96 : 4 = 24", { exact: true })).toHaveCount(0);
 
       await page.reload();
       await sideChooser(page, locale).resume.click();
       await expect(left).toBeFocused();
       await expect(left).toHaveValue("19");
-      await expect(left).toHaveAccessibleDescription(`${copy("split.left")}: ${copy("split.hintPart")}`);
+      await expect(left).toHaveAccessibleDescription(`${copy("split.left")}: ${copy("split.hintPart")} ${checkAll}`);
+      await expect(page.getByText("16 : 4 = 4", { exact: true })).toHaveCount(0);
       await page.screenshot({ path: info.outputPath("split-resumed-retry.png"), fullPage: true });
       await left.fill("20");
       await left.press("Enter");
@@ -153,17 +163,22 @@ for (const locale of ["en", "de"] as const) {
       await total.fill("24");
       await total.press("Enter");
       await expect(page.getByRole("textbox")).toHaveCount(0);
-      if (reveal) {
-        for (const equality of ["80 : 4 = 20", "16 : 4 = 4", "20 + 4 = 24"]) {
-          await expect(page.getByRole("listitem").filter({ hasText: equality })).toBeVisible();
-        }
-      } else {
-        await expect(page.getByText(copy("runner.correct"), { exact: true })).toBeVisible();
-        await expect(page.getByText("80 : 4 = 20", { exact: true })).toHaveCount(0);
+      const resolution = page.getByRole("status").filter({ hasText: copy(reveal ? "runner.reveal" : "runner.correct") });
+      await expect(resolution).toBeFocused();
+      await expect(resolution.getByText("96 : 4 = 24", { exact: true })).toBeVisible();
+      await expect(page.getByText("96 : 4 = □", { exact: true })).toHaveCount(0);
+      for (const equality of ["80 : 4 = 20", "16 : 4 = 4", "20 + 4 = 24"]) {
+        await expect(resolution.getByRole("listitem").filter({ hasText: equality })).toBeVisible();
       }
+      await expect(resolution).not.toContainText("16 : 4 = 5");
+      await expect(resolution).not.toContainText("20 + 5 = 24");
       expect(fixture.phase()).toBe(3);
       await expect(page.getByText(copy("runner.count").replace("{done}", "1").replace("{left}", "11"))).toBeVisible();
-      await page.screenshot({ path: info.outputPath("split-resolved.png"), fullPage: true });
+      await page.screenshot({ path: info.outputPath("split-resolved-phone.png"), fullPage: true });
+      if (locale === "de" && reveal) {
+        await page.setViewportSize({ width: 820, height: 1180 });
+        await page.screenshot({ path: info.outputPath("split-resolved-tablet.png"), fullPage: true });
+      }
       await button("runner.continue").click();
       await expect(page.getByText(reviewLabel, { exact: true })).toBeVisible();
       const review = page.getByRole("img", { name: "24 : 6" });

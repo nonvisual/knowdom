@@ -18,19 +18,30 @@ function partQuestions({ operands: [, divisor, left, right] }: SplitParameters) 
 export function SplitQuestion({ task, locale }: { task: SplitParameters; locale: Locale }) {
   const [dividend, divisor, left, right] = task.operands;
   const question = `${dividend} ${signs.division} ${divisor} = □`;
-  return <div className="numeric-exercise">
+  const split = `${dividend} = ${left} + ${right}`;
+  return <div className="numeric-exercise split-card">
     <div className="numeric-calculation">{question}</div>
-    <p>{t(locale, "split.use").replace("{parts}", `${dividend} = ${left} + ${right}`)}</p>
+    <div>
+      <p>{t(locale, "split.use")}</p>
+      <p className="split-equation">{split}</p>
+    </div>
+    <p>{t(locale, "split.method").replace("{divisor}", String(divisor))}</p>
   </div>;
 }
 
-export function SplitSolution({ task, answer }: { task: SplitParameters; answer: string }) {
-  const [left, right, total] = answer.split("|");
+export function SplitSolution({ task, answer: { left, right, total } }: {
+  task: SplitParameters; answer: SplitWorking["values"];
+}) {
+  const [dividend, divisor] = task.operands;
   const questions = partQuestions(task);
+  const solved = `${dividend} ${signs.division} ${divisor} = ${total}`;
   const equalities = [`${questions.left} = ${left}`, `${questions.right} = ${right}`, `${left} + ${right} = ${total}`];
-  return <ul className="split-solution">
-    {equalities.map((text) => <li key={text}>{text}</li>)}
-  </ul>;
+  return <div className="numeric-exercise split-card">
+    <p className="numeric-calculation">{solved}</p>
+    <ul className="split-solution">
+      {equalities.map((text) => <li key={text}>{text}</li>)}
+    </ul>
+  </div>;
 }
 
 export function SplitControls({ task, working, retry, locale, attach, change, edit, confirm, submit }: {
@@ -56,7 +67,8 @@ export function SplitControls({ task, working, retry, locale, attach, change, ed
     </div>
     {retry && <p id={hintId}>
       <strong>{hint}</strong>{" "}
-      {retry.wrong === "total" ? t(locale, "split.hintTotal") : t(locale, "split.hintPart")}
+      {retry.wrong === "total" ? t(locale, "split.hintTotal") : t(locale, "split.hintPart")}{" "}
+      {t(locale, "split.checkAll")}
     </p>}
     {splitRows.map((field) => {
       if (!canEditSplit(working, field)) return null;

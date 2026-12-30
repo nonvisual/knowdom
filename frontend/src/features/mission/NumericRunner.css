@@ -103,9 +103,20 @@
   overflow-wrap: anywhere;
 }
 
+.split-card {
+  gap: var(--kd-space-2);
+  text-align: center;
+}
+
+.split-equation {
+  font-weight: 650;
+  white-space: nowrap;
+}
+
 .split-solution {
-  margin-block: var(--kd-space-2) 0;
+  margin: 0;
   padding-inline-start: var(--kd-space-4);
+  text-align: start;
 }
 
 .single-choice {

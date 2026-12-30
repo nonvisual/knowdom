@@ -4,21 +4,43 @@ import { createActor, fromPromise, waitFor } from "xstate";
 
 import type { MissionProgress, NumericPrompt } from "../../api/numericMission";
 import { RequestError } from "../../api/onboarding";
+import type { SplitParameters } from "../../api/splitDivision";
 import { numericRunner } from "./numericRunnerMachine";
-import { canEditSplit, splitRows } from "./splitWorking";
+import { canEditSplit, resolvedSplit, splitRows } from "./splitWorking";
 
 // Example from docs/15-staged-answers.md; the prompt contains no quotients.
+const task: SplitParameters = {
+  layout: "a3_split_division_v1", topic_id: "A3", operation: "division",
+  blank_position: "result", operands: [84, 4, 80, 4],
+};
 const exercise: NumericPrompt = {
   exercise_id: "split",
   phase: 1,
   remaining: 12,
-  parameters: {
-    layout: "a3_split_division_v1", topic_id: "A3", operation: "division",
-    blank_position: "result", operands: [84, 4, 80, 4],
-  },
+  parameters: task,
 };
 const progress = (prompt: NumericPrompt): MissionProgress => ({ status: "started", reward: null, prompt });
 const sendOptions = { seed: Number(process.env.KNOWDOM_PROPERTY_SEED ?? 23), numRuns: 100 };
+
+const solved = { left: "20", right: "1", total: "21" };
+const working = { layout: task.layout, ...solved, left: "+020,00", right: "01" };
+const wrongWorking = { ...working, left: "19", right: "2" };
+const reveal = { verdict: "incorrect", ordinal: 2, reveal_answer: "20|1|21" } as const;
+
+test.each([1, 2] as const)("correct phase %s presents canonical submitted work only", (ordinal) => {
+  const accepted = { verdict: "correct", ordinal, reveal_answer: null } as const;
+  expect(resolvedSplit(task, accepted, working)).toEqual(solved);
+  expect(resolvedSplit(task, accepted, wrongWorking)).toBeUndefined();
+  expect(resolvedSplit(task, accepted, { ...working, total: "21+" })).toBeUndefined();
+});
+
+test("the second rejection presents only its verified reveal, not the rejected work", () => {
+  expect(resolvedSplit(task, reveal, wrongWorking)).toEqual(solved);
+  expect(resolvedSplit(task, { ...reveal, ordinal: 1 }, wrongWorking)).toBeUndefined();
+  expect(resolvedSplit(task, { ...reveal, reveal_answer: "19|2|21" }, wrongWorking)).toBeUndefined();
+  expect(resolvedSplit(task, { ...reveal, reveal_answer: "20|1|22" }, wrongWorking)).toBeUndefined();
+  expect(resolvedSplit(task, undefined, working)).toBeUndefined();
+});
 
 test("PBT-017: row navigation never submits, bypasses a dependency, or preserves a stale total", async () => {
   const actions = fc.oneof(
