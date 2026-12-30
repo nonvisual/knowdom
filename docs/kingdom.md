@@ -92,7 +92,9 @@ that treehouse takes two weeks, one week or less than a week. No bonuses
 or extra rounds are required. The whole catalogue takes 40 base-rate mains
 beyond the inheritance, roughly eight to ten regular weeks. See the
 [four-week comparison](https://github.com/nonvisual/knowdom/issues/259#issuecomment-8180381353).
-These are affordability estimates. Voluntary return needs family observation.
+These are affordability estimates. See the [four-week rehearsal and private
+observation guide](verification/kingdom-pilot.md) for what the checks establish
+and what still needs family observation.
 
 ## Rollout and recovery
 
