@@ -7,6 +7,12 @@ measures how much a child learns.
 
 ## What to compare
 
+Run `uv run --locked knowdom test-postgres --teaching-audit` with local
+PostgreSQL tools available. Save the output separately for each revision.
+The fixture uses disposable families and a simulated Berlin clock. It
+checks the API responses and saved results. Use the F-013 browser recordings
+to review layout and wording in both languages.
+
 Start with the same learner actions on the [original build](https://github.com/nonvisual/knowdom/commit/a5d9cbc795770e457c6bdeb93810ff6ef55c1a2545bb2cde0643a4984e4c87fd)
 and on the candidate. Keep the actual questions from each run. When the
 planner changes the numbers, compare the mathematical step required.

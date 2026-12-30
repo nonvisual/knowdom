@@ -61,6 +61,7 @@ from app.services.test_economy import run_economy_postgres
 from app.teacher_objective_integration import verify_teacher_paired_histories
 from app.teacher_pool_integration import verify_teacher_pool_postgres
 from app.teacher_start_integration import verify_teacher_start_fences
+from app.teaching_audit_integration import verify_teaching_audit
 from app.test_api import verify_parent_auth_postgres
 from app.tomorrow_practice_integration import verify_tomorrow_practice
 from app.topic_pause_integration import (
@@ -115,6 +116,7 @@ def run_postgres_smoke() -> None:
         verify_stopped_main(first)
         verify_recovery_migration(first)
         verify_recovery_fortnight(first)
+        verify_teaching_audit(first)
         verify_topic_pause_calendar(first)
         verify_topic_pause_schoolwork(first)
         verify_topic_pause_return_only(first)
