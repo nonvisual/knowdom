@@ -18,6 +18,13 @@ PENDING_PAGE_LIMIT = 8
 
 
 @dataclass(frozen=True)
+class Encounter:
+    parameters: str
+    outcome: CurriculumOutcome
+    day: date
+
+
+@dataclass(frozen=True)
 class Recipe:
     quotas: tuple[tuple[Pool, int], ...]
     fallback: tuple[Pool, ...]

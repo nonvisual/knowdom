@@ -1,5 +1,7 @@
 import json
+from collections.abc import Sequence
 from datetime import UTC, date, datetime
+from hashlib import sha256
 from pathlib import Path
 from uuid import UUID
 
@@ -35,6 +37,7 @@ from app.services.worksheet_review import (
     receipt_items,
     reviewed_item,
 )
+from app.teacher_role_eval import _synthetic_image
 
 _FIXTURE = Path(__file__).resolve().parents[3] / "docs/fixtures/m1-a4-single-error/worksheet.png"
 _MODEL = "local-vision:example"
@@ -273,9 +276,10 @@ def test_f002_legacy_review_admissibility_and_observed_answer(
 
 
 def _read_pair(
-    monkeypatch: pytest.MonkeyPatch, first: list[object], second: list[object], *, issue: str = "",
+    monkeypatch: pytest.MonkeyPatch, first: Sequence[object], second: Sequence[object], *, issue: str = "",
+    page: bytes | None = None,
 ) -> VisionExtraction:
-    def completion(rows: list[object], issues: list[str]) -> bytes:
+    def completion(rows: Sequence[object], issues: list[str]) -> bytes:
         return json.dumps({
             "model": _MODEL, "done": True, "done_reason": "stop",
             "message": {"role": "assistant", "content": json.dumps({"rows": rows, "issues": issues})},
@@ -290,7 +294,8 @@ def _read_pair(
     monkeypatch.setattr(LocalOllama, "_request", lambda *_args, **_kwargs: next(replies))
     provider = configured_model_provider("ollama", {"KNOWDOM_OLLAMA_MODEL": _MODEL})
     return provider.vision_extractor(
-        SanitizedPage("image/png", _FIXTURE.read_bytes()), received_sha256=RECEIVED_SHA256, scope=_SCOPE,
+        SanitizedPage("image/png", _FIXTURE.read_bytes() if page is None else page),
+        received_sha256=RECEIVED_SHA256 if page is None else sha256(page).hexdigest(), scope=_SCOPE,
     )
 
 
@@ -370,6 +375,28 @@ def test_f002_ocr_keeps_later_duplicate_when_its_order_and_sign_agree(monkeypatc
         ("A4", "65"), ("A9", ">"),
     ]
     assert _confirmed_items(_review(draft))[1].observed_mark == "uncertain"
+
+
+@pytest.mark.parametrize("addition_seen", [(True, False), (False, True), (True, True)])
+def test_f002_division_page_excludes_uncorroborated_addition_without_rejecting_mixed_work(
+    monkeypatch: pytest.MonkeyPatch, addition_seen: tuple[bool, bool],
+) -> None:
+    division = {**_SUM, "layout": "inline", "printed_operator": ":", "operands": [68, 8],
+                "answer": "8R4", "mark": "unmarked"}
+    addition = {**_SUM, "layout": "inline", "operands": [630, 370], "answer": "1000", "mark": "unmarked"}
+    mixed = all(addition_seen)
+    lines = ("68 : 8 = 8 R 4", "630 + 370 = 1000") if mixed else ("68 : 8 = 8 R 4",)
+    first, second = ([division, addition] if saw_addition else [division] for saw_addition in addition_seen)
+    draft = _read_pair(monkeypatch, first, second, page=_synthetic_image(lines))
+
+    assert set(preview_topics(draft)) == ({"division", "addition"} if mixed else {"division"})
+    confirmed = _confirmed_items(_review(draft))
+    expected = {"A2", "A3"} if mixed else {"A3"}
+    assert {item.draft.topic_id for item in confirmed} == expected
+    raw = json.dumps([row.model_dump(mode="json") for row in confirmed])
+    source = MissionSource(draft.curriculum_id, draft.taxonomy_version, (SourcePage(UUID(int=3), raw, False),))
+    practice = plan_block(source, UUID(int=2), _DAY, 1, mission_type="fresh")
+    assert {row.verified.topic_id for row in practice} == expected
 
 
 @pytest.mark.parametrize(("operator", "answer"), [

@@ -5,12 +5,13 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
+from app.core import lesson_policy as policy
 from app.core.curriculum import SkillId
 from app.core.economy.policy import PracticeMaterial
-from app.core.lesson_policy import SIDE_HISTORY_LIMIT, side_history_cutoff
 from app.core.practice import (
     CurriculumOutcome,
     DailyReview,
+    Encounter,
     MissionType,
     SideMinutes,
     SideMode,
@@ -205,8 +206,15 @@ def recent_curriculum_outcomes(
     connection: Connection, family: UUID, kid: UUID, today: date,
     *, for_side: bool = False,
 ) -> tuple[tuple[str, CurriculumOutcome], ...]:
-    # Bound the history like recent_attempts. Each row here describes an
-    # answered, resolved curriculum encounter.
+    history = curriculum_encounters(connection, family, kid, today, for_side=for_side)
+    return tuple((row.parameters, row.outcome) for row in history)
+
+
+def curriculum_encounters(
+    connection: Connection, family: UUID, kid: UUID, today: date,
+    *, for_side: bool = False, limit: int = policy.RECENT_SUPPORT_LIMIT,
+) -> tuple[Encounter, ...]:
+    """Newest resolved encounters first. Only side selection includes today."""
     rows = connection.execute(text("""
         SELECT CAST(e.parameters AS text),
                CASE WHEN b.verdict = 'incorrect' OR EXISTS (
@@ -219,7 +227,7 @@ def recent_curriculum_outcomes(
                        SELECT 1 FROM public.mission_help h WHERE h.exercise_id = e.id
                          AND h.requested_at <= a.submitted_at
                     ) THEN 'hint'
-                    ELSE 'independent' END
+                    ELSE 'independent' END, m.practice_date
         FROM public.kids k
         JOIN public.missions m ON m.kid_id = k.id
         JOIN public.mission_exercises e ON e.mission_id = m.id
@@ -237,8 +245,8 @@ def recent_curriculum_outcomes(
         LIMIT :limit
     """), {"family": family, "kid": kid,
            "through_day": today if for_side else today - timedelta(days=1), "for_side": for_side,
-           "cutoff": side_history_cutoff(today), "limit": SIDE_HISTORY_LIMIT if for_side else 24})
-    return tuple((row[0], row[1]) for row in rows)
+           "cutoff": policy.side_history_cutoff(today), "limit": policy.SIDE_HISTORY_LIMIT if for_side else limit})
+    return tuple(Encounter(row[0], row[1], row[2]) for row in rows)
 
 
 def active_parameters(connection: Connection, kid: UUID) -> tuple[str, ...]:

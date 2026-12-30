@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
 import { emberReadout, launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
+import { routeSession } from "./kidSessionProof";
 import { kingdomSnapshot } from "./kingdomProof";
 
 const waiting = practiceHome();
@@ -13,24 +14,6 @@ const pendingSide = "knowdom.pendingPracticeStart.side";
 const day = ready.practice_date;
 const unauthorized = { code: "unauthorized" };
 const homeError = "Practice could not be loaded. Try again.";
-
-async function routeSession(page: Page) {
-  const kidId = randomUUID();
-  const now = Date.now();
-  let renewed = false;
-  await page.route("**/api/v1/kid/session", (route) => route.fulfill({
-    json: {
-      status: "unlocked", kid_id: kidId,
-      expires_at: new Date(now + (renewed ? 600_000 : 300_000)).toISOString(),
-    },
-  }));
-  await page.route("**/api/v1/kid/lock", (route) => route.fulfill({ status: 204 }));
-  await page.route("**/api/v1/kid/unlock", (route) => {
-    renewed = true;
-    return route.fulfill({ json: { ok: true } });
-  });
-  return () => renewed;
-}
 
 function openPin(page: Page) {
   return page.getByRole("button", { name: "My profile" }).click();

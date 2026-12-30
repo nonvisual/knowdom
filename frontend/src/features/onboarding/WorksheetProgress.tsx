@@ -5,6 +5,9 @@ export function WorksheetProgress({ worksheet, locale, busy, onRetry }: {
   worksheet?: Worksheet; locale: Locale; busy: boolean; onRetry: () => void;
 }) {
   if (!worksheet) return <p role="status">{t(locale, "photo.checking")}</p>;
+  if (worksheet.status === "awaiting_review") {
+    return <p role="alert">{t(locale, "review.incompatible")}</p>;
+  }
   if (worksheet.status !== "pending") {
     return <p role="alert">{t(locale, "review.unavailable")}</p>;
   }

@@ -9,6 +9,44 @@ import type { PracticeFocus } from "./usePracticeFocus";
 import { useWorksheetReview } from "./useWorksheetReview";
 import { WorksheetProgress } from "./WorksheetProgress";
 
+type Draft = NonNullable<Worksheet["draft"]>;
+type Row = Draft["items"][number];
+
+function skipReason(item: Row, mixed: boolean, locale: Locale) {
+  if (item.kind === "excluded") {
+    // The reader also uses unsupported_layout when it can't read or match a row.
+    return item.reason === "unmapped_item" ? t(locale, "review.skippedUnsupported") : t(locale, "review.skippedAmbiguous");
+  }
+  if (item.kind === "neighbouring_multiples" && item.step === null) return t(locale, "review.skippedWithDetail");
+  if (mixed && item.topic_id === null) return t(locale, "review.skippedUnsupported");
+  if ((item.kind === "compare_natural" && item.sign_status !== "visible")
+    || (item.kind === "neighbouring_multiples" && (item.observed_left === null || item.observed_right === null))) {
+    return t(locale, "review.skippedWithDetail");
+  }
+  if (item.kind === undefined) {
+    if (item.observed_answer === null) return t(locale, "review.skippedMissingAnswer");
+    if (item.legibility === "uncertain") return t(locale, "review.skippedUnclearAnswer");
+    if (!mixed && item.observed_mark === "uncertain") return t(locale, "review.skippedWithDetail");
+  }
+  return t(locale, "review.skippedAmbiguous");
+}
+
+function ReviewGaps({ draft, document, locale }: { draft: Draft; document: Worksheet; locale: Locale }) {
+  const mayBeMissing = draft.issues.includes("missing_item");
+  const uncertainMark = draft.issues.includes("uncertain_mark");
+  const skipped = draft.items.some((item) => !document.usable.includes(item.ordinal));
+  const otherGaps = draft.issues.some((issue) => issue !== "missing_item" && issue !== "uncertain_mark");
+  return <>
+    {(mayBeMissing || uncertainMark || skipped || otherGaps || !document.coverage_allows_confirmation) && <div role="alert">
+      {mayBeMissing && <p>{t(locale, "review.coverageAdvisory")}</p>}
+      {!document.coverage_allows_confirmation && <p>{t(locale, "review.coverageUncertain")}</p>}
+      {otherGaps && !mayBeMissing && <p>{t(locale, "review.partial")}</p>}
+      {uncertainMark && <p>{t(locale, "review.markAdvisory")}</p>}
+      {(skipped || otherGaps || mayBeMissing) && <p>{t(locale, "review.rowsSkipped")}</p>}
+    </div>}
+  </>;
+}
+
 function IndividualAnswers({ document, locale, excluded, busy, toggle, canConfirm }: {
   document: Worksheet;
   locale: Locale;
@@ -17,15 +55,16 @@ function IndividualAnswers({ document, locale, excluded, busy, toggle, canConfir
   toggle: (ordinal: number) => void;
   canConfirm: boolean;
 }) {
-  const items = document.draft?.items ?? [];
+  const draft = document.draft;
+  const items = draft?.items ?? [];
   const heading = items.length > 1 ? `${t(locale, "review.multiple")} (${items.length})` : t(locale, "review.title");
   const signStatus = {
     blank: t(locale, "review.signBlank"),
     ambiguous: t(locale, "review.signAmbiguous"),
     unreadable: t(locale, "review.signUnreadable"),
   };
-  function calculation(item: typeof items[number]) {
-    if (item.kind === "excluded") return t(locale, "review.unsupported");
+  function calculation(item: Row) {
+    if (item.kind === "excluded") return t(locale, "review.uncheckedTask");
     if (item.kind === "compare_natural") {
       return formatComparison(item.left, item.right, item.observed_sign ?? undefined);
     }
@@ -44,7 +83,7 @@ function IndividualAnswers({ document, locale, excluded, busy, toggle, canConfir
     unmarked: t(locale, "review.mark.unmarked"),
   };
   const checks = new Map(document.arithmetic_checks.map((check) => [check.ordinal, check]));
-  function arithmeticFeedback(item: typeof items[number]) {
+  function arithmeticFeedback(item: Row) {
     if (item.kind !== undefined || item.blank_position === "result") return null;
     const check = checks.get(item.ordinal);
     return <>
@@ -53,20 +92,9 @@ function IndividualAnswers({ document, locale, excluded, busy, toggle, canConfir
         {" "}{t(locale, "review.expected")} {formatMathNumber(check.expected_answer)}</span>}
     </>;
   }
-  function coverageWarning() {
-    const draft = document.draft;
-    if (draft?.coverage !== "incomplete") return null;
-    if (!document.coverage_allows_confirmation) return t(locale, "review.coverageUncertain");
-    if (draft.schema_version !== "vision-extraction.v3") return t(locale, "review.partial");
-    if (draft.issues.includes("missing_item")) return t(locale, "review.coverageAdvisory");
-    if (draft.issues.every((issue) => issue === "uncertain_mark")) return t(locale, "review.markAdvisory");
-    return t(locale, "review.rowsSkipped");
-  }
-  const warning = coverageWarning();
   return <>
     <h2>{heading}</h2>
-    {warning && <p role="alert">{warning}</p>}
-    <ol className="worksheet-rows">
+    {items.length > 0 && <ol className="worksheet-rows">
       {items.map((item, index) => <li key={index}>
         <strong>{calculation(item)}</strong>
         {arithmeticFeedback(item)}
@@ -83,10 +111,10 @@ function IndividualAnswers({ document, locale, excluded, busy, toggle, canConfir
           <input type="checkbox" checked={excluded.includes(item.ordinal)} disabled={busy}
             onChange={() => toggle(item.ordinal)} />
           {t(locale, "review.exclude")}
-        </label> : <span>{t(locale, "review.skipped")}</span>}
+        </label> : <span>{skipReason(item, draft?.schema_version === "vision-extraction.v3", locale)}</span>}
       </li>)}
-    </ol>
-    {document.coverage_allows_confirmation &&
+    </ol>}
+    {document.coverage_allows_confirmation && document.usable.length > 0 &&
       <p>{canConfirm ? t(locale, "review.check") : t(locale, "review.incomplete")}</p>}
   </>;
 }
@@ -126,7 +154,10 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
       {error && <p className="kd-form-error" role="alert">{t(locale, "review.error")}</p>}
       {document?.draft ? (
         <>
-          <strong className="worksheet-ready" role="status">{t(locale, "photo.ready")}</strong>
+          <strong className="worksheet-ready" role="status">
+            {document.usable.length ? t(locale, "photo.ready") : t(locale, "review.noUsable")}
+          </strong>
+          <ReviewGaps draft={document.draft} document={document} locale={locale} />
           {detailed
             ? <IndividualAnswers document={document} locale={locale} excluded={excluded}
               toggle={toggle} canConfirm={canConfirm} busy={busy} />

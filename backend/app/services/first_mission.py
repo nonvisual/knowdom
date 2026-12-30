@@ -11,7 +11,7 @@ from sqlalchemy import Connection, make_url
 
 from app.core.curriculum import SkillId
 from app.core.economy.ledger import TreasuryScope
-from app.core.lesson_policy import DAILY_LESSON_SIZE
+from app.core.lesson_policy import DAILY_LESSON_SIZE, DELAYED_HISTORY_LIMIT
 from app.core.practice import MissionType
 from app.core.practice_calendar import ROUTINE_QUESTIONS
 from app.determinism import Clock
@@ -264,9 +264,11 @@ class FirstMission:
         topics = focus.topics if focus else ()
         if kind == "daily":
             previous = first_mission.previous_curriculum(connection, kid.id, curriculum_before=day)
-            outcomes = first_mission.recent_curriculum_outcomes(connection, kid.family_id, kid.id, day)
+            history = first_mission.curriculum_encounters(
+                connection, kid.family_id, kid.id, day, limit=DELAYED_HISTORY_LIMIT,
+            )
             exercises = curriculum_exercises(
-                seed=day.isoformat(), previous=previous, outcomes=outcomes, focus=topics, modes=modes,
+                seed=day.isoformat(), previous=previous, history=history, day=day, focus=topics, modes=modes,
                 lesson_size=lesson_size, exclude=first_mission.active_parameters(connection, kid.id),
             )
         else:

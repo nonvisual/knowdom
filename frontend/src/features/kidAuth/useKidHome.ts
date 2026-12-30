@@ -123,7 +123,7 @@ export function useKidHome(onUnauthorized: () => void) {
 
   return {
     client, view, options, busy, running, notice, showResult, showingResult, updateBalance, returnHome, chooserOpen,
-    failedStart,
+    failedStart, checkingPractice: view !== undefined && home.isFetching,
     error: home.isError || failedStart,
     refresh: () => { if (!failedStart) void home.refetch(); },
     retryStart: () => { if (failedStart && start.variables) sendStart(start.variables); },
