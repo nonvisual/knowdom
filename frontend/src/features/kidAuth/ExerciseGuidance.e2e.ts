@@ -119,7 +119,7 @@ for (const copy of [
 
   test(`worksheet division retries and reveals the quotient with its remainder (${copy.locale}) @F-013`, async ({ page }) => {
     const { path, exercise, exerciseId, nextId, startedProgress } = await practice(page, "side", "A3", {
-      layout: "inline", operation: "division", topic_id: "A3", operands: [58, 7], blank_position: "result",
+      layout: "inline", operation: "division", operands: [58, 7], blank_position: "result",
     });
     let phase: 1 | 2 = 1;
     await page.route(`${path}/progress`, (route) => route.fulfill({ json: startedProgress(phase) }));
