@@ -90,6 +90,10 @@ def test_f027_worker_switches_provider_and_model_by_configuration(
         assert body["max_completion_tokens"] == limit
         assert body["store"] is False
         assert "The handwritten number goes only in answer." in body["messages"][0]["content"]
+        first, second = [json.loads(call.args[2])["messages"][0]["content"]
+                         for call in transport.return_value.request.call_args_list[-2:]]
+        assert "Never infer a split from a bare division" in first
+        assert second.endswith(first)
         assert transport.call_args.args[0] == host
 
     check_request("eu.example", "vendor/first", 16384)

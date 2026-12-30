@@ -56,6 +56,7 @@ from app.services.llm.schemas import (
     ExtractedComparison,
     ExtractedItem,
     ExtractedNeighbour,
+    ExtractedSplitDivision,
     Mark,
     VisionExtraction,
 )
@@ -277,6 +278,12 @@ def _reconciled_observations(draft: VisionExtraction) -> tuple[Observation, ...]
             observation = Observation(
                 kind=row.kind, numbers=(row.target,) if row.step is None else (row.target, row.step),
                 answer="|".join(fields) if fields != ("?", "?") else None, mark=row.observed_mark, usable=eligible,
+            )
+        elif isinstance(row, ExtractedSplitDivision):
+            working = (row.observed_left, row.observed_right, row.observed_total)
+            observation = Observation(
+                kind=row.kind, numbers=row.operands, mark=row.observed_mark, usable=eligible,
+                answer="|".join(value or "?" for value in working) if any(working) else None,
             )
         else:
             assert isinstance(row, ExcludedRow)

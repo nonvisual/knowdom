@@ -8,11 +8,20 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from sqlalchemy import Connection
 
-from app.core.arithmetic import BlankPosition, Layout, Operation, topic_for
+from app.core.arithmetic import (
+    SPLIT_DIVISION_LAYOUT,
+    BlankPosition,
+    Operation,
+    topic_for,
+)
 from app.core.comparison import Relation
 from app.core.curriculum import SkillId
 from app.core.neighbours import pair_answer
-from app.core.numeric_grading import grade_neighbours, grade_relation
+from app.core.numeric_grading import (
+    SPLIT_DIVISION_ANSWER,
+    grade_neighbours,
+    grade_relation,
+)
 from app.core.progress import Language, Progress, ProgressArchive
 from app.determinism import Clock
 from app.repositories import (
@@ -37,6 +46,7 @@ from app.services.llm.schemas import (
     ExtractedComparison,
     ExtractedItem,
     ExtractedNeighbour,
+    ExtractedSplitDivision,
     Mark,
     VisionExtraction,
     WorksheetRow,
@@ -63,7 +73,7 @@ class ConfirmedItem(BaseModel):
     ordinal: int = 1
     page: Literal[1] = 1
     topic_id: str = "A4"
-    layout: Layout = "column"
+    layout: Literal["inline", "column"] = "column"
     operation: Operation = "addition"
     operands: tuple[int, ...]
     answer: str
@@ -101,7 +111,19 @@ class ConfirmedNeighbour(BaseModel):
     verdict: Literal["correct", "incorrect"]
 
 
-ConfirmedRow = ConfirmedItem | ConfirmedComparison | ConfirmedNeighbour
+class ConfirmedSplitDivision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["a3_split_division_v1"]
+    ordinal: int
+    page: Literal[1] = 1
+    draft: ArithmeticDraft
+    answer: str
+    observed_mark: Mark
+    verdict: Literal["correct", "incorrect"]
+
+
+ConfirmedRow = ConfirmedItem | ConfirmedComparison | ConfirmedNeighbour | ConfirmedSplitDivision
 _items = TypeAdapter(tuple[ConfirmedRow, ...])
 
 
@@ -341,17 +363,40 @@ def _reviewed_neighbour(item: ExtractedNeighbour, catalog: Taxonomy) -> Confirme
     )
 
 
+def _reviewed_split(item: ExtractedSplitDivision, catalog: Taxonomy) -> ConfirmedSplitDivision | None:
+    if item.observed_left is None or item.observed_right is None or item.observed_total is None:
+        return None
+    try:
+        draft = ArithmeticDraft(
+            topic_id=item.topic_id, layout=SPLIT_DIVISION_LAYOUT, operation="division", operands=item.operands,
+        )
+        key = str(verify(draft, catalog).answer)
+        answer = SPLIT_DIVISION_ANSWER.normalize_submission(
+            "|".join((item.observed_left, item.observed_right, item.observed_total)),
+        )
+    except ValueError:
+        return None
+    return ConfirmedSplitDivision(
+        kind=item.kind, ordinal=item.ordinal, draft=draft, answer=answer, observed_mark=item.observed_mark,
+        verdict=SPLIT_DIVISION_ANSWER.grade_canonical(answer, key),
+    )
+
+
 def preview_items(draft: VisionExtraction) -> Iterator[ConfirmedRow]:
     catalog = None
     for item in draft.items:
         reviewed: ConfirmedRow | None
         if isinstance(item, ExtractedItem):
             reviewed = reviewed_item(item, allow_uncertain_mark=draft.schema_version == "vision-extraction.v3")
-        elif isinstance(item, (ExtractedComparison, ExtractedNeighbour)):
+        elif isinstance(item, (ExtractedComparison, ExtractedNeighbour, ExtractedSplitDivision)):
             if catalog is None:
                 catalog = load_taxonomy(draft.curriculum_id, draft.taxonomy_version)
-            reviewed = (_reviewed_comparison(item, catalog) if isinstance(item, ExtractedComparison)
-                        else _reviewed_neighbour(item, catalog))
+            if isinstance(item, ExtractedComparison):
+                reviewed = _reviewed_comparison(item, catalog)
+            elif isinstance(item, ExtractedNeighbour):
+                reviewed = _reviewed_neighbour(item, catalog)
+            else:
+                reviewed = _reviewed_split(item, catalog)
         else:
             continue
         if reviewed is not None:

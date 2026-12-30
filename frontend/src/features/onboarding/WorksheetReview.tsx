@@ -4,7 +4,9 @@ import type { Worksheet } from "../../api/worksheetReview";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatComparison, formatMathNumber, formatMissingAddend, neighbourLabel, signs } from "../../shared/mathNotation";
 import { WorksheetTopics } from "./PracticeFocus";
+import { SplitTask } from "./ParentSplitDivision";
 import { PracticeResult } from "./PracticeResult";
+import { splitLayout } from "./splitPresentation";
 import type { PracticeFocus } from "./usePracticeFocus";
 import { useWorksheetReview } from "./useWorksheetReview";
 import { WorksheetProgress } from "./WorksheetProgress";
@@ -19,6 +21,9 @@ function skipReason(item: Row, mixed: boolean, locale: Locale) {
   }
   if (item.kind === "neighbouring_multiples" && item.step === null) return t(locale, "review.skippedWithDetail");
   if (mixed && item.topic_id === null) return t(locale, "review.skippedUnsupported");
+  if (item.kind === splitLayout && [item.observed_left, item.observed_right, item.observed_total].includes(null)) {
+    return t(locale, "review.splitIncomplete");
+  }
   if ((item.kind === "compare_natural" && item.sign_status !== "visible")
     || (item.kind === "neighbouring_multiples" && (item.observed_left === null || item.observed_right === null))) {
     return t(locale, "review.skippedWithDetail");
@@ -73,6 +78,10 @@ function IndividualAnswers({ document, locale, excluded, busy, toggle, canConfir
         .map((value) => value === null ? "?" : formatMathNumber(value));
       return `${neighbourLabel(locale, item.step)}: ${observed.join(" · ")}`;
     }
+    if (item.kind === splitLayout) {
+      return <SplitTask locale={locale} operands={[item.dividend, item.divisor, item.left_part, item.right_part]}
+        working={[item.observed_left, item.observed_right, item.observed_total]} />;
+    }
     if (item.blank_position !== "result") return formatMissingAddend(item.operands, item.blank_position);
     return `${item.operands.join(` ${signs[item.operation]} `)} = ${item.observed_answer ?? "□"}`;
   }
@@ -96,7 +105,7 @@ function IndividualAnswers({ document, locale, excluded, busy, toggle, canConfir
     <h2>{heading}</h2>
     {items.length > 0 && <ol className="worksheet-rows">
       {items.map((item, index) => <li key={index}>
-        <strong>{calculation(item)}</strong>
+        {item.kind === splitLayout ? calculation(item) : <strong>{calculation(item)}</strong>}
         {arithmeticFeedback(item)}
         {item.kind === "compare_natural" && item.sign_status !== "visible"
           && <span>{signStatus[item.sign_status]}</span>}
@@ -158,6 +167,8 @@ export function WorksheetReview({ documentId, locale, token, onUnauthorized, onR
             {document.usable.length ? t(locale, "photo.ready") : t(locale, "review.noUsable")}
           </strong>
           <ReviewGaps draft={document.draft} document={document} locale={locale} />
+          {document.draft.items.some((item) => item.kind === splitLayout && document.usable.includes(item.ordinal))
+            && <p>{t(locale, "review.splitCheck")}</p>}
           {detailed
             ? <IndividualAnswers document={document} locale={locale} excluded={excluded}
               toggle={toggle} canConfirm={canConfirm} busy={busy} />

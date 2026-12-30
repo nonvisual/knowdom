@@ -86,6 +86,7 @@ const prompt = z.object({
   phase,
   parameters: promptParameters,
   split_retry: splitRetry.nullish(),
+  ordinary_review: z.boolean().optional(),
   recovery_stage: z.enum(["guided", "fresh", "familiar"] satisfies RecoveryStage[]).nullish(),
   guidance: help.nullish(),
 }).refine(({ parameters: task, phase, split_retry, assistance, recovery_stage, guidance }) => {

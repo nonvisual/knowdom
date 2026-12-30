@@ -2,13 +2,17 @@ import type { Session } from "../../api/parentHistory";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatComparison, formatMathNumber, formatMissingAddend, formatNeighbourPair, neighbourLabel, neighbourPrompt, signs } from "../../shared/mathNotation";
 import { practiceSkillLabel } from "../../shared/practiceSkills";
+import { SplitTask, SplitValues } from "./ParentSplitDivision";
 import { activeMinutes } from "./PracticeCalendar";
+import { splitLayout } from "./splitPresentation";
 
 type Exercise = Session["exercises"][number];
 type Props = { session: Session; locale: Locale };
 
-function exerciseGroup({ parameters }: Exercise) {
+function exerciseGroup({ parameters, ordinary_review }: Exercise) {
+  if (ordinary_review) return "ordinaryReview";
   if (parameters.kind === "neighbouring_multiples") return parameters.step;
+  if (parameters.kind === undefined && parameters.layout === splitLayout) return "splitDivision";
   return parameters.kind === "compare_natural" ? "comparison" : parameters.operation;
 }
 
@@ -70,18 +74,29 @@ function Answers({ items, locale }: { items: Exercise[]; locale: Locale }) {
   return <ol className="parent-answers">
     {items.map((exercise, index) => {
       const { parameters, outcome, answers, solution } = exercise;
+      const split = parameters.kind === undefined && parameters.layout === splitLayout;
+      const task = exercise.ordinary_review
+        ? `${t(locale, "parent.ordinaryReview")}: ${exerciseTask(exercise, locale)}`
+        : exerciseTask(exercise, locale);
       const format = parameters.kind === "neighbouring_multiples" ? formatNeighbourPair
         : (answer: string) => answer.replace("R", " R ");
       return (
       <li key={index}>
         <div className="parent-row">
-          <strong>{exerciseTask(exercise, locale)}</strong>
+          {split ? <div><SplitTask locale={locale} operands={parameters.operands} /></div>
+            : <strong>{task}</strong>}
           <span>{outcomes[outcome]}</span>
         </div>
         {exercise.assistance && <div>{exercise.assistance === "example"
           ? t(locale, "daily.exampleUsed") : t(locale, "daily.hintUsed")}</div>}
-        {answers.length > 0 && <div>{t(locale, "parent.attempts")} {answers.map(format).join(" → ")}</div>}
-        {solution !== null && <div>{t(locale, "parent.solution")} <strong>{format(solution)}</strong></div>}
+        {answers.length > 0 && (split ? <div>{t(locale, "parent.attempts")}
+          <ol>{answers.map((answer, phase) => <li key={phase}>
+            <SplitValues locale={locale} values={answer.split("|")} />
+          </li>)}</ol>
+        </div> : <div>{t(locale, "parent.attempts")} {answers.map(format).join(" → ")}</div>)}
+        {solution !== null && <div>{t(locale, "parent.solution")} <strong>
+          {split ? <SplitValues locale={locale} values={solution.split("|")} /> : format(solution)}
+        </strong></div>}
       </li>
       );
     })}
@@ -93,6 +108,7 @@ export function SessionResult({ session, locale, hideSummary }: Props & { hideSu
     addition: t(locale, "parent.addition"), subtraction: t(locale, "parent.subtraction"),
     multiplication: t(locale, "parent.multiplication"), division: t(locale, "parent.division"),
     comparison: t(locale, "parent.comparison"),
+    splitDivision: t(locale, "parent.splitDivision"), ordinaryReview: t(locale, "parent.ordinaryReview"),
   };
   const items = session.exercises;
   const totals = counts(items);

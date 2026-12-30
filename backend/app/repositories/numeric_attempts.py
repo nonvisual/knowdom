@@ -54,6 +54,7 @@ class Prompt:
     recovery_stage: RecoveryStage | None = None
     saved_help: str | None = None
     split_retry_data: tuple[str, str] | None = None
+    ordinary_review: bool = False
 
 
 @dataclass(frozen=True)
@@ -135,11 +136,16 @@ def prompt_with_help(connection: Connection, mission: UUID) -> Prompt | None:
     current = prompt(connection, mission)
     if current is None:
         return None
-    assistance, stage, facts, split_answer, split_key = connection.execute(text("""
+    assistance, stage, facts, split_answer, split_key, ordinary_review = connection.execute(text("""
         SELECT (SELECT kind FROM public.mission_help WHERE exercise_id = e.id
                 ORDER BY (kind = 'example') DESC LIMIT 1), e.recovery_stage,
-               CAST(e.help_facts AS text), a.answer, a.exercise_snapshot->>'answer_key'
+               CAST(e.help_facts AS text), a.answer, a.exercise_snapshot->>'answer_key',
+               m.lesson_kind = 'worksheet' AND e.source_receipt_id IS NULL AND EXISTS (
+                   SELECT 1 FROM public.mission_exercises staged WHERE staged.mission_id = m.id
+                   AND staged.parameters->>'layout' = 'a3_split_division_v1'
+               )
         FROM public.mission_exercises e
+        JOIN public.missions m ON m.id = e.mission_id
         LEFT JOIN public.mission_attempts a ON a.exercise_id = e.id
           AND a.phase = 1 AND a.verdict = 'incorrect'
           AND e.parameters->>'layout' = 'a3_split_division_v1'
@@ -149,7 +155,7 @@ def prompt_with_help(connection: Connection, mission: UUID) -> Prompt | None:
     return replace(current, assistance=assistance, recovery_stage=stage,
                    saved_help=facts if assistance is not None else None,
                    split_retry_data=(split_answer, split_key) if split_answer is not None and split_key is not None
-                   else None)
+                   else None, ordinary_review=ordinary_review)
 
 
 def lesson_slots(connection: Connection, mission: UUID) -> tuple[FrozenSlot, ...]:

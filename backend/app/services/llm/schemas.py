@@ -11,7 +11,6 @@ from pydantic import (
 
 from app.core.arithmetic import (
     BlankPosition,
-    Layout,
     Operation,
     topic_for,
     valid_missing_addend,
@@ -41,7 +40,7 @@ class ExtractionModel(BaseModel):
 class ExtractedItem(ExtractionModel):
     ordinal: Annotated[int, Field(ge=1, le=64)]
     page: SinglePageIndex
-    layout: Layout
+    layout: Literal["inline", "column"]
     operation: Operation
     operands: Annotated[tuple[Operand, ...], Field(min_length=2, max_length=3)]
     observed_answer: Answer | None
@@ -100,6 +99,31 @@ class ExtractedNeighbour(NeighbourObservation):
         return self
 
 
+ObservedQuotient = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,6}$")]
+
+
+class SplitDivisionObservation(ExtractionModel):
+    kind: Literal["a3_split_division_v1"]
+    dividend: Operand
+    divisor: Operand
+    left_part: Operand
+    right_part: Operand
+    observed_left: ObservedQuotient | None
+    observed_right: ObservedQuotient | None
+    observed_total: ObservedQuotient | None
+
+    @property
+    def operands(self) -> tuple[int, int, int, int]:
+        return self.dividend, self.divisor, self.left_part, self.right_part
+
+
+class ExtractedSplitDivision(SplitDivisionObservation):
+    ordinal: Annotated[int, Field(ge=1, le=64)]
+    page: SinglePageIndex
+    topic_id: Literal["A3"]
+    observed_mark: Mark
+
+
 class ExcludedRow(ExtractionModel):
     kind: Literal["excluded"]
     ordinal: Annotated[int, Field(ge=1, le=64)]
@@ -107,7 +131,7 @@ class ExcludedRow(ExtractionModel):
     reason: Exclusion
 
 
-WorksheetRow = ExtractedItem | ExtractedComparison | ExtractedNeighbour | ExcludedRow
+WorksheetRow = ExtractedItem | ExtractedComparison | ExtractedNeighbour | ExtractedSplitDivision | ExcludedRow
 
 
 class VisionExtraction(ExtractionModel):

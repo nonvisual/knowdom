@@ -58,6 +58,8 @@ from app.remote_vision_integration import verify_remote_vision_postgres
 from app.repeat_practice_integration import verify_repeat_practice
 from app.repeat_practice_migration_integration import verify_repeat_practice_roundtrip
 from app.services.test_economy import run_economy_postgres
+from app.split_division_attempt_integration import verify_split_division_attempts
+from app.split_worksheet_integration import verify_split_worksheet_journey
 from app.teacher_objective_integration import verify_teacher_paired_histories
 from app.teacher_pool_integration import verify_teacher_pool_postgres
 from app.teacher_start_integration import verify_teacher_start_fences
@@ -104,6 +106,8 @@ def run_postgres_smoke() -> None:
         verify_practice_routine(first)
         verify_family_plan(first)
         verify_worksheet_review_postgres(first)
+        verify_split_division_attempts(first)
+        verify_split_worksheet_journey(first)
         verify_practice_focus(first)
         verify_curriculum(first)
         verify_mental_arithmetic(first)

@@ -11,8 +11,9 @@ async function splitFixture(page: Page, reveal: boolean) {
   const next = randomUUID();
   const mission = {
     mission_id: randomUUID(), source_receipt_id: randomUUID(), practice_date: "2026-12-17",
-    status: "started", sequence: 1, blocks: [{ topic_id: "A3", exercise_ids: [first] },
-      { topic_id: "A2", exercise_ids: [next, ...Array.from({ length: 10 }, () => randomUUID())] }],
+    status: "started", sequence: 1, blocks: [
+      { topic_id: "A3", exercise_ids: [first, next, ...Array.from({ length: 10 }, () => randomUUID())] },
+    ],
   };
   const layout = "a3_split_division_v1";
   const parameters = { layout, operation: "division", topic_id: "A3", operands: [96, 4, 80, 16] };
@@ -27,8 +28,8 @@ async function splitFixture(page: Page, reveal: boolean) {
       exercise_id: first, phase, remaining: 12, parameters,
       ...(phase === 2 ? { split_retry: { ...firstAnswer, wrong: "left" } } : {}),
     } : {
-      exercise_id: next, phase: 1, remaining: 11,
-      parameters: { layout: "inline", operation: "addition", operands: [27, 38] },
+      exercise_id: next, phase: 1, remaining: 11, ordinary_review: true,
+      parameters: { layout: "inline", operation: "division", operands: [24, 6] },
     },
   });
   await page.route("**/api/v1/kid/session", (route) => route.fulfill({
@@ -83,6 +84,8 @@ for (const locale of ["en", "de"] as const) {
       const button = (key: Parameters<typeof proofMessage>[1]) => page.getByRole("button", { name: copy(key), exact: true });
 
       await expect(left).toBeFocused();
+      const reviewLabel = copy("parent.ordinaryReview");
+      await expect(page.getByText(reviewLabel, { exact: true })).toHaveCount(0);
       await left.fill("99");
       await button("tablet.lock").click();
       await expect(page.getByRole("heading", { name: copy("tablet.kidHeading") })).toBeVisible();
@@ -162,7 +165,10 @@ for (const locale of ["en", "de"] as const) {
       await expect(page.getByText(copy("runner.count").replace("{done}", "1").replace("{left}", "11"))).toBeVisible();
       await page.screenshot({ path: info.outputPath("split-resolved.png"), fullPage: true });
       await button("runner.continue").click();
-      await expect(page.getByRole("img", { name: "27 + 38" })).toBeFocused();
+      await expect(page.getByText(reviewLabel, { exact: true })).toBeVisible();
+      const review = page.getByRole("img", { name: "24 : 6" });
+      await expect(review).toBeFocused();
+      await expect(review).toHaveAccessibleDescription(reviewLabel);
     });
   }
 }

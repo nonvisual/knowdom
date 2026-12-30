@@ -1,5 +1,5 @@
 import { useMachine } from "@xstate/react";
-import type { ComponentProps, FormEvent, RefCallback } from "react";
+import { useId, type ComponentProps, type FormEvent, type RefCallback } from "react";
 import type { SnapshotFrom } from "xstate";
 
 import type { Kingdom } from "../../api/kingdom";
@@ -130,6 +130,7 @@ function AnswerFields({ withRemainder, locale }: { withRemainder: boolean; local
 }
 
 function Calculation({ prompt, canAnswer, locale }: { prompt: NumericPrompt; canAnswer: boolean; locale: Locale }) {
+  const reviewLabelId = useId();
   if (prompt.parameters.kind === "compare_natural") {
     const left = formatMathNumber(prompt.parameters.left);
     const right = formatMathNumber(prompt.parameters.right);
@@ -151,7 +152,9 @@ function Calculation({ prompt, canAnswer, locale }: { prompt: NumericPrompt; can
   const text = blank_position === "result"
     ? operands.join(` ${sign} `) : formatMissingAddend(prompt.parameters.operands, blank_position);
   return <div className="numeric-exercise">
+    {prompt.ordinary_review && <p className="kd-badge" id={reviewLabelId}>{t(locale, "parent.ordinaryReview")}</p>}
     <div className="numeric-calculation" role="img" aria-label={text}
+      aria-describedby={prompt.ordinary_review ? reviewLabelId : undefined}
       tabIndex={-1} ref={canAnswer ? focusScreen : undefined}>
       {layout === "inline" || operation === "division"
         ? text : operands.map((operand, index) => <div key={index} aria-hidden="true">

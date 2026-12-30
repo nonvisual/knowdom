@@ -17,6 +17,10 @@ from app.services.llm.ollama import ANCHORED_VISION_PROMPTS, OllamaVisionAdapter
 from app.services.llm.provider import MalformedExtraction, SanitizedPage
 from app.services.llm.schemas import ExtractedNeighbour, VisionExtraction
 from app.services.llm.test_worksheet_rows import HUNDREDS, THOUSANDS, transcription
+from app.services.llm.worksheet_reader import (
+    ANSWER_SPACE_VISION_PROMPTS,
+    SPLIT_DIVISION_INSTRUCTIONS,
+)
 from app.services.llm.worksheet_rows import Row, Transcription
 from app.services.photo_sanitization import sanitize_photo
 from app.services.test_practice_plan import SIGN, SUM
@@ -169,9 +173,15 @@ def test_f002_ollama_worker_uses_both_approved_reads_for_mixed_neighbours(simula
     ), ()))
     draft = _worker_extract(image)
     initial, reread_prefix = ANCHORED_VISION_PROMPTS
-    # DEC-I192: hash of the saved answer-space pair in the worker fixture's JSON format.
-    assert sha256(json.dumps((initial, reread_prefix)).encode()).hexdigest() == (
+    # DEC-I192: retain the exact approved instructions underneath the #154 addition.
+    assert sha256(json.dumps(ANSWER_SPACE_VISION_PROMPTS).encode()).hexdigest() == (
         "7df64c695b03666564fe9eda7124f33b2d438c6daf7398a48374b4a06d8a7ad2"
+    )
+    assert (initial, reread_prefix) == (
+        f"{ANSWER_SPACE_VISION_PROMPTS[0]} {SPLIT_DIVISION_INSTRUCTIONS}", ANSWER_SPACE_VISION_PROMPTS[1],
+    )
+    assert sha256(json.dumps(ANCHORED_VISION_PROMPTS).encode()).hexdigest() == (
+        "6018d2c66d9e6f2b35b5e1a3f529f9fa10bf834b2843250c449c2f80a2e3f6d9"
     )
     assert [call.args[:2] for call in request.call_args_list] == [
         ("GET", "/api/tags"), ("GET", "/api/version"), ("POST", "/api/chat"), ("POST", "/api/chat"),

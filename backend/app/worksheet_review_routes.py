@@ -9,11 +9,17 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.curriculum import SkillId
+from app.core.numeric_grading import Verdict
 from app.core.practice import SideMinutes, SideMode
 from app.core.progress import Language, Progress, ProgressArchive
 from app.repositories.first_mission import LessonKind, MissionStatus
 from app.repositories.numeric_attempts import HelpKind
-from app.repositories.parent_result import DailyResult, PracticeDay, PracticeRow
+from app.repositories.parent_result import (
+    DailyResult,
+    PracticeDay,
+    PracticeRow,
+    SplitResult,
+)
 from app.repositories.worksheet_review import StoredReceipt
 from app.services.curriculum import SKILLS
 from app.services.exercise_contracts import ExerciseDraft, read_draft
@@ -40,19 +46,28 @@ class PracticeExercise(BaseModel):
     answers: tuple[str, ...]
     outcome: Outcome
     solution: str | None
+    ordinary_review: bool = Field(default=False, exclude_if=lambda value: not value)
 
     @classmethod
-    def from_row(cls, row: PracticeRow) -> "PracticeExercise":
-        outcome: Outcome = "pending"
-        if row.verdict == "correct":
-            outcome = "first" if row.retry is None else "retry"
-        elif row.retry is not None:
-            outcome = "revealed"
+    def from_row(cls, row: PracticeRow | SplitResult) -> "PracticeExercise":
+        outcome = cls._outcome(row.verdict, row.retry)
         return cls(
-            parameters=read_draft(row.parameters), assistance=row.assistance,
+            parameters=read_draft(row.parameters),
+            assistance=row.assistance if isinstance(row, PracticeRow) else None,
             answers=tuple(a for a in (row.first, row.retry) if a is not None),
-            outcome=outcome, solution=row.solution, active_ms=row.active_ms,
+            outcome=outcome, solution=row.solution,
+            active_ms=row.active_ms if isinstance(row, PracticeRow) else None,
+            ordinary_review=isinstance(row, PracticeRow) and row.ordinary_review,
         )
+
+    @staticmethod
+    def _outcome(verdict: Verdict | None, retry: str | None) -> Outcome:
+        outcome: Outcome = "pending"
+        if verdict == "correct":
+            outcome = "first" if retry is None else "retry"
+        elif retry is not None:
+            outcome = "revealed"
+        return outcome
 
 
 class PracticeSession(BaseModel):
@@ -161,6 +176,7 @@ class ParentResult(BaseModel):
     attempt_ids: tuple[UUID, ...]
     correct_exercise_count: int
     committed_reward_summary: CommittedRewardSummary
+    split_division: PracticeExercise | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def _receipt(record: StoredReceipt, document: UUID, kid: UUID) -> WorksheetReceipt:
@@ -363,6 +379,7 @@ def worksheet_review_router(
                 mission_completion_entry_id=committed.reward_entry_id,
                 mission_completion_amount=committed.reward_amount,
             ),
+            split_division=PracticeExercise.from_row(committed.split_division) if committed.split_division else None,
         )
 
     @router.post(

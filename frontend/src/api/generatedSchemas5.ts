@@ -3,7 +3,81 @@
  * Do not make direct changes to the file.
  */
 
+import type { components } from "./generatedComponents";
 export interface Schemas5 {
+        /** WorksheetReceipt */
+        WorksheetReceipt: {
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Kid Id
+             * Format: uuid
+             */
+            kid_id: string;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+            /**
+             * Next Practice Date
+             * Format: date
+             */
+            next_practice_date: string;
+            /** Confirmed Items */
+            confirmed_items: (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"] | components["schemas"]["ConfirmedSplitDivision"])[];
+        };
+        /** WorksheetResponse */
+        WorksheetResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Kid Id
+             * Format: uuid
+             */
+            kid_id: string;
+            /** Status */
+            status: string;
+            /** Photo Status */
+            photo_status: string;
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /** Estimated Seconds */
+            estimated_seconds: number;
+            /** Draft Revision */
+            draft_revision: number | null;
+            draft: components["schemas"]["VisionExtraction"] | null;
+            /** Coverage Allows Confirmation */
+            coverage_allows_confirmation: boolean;
+            /** Usable */
+            usable: number[];
+            /** Conflicts */
+            conflicts: number[];
+            /** Topics */
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
+            /**
+             * Arithmetic Checks
+             * @default []
+             */
+            arithmetic_checks: components["schemas"]["ArithmeticCheck"][];
+            receipt: components["schemas"]["WorksheetReceipt"] | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
         /** WorksheetSide */
         WorksheetSide: {
             /**

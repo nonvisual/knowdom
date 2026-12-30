@@ -19,6 +19,7 @@ from app.services.llm.schemas import (
     ExcludedRow,
     ExtractedComparison,
     ExtractedNeighbour,
+    ExtractedSplitDivision,
     VisionExtraction,
 )
 from app.services.worksheet_review import preview_items
@@ -158,6 +159,10 @@ def _observations(draft: VisionExtraction | None) -> dict[int, Signature]:
             right = "?" if item.observed_right is None else str(item.observed_right)
             operands = (item.target,) if item.step is None else (item.target, item.step)
             signature = (item.kind, operands, f"{left}|{right}", item.observed_mark, "", supported)
+        elif isinstance(item, ExtractedSplitDivision):
+            fields = (item.observed_left, item.observed_right, item.observed_total)
+            signature = (item.kind, item.operands, "|".join(value or "?" for value in fields),
+                         item.observed_mark, "", supported)
         else:
             signature = (item.operation, item.operands, item.observed_answer,
                          item.observed_mark, item.layout, supported)

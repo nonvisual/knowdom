@@ -58,7 +58,7 @@ def trace_publication(
     run: TeacherRun, inputs: PracticeInputs, exercises: tuple[PracticeExercise, ...],
     origin: str, now: datetime, clock: Clock, *, reason: str | None = None,
 ) -> None:
-    used = {item.receipt for item in exercises}
+    used = {item.receipt for item in exercises if not item.ordinary_review}
     for page in inputs.source.pages:
         if page.receipt_id in used and page.document_id is not None:
             for link in document_links(page.document_id, now):

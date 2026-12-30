@@ -94,6 +94,7 @@ class NumericPrompt(BaseModel):
     recovery_stage: RecoveryStage | None = None
     guidance: CheckedGuidance | None = None
     split_retry: SplitRetry | None = Field(default=None, exclude_if=lambda value: value is None)
+    ordinary_review: bool = False
     parameters: ArithmeticDraft | ComparisonPrompt | NeighbourDraft
 
 
@@ -127,6 +128,7 @@ class MissionProgress(BaseModel):
                 recovery_stage=prompt.recovery_stage,
                 guidance=None if guidance is None else CheckedGuidance(kind=guidance[0], facts=guidance[1], guide=guidance[2]),
                 split_retry=saved_split_retry(prompt),
+                ordinary_review=prompt.ordinary_review,
                 parameters=parameters,
             ),
             reward=None if reward is None else CommittedReward(

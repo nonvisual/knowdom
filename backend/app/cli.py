@@ -114,6 +114,9 @@ def main() -> int:
     )
     postgres_scope.add_argument("--kingdom", action="store_true", help="run the kingdom proof on native Postgres")
     postgres_scope.add_argument("--teaching-audit", action="store_true", help="replay synthetic learners on native Postgres")
+    postgres_scope.add_argument(
+        "--split-division", action="store_true", help="run the split attempt and dispute proof on native Postgres",
+    )
     commands.add_parser("test-summary-ollama", help="verify live local summary ordering on isolated synthetic practice")
     model = commands.add_parser("tlc", help="model-check artifacts, daily practice and the ledger")
     checks = model.add_mutually_exclusive_group()
@@ -306,6 +309,12 @@ def main() -> int:
                     from app.kingdom_integration import verify_kingdom_local
 
                     verify_kingdom_local()
+                elif args.split_division:
+                    from app.split_division_attempt_integration import (
+                        verify_split_division_local,
+                    )
+
+                    verify_split_division_local()
                 elif args.prior_release is None:
                     from app.test_postgres_fixture import run_postgres_smoke
 
