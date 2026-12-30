@@ -7,9 +7,11 @@ import { emberReadout, launchSide, sideChooser, sideEmberPreview } from "../../s
 import { answer, checkGuide, visibleSkill, visibleTask } from "./curriculumProof";
 
 const mentalCopy = {
-  addition: ["Then the tens", "dann die Zehner", /\d+ \+ \d+ = \d+/],
-  subtraction: ["Then the tens", "dann die Zehner", /\d+ − \d+ = \d+/],
-  tens: ["steps of 10", "Schritten von 10", /The closest neighbour below/],
+  addition: [/Add .+ a part at a time|You can use .+ in one step/, /Zähle .+ in Teilen dazu|in einem Schritt rechnen/,
+    /\d+ \+ \d+ = \d+/],
+  subtraction: [/Take away .+ a part at a time|You can use .+ in one step/, /Ziehe .+ in Teilen ab|in einem Schritt rechnen/,
+    /\d+ − \d+ = \d+/],
+  tens: [/Set the ones digit to zero/, /Setze die Einerstelle auf null/, /Add 10 for the upper neighbour|Go down 10 to/],
 } as const;
 
 async function proveMentalGuide(kid: Page, skill: keyof typeof mentalCopy, info: TestInfo) {
@@ -17,7 +19,7 @@ async function proveMentalGuide(kid: Page, skill: keyof typeof mentalCopy, info:
   await checkGuide(kid, skill);
   const coaching = kid.locator(".kid-mission-resume[role=status]");
   const [english, german, worked] = mentalCopy[skill];
-  await expect(coaching).toContainText(new RegExp(english, "i"));
+  await expect(coaching).toContainText(english);
   await expect(coaching).toContainText(worked);
   await kid.screenshot({ path: info.outputPath(`daily-mental-${skill}-en.png`), fullPage: true });
   await kid.getByRole("button", { name: "Deutsch" }).click();

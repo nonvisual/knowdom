@@ -223,11 +223,45 @@ def _neighbour_example(exercise: VerifiedNeighbour, catalog: Taxonomy) -> tuple[
     raise ValueError("Expected a checked neighbouring-number example with different neighbours.")
 
 
-def _mental_example(answer: int, operation: MentalOperation, catalog: Taxonomy) -> Fact:
-    first, alternate = ((38, 24), (46, 27)) if operation == "addition" else ((64, 28), (72, 35))
-    for left, right in (first, alternate):
+def _mental_example(exercise: VerifiedArithmetic, operation: MentalOperation, catalog: Taxonomy) -> Fact:
+    *leading, active_right = exercise.draft.operands
+    active_left = sum(leading)
+    addition = operation == "addition"
+
+    def regroup(left: int, right: int, place: int) -> bool:
+        return left % place + right % place >= place if addition else left % place < right % place
+
+    def extent(left: int, right: int) -> int:
+        return left + right if addition else left
+
+    def width_difference(left: int, right: int) -> int:
+        return abs(len(str(left)) - len(str(right)))
+
+    def similarity(pair: tuple[int, int]) -> tuple[int, int, int, int, int]:
+        left, right = pair
+        return (
+            width_difference(extent(left, right), extent(active_left, active_right)),
+            sum(regroup(left, right, place) != regroup(active_left, active_right, place) for place in (10, 100)),
+            width_difference(left, active_left) + width_difference(right, active_right),
+            int(left == active_left) + int(right == active_right),
+            abs(extent(left, right) - extent(active_left, active_right)),
+        )
+
+    # Keep the samples independent of the question. Include ones, tens and hundreds,
+    # both with and without regrouping, so the example teaches a similar move.
+    pairs = (
+        ((4, 3), (6, 8), (31, 6), (37, 5), (35, 20), (43, 26), (38, 24), (46, 27), (73, 24), (84, 19),
+         (146, 23), (183, 28), (194, 25), (186, 40), (243, 125), (238, 124), (286, 134), (287, 138),
+         (372, 6), (478, 7), (568, 210), (995, 5))
+        if addition else
+        ((7, 3), (9, 2), (36, 4), (32, 7), (68, 20), (65, 24), (64, 28), (72, 35), (86, 53),
+         (184, 32), (182, 38), (218, 34), (214, 27), (208, 40), (364, 121), (364, 128),
+         (426, 143), (423, 157), (305, 8), (348, 4), (354, 7), (1_000, 320), (1_000, 127))
+    )
+    for left, right in sorted(pairs, key=similarity):
         sample = verify(_mental_task(operation, left, right), catalog)
-        if isinstance(sample, VerifiedArithmetic) and isinstance(sample.answer, int) and sample.answer != answer:
+        if (isinstance(sample, VerifiedArithmetic) and isinstance(sample.answer, int)
+                and sample.answer != exercise.answer):
             return left, right, sample.answer
     raise ValueError("Expected a checked mental arithmetic example with a different answer.")
 
@@ -245,7 +279,7 @@ def checked(
         guide = SkillGuide(skill=skill, example=_neighbour_example(exercise, catalog))
     elif (isinstance(exercise, VerifiedArithmetic) and skill in ("addition", "subtraction")
           and isinstance(exercise.answer, int)):
-        guide = SkillGuide(skill=skill, example=_mental_example(exercise.answer, skill, catalog))
+        guide = SkillGuide(skill=skill, example=_mental_example(exercise, skill, catalog))
     else:
         raise ValueError("No checked guidance for this skill.")
     return exercise, guide

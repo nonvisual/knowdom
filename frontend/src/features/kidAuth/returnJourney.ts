@@ -20,11 +20,11 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
   const goal = id("goal-progress");
   const garden = id("map-garden");
   const home = "/kid?lang=en";
-  const show = async (stage: string) => {
+  const show = async (stage: string, fullPage = false) => {
     // Pause on verified screens so the recording can be read.
     await page.locator("img:visible").evaluateAll((images) =>
       Promise.all(images.map((image) => (image as HTMLImageElement).decode())));
-    await page.screenshot({ path: info.outputPath(`263-${stage}.png`) });
+    await page.screenshot({ path: info.outputPath(`263-${stage}.png`), fullPage });
     await setTimeout(1200);
   };
   const titleCard = async (title: string, detail: string, stage: string) => {
@@ -54,6 +54,7 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
     kingdomWrite("buy", "flowers"), kingdomWrite("goal", "garden"),
     { path: "/missions/main", body: { practice_date: lessonDay } },
     { path: "help", exercise: 0, body: { kind: "hint" } },
+    { path: "help", exercise: 0, body: { kind: "example" } },
     { path: "attempts", exercise: 0, answer: "523", phase: 1 },
     { path: "attempts", exercise: 0, answer: "623", phase: 2 },
     ...["26", "38", "55", "58", "55"].map((answer, i) => ({ path: "attempts", exercise: i + 1, answer, phase: 1 })),
@@ -87,18 +88,39 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
     await id("close").click();
   });
 
-  await test.step("Use a hint, miss twice, see the answer and finish just one main lesson", async () => {
+  await test.step("Try a hint and a separate example, retry and finish just one main lesson", async () => {
+    await page.setViewportSize({ width: 820, height: 900 });
     await button("Start main mission").click();
-    await expect(page.getByRole("img", { name: "247 + 386" })).toBeVisible();
+    const active = page.getByRole("img", { name: "247 + 386" });
+    const coaching = page.locator(".kid-mission-resume[role=status]");
+    await expect(active).toBeVisible();
     await button("Give me a hint").click();
-    await expect(page.getByText("Start with the first number. Add the hundreds, then the tens, then the ones.")).toBeVisible();
+    await expect(coaching).toContainText("Split the second number into hundreds, tens and ones.");
+    await expect(coaching).not.toContainText(/\d/);
     await show("03-guidance");
+    await button("Show me an example").click();
+    await expect(coaching).toContainText("Worked example");
+    await expect(coaching).toContainText("138 = 100 + 30 + 8");
+    await expect(coaching).toContainText("Get to 400 first.");
+    await expect(coaching).toContainText("387 + 13 = 400");
+    await expect(coaching).toContainText("Get to 420 first.");
+    await expect(coaching).toContainText("417 + 3 = 420");
+    await expect(coaching).toContainText("287 + 138 = 425");
+    await expect(coaching).not.toContainText(/247|386|633/);
+    await expect(active).toBeVisible();
+    await show("03-worked-example-en", true);
+    await button("Deutsch").click();
+    await expect(coaching).toContainText("Rechne erst bis 400.");
+    await expect(coaching).toContainText("287 + 138 = 425");
+    await show("03-worked-example-de", true);
+    await button("English").click();
     const entry = page.getByRole("textbox", { name: "Your answer" });
     await entry.fill("523");
     await button("Check answer").click();
     await expect(page.getByRole("status")).toContainText("Not quite");
     await button("Continue").click();
-    await expect(page.getByRole("img", { name: "247 + 386" })).toBeVisible();
+    await expect(active).toBeVisible();
+    await expect(coaching).toContainText("287 + 138 = 425");
     await entry.fill("623");
     await button("Check answer").click();
     await expect(page.getByRole("status")).toContainText("The answer is: 633");
