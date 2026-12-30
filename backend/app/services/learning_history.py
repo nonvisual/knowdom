@@ -1,12 +1,45 @@
 """Use resolved practice to choose related questions within scheduled skills."""
 
 from collections import Counter
+from dataclasses import dataclass
 from datetime import date
 
 from app.core import lesson_policy as policy
+from app.core.curriculum import SkillId
 from app.core.practice import CurriculumOutcome, Encounter
 from app.services.curriculum_skills import Band, difficulty_band
 from app.services.exercise_contracts import read_draft
+from app.services.mental_progression import Regrouping
+
+
+@dataclass(frozen=True)
+class MentalEvidence:
+    level: int
+    independent: bool
+    familiar_level: int | None = None
+
+
+def mental_evidence(
+    outcomes: tuple[tuple[str, CurriculumOutcome], ...], mistakes: tuple[str, ...],
+) -> dict[SkillId, MentalEvidence]:
+    """Keep the latest outcome and one earlier success to anchor an easier step."""
+    evidence: dict[SkillId, MentalEvidence] = {}
+    recent = (*outcomes, *((raw, "retry") for raw in mistakes))
+    for raw, outcome in recent:
+        band = history_band(raw, curriculum=True)
+        if band is None:
+            continue
+        skill, magnitude, regrouping = band
+        if not isinstance(regrouping, Regrouping):
+            continue
+        level = regrouping.level(magnitude)
+        last = evidence.get(skill)
+        if last is None:
+            independent = outcome == "independent"
+            evidence[skill] = MentalEvidence(level, independent, level if independent else None)
+        elif last.familiar_level is None and outcome == "independent":
+            evidence[skill] = MentalEvidence(last.level, last.independent, level)
+    return evidence
 
 
 def history_band(raw: str, *, curriculum: bool = False) -> Band | None:
@@ -51,13 +84,15 @@ def delayed_checks(history: tuple[Encounter, ...], day: date) -> dict[Band, int]
 def related_practice(revisits: Counter[Band]) -> set[Band]:
     related: set[Band] = set()
     for (skill, level, variant), count in revisits.items():
-        if count < policy.REPEATED_DIFFICULTY:
+        if count < policy.REPEATED_DIFFICULTY or isinstance(variant, Regrouping):
+            # Mental arithmetic takes an easier rung after difficulty instead
+            # of dropping only the ones carry while leaving other carries.
             continue
         if skill == "division":
             related.add(("multiplication", level, variant))
         elif skill == "comparison":
             related.add((skill, max(1, level - 1), variant))
         else:
-            # Keep the table or range but remove the larger factor, carry or exact boundary.
+            # Keep the table or range but remove the larger factor or exact boundary.
             related.add((skill, level, False))
     return related

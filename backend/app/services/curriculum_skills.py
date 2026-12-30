@@ -28,6 +28,12 @@ from app.services.exercise_contracts import (
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
 from app.services.generation.neighbours import NeighbourDraft
+from app.services.mental_progression import (
+    MentalOperation,
+    Regrouping,
+    mental_band,
+    mental_candidates,
+)
 from app.services.verification.arithmetic import VerifiedArithmetic
 from app.services.verification.comparison import VerifiedComparison
 from app.services.verification.neighbours import VerifiedNeighbour
@@ -35,8 +41,7 @@ from app.taxonomy.catalog import Taxonomy, load_taxonomy
 from app.taxonomy.grade_four import GRADE_FOUR_COMPARISON
 
 GuideSkill = Literal["comparison", "hundreds", "thousands", "addition", "subtraction", "tens"]
-MentalOperation = Literal["addition", "subtraction"]
-Band = tuple[SkillId, int, bool]
+Band = tuple[SkillId, int, bool | Regrouping]
 
 
 class SkillGuide(BaseModel):
@@ -115,13 +120,8 @@ def difficulty_band(draft: ExerciseDraft, *, curriculum: bool = False) -> Band |
         farther = int(draft.target >= draft.step * policy.DAILY_NEIGHBOUR_EASY_INTERVALS)
         return skill, farther, draft.target % draft.step == 0
     if draft.operation in ("addition", "subtraction"):
-        extent = _mental_extent(draft)
-        if extent is None:
-            return None
-        left, right = draft.operands[:2]
-        crosses_ten = (sum(n % 10 for n in draft.operands) >= 10 if draft.operation == "addition"
-                       else left % 10 < right % 10)
-        return skill, int(extent > policy.DAILY_MENTAL_EASY_MAX), crosses_ten
+        magnitude, regrouping = mental_band(draft)
+        return skill, magnitude, regrouping
     family = _family(draft)
     if family is None or (curriculum and draft.layout != "inline"):
         return None
@@ -168,23 +168,12 @@ def _mental_task(operation: MentalOperation, left: int, right: int) -> Arithmeti
     return ArithmeticDraft(layout="inline", operation=operation, operands=(left, right), topic_id="A2")
 
 
-def _mental_candidates(operation: MentalOperation, rng: Random, *, harder: bool) -> Iterator[ArithmeticDraft]:
-    easy_max = policy.DAILY_MENTAL_EASY_MAX
-    low, high = (easy_max + 1, policy.DAILY_MENTAL_MAX) if harder else (12, easy_max)
-    for extent in rng.sample(range(low, high + 1), policy.DAILY_NUMBER_SAMPLE_SIZE):
-        # Two different splits per extent also leave room for a full replacement.
-        upper = extent // 2 if operation == "addition" else extent
-        for right in rng.sample(range(1, upper + 1), 2):
-            left = extent - right if operation == "addition" else extent
-            yield _mental_task(operation, left, right)
-
-
 def candidates(
     skill: SkillId, rng: Random, *, harder: bool, returning: bool,
 ) -> Iterator[ExerciseDraft]:
     rule = SKILLS[skill]
     if rule.operation in ("addition", "subtraction"):
-        yield from _mental_candidates(rule.operation, rng, harder=harder and not returning)
+        yield from mental_candidates(rule.operation, rng, harder=harder and not returning)
     elif rule.operation in ("multiplication", "division"):
         pattern, sizes = _topic_slots(rule.operation)[int(harder)]
         if returning:
