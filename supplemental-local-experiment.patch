@@ -1,0 +1,44 @@
+diff --git a/frontend/src/features/onboarding/WorksheetRelease.e2e.ts b/frontend/src/features/onboarding/WorksheetRelease.e2e.ts
+index a85a4bb..8b5416a 100644
+--- a/frontend/src/features/onboarding/WorksheetRelease.e2e.ts
++++ b/frontend/src/features/onboarding/WorksheetRelease.e2e.ts
+@@ -64,4 +64,39 @@ test("a real reader preserves a full page through parent confirmation @F-027-rel
+   expect((await receipt.json()).confirmed_items).toHaveLength(rows.length);
+   await expect(review.getByText("Worksheet confirmed.", { exact: true })).toBeVisible();
+   console.log(`Production worksheet proof: ${rows.length} confirmed rows in ${Date.now() - started} ms`);
++  await review.getByRole("button", { name: "Upload another worksheet" }).click();
++  const second = await page.evaluate(() => {
++    const canvas = document.createElement("canvas");
++    canvas.width = 920;
++    canvas.height = 650;
++    const ink = canvas.getContext("2d")!;
++    ink.fillStyle = "white";
++    ink.fillRect(0, 0, canvas.width, canvas.height);
++    ink.fillStyle = "#111";
++    ink.font = "36px sans-serif";
++    ink.fillText("Dividiere mit Zerlegung.", 80, 72);
++    ink.strokeRect(70, 105, 770, 480);
++    ink.font = "50px monospace";
++    ink.fillText("72 : 3", 140, 180);
++    ink.fillText("72 = 60 + 12", 140, 260);
++    ["60 : 3 =", "12 : 3 =", "72 : 3 ="].forEach((q,i) => {
++      ink.fillStyle="#111"; ink.fillText(q, 190, 350+i*90);
++      ink.fillStyle="#1244a1"; ink.fillText(["20","4","24"][i],480,350+i*90);
++    });
++    return canvas.toDataURL("image/png").split(",")[1];
++  });
++  await page.getByLabel("Take or choose a worksheet photo").setInputFiles({
++    name: "split.png", mimeType: "image/png", buffer: Buffer.from(second, "base64"),
++  });
++  await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
++  await page.getByRole("button", { name: "Approve and upload" }).click();
++  await expect(ready.or(review.getByRole("alert")).first()).toBeVisible({timeout: 500_000});
++  await expect(ready).toBeVisible();
++  await review.getByRole("button", {name: "Review individual answers"}).click();
++  await review.screenshot({path:testInfo.outputPath("split-live-review.png")});
++  await expect(items).toHaveCount(1);
++  await expect(items.first()).toContainText("Division by splitting: 72 : 3");
++  await expect(items.first()).toContainText("First division: 20 · Second division: 4 · Total: 24");
++  await review.getByRole("button", {name:"Confirm worksheet"}).click();
++  await expect(review.getByText("Worksheet confirmed.", {exact:true})).toBeVisible();
+ });
