@@ -63,7 +63,7 @@ def test_f021_split_division_publication_goldens(
     {"operands": (84, 4, 4, 80)},
     {"operands": (84, 4, 80, 4, 4)},
     {"operands": (84, 4)},
-    {"operands": (84, 4, 80.0, 4)},
+    {"operands": (84, 4, json.loads("80.0"), 4)},
     {"operands": (84, 4, True, 4)},
     {"operands": (84, 4, "80", 4)},
     {"operation": "addition"},
