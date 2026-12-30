@@ -1,8 +1,8 @@
 # F-013 — Enter working before the final answer
 
-**Design proposal for M2.** [DEC-021](09-decision-log.md#dec-021--let-children-enter-working-before-the-final-answer)
-records the requested interaction. The contract below and its companion edits
-are for maintainer review. M1 still uses one
+**Approved first exercise.** [DEC-021](09-decision-log.md#dec-021--let-children-enter-working-before-the-final-answer)
+records the requested interaction. [The split division decision](decisions/DEC-I154-graded-split.md)
+sets the number range, lesson mix and dispute policy. M1 still uses one
 numeric answer for A4. Division is the first worked example for the
 [M2 guided methods](16-m2-mathematics.md#arithmetic-work-packages).
 The three fields and exact split below are specific to this layout.
@@ -97,4 +97,4 @@ three-row tasks by default or count rows toward the exercise quota.
 | PBT-011 | `20,1,21` passes; `19,2,21`, `19,1,20`, `1,20,21` and `20,1,22` fail. Missing total and total-only fail validation without a verdict. |
 | Runner / PBT-017 | Generate forward/back/edit/lock sequences. No premature final input, key leakage, stale sum or attempt on navigation. Existing four input types still work. |
 | F-012 / F-013 recording | In both locales show gated rows, edit, submit, resume after a failed first try, correct on retry, and a separate reveal path. Demonstrate one mission slot and no duplicate effects after a lost response. |
-| F-014 / PBT-018 | Report a rejection with a correct total but wrong part; no automatic overturn. Replay a wrongly rejected fully correct tuple and prove one remediation and corpus entry. |
+| F-014 / PBT-018 | Report a rejection with a correct total but wrong part; no automatic overturn. Replay a wrongly rejected fully correct tuple, prove eligibility for maintainer correction and keep a regression case. |
