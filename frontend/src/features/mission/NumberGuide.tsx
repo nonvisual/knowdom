@@ -16,17 +16,17 @@ function MentalExample({ example, skill, locale }: {
   skill: "addition" | "subtraction";
   locale: Locale;
 }) {
-  const hint = t(locale, skill === "addition" ? "coach.addHint" : "coach.subtractHint");
+  const hint = skill === "addition" ? t(locale, "coach.addHint") : t(locale, "coach.subtractHint");
   const plan = example && placeValueSteps(example, skill);
   if (!example || !plan) return <><strong>{t(locale, "coach.hint")}</strong><p>{hint}</p></>;
 
   const [, right] = example;
   const oneMove = plan.groups.length === 1 && plan.groups[0].moves.length === 1;
+  const instruction = right === 0 ? t(locale, "coach.zero") : oneMove ? t(locale, "coach.onePart")
+    : skill === "addition" ? t(locale, "coach.addParts") : t(locale, "coach.subtractParts");
   return <>
     <strong>{t(locale, "coach.workedExample")}</strong>
-    <p>{t(locale, right === 0 ? "coach.zero" : oneMove ? "coach.onePart"
-      : skill === "addition" ? "coach.addParts" : "coach.subtractParts")
-      .replace("{number}", formatMathNumber(right))}</p>
+    <p>{instruction.replace("{number}", formatMathNumber(right))}</p>
     {plan.parts.length > 1 && <p>{split(right, plan.parts)}</p>}
     {!oneMove && plan.groups.length > 0 && <ol>
       {plan.groups.map(({ bridge, moves }, index) => <li key={index}>
@@ -43,7 +43,7 @@ function MentalExample({ example, skill, locale }: {
 
 export function NumberGuide({ guide, locale }: { guide: DailyGuide; locale: Locale }) {
   const { example } = guide;
-  const title = t(locale, example ? "coach.workedExample" : "coach.hint");
+  const title = example ? t(locale, "coach.workedExample") : t(locale, "coach.hint");
   if (guide.skill === "comparison") return <>
     <strong>{title}</strong>
     <p>{t(locale, "coach.compareHint")}</p>
@@ -59,14 +59,14 @@ export function NumberGuide({ guide, locale }: { guide: DailyGuide; locale: Loca
 
   const size = neighbourSteps[guide.skill];
   const step = formatMathNumber(size);
-  const nearby = t(locale, size === 10 ? "coach.neighbourTens"
-    : size === 100 ? "coach.neighbourHundreds" : "coach.neighbourThousands");
+  const nearby = size === 10 ? t(locale, "coach.neighbourTens")
+    : size === 100 ? t(locale, "coach.neighbourHundreds") : t(locale, "coach.neighbourThousands");
   return <>
     <strong>{title}</strong>
     <p>{nearby}</p>
     {!example ?
       <p>{t(locale, "coach.neighbourHint").replaceAll("{step}", step)}</p>
-    : <p>{t(locale, example[1] % size === 0 ? "coach.neighbourExact" : "coach.neighbourBetween")
+    : <p>{(example[1] % size === 0 ? t(locale, "coach.neighbourExact") : t(locale, "coach.neighbourBetween"))
         .replace("{lower}", formatMathNumber(example[0]))
         .replace("{target}", formatMathNumber(example[1]))
         .replaceAll("{step}", step)
