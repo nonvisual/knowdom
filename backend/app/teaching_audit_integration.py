@@ -16,7 +16,14 @@ from app.api import create_app
 from app.family_data_integration import ERASE
 from app.first_mission_routes import MissionSummary, Practice
 from app.integration_support import isolated_stack
-from app.kid_auth_integration import COOKIE_ORIGIN, GUARD, _code, _onboard, _pair, _unlock
+from app.kid_auth_integration import (
+    COOKIE_ORIGIN,
+    GUARD,
+    _code,
+    _onboard,
+    _pair,
+    _unlock,
+)
 from app.kid_routes import KID_COOKIE, TABLET_COOKIE
 from app.migrations import migrate
 from app.numeric_attempt_routes import (
