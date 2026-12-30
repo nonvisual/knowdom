@@ -32,7 +32,7 @@ export interface Schemas1 {
              * Layout
              * @enum {string}
              */
-            layout: "inline" | "column";
+            layout: "inline" | "column" | "a3_split_division_v1";
             /**
              * Operation
              * @enum {string}

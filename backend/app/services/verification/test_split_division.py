@@ -7,7 +7,12 @@ from hypothesis import strategies as st
 from pydantic import ValidationError
 
 from app.core.disputes import classify
-from app.core.numeric_grading import DIVISION_ANSWER, SPLIT_DIVISION_ANSWER, InvalidAnswer, frozen_numeric_rule
+from app.core.numeric_grading import (
+    DIVISION_ANSWER,
+    SPLIT_DIVISION_ANSWER,
+    InvalidAnswer,
+    frozen_numeric_rule,
+)
 from app.services.exercise_contracts import read_draft, variant, verify
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.verification.arithmetic import LEGACY_ARITHMETIC, VerifiedArithmetic

@@ -3,7 +3,7 @@ from typing import Final
 
 from sympy import Add, Integer, Mul
 
-from app.core.arithmetic import SPLIT_DIVISION_LAYOUT, Operation, answer_for, split_division_operands
+from app.core.arithmetic import SPLIT_DIVISION_LAYOUT, Operation, answer_for
 from app.core.numeric_grading import (
     DIVISION_ANSWER,
     INTEGER_ANSWER,
@@ -12,6 +12,7 @@ from app.core.numeric_grading import (
     Verdict,
 )
 from app.services.generation.arithmetic import ArithmeticDraft
+from app.services.verification.split_division import verified_key
 from app.taxonomy.catalog import IntegerBounds, NumericConstraints, Taxonomy
 
 
@@ -49,30 +50,14 @@ def _require_legacy_layout(draft: ArithmeticDraft) -> None:
         raise ValueError("Unsupported legacy arithmetic layout or operand count.")
 
 
-def _exact_quotient(numerator: int, divisor: int) -> int:
-    quotient = numerator // divisor
-    if Mul(Integer(quotient), Integer(divisor)) != Integer(numerator):
-        raise ValueError("The parts and dividend must divide exactly.")
-    return quotient
-
-
 def _verify_split_division(draft: ArithmeticDraft, catalog: Taxonomy) -> VerifiedArithmetic:
-    if ((draft.operation, draft.topic_id, draft.blank_position) != ("division", "A3", "result")
-            or (catalog.jurisdiction, catalog.version, catalog.grade_band) != ("DE-BB", "taxonomy/v0.1", 4)):
-        raise ValueError("Split division outside the reviewed A3 template.")
-    catalog.topic("A3")
-    dividend, divisor, left, right = split_division_operands(draft.operands)
-    if Add(Integer(left), Integer(right)) != Integer(dividend):
-        raise ValueError("The parts must sum to the dividend.")
-    left_q, right_q, total = (_exact_quotient(value, divisor) for value in (left, right, dividend))
-    if left_q % 10 or not 1 <= right_q <= 9 or Add(Integer(left_q), Integer(right_q)) != Integer(total):
-        raise ValueError("Expected ordered tens and units partial quotients summing to the total.")
+    key = verified_key(draft, catalog)
     acceptance = NumericConstraints(
         zahlraum=99, term_operands=IntegerBounds(min=4, max=4), digits=IntegerBounds(min=1, max=2),
         acceptance_mode=SPLIT_DIVISION_ANSWER.acceptance_mode, units=(),
     )
     return VerifiedArithmetic(
-        draft, f"{left_q}|{right_q}|{total}", acceptance, SPLIT_DIVISION_ANSWER.version,
+        draft, key, acceptance, SPLIT_DIVISION_ANSWER.version,
         template_version="a3-split-division.v1", verifier_version="exact-split-division.v1",
     )
 
