@@ -1,8 +1,9 @@
 import pytest
 
-from app.services.curriculum_skills import MentalOperation, SkillGuide, checked
+from app.services.curriculum_skills import SkillGuide, checked
 from app.services.exercise_contracts import verify
 from app.services.generation.arithmetic import ArithmeticDraft
+from app.services.mental_progression import MentalOperation
 from app.services.numeric_attempts import _help_content
 from app.taxonomy.catalog import load_taxonomy
 
