@@ -35,7 +35,16 @@ function firstWeek(kid: Page, pin: string, info: TestInfo, cache: string) {
   const close = async () => { await id("close").click(); await expect(id("town")).toHaveCount(0); };
   const finish = async () => { await button("Finish for today").click(); await expect(result).toHaveCount(0); };
   const day = async (offset: number) => {
-    await button("Lock tablet").click();
+    // Finishing refreshes the protected practice home and treasury. Let them
+    // settle, then confirm the tablet locked before expiring its session.
+    await expect(button("Check for practice")).toBeEnabled();
+    const [locked] = await Promise.all([
+      kid.waitForResponse((response) =>
+        response.request().method() === "POST" && response.url().endsWith("/api/v1/kid/lock")),
+      button("Lock tablet").click(),
+    ]);
+    expect(locked.status()).toBe(204);
+    await expect(button("My profile")).toBeVisible();
     const marker = join(cache, "valley-practice-day");
     const next = join(cache, "valley-next-day");
     await writeFile(next, String(offset));
