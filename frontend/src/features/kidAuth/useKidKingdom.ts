@@ -8,13 +8,14 @@ const key = ["kid-kingdom"] as const;
 
 export function useKidKingdom(
   client: QueryClient, showingResult: boolean, onUnauthorized: () => void, updateBalance: (balance: number) => void,
+  showWelcome: boolean,
 ) {
   const [open, setOpen] = useState(false);
   const submitting = useRef(false);
   const lessonRevision = useRef(0);
   const query = useQuery({
     queryKey: key,
-    enabled: open || showingResult,
+    enabled: open || showingResult || showWelcome,
     retry: false,
     queryFn: async ({ signal }) => {
       try {

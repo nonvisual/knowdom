@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 import { practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
+import { kingdomSnapshot } from "./kingdomProof";
 
 test("restoring a skill does not reopen a stopped main mission that day @F-010", async ({ page }) => {
   const day = "2026-12-15";
@@ -17,6 +18,7 @@ test("restoring a skill does not reopen a stopped main mission that day @F-010",
     status: "unlocked", kid_id: randomUUID(), expires_at: new Date(Date.now() + 300_000).toISOString(),
   } }));
   await page.route("**/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
+  await page.route("**/kid/kingdom", (route) => route.fulfill({ json: kingdomSnapshot(100, 1) }));
   await page.route("**/kid/practice/home", (route) => route.fulfill({ json: state }));
   await page.goto("/kid?lang=en");
 

@@ -21,6 +21,13 @@ function bonusReason(locale: Locale, reward: MissionProgress["reward"] | undefin
   }
 }
 
+function awardNote(locale: Locale, slot: "main" | "side", reward: NonNullable<MissionProgress["reward"]>) {
+  if (reward.amount === 0) return t(locale, "practice.capReached");
+  if (slot !== "main" || reward.bonus !== "none") return;
+  if (reward.amount < 10) return t(locale, "runner.limitAward");
+  if (reward.amount === 10) return t(locale, "runner.baseAward");
+}
+
 function LessonMilestones({ kingdom, locale, artwork: { PetArt, SiteArt } }: {
   kingdom?: Kingdom; locale: Locale; artwork: CompletionArtwork;
 }) {
@@ -65,6 +72,7 @@ export function MissionCompletion({
 }) {
   const bonusId = useId();
   const bonusAmount = reward?.bonus_amount ?? 0;
+  const note = reward && awardNote(locale, slot, reward);
   const reason = slot === "main" && bonusAmount > 0 ? bonusReason(locale, reward) : undefined;
   return <section className="mission-completion">
     <header className="completion-hero">
@@ -88,7 +96,7 @@ export function MissionCompletion({
           <strong>{t(locale, "runner.bonusIncluded").replace("{amount}", String(bonusAmount))}</strong>
           <span>{reason}</span>
         </p>}
-        {reward.amount === 0 && <p>{t(locale, "practice.capReached")}</p>}
+        {note && <p>{note}</p>}
       </> : <p>{t(locale, "runner.missingReward")}</p>}
       <LessonMilestones kingdom={kingdom} locale={locale} artwork={artwork} />
       <p>{t(locale, "kingdom.stopAfterLesson")}</p>

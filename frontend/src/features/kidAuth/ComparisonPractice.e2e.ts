@@ -106,7 +106,8 @@ for (const copy of [
     await page.getByRole("button", { name: copy.send }).click();
     await expect(page.getByText(copy.sent)).toBeVisible();
     await next.click();
-    await expect(page.getByRole("img", { name: "27 + 38" })).toBeFocused();
-    await expect(page.getByRole("textbox")).toBeEditable();
+    const input = page.getByRole("textbox");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAccessibleDescription("27 + 38");
   });
 }

@@ -19,6 +19,12 @@ function render(locale: Locale, reward: MissionProgress["reward"], slot: "main" 
 test.each(["de", "en"] as const)("shows the committed bonus and its reason on reload in %s", (locale) => {
   const improved = render(locale, { amount: 13, balance_after: 113, bonus: "improved", bonus_amount: 3 });
   expect(improved).toContain(t(locale, "runner.bonusImproved"));
+  const base = render(locale, { amount: 10, balance_after: 110, bonus: "none", bonus_amount: 0 });
+  expect(base).toContain(t(locale, "runner.baseAward"));
+  expect(base).not.toContain("mission-ember-bonus");
+  const limited = render(locale, { amount: 4, balance_after: 140, bonus: "none", bonus_amount: 0 });
+  expect(limited).toContain(t(locale, "runner.limitAward"));
+  expect(limited).not.toContain(t(locale, "runner.baseAward"));
   const clipped = render(locale, { amount: 11, balance_after: 140, bonus: "perfect", bonus_amount: 1 });
   expect(clipped).toContain(t(locale, "runner.bonusPerfect"));
   expect(clipped).toContain(t(locale, "runner.bonusIncluded").replace("{amount}", "1"));

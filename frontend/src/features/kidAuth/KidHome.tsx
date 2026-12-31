@@ -47,14 +47,15 @@ function PracticeStatus({
   </>;
 }
 
-function MainChoice({ locale, view, busy, failedStart, startMain, resume }: Props) {
+function MainChoice({ locale, view, busy, failedStart, startMain, resume, town }: Props) {
   if (!view) return null;
   const { main } = view;
   const disabled = busy || failedStart;
   const minutes = main.estimated_minutes ?? undefined;
   switch (main.status) {
     case "ready":
-      return <MainMissionCard locale={locale} state="ready" minutes={minutes} onContinue={startMain} disabled={disabled} />;
+      return <MainMissionCard locale={locale} state="ready" minutes={minutes} onContinue={startMain} disabled={disabled}
+        welcome={town.kingdom?.lessons === 0} />;
     case "started":
       return <MainMissionCard locale={locale} state="saved" minutes={minutes}
         remaining={main.remaining_exercises ?? undefined} onContinue={() => resume("main")} disabled={disabled} />;
@@ -131,7 +132,8 @@ export function KidHome({ locale, onUnauthorized, Runner, Town }: {
 }) {
   const home = useKidHome(onUnauthorized);
   const { running, returnHome, showResult, chooserOpen } = home;
-  const town = useKidKingdom(home.client, home.showingResult, onUnauthorized, home.updateBalance);
+  const town = useKidKingdom(home.client, home.showingResult, onUnauthorized, home.updateBalance,
+    !running && !chooserOpen && home.view?.main.status === "ready");
   const { discardOldSnapshot } = town;
   const onComplete = useCallback(() => {
     discardOldSnapshot();
