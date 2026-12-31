@@ -94,3 +94,20 @@ Read the teacher's mark separately at the end of this same response space."""
 reread = """
 Independently re-read the page. A row is usable only if the printed task and actual handwriting are both \
 visible."""
+
+photo_boxes = """
+First account for each printed place-value task as one excluded row. Continue to the following sections. \
+For comparisons zoom your attention to the interior of each individual answer box. Ignore its border and baseline. \
+Only a separate visible ink stroke inside it counts as a sign. An empty box between printed numerals must have \
+"observed_sign":null,"sign_status":"blank". Never borrow a sign from an adjacent row or column."""
+
+photo_columns = """
+Transcribe the supported sections first. Start with the first printed calculation, comparison or \
+neighbour task. In each section finish one column before reading the next. For Nachbarhunderter (step 100) and \
+Nachbartausender (step 1000), copy the pencil numbers to the left and right of the printed centre into \
+observed_left and observed_right. Use null for an empty or unreadable side. Stop at the last printed centre. \
+Finally account for any unsupported tables with one excluded row per task. Never repeat a row."""
+
+photo_centres = """
+Before recording any neighbour row, check that the centre is a new printed task in this column. \
+At the next heading, reset the step from the heading. Do not copy previous rows into empty space."""

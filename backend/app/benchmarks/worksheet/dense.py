@@ -2,7 +2,7 @@
 
 from io import BytesIO
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 from app.benchmarks.worksheet.scoring import Reference
 from app.benchmarks.worksheet.synthetic import (
@@ -35,11 +35,22 @@ def photographed(*, held_out: bool) -> tuple[bytes, tuple[Reference, ...]]:
     return _png(frame), labels
 
 
-def mixed(*, held_out: bool, grid_only: bool = False) -> tuple[bytes, tuple[Reference, ...]]:
+def shadowed(*, validation: bool = False) -> tuple[bytes, tuple[Reference, ...]]:
+    """Full-frame phone photo with dim paper and uneven light across the lower rows."""
+    data, labels = mixed(held_out=validation, offset_seed=489 if validation else 363)
+    with Image.open(BytesIO(data)) as original:
+        page = original.resize((2304, 3072), Image.Resampling.BICUBIC)
+    illumination = Image.new("L", (2, 2))
+    illumination.putdata([191, 157, 168, 130] if validation else [169, 180, 124, 170])
+    light = illumination.resize(page.size, Image.Resampling.BILINEAR).convert("RGB")
+    return _png(ImageChops.multiply(page, light)), labels
+
+
+def mixed(*, held_out: bool, grid_only: bool = False, offset_seed: int = 0) -> tuple[bytes, tuple[Reference, ...]]:
     image = Image.new("RGB", PAGE_SIZE, "white")
     draw = ImageDraw.Draw(image)
     labels: list[Reference] = []
-    shift = 217 if held_out else 0
+    shift = offset_seed or (217 if held_out else 0)
 
     def heading(y: int, title: str) -> None:
         draw.text((50, y), title, fill="black", font_size=29)

@@ -89,7 +89,9 @@ class Pipeline(EvidenceModel):
     source_sha256: Digest
     taxonomy_sha256: Digest
     scope: dict[str, object]
-    preprocessing: Literal["production-sanitize-photo/v1"] = "production-sanitize-photo/v1"
+    preprocessing: Literal["production-sanitize-photo/v1", "local-full-page/v2"] = "production-sanitize-photo/v1"
+    # Keep the canonical provenance digest of pre-photo reports unchanged.
+    photo_suffixes: dict[str, tuple[str, str]] = Field(default_factory=dict, exclude_if=lambda value: not value)
     transcription_schema: dict[str, object]
     options: dict[str, int | str]
     initial_context: str

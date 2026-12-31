@@ -48,6 +48,8 @@ from app.services.llm.provider import (
     ProviderUnavailable,
     TransientProviderError,
 )
+from app.services.llm.worksheet_image import reader_page
+from app.services.llm.worksheet_reader import photo_instructions
 
 
 def _actual(reference: Reference, answer: str | None, *, usable: bool = True) -> Observation:
@@ -154,7 +156,10 @@ def _replay(
     *, unresolved: bool = False,
 ) -> list[tuple[str, str, bool]]:
     calls: list[tuple[str, str, bool]] = []
-    images = {case.identity.prepared_sha256: case for case in cases}
+    images = {}
+    for source in cases:
+        prepared, preparation = reader_page(source.page)
+        images[digest(prepared.content)] = source, preparation
     monkeypatch.setattr(runner, "synthetic_cases", lambda: cases)
     monkeypatch.setenv("KNOWDOM_OLLAMA_MODEL", "vision:synthetic")
     monkeypatch.setenv("KNOWDOM_VISION_PROVIDER", "remote")
@@ -174,13 +179,16 @@ def _replay(
         reread = user["content"] == ollama.VISION_REREAD_CONTEXT
         presets: tuple[Preset, ...] = ("production", "adjacent-marks", "literal-final")
         prompts = {name: _prompt(name).texts for name in presets}
-        name = next(name for name, (first, prefix) in prompts.items() if system["content"] in (
+        case, mode = images[digest(b64decode(user["images"][0]))]
+        suffix = photo_instructions(mode, reread=reread)
+        instruction = system["content"].removesuffix(suffix)
+        assert system["content"].endswith(suffix)
+        name = next(name for name, (first, prefix) in prompts.items() if instruction in (
             first, first + ollama.VISION_REPAIR_SUFFIX, f"{prefix} {first}",
         ))
         if name == "production":
             initial, prefix = ollama.ANCHORED_VISION_PROMPTS
-            assert system["content"] in (initial, initial + ollama.VISION_REPAIR_SUFFIX, f"{prefix} {initial}")
-        case = images[digest(b64decode(user["images"][0]))]
+            assert instruction in (initial, initial + ollama.VISION_REPAIR_SUFFIX, f"{prefix} {initial}")
         identifier = case.identity.id
         calls.append((name, identifier, reread))
         rows = [_wire_row(row, ordinal, name, identifier, reread) for ordinal, row in enumerate(case.labels.rows, 1)]

@@ -59,6 +59,7 @@ def main(argv: list[str]) -> None:
     parser = _PrivateArguments(prog="knowdom worksheet-corpus --v2", allow_abbrev=False)
     parser.add_argument("--list", action="store_true", help="list models and prompt versions without inference")
     parser.add_argument("--corpus", choices=tuple(MANIFESTS), default=CORPUS_VERSION)
+    parser.add_argument("--check-dense", action="store_true", help="reject unsafe proposals or lost sections in one dense run")
     parser.add_argument("--model", action="append", help="catalog model; repeat for a matrix")
     parser.add_argument("--prompt", action="append", help="catalog prompt; repeat for a matrix")
     parser.add_argument("--allow-hosted", action="store_true", help="permit explicitly selected paid models")
@@ -86,12 +87,19 @@ def main(argv: list[str]) -> None:
         if any(isinstance(catalog.models[key], ChatProfile) for key in models) and not args.allow_hosted:
             parser.exit(2, "Explicit --allow-hosted required for paid models.\n")
         scoring = ScoringConfig.model_validate_json(strict_json(args.scoring)) if args.scoring else ScoringConfig()
-        if args.output and not args.output_dir and len(models) <= 1 and len(prompts) == 1:
-            evaluate_synthetic(
+        single = args.output and not args.output_dir and len(models) <= 1 and len(prompts) == 1
+        if args.check_dense and (not single or args.corpus == CORPUS_VERSION):
+            parser.exit(2, "Use --check-dense with a dense corpus and --output.\n")
+        if single:
+            run = evaluate_synthetic(
                 args.output, prompts[0], args.rationale or prompts[0], args.baseline, args.predecessor, scoring,
                 profile=catalog.models[models[0]] if models else None, allow_hosted=args.allow_hosted, catalog=catalog,
                 corpus=args.corpus,
             )
+            if args.check_dense:
+                from app.benchmarks.worksheet.dense_review import check_dense_review
+
+                check_dense_review(run.pages)
             return
         if not args.output_dir or args.output or not models or args.baseline or args.predecessor:
             parser.exit(2, "Use --output for a single run or --model and --output-dir for a matrix.\n")
