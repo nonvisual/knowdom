@@ -22,30 +22,31 @@ not evidence that a child wants to return.
 ## What did the synthetic checks establish?
 
 Run `knowdom check` for the [four-week cases](../../backend/app/services/test_kingdom.py).
-They use the shipped prices, purchase checks and reward policy with simulated
-history and storage. Spending all 100 starting Embers on the bridge, garden,
-nest and pond leaves zero. Buy the treehouse, mill and tower in that order
-as funds allow. Each cell shows the purchase and remaining Embers at week end.
+They use the new prices, purchase checks and reward policy with simulated
+history and storage. The child restores the garden with the five-Ember gift,
+then buys flowers, banner and pond after one ordinary main, leaving one Ember.
+The spender keeps buying in order: bridge, treehouse, mill, nest, sanctuary,
+market, tower and castle. Each cell shows sites owned and Embers remaining.
 
 | Ordinary mains per week | Week 1 | Week 2 | Week 3 | Week 4 |
 | --- | --- | --- | --- | --- |
-| 2 | 20 | Treehouse, 0 | 20 | 40 |
-| 4 | Treehouse, 0 | 40 | Mill, 35 | Tower, 15 |
-| 5 | Treehouse, 10 | Mill, 15 | Tower, 5 | 55 |
-| 5 with week 2 off | Treehouse, 10 | 10 | Mill, 15 | Tower, 5 |
+| 2 | 5 sites, 6 | 8 sites, 7 | 11 sites, 3 | 12 sites, 5 |
+| 4 | 8 sites, 7 | 12 sites, 5 | 12 sites, 45 | 12 sites, 85 |
+| 5 | 10 sites, 1 | 12 sites, 25 | 12 sites, 75 | 12 sites, 125 |
+| 5 with week 2 off | 10 sites, 1 | 10 sites, 1 | 12 sites, 25 | 12 sites, 75 |
 
-The castle is a longer goal. If the child buys only the tower first, the
-remaining 40 covers part of the 120 price. Eight ordinary mains cover the
-rest. Starting from zero without a tower takes 18 mains including the tower.
-At two or four mains a week that exceeds the four-week window. Watch for
-confusion about prerequisites before proposing price changes.
+A saver can buy the tower for 8 after the first ordinary main and the
+castle for 18 after the third, whether they spent the starter gift or saved it.
+All sites can be bought within four weeks even at two ordinary lessons a
+week. This proves affordability, not that there are enough activities beyond
+restoration. Those are outside the budget change.
 
 Run `knowdom e2e --flow F-013` for the browser checks. The recorded
 [return journey](../../frontend/src/features/kidAuth/returnJourney.ts) starts
-with 20 saved. After buying flowers, the child has 15 toward a garden.
-A hint, two wrong answers and a completed main bring the balance to 25.
+with 5 saved. After buying flowers, the child has 3 toward a garden.
+A hint, two wrong answers and a completed main bring the balance to 13.
 The child finishes for the day, returns seven simulated days later, buys
-the garden once and has 5 toward a banner after reloading. The test checks
+the garden once and has 8 toward a castle after reloading. The test checks
 requests and screens against scripted replies. The separate real-service
 journey checks a garden purchase, a reload and lesson earnings. Run
 `knowdom test-postgres --kingdom` for storage and retry checks.
@@ -60,16 +61,16 @@ had no saved site to revisit. No child participated in these checks.
 
 | Week | Synthetic rehearsal |
 | --- | --- |
-| 1 | Start with 100 Embers. Restore the garden first, then the bridge, nest and pond (100 total). Save the treehouse as the next goal; check that its price and what remains to earn are clear. Finish a guided main lesson with help and mistakes. Check for lasting progress and an obvious place to stop at the result. |
+| 1 | Restore the garden with 5 Embers. Finish a guided main lesson with help and mistakes. Spend 5 on the bridge and 2 each on flowers and the banner, leaving 1. Save for the treehouse and check that its price and what remains to earn are clear. Check for lasting progress and an obvious place to stop at the result. |
 | 2 | Simulate a missed week without practice. On return, check that the balance, purchases and saved goal are intact and there is no catch-up demand. |
 | 3 | Reopen the saved goal and finish ordinary practice. Separately, simulate 35 Embers already earned from side missions that day. A main should award only 5. Buy flowers, then finish a side mission on the same day: expect zero Embers, but the lesson should still count toward dragon growth. |
-| 4 | When ordinary earnings reach 40 Embers, buy the treehouse and reload. Check that ownership persists, the acquired goal clears, and starting another lesson is not required. |
+| 4 | Buy the treehouse for 7 and reload. Check that ownership persists, the acquired goal clears, and starting another lesson is not required. |
 
 For this example, use one main in week 1, two in week 3 and one in week 4,
 each on a separate day without a bonus. These are fixture steps, not a
 calendar or lesson quota for a child. See the
 [catalogue and earning rules](../kingdom.md#can-children-afford-the-first-goals)
-and [#259 pricing comparison](https://github.com/nonvisual/knowdom/issues/259#issuecomment-8180381353).
+and [#309](https://github.com/nonvisual/knowdom/issues/309).
 Rehearse the same practice, help, break and stopping points in the earlier
 balance-only experience. Compare what the balance tells you with what the
 kingdom shows about a next goal, progress on a hard day and where to stop.

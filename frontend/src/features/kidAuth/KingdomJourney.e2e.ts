@@ -40,8 +40,8 @@ function kingdomCopy(locale: Locale) {
 }
 
 for (const flow of [
-  { locale: "en", currency: "Dragon Embers", item: "garden", price: 20, pet: "fox", color: "ocean", award: 13 },
-  { locale: "de", currency: "Drachenglut", item: "pond", price: 30, pet: "turtle", color: "berry", award: 0 },
+  { locale: "en", currency: "Dragon Embers", item: "garden", price: 5, pet: "fox", color: "ocean", award: 13 },
+  { locale: "de", currency: "Drachenglut", item: "pond", price: 5, pet: "turtle", color: "berry", award: 0 },
 ] as const) {
   test(`synthetic kingdom restoration and lesson return in ${flow.locale} @F-013`, async ({ page }, testInfo) => {
     test.setTimeout(60_000);
@@ -56,7 +56,7 @@ for (const flow of [
     const balance = id("balance");
     const restored = id("map").locator(`[data-item="${item}"]`);
     const resume = button(copy.resume);
-    const savedBefore = 100 - price;
+    const savedBefore = 5 - price;
     const savedAfter = savedBefore + award;
     const money = (amount: number) => copy.embers.replace("{amount}", String(amount));
     const openTown = async () => {
@@ -79,7 +79,7 @@ for (const flow of [
     await expect(resume).toBeEnabled();
     await expect(sideChooser(page, locale).open).toBeEnabled();
     await openTown();
-    await expect(balance).toHaveText(money(100));
+    await expect(balance).toHaveText(money(5));
     await expect(balance).toContainText(currency);
     await expect(id("story")).toContainText(copy.valley);
     await id("story-next").click();
@@ -89,7 +89,7 @@ for (const flow of [
       await expect(id(`color-${color}`)).toHaveAttribute("aria-pressed", "true");
       await id("story-next").click();
       await expect(id("story")).toContainText(copy.inheritance);
-      await expect(id("story")).toContainText(`100 ${currency}`);
+      await expect(id("story")).toContainText(`5 ${currency}`);
       await id("story-next").click();
     } else {
       await id("close").click();
@@ -98,6 +98,9 @@ for (const flow of [
       await page.reload();
       await openTown();
       await expect(id("story")).toContainText(copy.valley);
+      await id("story-next").click();
+      await id("story-next").click();
+      await expect(id("story")).toContainText(`5 ${currency}`);
       await id("story-skip").click();
       await expect(id("story")).toHaveCount(0);
     }
@@ -126,11 +129,11 @@ for (const flow of [
     // Cancel a different purchase after seeing both price and remaining Embers.
     await openPanel("sites");
     await id("item-flowers").click();
-    await expect(preview.getByRole("definition")).toHaveText([money(5), money(95)]);
+    await expect(preview.getByRole("definition")).toHaveText([money(2), money(3)]);
     await id("cancel").click();
     await expect(preview).toHaveCount(0);
     await expect(panel).toHaveAttribute("data-panel", "sites");
-    await expect(balance).toHaveText(money(100));
+    await expect(balance).toHaveText(money(5));
 
     await openPanel("companions");
     await expect(id(`pet-${pet}`)).toContainText(copy[item]);
@@ -155,7 +158,7 @@ for (const flow of [
     await openPanel("sites");
     await id("item-castle").click();
     await expect(preview).toContainText(copy.requirement.replace("{item}", copy.tower));
-    await expect(preview).toContainText(copy.shortfall.replace("{amount}", String(120 - savedBefore)));
+    await expect(preview).toContainText(copy.shortfall.replace("{amount}", String(18 - savedBefore)));
     await expect(id("confirm")).toHaveCount(0);
     await id("set-goal").click();
     await expect(preview).toHaveCount(0);
@@ -163,7 +166,7 @@ for (const flow of [
     await openPanel("goal");
     const progress = id("goal-progress").getByRole("progressbar");
     await expect(progress).toHaveAttribute("value", String(savedBefore));
-    await expect(progress).toHaveAttribute("max", "120");
+    await expect(progress).toHaveAttribute("max", "18");
     await expect(balance).toHaveText(money(savedBefore));
     await page.screenshot({ path: testInfo.outputPath("kingdom-goal.png") });
     await closePanel();
@@ -213,7 +216,7 @@ for (const flow of [
     await expect(emberReadout(page, savedAfter, locale, "runner.balance")).toBeVisible();
     await expect(id("progress")).toContainText(copy.lessonTotal.replace("{count}", "3"));
     await expect(id("result-goal")).toHaveText(copy.resultGoal
-      .replace("{item}", copy.castle).replace("{saved}", String(savedAfter)).replace("{price}", "120"));
+      .replace("{item}", copy.castle).replace("{saved}", String(savedAfter)).replace("{price}", "18"));
     if (!award) await expect(page.getByText(copy.cap, { exact: true })).toBeVisible();
     await expect(page.getByText(copy.stop, { exact: true })).toBeVisible();
     await expect(button(copy.finish)).toBeVisible();

@@ -70,7 +70,7 @@ def verify_numeric_attempts(
                                     json={"phase": 1, "answer": answer})
             assert response.status_code == 500
     assert tablet.get(progress).json()["prompt"] == final
-    assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 100}
+    assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 5}
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         one = pool.submit(submit, final_id, 1, answer)
@@ -81,7 +81,7 @@ def verify_numeric_attempts(
     completed = tablet.get(progress).json()
     assert completed == {
         "status": "completed", "prompt": None,
-        "reward": {"amount": 5, "balance_after": 105, "material": "new", "bonus": "none", "bonus_amount": 0},
+        "reward": {"amount": 5, "balance_after": 10, "material": "new", "bonus": "none", "bonus_amount": 0},
     }
 
     exported = parent.post("/api/v1/data/export", headers=owner, json={"password": password}).json()

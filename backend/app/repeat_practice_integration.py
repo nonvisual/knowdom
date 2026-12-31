@@ -249,7 +249,7 @@ def verify_repeat_practice(engine: Engine) -> None:
                 assert extra.sequence == sequence
                 completed, _ = _finish(tablet, extra)
                 assert completed.progress.reward is not None and completed.progress.reward.amount == 1
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 111}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 16}
             _refresh_progress(engine, now)
             assert _read_archive(parent, owner, kid)[2:] == saved
 
@@ -268,7 +268,7 @@ def verify_repeat_practice(engine: Engine) -> None:
                 assert reloaded.get(f"{MISSIONS}/{extra.mission_id}/progress").json() == {
                     "status": "expired", "prompt": None, "reward": None,
                 }
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 111}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 16}
 
             now += timedelta(hours=23, minutes=58)
             assert _unlock(tablet, pin) == 200

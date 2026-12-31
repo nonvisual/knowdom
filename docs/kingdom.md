@@ -1,8 +1,8 @@
 # How a child restores the kingdom
 
-A child starts with 100 Dragon Embers, meets a dragon and chooses royal
-colours. They can spend 20 on a garden and discover a fox, or repair the
-bridge for 20 and save for a treehouse. The child can stop at the result
+A new child starts with 5 Dragon Embers, meets a dragon and chooses royal
+colours. They can spend all 5 on a garden, or repair the bridge and save
+for a treehouse. Returning children keep their balance. The child can stop at the result
 screen. A break costs nothing. No building produces currency.
 
 ## What owns each decision?
@@ -83,23 +83,26 @@ child's kingdom records. Purchases and goals never influence grading.
 
 ## Can children afford the first goals?
 
-The [first catalogue](../backend/app/kingdom_schema.py) totals 500. The
+The [catalogue](../backend/app/kingdom_schema.py) totals 80. The
 bridge unlocks the treehouse and mill, the nest unlocks the sanctuary,
-and the tower unlocks the castle. A child spending all 100 on bridge,
-garden, nest and pond can afford flowers after one main, a treehouse after
-four and a mill five mains later. At two, four or five main lessons a week
-that treehouse takes two weeks, one week or less than a week. No bonuses
-or extra rounds are required. The whole catalogue takes 40 base-rate mains
-beyond the inheritance, roughly eight to ten regular weeks. See the
-[four-week comparison](https://github.com/nonvisual/knowdom/issues/259#issuecomment-8180381353).
+and the tower unlocks the castle. After restoring the garden with the
+starter gift, one ordinary main pays for a pond, flowers and a banner
+with one Ember left. Saving for a tower and castle takes three ordinary
+mains. The whole restoration catalogue takes eight base-rate mains
+beyond the inheritance, without bonuses or side missions. At four or
+five mains a week, a child can exhaust the restoration catalogue in
+week two. This price change does not add activities once sites are
+restored; see the [next steps in the game design](kingdom-game.md).
 These are affordability estimates. See the [four-week rehearsal and private
 observation guide](verification/kingdom-pilot.md) for what the checks establish
 and what still needs family observation.
 
 ## Rollout and recovery
 
-Apply migrations 0031 and 0032 after the family plan migration, before
-enabling the new service and tablet.
+Apply migration 0033 before enabling the budget change. Only onboarding
+for a new child writes a starter grant using version 5. Lesson rewards
+still use version 4, and existing ledger entries and request keys are
+unchanged. A downgrade retains any policy that committed grants need.
 Keep earlier policies and grant amounts intact. Introducing a returning
 child uses their actual balance. The settlement has one server catalogue;
 keep item IDs stable and coordinate price changes with client refresh.
@@ -110,6 +113,6 @@ downgrade. Fix forward to preserve ownership. Before any purchase, reverting
 Exercise the transaction boundaries with `knowdom test-postgres --kingdom`
 and the tablet with `knowdom e2e --flow F-013`. The routed browser cases
 simulate response loss; the database proof exercises real races and rollback.
-For decision history see [inheritance](decisions/DEC-I258-kingdom-incentives.md),
+For decision history see [lesson budget](decisions/DEC-I264-lesson-kingdom.md),
 [spending](decisions/DEC-I269-kingdom-prototype.md) and
 [awards](decisions/DEC-I270-ember-rewards.md).

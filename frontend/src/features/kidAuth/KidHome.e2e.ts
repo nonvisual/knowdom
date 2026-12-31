@@ -102,7 +102,7 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   await expect(kid.getByRole("progressbar")).toHaveCount(0);
   const firstProblems = await finishPerfectPractice(kid);
   await expect(emberReadout(kid, 5, "en", "runner.reward")).toBeVisible();
-  await expect(emberReadout(kid, 105, "en", "runner.balance")).toBeVisible();
+  await expect(emberReadout(kid, 10, "en", "runner.balance")).toBeVisible();
   await expect(chooser.open).toHaveCount(0);
   await kid.screenshot({ path: testInfo.outputPath("mission-first-complete.png") });
   await kid.getByRole("button", { name: "Finish for today" }).click();
@@ -112,10 +112,10 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   expect(secondProblems).toHaveLength(12);
   expect(secondProblems.every((problem) => !firstProblems.includes(problem))).toBe(true);
   await expect(emberReadout(kid, 3, "en", "runner.reward")).toBeVisible();
-  await expect(emberReadout(kid, 108, "en", "runner.balance")).toBeVisible();
+  await expect(emberReadout(kid, 13, "en", "runner.balance")).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-complete.png") });
   await kid.getByRole("button", { name: "Finish for today" }).click();
-  await expect(emberReadout(kid, 108)).toBeVisible();
+  await expect(emberReadout(kid, 13)).toBeVisible();
   await chooser.open.click();
   await expect(chooser.review).toBeEnabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-choice-return.png") });
@@ -260,9 +260,9 @@ async function completePractice(
   await expect(reward).toHaveCSS("opacity", "1");
   await kid.screenshot({ path: testInfo.outputPath("runner-reward.png") });
   await kid.getByRole("button", { name: "Finish for today" }).click();
-  await expect(emberReadout(kid, 100 + earned)).toBeVisible();
+  await expect(emberReadout(kid, 5 + earned)).toBeVisible();
   await kid.reload();
-  await expect(emberReadout(kid, 100 + earned)).toBeVisible();
+  await expect(emberReadout(kid, 5 + earned)).toBeVisible();
   await expect(reward).toHaveCount(0);
 
   await page.bringToFront();
@@ -369,7 +369,7 @@ async function completeSecondPractice(kid: Page) {
   await finishPerfectPractice(kid);
   // The progress fixture crossed Berlin midnight before this side mission.
   await expect(emberReadout(kid, 5, "en", "runner.reward")).toBeVisible();
-  await expect(emberReadout(kid, 110, "en", "runner.balance")).toBeVisible();
+  await expect(emberReadout(kid, 15, "en", "runner.balance")).toBeVisible();
 }
 
 test("parent reconciles mixed results and sees progress update from another tablet @F-003", async ({

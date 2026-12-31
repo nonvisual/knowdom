@@ -151,7 +151,7 @@ def verify_worksheet_review_postgres(engine: Engine) -> None:
                 second_result = second_start.result(timeout=10)
             assert sorted((first_result[0], second_result[0])) == [200, 201]
             assert first_result[1] == second_result[1] == tablet.get(practice_path).json()["mission"]
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 100}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 5}
             exported = client.post(EXPORT, headers=owner, json={"password": password}).json()
             assert [doc["receipt"]["id"] for doc in exported["documents"]
                     if doc["receipt"] is not None] == [str(receipt.receipt_id)]

@@ -152,7 +152,8 @@ def apply(
         raise ValueError("Invalid idempotency key.")
     policy_version = 1
     match command:
-        case StarterGrant():
+        case StarterGrant(policy_version):
+            # The policy only prices new grants. Existing keys and causes still replay.
             cause_type, cause_id, basis = Cause.STARTER, scope.kid_id, ""
         case MissionGrant(mission_id, sequence, mistakes, material, side_minutes):
             cause_type, cause_id, basis = (

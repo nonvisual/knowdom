@@ -6,18 +6,18 @@ import { expect } from "../../shared/browserProof";
 import { practiceHome } from "../../shared/practiceSlotsProof";
 
 const catalogue: Kingdom["catalogue"] = [
-  { item: "flowers", price: 5, requires: null },
-  { item: "banner", price: 10, requires: null },
-  { item: "bridge", price: 20, requires: null },
-  { item: "garden", price: 20, requires: null },
-  { item: "nest", price: 30, requires: null },
-  { item: "pond", price: 30, requires: null },
-  { item: "treehouse", price: 40, requires: "bridge" },
-  { item: "mill", price: 45, requires: "bridge" },
-  { item: "sanctuary", price: 55, requires: "nest" },
-  { item: "tower", price: 60, requires: null },
-  { item: "market", price: 65, requires: null },
-  { item: "castle", price: 120, requires: "tower" },
+  { item: "flowers", price: 2, requires: null },
+  { item: "banner", price: 2, requires: null },
+  { item: "bridge", price: 5, requires: null },
+  { item: "garden", price: 5, requires: null },
+  { item: "nest", price: 5, requires: null },
+  { item: "pond", price: 5, requires: null },
+  { item: "treehouse", price: 7, requires: "bridge" },
+  { item: "mill", price: 7, requires: "bridge" },
+  { item: "sanctuary", price: 8, requires: "nest" },
+  { item: "tower", price: 8, requires: null },
+  { item: "market", price: 8, requires: null },
+  { item: "castle", price: 18, requires: "tower" },
 ];
 
 export function kingdomSnapshot(balance: number, lessons = 0): Kingdom {
@@ -27,7 +27,7 @@ export function kingdomSnapshot(balance: number, lessons = 0): Kingdom {
 // Synthetic snapshots imitate a saved state across browser reloads. This does
 // not prove real writes or ledger arithmetic; service integration owns those.
 export async function routeKingdomJourney(page: Page, pricedSite: Item, amount: 0 | 13) {
-  const state = kingdomSnapshot(100, 2);
+  const state = kingdomSnapshot(5, 2);
   const kid = randomUUID();
   const writes: string[] = [];
   const purchaseKeys: string[] = [];

@@ -11,10 +11,10 @@ export const lessonDay = "2026-12-15";
 export const returnDay = "2026-12-22";
 
 const operands = [[247, 386], [12, 14], [21, 17], [30, 25], [42, 16], [25, 30]];
-const reward = { amount: 10, balance_after: 25 };
+const reward = { amount: 10, balance_after: 13 };
 const hint: DailyHelp = { kind: "hint", facts: [], guide: { skill: "addition", example: null } };
 
-// Inheritance (100) plus a first side on two days (5 each), less tower (60) and nest (30).
+// A returning child with previously restored sites and 5 saved Embers.
 const previousSites: Kingdom["owned"] = ["tower", "nest"];
 const lessonReplies = [
   { exercise: 0, ordinal: 1, verdict: "incorrect", reveal_answer: null },
@@ -24,10 +24,10 @@ const lessonReplies = [
   } as const)),
 ] as const;
 const kingdomChanges: Partial<Record<string, Partial<Pick<Kingdom, "balance" | "goal" | "owned">>>> = {
-  "buy:flowers": { balance: 15, owned: [...previousSites, "flowers"] },
+  "buy:flowers": { balance: 3, owned: [...previousSites, "flowers"] },
   "goal:garden": { goal: "garden" },
-  "buy:garden": { balance: 5, owned: [...previousSites, "flowers", "garden"], goal: null },
-  "goal:banner": { goal: "banner" },
+  "buy:garden": { balance: 8, owned: [...previousSites, "flowers", "garden"], goal: null },
+  "goal:castle": { goal: "castle" },
 };
 
 function checkMutation(request: Request, keys: string[], goalChange: boolean) {
@@ -43,7 +43,7 @@ function checkMutation(request: Request, keys: string[], goalChange: boolean) {
 // Keep the fictional snapshots across page loads; none of these writes reach a ledger.
 export async function routeKingdomReturn(page: Page) {
   const kid = randomUUID();
-  const kingdom = { ...kingdomSnapshot(20, 2), introduced: true, owned: previousSites };
+  const kingdom = { ...kingdomSnapshot(5, 2), introduced: true, owned: previousSites };
   const exerciseIds = operands.map(() => randomUUID());
   const mission = {
     mission_id: randomUUID(), source_receipt_id: null, practice_date: lessonDay, sequence: 1,

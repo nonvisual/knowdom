@@ -109,7 +109,7 @@ def _verify_flow(engine: Engine, url: str) -> None:
         assert kid.get(PATH).status_code == 403
         assert kid.post(PATH, headers={"Idempotency-Key": request_key}, json=PAYLOAD).status_code == 403
     assert _persisted_onboarding(engine, family) == [
-        ("cloudwood", 1, "parent_checkbox", "starter", 100, 100),
+        ("cloudwood", 1, "parent_checkbox", "starter", 5, 5, 5),
     ]
 
 
@@ -118,12 +118,12 @@ def _persisted_onboarding(engine: Engine, family: UUID) -> list[tuple[object, ..
     consents = table("consent_records", column("kid_id"), column("version"), column("method"))
     ledger = table(
         "economy_entry", column("family_id"), column("kid_id"), column("cause_type"),
-        column("amount"), column("balance_after"),
+        column("amount"), column("balance_after"), column("reward_policy_version"),
     )
     with engine.connect() as connection:
         rows = connection.execute(
             select(kids.c.kingdom_name, consents.c.version, consents.c.method, ledger.c.cause_type,
-                   ledger.c.amount, ledger.c.balance_after)
+                   ledger.c.amount, ledger.c.balance_after, ledger.c.reward_policy_version)
             .select_from(kids.outerjoin(consents, consents.c.kid_id == kids.c.id).outerjoin(
                 ledger, (ledger.c.family_id == kids.c.family_id) & (ledger.c.kid_id == kids.c.id),
             ))

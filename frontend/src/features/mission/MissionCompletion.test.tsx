@@ -45,13 +45,13 @@ test.each(["de", "en"] as const)("keeps exactly two exits when the kingdom and r
 test("shows lesson progress and the chosen goal even at the Ember cap", () => {
   const result = render("en", { amount: 0, balance_after: 140 }, "side", {
     balance: 150, lessons: 10, color: "gold", companion: "owl", introduced: true, goal: "castle", owned: [],
-    catalogue: [{ item: "castle", price: 120, requires: null }],
+    catalogue: [{ item: "castle", price: 18, requires: "tower" }],
   });
   expect(result).toContain(t("en", "practice.capReached"));
   expect(result).toContain("<strong>150</strong>");
   expect(result).toContain("Lessons finished: 10");
   expect(result).toContain('data-pet="dragon" data-lessons="10"');
-  expect(result).toContain("Saving for Castle: 120 of 120 Dragon Embers.");
+  expect(result).toContain("Saving for Castle: 18 of 18 Dragon Embers.");
   expect(result).toContain('data-item="castle" data-owned="true"');
   expect(result).not.toContain("numeric-reward");
 });

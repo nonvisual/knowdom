@@ -279,7 +279,7 @@ def _verify_resume_and_result(engine: Engine, family: _Family) -> tuple[MissionS
     assert late_help.json() == {"code": "exercise_not_current"}
     replay_help = tablet.post(f"{path}/help", headers=hint_headers, json={"kind": "hint"})
     assert replay_help.json() == {**hint.json(), "progress": deferred.json()}
-    assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 100}
+    assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 5}
     assert family.daily_result() is None
 
     with TestClient(create_app(auth_clock=lambda: family.now), base_url=COOKIE_ORIGIN,
@@ -307,7 +307,7 @@ def _verify_resume_and_result(engine: Engine, family: _Family) -> tuple[MissionS
     attempts = [attempt for item in saved["exercises"] for attempt in item["attempts"]]
     assert len(attempts) == 12 and {attempt["active_ms"] for attempt in attempts} == {2000}
     assert original.json()["attempt_id"] in {attempt["id"] for attempt in attempts}
-    assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 112}
+    assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 17}
     return lesson, unfamiliar, key
 
 
@@ -473,7 +473,7 @@ def verify_topic_pause_return_only(engine: Engine) -> None:
             multiply = _prompt(tablet, second)
             assert _draft(multiply).operation == "multiplication"
             _stop(tablet, second, multiply)
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 112}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 17}
 
             family.advance(start + timedelta(days=14))
             assert tablet.get(PRACTICE).json()["available_mission_types"] == ["daily"]
@@ -488,7 +488,7 @@ def verify_topic_pause_return_only(engine: Engine) -> None:
                 easy = _replacement(_defer(tablet, returns, easy, _key()), easy)
             _easy_division(_draft(easy))
             _complete_after_defer(tablet, returns, 12, "division")
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 124}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 29}
             assert family.daily_result() == {
                 "mission_id": str(returns.mission_id), "practice_date": returns.practice_date.isoformat(),
                 "independent": 12, "assisted": 0, "revealed": 0,

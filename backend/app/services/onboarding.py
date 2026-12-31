@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import Connection
 
 from app.core.economy.ledger import IdempotencyConflict, StarterGrant, TreasuryScope
+from app.core.economy.policy import STARTER_POLICY_VERSION
 from app.core.lesson_policy import PlanRecommendation, ShorterEvidence, recommend_plan
 from app.determinism import Clock
 from app.repositories import economy, onboarding, practice_routine
@@ -67,7 +68,7 @@ class Onboarding:
                 practice_routine.save(connection, profile.kid_id, routine)
             economy.apply(
                 connection, TreasuryScope(family_id, profile.kid_id),
-                StarterGrant(), f"onboarding:{request_key}", lambda: now,
+                StarterGrant(STARTER_POLICY_VERSION), f"onboarding:{request_key}", lambda: now,
             )
             return profile
 

@@ -47,11 +47,11 @@ export async function showKingdomAndLesson(kid: Page, info: TestInfo) {
     await openPanel("goal");
     await expect(goal.getByText("Castle", { exact: true })).toBeVisible();
     await expect(goal.getByRole("progressbar")).toHaveAttribute("value", String(amount));
-    await expect(goal.getByRole("progressbar")).toHaveAttribute("max", "120");
+    await expect(goal.getByRole("progressbar")).toHaveAttribute("max", "18");
   };
 
   await test.step("Inherit the valley and choose ocean colours", async () => {
-    await expect(emberReadout(kid, 100)).toBeVisible();
+    await expect(emberReadout(kid, 5)).toBeVisible();
     await id("open").click();
     await expect(story.getByRole("heading")).toHaveText("A valley in the mist");
     await show("01-introduction");
@@ -62,7 +62,7 @@ export async function showKingdomAndLesson(kid: Page, info: TestInfo) {
     await show("02-ocean-colours");
     await id("story-next").click();
     await expect(story.getByRole("heading")).toHaveText("The old treasury");
-    await expect(story.getByText(/100 Dragon Embers/)).toBeVisible();
+    await expect(story.getByText(/5 Dragon Embers/)).toBeVisible();
     await show("03-inheritance");
     await id("story-next").click();
     await showValley("03a-first-valley");
@@ -72,12 +72,12 @@ export async function showKingdomAndLesson(kid: Page, info: TestInfo) {
     await expect(fox).toHaveCount(0);
     await id("map-garden").click();
     await expect(preview.getByRole("heading")).toHaveText("Garden");
-    await expect(preview.getByRole("definition")).toHaveText(["20 Dragon Embers", "80 Dragon Embers"]);
+    await expect(preview.getByRole("definition")).toHaveText(["5 Dragon Embers", "0 Dragon Embers"]);
     await show("04-garden-preview");
     await id("confirm").click();
     await expect(preview).toHaveCount(0);
     await expect(garden).toHaveAttribute("data-owned", "true");
-    await expect(id("balance")).toHaveText("80 Dragon Embers");
+    await expect(id("balance")).toHaveText("0 Dragon Embers");
     await expect(fox).toBeVisible();
     await showValley("05-garden-restored");
     await openPanel("companions");
@@ -89,21 +89,21 @@ export async function showKingdomAndLesson(kid: Page, info: TestInfo) {
     await openPanel("sites");
     await id("item-castle").click();
     await expect(preview.getByRole("heading")).toHaveText("Castle");
-    await expect(preview.getByText("You need 40 more Dragon Embers.")).toBeVisible();
+    await expect(preview.getByText("You need 18 more Dragon Embers.")).toBeVisible();
     await expect(id("confirm")).toHaveCount(0);
     await id("set-goal").click();
     await expect(preview).toHaveCount(0);
     await expect(panel).toHaveCount(0);
-    await savedTown(80);
+    await savedTown(0);
     await show("07-castle-goal");
     await closePanel();
   });
 
   await test.step("Reload and confirm that the restoration, fox, colours and goal were saved", async () => {
     await kid.reload();
-    await expect(emberReadout(kid, 80)).toBeVisible();
+    await expect(emberReadout(kid, 0)).toBeVisible();
     await id("open").click();
-    await savedTown(80);
+    await savedTown(0);
     await closePanel();
     await showValley("08-restoration-after-reload");
     await id("close").click();
@@ -118,27 +118,28 @@ export async function showKingdomAndLesson(kid: Page, info: TestInfo) {
     await show("09-main-lesson");
     await answer(kid, false);
     await button("Take a break").click();
+    await expect(emberReadout(kid, 0)).toBeVisible();
     await button("Continue main mission").click();
     expect(await visibleTask(kid)).toBe(first);
     await answer(kid, false);
     for (let question = 1; question < total; question++) await answer(kid);
     await expect(emberReadout(kid, 10, "en", "runner.reward")).toBeVisible();
-    await expect(emberReadout(kid, 90, "en", "runner.balance")).toBeVisible();
-    await expect(id("result-goal")).toHaveText("Saving for Castle: 90 of 120 Dragon Embers.");
+    await expect(emberReadout(kid, 10, "en", "runner.balance")).toBeVisible();
+    await expect(id("result-goal")).toHaveText("Saving for Castle: 10 of 18 Dragon Embers.");
     await expect(button("Finish for today")).toBeVisible();
     await show("10-main-lesson-reward");
   });
 
   await test.step("Return to the kingdom with the new balance and stop", async () => {
     await id("open").click();
-    await savedTown(90);
+    await savedTown(10);
     await openPanel("companions");
     await expect(id("dragon-progress")).toContainText("Lessons finished: 1");
     await closePanel();
     await showValley("11-return-to-kingdom");
     await id("close").click();
     await button("Finish for today").click();
-    await expect(emberReadout(kid, 90)).toBeVisible();
+    await expect(emberReadout(kid, 10)).toBeVisible();
     await expect(button("Start main mission")).toHaveCount(0);
     await show("12-done-for-today");
   });
