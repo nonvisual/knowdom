@@ -76,7 +76,14 @@ def record_purchase(
     connection: Connection, scope: TreasuryScope, restoration: Restoration, key: UUID,
     remaining: int, now: datetime,
 ) -> None:
-    cause_id = PURCHASE_IDS[restoration.item]
+    record_debit(connection, scope, PURCHASE_IDS[restoration.item], restoration.item, restoration.price,
+                 key, remaining, now)
+
+
+def record_debit(
+    connection: Connection, scope: TreasuryScope, cause_id: UUID, basis: str, price: int, key: UUID,
+    remaining: int, now: datetime,
+) -> None:
     entry_id = connection.execute(text("""
         INSERT INTO public.economy_entry (
             family_id, kid_id, cause_type, cause_id, basis, idempotency_key,
@@ -86,9 +93,9 @@ def record_purchase(
             :version, :amount, :instant, :day, :balance
         ) RETURNING id
     """), {
-        **_owner(scope), "cause_type": Cause.PURCHASE.value, "cause_id": cause_id, "basis": restoration.item.value,
+        **_owner(scope), "cause_type": Cause.PURCHASE.value, "cause_id": cause_id, "basis": basis,
         "idempotency_key": f"{Cause.PURCHASE}:{cause_id}", "version": _PURCHASE_POLICY_VERSION,
-        "amount": -restoration.price, "instant": now, "day": now.astimezone(BERLIN).date(), "balance": remaining,
+        "amount": -price, "instant": now, "day": now.astimezone(BERLIN).date(), "balance": remaining,
     }).scalar_one()
     connection.execute(text("""
         INSERT INTO public.economy_request (family_id, kid_id, request_key, entry_id)

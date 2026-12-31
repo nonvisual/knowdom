@@ -6,6 +6,8 @@ from app.core.practice import SideMinutes
 PracticeMaterial = Literal["new", "mixed", "review"]
 _LEGACY_SIDE_BASE_COINS: dict[SideMinutes, int] = {5: 2, 10: 5}
 EMBER_POLICY_VERSION = 4
+STARTER_POLICY_VERSION = 5
+STARTER_COINS = 5
 EmberBonus = Literal["none", "improved", "perfect"]
 
 
@@ -39,12 +41,13 @@ class RewardPolicy:
     daily_mission_cap: int = 40
 
     def __post_init__(self) -> None:
+        starter = STARTER_COINS if self.version == STARTER_POLICY_VERSION else 100
         terms = (
             self.starter_coins, self.first_mission_coins, self.later_mission_coins,
             self.perfect_bonus_percent, self.one_mistake_bonus_percent, self.daily_mission_cap,
         )
-        if (type(self.version) is not int or self.version not in (1, 2, 3, EMBER_POLICY_VERSION)
-                or any(type(term) is not int for term in terms) or terms != (100, 10, 5, 50, 10, 40)):
+        if (type(self.version) is not int or self.version not in (1, 2, 3, EMBER_POLICY_VERSION, STARTER_POLICY_VERSION)
+                or any(type(term) is not int for term in terms) or terms != (starter, 10, 5, 50, 10, 40)):
             raise ValueError("Reward policy terms do not match an approved version.")
 
     def mission_reward(

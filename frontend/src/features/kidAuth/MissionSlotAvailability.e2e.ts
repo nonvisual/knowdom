@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 import { practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
-import { kingdomSnapshot } from "./kingdomProof";
+import { routeQuietValley } from "./kidSessionProof";
 
 test("restoring a skill does not reopen a stopped main mission that day @F-010", async ({ page }) => {
+  await routeQuietValley(page, { balance: 100, turn: 1 });
   const day = "2026-12-15";
   const main = {
     mission_id: randomUUID(), source_receipt_id: null, practice_date: day, status: "expired", sequence: 1, blocks: [],
@@ -18,7 +19,6 @@ test("restoring a skill does not reopen a stopped main mission that day @F-010",
     status: "unlocked", kid_id: randomUUID(), expires_at: new Date(Date.now() + 300_000).toISOString(),
   } }));
   await page.route("**/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
-  await page.route("**/kid/kingdom", (route) => route.fulfill({ json: kingdomSnapshot(100, 1) }));
   await page.route("**/kid/practice/home", (route) => route.fulfill({ json: state }));
   await page.goto("/kid?lang=en");
 
@@ -50,6 +50,7 @@ test("restoring a skill does not reopen a stopped main mission that day @F-010",
 });
 
 test("a stale familiar card returns the child to refreshed day-off choices @F-010", async ({ page }) => {
+  await routeQuietValley(page);
   let state = practiceHome({ adventures: ["mixed", "familiar", "retry"], schools: ["fresh"] });
   await page.route("**/kid/session", (route) => route.fulfill({ json: {
     status: "unlocked", kid_id: randomUUID(), expires_at: new Date(Date.now() + 300_000).toISOString(),

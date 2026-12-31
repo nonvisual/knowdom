@@ -1,4 +1,4 @@
-"""Synthetic Berlin midnight and a worker refresh gate for the F-003 browser flow."""
+"""Synthetic Berlin dates for browser proof, never loaded by the normal API."""
 
 import os
 import sys
@@ -24,6 +24,12 @@ def _marker(name: str) -> Path:
 
 def _clock() -> datetime:
     first = datetime.fromisoformat(os.environ["KNOWDOM_TEST_FIRST_PRACTICE"])
+    if os.environ.get("KNOWDOM_TEST_VALLEY_CLOCK") == "1":
+        try:
+            offset = int(_marker("valley-practice-day").read_text())
+        except FileNotFoundError:
+            offset = 0
+        return first + timedelta(days=offset)
     return first + timedelta(minutes=2) if _marker("next-practice-day").exists() else first
 
 

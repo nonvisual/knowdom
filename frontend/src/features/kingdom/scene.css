@@ -10,7 +10,7 @@
   --kingdom-roof-shade: #573b23;
 }
 
-.kingdom-site {
+:is(.kingdom-site, .valley-map-anchor) {
   position: absolute;
   left: var(--x);
   bottom: calc(100% - var(--y));
@@ -19,6 +19,8 @@
   height: var(--h);
   min-width: 44px;
   min-height: 44px;
+}
+.kingdom-site {
   padding: 0;
   border: none;
   background: transparent;
@@ -55,18 +57,18 @@
   opacity: 0;
 }
 
-.kingdom-site[data-item="castle"]    { --x: 49%; --y: 41%; --w: 23%; --h: 30%; }
-.kingdom-site[data-item="tower"]     { --x: 69%; --y: 37%; --w: 12%; --h: 21%; }
-.kingdom-site[data-item="treehouse"] { --x: 14%; --y: 45%; --w: 21%; --h: 30%; }
-.kingdom-site[data-item="sanctuary"] { --x: 31%; --y: 50%; --w: 15%; --h: 20%; }
-.kingdom-site[data-item="mill"]      { --x: 84%; --y: 48%; --w: 18%; --h: 22%; }
-.kingdom-site[data-item="garden"]    { --x: 17%; --y: 68%; --w: 20%; --h: 21%; }
-.kingdom-site[data-item="bridge"]    { --x: 88%; --y: 69%; --w: 21%; --h: 16%; }
-.kingdom-site[data-item="banner"]    { --x: 61%; --y: 58%; --w: 11%; --h: 20%; }
-.kingdom-site[data-item="nest"]      { --x: 36%; --y: 65%; --w: 13%; --h: 13%; }
-.kingdom-site[data-item="market"]    { --x: 68%; --y: 79%; --w: 19%; --h: 20%; }
-.kingdom-site[data-item="pond"]      { --x: 27%; --y: 87%; --w: 23%; --h: 19%; }
-.kingdom-site[data-item="flowers"]   { --x: 45%; --y: 81%; --w: 13%; --h: 13%; }
+.kingdom-scene > [data-item="castle"]    { --x: 49%; --y: 41%; --w: 23%; --h: 30%; }
+.kingdom-scene > [data-item="tower"]     { --x: 69%; --y: 37%; --w: 12%; --h: 21%; }
+.kingdom-scene > [data-item="treehouse"] { --x: 14%; --y: 45%; --w: 21%; --h: 30%; }
+.kingdom-scene > [data-item="sanctuary"] { --x: 31%; --y: 50%; --w: 15%; --h: 20%; }
+.kingdom-scene > [data-item="mill"]      { --x: 84%; --y: 48%; --w: 18%; --h: 22%; }
+.kingdom-scene > [data-item="garden"]    { --x: 17%; --y: 68%; --w: 20%; --h: 21%; }
+.kingdom-scene > [data-item="bridge"]    { --x: 88%; --y: 69%; --w: 21%; --h: 16%; }
+.kingdom-scene > [data-item="banner"]    { --x: 61%; --y: 58%; --w: 11%; --h: 20%; }
+.kingdom-scene > [data-item="nest"]      { --x: 36%; --y: 65%; --w: 13%; --h: 13%; }
+.kingdom-scene > [data-item="market"]    { --x: 68%; --y: 79%; --w: 19%; --h: 20%; }
+.kingdom-scene > [data-item="pond"]      { --x: 27%; --y: 87%; --w: 23%; --h: 19%; }
+.kingdom-scene > [data-item="flowers"]   { --x: 45%; --y: 81%; --w: 13%; --h: 13%; }
 
 .kingdom-site::before, .kingdom-scene-pet::before {
   content: "";
@@ -202,13 +204,13 @@
 }
 @media (orientation: portrait) {
   .kingdom-scene { background-size: 100% 100%, 135% 100%; }
-  .kingdom-site { width: calc(var(--w) * 1.15); height: min(var(--h), 25cqw); }
-  .kingdom-site[data-item="castle"] { width: 32%; height: 32cqw; }
-  .kingdom-site[data-item="bridge"] { width: 22%; height: 13cqw; }
-  .kingdom-site[data-item="tower"] { --x: 74%; --y: 31%; }
-  .kingdom-site[data-item="treehouse"] { --y: 36%; }
-  .kingdom-site[data-item="market"] { --y: 78%; }
-  .kingdom-site[data-item="pond"] { --y: 84%; }
+  :is(.kingdom-site, .valley-map-anchor) { width: calc(var(--w) * 1.15); height: min(var(--h), 25cqw); }
+  .kingdom-scene > [data-item="castle"] { width: 32%; height: 32cqw; }
+  .kingdom-scene > [data-item="bridge"] { width: 22%; height: 13cqw; }
+  .kingdom-scene > [data-item="tower"] { --x: 74%; --y: 31%; }
+  .kingdom-scene > [data-item="treehouse"] { --y: 36%; }
+  .kingdom-scene > [data-item="market"] { --y: 78%; }
+  .kingdom-scene > [data-item="pond"] { --y: 84%; }
   .kingdom-scene-pet { width: 11%; }
   .kingdom-scene-pet[data-pet="dragon"] { width: 15%; left: 43%; }
   .kingdom-stream { display: none; }

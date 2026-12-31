@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { fixtureValley } from "../../shared/fixtures/valley";
 
-export async function routeSession(page: Page) {
+type ValleyFixture = { balance?: number; turn?: number };
+
+export async function routeQuietValley(page: Page, { balance = 0, turn = 0 }: ValleyFixture = {}) {
+  await page.route("**/api/v1/kid/kingdom/valley", (route) => route.fulfill({ json: fixtureValley(balance, turn) }));
+}
+
+export async function routeSession(page: Page, valley?: ValleyFixture) {
+  await routeQuietValley(page, valley);
   const kidId = randomUUID();
   const now = Date.now();
   let renewed = false;

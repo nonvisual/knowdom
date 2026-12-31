@@ -5,6 +5,115 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** Practice */
+        Practice: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
+            mission: components["schemas"]["MissionSummary"] | null;
+            /** Available Mission Types */
+            available_mission_types: (("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra"))[];
+            /** Daily Completed */
+            daily_completed: boolean;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Estimated Minutes */
+            estimated_minutes: number | null;
+            /** Remaining Exercises */
+            remaining_exercises: number | null;
+        };
+        /** PracticeAdvice */
+        PracticeAdvice: {
+            /**
+             * Target Date
+             * Format: date
+             */
+            target_date: string;
+            /** Observed Days */
+            observed_days: number;
+            /** Measured Days */
+            measured_days: number;
+            /** Baseline Minutes */
+            baseline_minutes: number | null;
+            /** Reason */
+            reason: ("sparse" | "zero" | "noTopic") | null;
+            /** Direction */
+            direction?: ("more" | "same" | "less") | null;
+            /** Minutes */
+            minutes?: number | null;
+            /**
+             * Topics
+             * @default []
+             */
+            topics: components["schemas"]["TopicMinutes"][];
+            /** Focus */
+            focus?: ("A2" | "A3" | "A4" | "A5" | "A6") | null;
+            usual_time?: components["schemas"]["UsualTime"] | null;
+        };
+        /** PracticeDay */
+        PracticeDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Sessions */
+            sessions: number;
+            /** Active Ms */
+            active_ms: number | null;
+        };
+        /** PracticeExercise */
+        PracticeExercise: {
+            /** Assistance */
+            assistance?: ("hint" | "example") | null;
+            /** Active Ms */
+            active_ms: number | null;
+            /** Parameters */
+            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonDraft"] | components["schemas"]["NeighbourDraft"];
+            /** Answers */
+            answers: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "first" | "retry" | "revealed" | "pending";
+            /** Solution */
+            solution: string | null;
+            /**
+             * Ordinary Review
+             * @default false
+             */
+            ordinary_review: boolean;
+        };
+        /** PracticeFocusResponse */
+        PracticeFocusResponse: {
+            /** Topics */
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
+        };
+        /** PracticeHome */
+        PracticeHome: {
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            main: components["schemas"]["MainSlot"];
+            side: components["schemas"]["SideSlot"];
+        };
+        /** PracticePlanView */
+        PracticePlanView: {
+            routine: components["schemas"]["RoutinePreferences"];
+            /** Limit Minutes */
+            limit_minutes: number;
+            /** Version */
+            version: number;
+            recommendation: components["schemas"]["RecommendedPlan"];
+        };
         /** PracticeSession */
         PracticeSession: {
             /** Active Ms */
@@ -80,6 +189,16 @@ export interface Schemas4 {
             entries: components["schemas"]["SavedProgress"][];
             /** Has Older */
             has_older: boolean;
+        };
+        /** Project[Crop] */
+        Project_Crop_: {
+            target: components["schemas"]["Crop"];
+            due_turn: components["schemas"]["Count"];
+        };
+        /** Project[Discovery] */
+        Project_Discovery_: {
+            target: components["schemas"]["Discovery"];
+            due_turn: components["schemas"]["Count"];
         };
         /** QueuedPhoto */
         QueuedPhoto: {
@@ -256,6 +375,25 @@ export interface Schemas4 {
              */
             default_minutes: 5 | 10;
         };
+        Site: components["schemas"]["Item"] | components["schemas"]["NewSite"];
+        /** SiteStyle */
+        SiteStyle: {
+            /**
+             * Level
+             * @default 1
+             * @enum {integer}
+             */
+            level: 1 | 2;
+            /**
+             * Finishes
+             * @default [
+             *       "original"
+             *     ]
+             */
+            finishes: components["schemas"]["Finish"][];
+            /** @default original */
+            finish: components["schemas"]["Finish"];
+        };
         /** SkillGuide */
         SkillGuide: {
             /**
@@ -335,130 +473,5 @@ export interface Schemas4 {
             phase: number;
             /** Active Ms */
             active_ms?: number | null;
-        };
-        /** TaskBand */
-        TaskBand: {
-            /**
-             * Layout
-             * @enum {string}
-             */
-            layout: "inline" | "column" | "a3_split_division_v1";
-            /** Operand Digits */
-            operand_digits: number[];
-            /**
-             * Feature
-             * @enum {string}
-             */
-            feature: "carry" | "noCarry" | "borrow" | "noBorrow" | "regroup" | "noRegroup" | "remainder" | "noRemainder";
-            /** Quotient Digits */
-            quotient_digits?: number | null;
-        };
-        /** TopicMinutes */
-        TopicMinutes: {
-            /**
-             * Topic Id
-             * @enum {string}
-             */
-            topic_id: "A2" | "A3" | "A4" | "A5" | "A6";
-            /** Minutes */
-            minutes: number;
-            /** Exercises */
-            exercises: number;
-            /** Help Count */
-            help_count: number;
-            /** Help Sessions */
-            help_sessions: number;
-        };
-        /**
-         * TopicSide
-         * @description Legacy requests can only replay an exact saved start; new work cannot use this selection.
-         */
-        TopicSide: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            mode: "topic";
-            /**
-             * Skill
-             * @enum {string}
-             */
-            skill: "multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens";
-            /**
-             * Minutes
-             * @default 5
-             * @enum {integer}
-             */
-            minutes: 5 | 10;
-        };
-        /** TreasuryBalance */
-        TreasuryBalance: {
-            /** Balance */
-            balance: number;
-        };
-        /** UnsafePhotoResponse */
-        UnsafePhotoResponse: {
-            /**
-             * Code
-             * @default unsafe_or_invalid_photo
-             * @constant
-             */
-            code: "unsafe_or_invalid_photo";
-        };
-        /** UsualTime */
-        UsualTime: {
-            /**
-             * Period
-             * @enum {string}
-             */
-            period: "morning" | "afternoon" | "evening";
-            /** Starts */
-            starts: number;
-            /** Total Starts */
-            total_starts: number;
-            /** Dates */
-            dates: number;
-        };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
-        };
-        /** VerdictReportResponse */
-        VerdictReportResponse: {
-            /**
-             * Dispute Id
-             * Format: uuid
-             */
-            dispute_id: string;
-        };
-        /** VisionExtraction */
-        VisionExtraction: {
-            /**
-             * Schema Version
-             * @enum {string}
-             */
-            schema_version: "vision-extraction.v1" | "vision-extraction.v2" | "vision-extraction.v3";
-            /** Curriculum Id */
-            curriculum_id: string;
-            /** Taxonomy Version */
-            taxonomy_version: string;
-            /**
-             * Coverage
-             * @enum {string}
-             */
-            coverage: "complete" | "incomplete";
-            /** Items */
-            items: (components["schemas"]["ExtractedItem"] | components["schemas"]["ExtractedComparison"] | components["schemas"]["ExtractedNeighbour"] | components["schemas"]["ExtractedSplitDivision"] | components["schemas"]["ExcludedRow"])[];
-            /** Issues */
-            issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
         };
 }

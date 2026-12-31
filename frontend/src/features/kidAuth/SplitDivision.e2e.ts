@@ -4,9 +4,11 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../../shared/browserProof";
 import { proofMessage } from "../../shared/localeProof";
 import { launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
+import { routeQuietValley } from "./kidSessionProof";
 
 // Simulated HTTP responses: 96 : 4 is the fresh example in #154.
 async function splitFixture(page: Page, reveal: boolean) {
+  await routeQuietValley(page);
   const first = randomUUID();
   const next = randomUUID();
   const mission = {

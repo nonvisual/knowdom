@@ -3,8 +3,10 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 import { launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
+import { routeQuietValley } from "./kidSessionProof";
 
 async function comparisonFixture(page: Page) {
+  await routeQuietValley(page);
   const first = randomUUID();
   const next = randomUUID();
   const mission = {

@@ -8,6 +8,8 @@ export function kingdomItems(locale: Locale) {
     treehouse: t(locale, "kingdom.item.treehouse"), mill: t(locale, "kingdom.item.mill"),
     sanctuary: t(locale, "kingdom.item.sanctuary"), tower: t(locale, "kingdom.item.tower"),
     market: t(locale, "kingdom.item.market"), castle: t(locale, "kingdom.item.castle"),
+    ranger_lodge: t(locale, "valley.site.ranger_lodge"),
+    lab: t(locale, "valley.site.lab"), workshop: t(locale, "valley.site.workshop"),
   };
 }
 

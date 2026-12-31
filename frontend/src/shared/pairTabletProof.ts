@@ -25,7 +25,7 @@ export async function pairTablet(page: Page, tablet = page.context()) {
   await kid.getByRole("button", { name: "My profile" }).click();
   await kid.getByLabel("Four-digit PIN").fill(pin);
   await kid.getByRole("button", { name: "Unlock" }).click();
-  await expect(emberReadout(kid, 100)).toBeVisible();
+  await expect(emberReadout(kid, 5)).toBeVisible();
   await expect(kid.getByRole("button", { name: "Start main mission" })).toBeEnabled();
   await kid.getByRole("button", { name: "Choose a side mission" }).click();
   await expect(kid.getByRole("radio", { name: "Fresh work" })).toHaveCount(0);

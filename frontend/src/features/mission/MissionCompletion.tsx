@@ -1,16 +1,18 @@
 import { useId, type ComponentType, type ReactNode } from "react";
 
-import type { Item, Kingdom } from "../../api/kingdom";
 import type { MissionProgress } from "../../api/numericMission";
+import type { Forecast, Pet, Valley, ValleySite } from "../../api/valley";
 import { kingdomItems } from "../../shared/i18n/kingdomLabels";
 import { t, type Locale } from "../../shared/i18n/messages";
+import { offerLabel, outcomeLabel } from "../../shared/i18n/valleyLabels";
 import { CoinReadout } from "../../shared/ui/CoinReadout";
 import { focusScreen } from "../../shared/ui/focusScreen";
+import { restoration, resultOutcomes, suggestedOffer } from "../../shared/valleyPlan";
 import "./MissionCompletion.css";
 
 export type CompletionArtwork = {
-  PetArt: ComponentType<{ pet: "dragon"; lessons: number }>;
-  SiteArt: ComponentType<{ item: Item; owned: boolean }>;
+  PetArt: ComponentType<{ pet: Pet; growth: number }>;
+  SiteArt: ComponentType<{ item: ValleySite; owned: boolean }>;
 };
 
 function bonusReason(locale: Locale, reward: MissionProgress["reward"] | undefined) {
@@ -28,36 +30,75 @@ function awardNote(locale: Locale, slot: "main" | "side", reward: NonNullable<Mi
   if (reward.amount === 10) return t(locale, "runner.baseAward");
 }
 
-function LessonMilestones({ kingdom, locale, artwork: { PetArt, SiteArt } }: {
-  kingdom?: Kingdom; locale: Locale; artwork: CompletionArtwork;
+function OutcomeGroup({ locale, rows, group, visit }: {
+  locale: Locale; rows: Forecast[]; group: "new" | "waiting" | "forecast" | "unlocked";
+  visit: (site: ValleySite) => void;
 }) {
-  const goal = kingdom?.catalogue.find(({ item }) => item === kingdom.goal);
+  if (!rows.length) return null;
+  const places = kingdomItems(locale);
+  const heading = {
+    new: t(locale, "valley.new"), waiting: t(locale, "valley.waiting"), forecast: t(locale, "valley.forecast"),
+    unlocked: t(locale, "valley.unlocked"),
+  };
+  return <div className="completion-outcomes" data-testid={`valley.${group}`}>
+    <h3>{heading[group]}</h3>
+    <ul>{rows.map((row) => <li key={`${row.kind}:${row.target}`}>
+      <button type="button" className="completion-outcome" onClick={() => visit(row.site)}>
+        <strong>{outcomeLabel(locale, row)}</strong><span>{t(locale, "valley.openSite", { where: places[row.site] })}</span>
+      </button>
+    </li>)}</ul>
+  </div>;
+}
+
+function LessonMilestones({ kingdom, beforeTurn, locale, artwork: { PetArt, SiteArt }, visit }: {
+  kingdom?: Valley; beforeTurn?: number; locale: Locale; artwork: CompletionArtwork;
+  visit: (site: ValleySite) => void;
+}) {
+  if (!kingdom) return null;
+  const goal = kingdom.goal && restoration(kingdom, kingdom.goal);
+  const pet = kingdom.companion;
+  const plan = resultOutcomes(kingdom, beforeTurn);
+  const suggestion = suggestedOffer(kingdom);
   const format = new Intl.NumberFormat(locale);
   return <div className="completion-milestones">
     <div className="completion-milestone" aria-live="polite" data-testid="kingdom-progress">
-      {kingdom && <div className="completion-pet-art" aria-hidden="true">
-        <PetArt pet="dragon" lessons={kingdom.lessons} />
+      {pet && <div className="completion-pet-art" aria-hidden="true">
+        <PetArt pet={pet} growth={kingdom.beds[pet]?.growth ?? 0} />
       </div>}
       <div>
-        {kingdom && <p><strong>{t(locale, "kingdom.lessonTotal").replace("{count}", format.format(kingdom.lessons))}</strong></p>}
-        <p>{t(locale, "kingdom.resultProgress")}</p>
+        <h2>{t(locale, "valley.chapter", { count: kingdom.turn })}</h2>
+        {!plan.completed.length && !plan.waiting.length && !plan.next.length && !plan.unlocked.length &&
+          <p>{t(locale, "valley.quietTurn")}</p>}
       </div>
     </div>
-    {kingdom && goal && <div className="completion-milestone">
-      <div className="completion-site-art" aria-hidden="true"><SiteArt item={goal.item} owned /></div>
+    <OutcomeGroup locale={locale} rows={plan.completed} group="new" visit={visit} />
+    <OutcomeGroup locale={locale} rows={plan.waiting} group="waiting" visit={visit} />
+    <OutcomeGroup locale={locale} rows={plan.unlocked} group="unlocked" visit={visit} />
+    <OutcomeGroup locale={locale} rows={plan.next} group="forecast" visit={visit} />
+    {suggestion?.site && <div className="completion-outcomes">
+      <h3>{t(locale, "valley.suggest")}</h3>
+      <button type="button" className="completion-outcome" data-testid="valley-result-suggestion"
+        onClick={() => suggestion.site && visit(suggestion.site)}>
+        <strong>{offerLabel(locale, suggestion)}</strong>
+        <span>{suggestion.price ? t(locale, "kingdom.embers", { amount: suggestion.price }) : t(locale, "valley.free")}
+          {t(locale, "valley.divider")}{t(locale, "valley.go")}</span>
+      </button>
+    </div>}
+    {goal && kingdom.goal && <div className="completion-milestone">
+      <div className="completion-site-art" aria-hidden="true"><SiteArt item={kingdom.goal} owned /></div>
       <div><p data-testid="kingdom-result-goal">
-        {t(locale, "kingdom.resultGoal").replace("{item}", kingdomItems(locale)[goal.item])
+        {t(locale, "kingdom.resultGoal").replace("{item}", kingdomItems(locale)[kingdom.goal])
           .replace("{saved}", format.format(Math.min(kingdom.balance, goal.price)))
           .replace("{price}", format.format(goal.price))}
       </p>
-        <progress aria-label={kingdomItems(locale)[goal.item]} value={Math.min(kingdom.balance, goal.price)} max={goal.price} />
+        <progress aria-label={kingdomItems(locale)[kingdom.goal]} value={Math.min(kingdom.balance, goal.price)} max={goal.price} />
       </div>
     </div>}
   </div>;
 }
 
 export function MissionCompletion({
-  locale, slot, reward, celebrate, count, onHome, kingdom, mainCompleted, onVisitKingdom, artwork,
+  locale, slot, reward, celebrate, count, onHome, kingdom, beforeTurn, mainCompleted, onVisitKingdom, artwork,
 }: {
   slot: "main" | "side";
   locale: Locale;
@@ -65,15 +106,17 @@ export function MissionCompletion({
   celebrate: boolean;
   count: ReactNode;
   onHome: () => void;
-  kingdom?: Kingdom;
+  kingdom?: Valley;
+  beforeTurn?: number;
   mainCompleted?: boolean;
-  onVisitKingdom: () => void;
+  onVisitKingdom: (site?: ValleySite) => void;
   artwork: CompletionArtwork;
 }) {
   const bonusId = useId();
   const bonusAmount = reward?.bonus_amount ?? 0;
   const note = reward && awardNote(locale, slot, reward);
   const reason = slot === "main" && bonusAmount > 0 ? bonusReason(locale, reward) : undefined;
+  const balance = kingdom?.balance ?? reward?.balance_after;
   return <section className="mission-completion">
     <header className="completion-hero">
       <p className="completion-slot">{slot === "main" ? t(locale, "missionChoice.main") : t(locale, "missionChoice.side")}</p>
@@ -84,12 +127,12 @@ export function MissionCompletion({
     <div className="completion-body">
       {count}
       {reward ? <>
-        <div className="completion-coins">
+        <div className="completion-coins" data-wide={balance !== undefined && balance >= 100_000}>
           <div className={`completion-coin${celebrate ? " numeric-reward" : ""}`}>
             <CoinReadout locale={locale} label={t(locale, "runner.reward")} amount={reward.amount} />
           </div>
           <div className="completion-coin">
-            <CoinReadout locale={locale} label={t(locale, "runner.balance")} amount={kingdom?.balance ?? reward.balance_after} />
+            <CoinReadout locale={locale} label={t(locale, "runner.balance")} amount={balance ?? reward.balance_after} />
           </div>
         </div>
         {reason && <p className="completion-bonus" id={bonusId} data-testid="mission-ember-bonus">
@@ -98,17 +141,17 @@ export function MissionCompletion({
         </p>}
         {note && <p>{note}</p>}
       </> : <p>{t(locale, "runner.missingReward")}</p>}
-      <LessonMilestones kingdom={kingdom} locale={locale} artwork={artwork} />
       <p>{t(locale, "kingdom.stopAfterLesson")}</p>
       <div className="completion-actions">
         <button type="button" className="kd-button completion-finish" onClick={onHome}>{t(locale, "runner.finishToday")}</button>
-        <button type="button" className="kd-button completion-visit" onClick={onVisitKingdom} data-testid="kingdom-open">
+        <button type="button" className="kd-button completion-visit" onClick={() => onVisitKingdom()} data-testid="kingdom-open">
           {t(locale, "kingdom.open")}
           <svg aria-hidden="true" viewBox="0 0 20 20" width="22" height="22">
             <path d="M3 10h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
         </button>
       </div>
+      <LessonMilestones kingdom={kingdom} beforeTurn={beforeTurn} locale={locale} artwork={artwork} visit={onVisitKingdom} />
     </div>
   </section>;
 }

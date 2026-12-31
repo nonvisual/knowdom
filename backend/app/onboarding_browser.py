@@ -19,7 +19,7 @@ def onboarding_browser(
     *, worker_env: Mapping[str, str] | None = None, m1: bool = False, second_family: bool = False,
     progress_cache: Path | None = None, api_env: Mapping[str, str] | None = None,
     teacher_choices: tuple[str, ...] = (), comparison_history: bool = False, plan_history: bool = False,
-    native_postgres: bool = False,
+    native_postgres: bool = False, valley_cache: Path | None = None,
 ) -> Iterator[tuple[dict[str, str], Callable[[], None], Callable[[], bool]]]:
     with isolated_stack(native_postgres=native_postgres) as env:
         if native_postgres:
@@ -58,11 +58,14 @@ def onboarding_browser(
         if api_env and api_env.get("KNOWDOM_AI_TEACHER") == "1":
             env["KNOWDOM_TEACHER_SYNTHETIC_FAMILY"] = str(family)
         proof_module = "app.cli"
-        if progress_cache is not None:
+        proof_cache = progress_cache if progress_cache is not None else valley_cache
+        if proof_cache is not None:
             from app.progress_browser_proof import first_practice
 
             proof_module = "app.progress_browser_proof"
-            env.update(KNOWDOM_E2E_CACHE=str(progress_cache), KNOWDOM_TEST_FIRST_PRACTICE=first_practice())
+            env.update(KNOWDOM_E2E_CACHE=str(proof_cache), KNOWDOM_TEST_FIRST_PRACTICE=first_practice())
+            if valley_cache is not None:
+                env["KNOWDOM_TEST_VALLEY_CLOCK"] = "1"
         ready = f"http://127.0.0.1:{env['KNOWDOM_API_PORT']}/ready"
         api_events: list[Event] = []
         worker_events: list[Event] = []

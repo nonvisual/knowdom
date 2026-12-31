@@ -150,7 +150,7 @@ def verify_daily_practice(engine: Engine) -> None:
             assert mission["source_receipt_ids"] == [] and mission["source_receipt_id"] is None
             assert [h["kind"] for e in mission["exercises"] for h in e["help"]] == ["hint", "example"]
             assert sum(len(item["attempts"]) for item in mission["exercises"]) == 13
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 110}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 15}
             with raises(RuntimeError, match="without losing lesson history"), engine.begin() as connection:
                 lock_migrations(connection)
                 migration = migration_config()
@@ -191,7 +191,7 @@ def verify_daily_practice(engine: Engine) -> None:
                 **ready, "practice_date": now.astimezone(BERLIN).date().isoformat(),
                 "estimated_minutes": 10, "remaining_exercises": None,
             }
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 110}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 15}
             for day in range(3, 15):
                 if day > 3:
                     now += timedelta(days=1)

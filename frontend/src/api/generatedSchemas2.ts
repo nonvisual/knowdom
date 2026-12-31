@@ -5,6 +5,44 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExportedAttempt */
+        ExportedAttempt: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Phase */
+            phase: number;
+            /** Answer */
+            answer: string;
+            /** Verdict */
+            verdict: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Active Ms */
+            active_ms: number | null;
+            /** Review Date */
+            review_date: string | null;
+            /** Review Rating */
+            review_rating: string | null;
+            dispute: components["schemas"]["ExportedDispute"] | null;
+        };
+        /** ExportedConsent */
+        ExportedConsent: {
+            /** Version */
+            version: number;
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at: string;
+            /** Method */
+            method: string;
+        };
         /** ExportedDispute */
         ExportedDispute: {
             /**
@@ -134,6 +172,7 @@ export interface Schemas2 {
             /** Kingdom Name */
             kingdom_name: string;
             kingdom: components["schemas"]["KingdomChoices"];
+            valley: components["schemas"]["ValleySave"] | null;
             /** Practice Focus */
             practice_focus: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
             practice_routine: components["schemas"]["RoutinePreferences"];
@@ -162,7 +201,9 @@ export interface Schemas2 {
              * Format: uuid
              */
             cause_id: string;
-            item: components["schemas"]["Item"] | null;
+            item: components["schemas"]["Site"] | null;
+            /** Valley Action */
+            valley_action: string | null;
             /** Reward Policy Version */
             reward_policy_version: number;
             /** Amount */
@@ -438,47 +479,5 @@ export interface Schemas2 {
              * @enum {string}
              */
             observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
-        };
-        /** FamilyExport */
-        FamilyExport: {
-            /** Progress */
-            progress: components["schemas"]["ExportedProgress"][];
-            /**
-             * Family Id
-             * Format: uuid
-             */
-            family_id: string;
-            /** Parents */
-            parents: components["schemas"]["ExportedParent"][];
-            /** Kids */
-            kids: components["schemas"]["ExportedKid"][];
-            /** Documents */
-            documents: components["schemas"]["ExportedDocument"][];
-            /** Ledger Entries */
-            ledger_entries: components["schemas"]["ExportedLedgerEntry"][];
-            /** Missions */
-            missions: components["schemas"]["ExportedMission"][];
-        };
-        /** FamilyResponse */
-        FamilyResponse: {
-            /**
-             * Family Id
-             * Format: uuid
-             */
-            family_id: string;
-        };
-        /** GeneratedSide */
-        GeneratedSide: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            mode: "familiar" | "mixed" | "retry";
-            /**
-             * Minutes
-             * @default 5
-             * @enum {integer}
-             */
-            minutes: 5 | 10;
         };
 }

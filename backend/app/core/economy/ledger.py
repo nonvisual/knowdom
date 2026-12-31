@@ -22,7 +22,8 @@ class TreasuryScope:
 
 @dataclass(frozen=True)
 class StarterGrant:
-    pass
+    # Historical writers and pre-upgrade fixtures use v1.
+    policy_version: int = 1
 
 
 @dataclass(frozen=True)

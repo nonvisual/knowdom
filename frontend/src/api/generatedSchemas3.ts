@@ -5,6 +5,65 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** FamilyExport */
+        FamilyExport: {
+            /** Progress */
+            progress: components["schemas"]["ExportedProgress"][];
+            /**
+             * Family Id
+             * Format: uuid
+             */
+            family_id: string;
+            /** Parents */
+            parents: components["schemas"]["ExportedParent"][];
+            /** Kids */
+            kids: components["schemas"]["ExportedKid"][];
+            /** Documents */
+            documents: components["schemas"]["ExportedDocument"][];
+            /** Ledger Entries */
+            ledger_entries: components["schemas"]["ExportedLedgerEntry"][];
+            /** Missions */
+            missions: components["schemas"]["ExportedMission"][];
+        };
+        /** FamilyResponse */
+        FamilyResponse: {
+            /**
+             * Family Id
+             * Format: uuid
+             */
+            family_id: string;
+        };
+        /**
+         * Finish
+         * @enum {string}
+         */
+        Finish: "original" | "grove" | "starlight";
+        /** Forecast */
+        Forecast: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "harvest" | "discovery" | "encounter" | "keepsake";
+            /** Target */
+            target: components["schemas"]["Crop"] | components["schemas"]["Discovery"] | components["schemas"]["Companion"] | components["schemas"]["Keepsake"];
+            site: components["schemas"]["Site"];
+            due_turn: components["schemas"]["Count"];
+        };
+        /** GeneratedSide */
+        GeneratedSide: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "familiar" | "mixed" | "retry";
+            /**
+             * Minutes
+             * @default 5
+             * @enum {integer}
+             */
+            minutes: 5 | 10;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -30,6 +89,16 @@ export interface Schemas3 {
          * @enum {string}
          */
         Item: "flowers" | "banner" | "bridge" | "garden" | "nest" | "pond" | "treehouse" | "mill" | "sanctuary" | "tower" | "market" | "castle";
+        /**
+         * Keepsake
+         * @enum {string}
+         */
+        Keepsake: "leaf" | "shell" | "feather" | "scale";
+        /** KeepsakeCount */
+        KeepsakeCount: {
+            kind: components["schemas"]["Keepsake"];
+            count: components["schemas"]["Count"];
+        };
         /** KidSession */
         KidSession: {
             /**
@@ -161,6 +230,11 @@ export interface Schemas3 {
              */
             step: 10 | 100 | 1000;
         };
+        /**
+         * NewSite
+         * @enum {string}
+         */
+        NewSite: "ranger_lodge" | "lab" | "workshop";
         /** NumericAttemptResponse */
         NumericAttemptResponse: {
             /**
@@ -262,6 +336,22 @@ export interface Schemas3 {
             previous_sessions?: number | null;
             band?: components["schemas"]["TaskBand"] | null;
         };
+        /** Offer */
+        Offer: {
+            command: components["schemas"]["ValleyCommand"];
+            site?: components["schemas"]["Site"] | null;
+            /** @default 0 */
+            price: components["schemas"]["Count"];
+            /** @default 0 */
+            turns: components["schemas"]["Count"];
+            /**
+             * Requires Sites
+             * @default []
+             */
+            requires_sites: components["schemas"]["Site"][];
+            requires_discovery?: components["schemas"]["Discovery"] | null;
+            blocked?: components["schemas"]["Blocked"] | null;
+        };
         /** OnboardingRequest */
         OnboardingRequest: {
             /** Kingdom Name */
@@ -359,6 +449,11 @@ export interface Schemas3 {
              */
             status: "pending";
         };
+        /**
+         * PetName
+         * @enum {string}
+         */
+        PetName: "pip" | "moss" | "clover" | "spark";
         /** PinRequest */
         PinRequest: {
             /** Pin */
@@ -375,114 +470,5 @@ export interface Schemas3 {
              * Format: date
              */
             latest_unfinished: string;
-        };
-        /** Practice */
-        Practice: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
-            mission: components["schemas"]["MissionSummary"] | null;
-            /** Available Mission Types */
-            available_mission_types: (("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra"))[];
-            /** Daily Completed */
-            daily_completed: boolean;
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-            /** Estimated Minutes */
-            estimated_minutes: number | null;
-            /** Remaining Exercises */
-            remaining_exercises: number | null;
-        };
-        /** PracticeAdvice */
-        PracticeAdvice: {
-            /**
-             * Target Date
-             * Format: date
-             */
-            target_date: string;
-            /** Observed Days */
-            observed_days: number;
-            /** Measured Days */
-            measured_days: number;
-            /** Baseline Minutes */
-            baseline_minutes: number | null;
-            /** Reason */
-            reason: ("sparse" | "zero" | "noTopic") | null;
-            /** Direction */
-            direction?: ("more" | "same" | "less") | null;
-            /** Minutes */
-            minutes?: number | null;
-            /**
-             * Topics
-             * @default []
-             */
-            topics: components["schemas"]["TopicMinutes"][];
-            /** Focus */
-            focus?: ("A2" | "A3" | "A4" | "A5" | "A6") | null;
-            usual_time?: components["schemas"]["UsualTime"] | null;
-        };
-        /** PracticeDay */
-        PracticeDay: {
-            /**
-             * Day
-             * Format: date
-             */
-            day: string;
-            /** Sessions */
-            sessions: number;
-            /** Active Ms */
-            active_ms: number | null;
-        };
-        /** PracticeExercise */
-        PracticeExercise: {
-            /** Assistance */
-            assistance?: ("hint" | "example") | null;
-            /** Active Ms */
-            active_ms: number | null;
-            /** Parameters */
-            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonDraft"] | components["schemas"]["NeighbourDraft"];
-            /** Answers */
-            answers: string[];
-            /**
-             * Outcome
-             * @enum {string}
-             */
-            outcome: "first" | "retry" | "revealed" | "pending";
-            /** Solution */
-            solution: string | null;
-            /**
-             * Ordinary Review
-             * @default false
-             */
-            ordinary_review: boolean;
-        };
-        /** PracticeFocusResponse */
-        PracticeFocusResponse: {
-            /** Topics */
-            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
-        };
-        /** PracticeHome */
-        PracticeHome: {
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-            main: components["schemas"]["MainSlot"];
-            side: components["schemas"]["SideSlot"];
-        };
-        /** PracticePlanView */
-        PracticePlanView: {
-            routine: components["schemas"]["RoutinePreferences"];
-            /** Limit Minutes */
-            limit_minutes: number;
-            /** Version */
-            version: number;
-            recommendation: components["schemas"]["RecommendedPlan"];
         };
 }

@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 import { emberReadout, practiceHome } from "../../shared/practiceSlotsProof";
+import { routeQuietValley } from "./kidSessionProof";
 import { proveSwitchingSavedSlots } from "./slotSwitchProof";
 
 test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", async ({
@@ -93,6 +94,7 @@ test("parent pairs a separate tablet; child unlocks, locks and returns @F-010", 
 
 for (const exit of ["lock", "expiry"] as const) {
   test(`home cache is not reused after ${exit} @F-010`, async ({ page }) => {
+    await routeQuietValley(page);
     const now = Date.parse("2026-12-15T12:00:00Z");
     const kidId = randomUUID();
     let renewed = false;

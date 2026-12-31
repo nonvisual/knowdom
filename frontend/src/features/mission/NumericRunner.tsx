@@ -2,7 +2,7 @@ import { useMachine } from "@xstate/react";
 import { useId, type ComponentProps, type FormEvent, type RefCallback } from "react";
 import type { SnapshotFrom } from "xstate";
 
-import type { Kingdom } from "../../api/kingdom";
+import type { Valley, ValleySite } from "../../api/valley";
 import type { DailyHelp, NumericPrompt } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatComparison, formatFact, formatMathNumber, formatNeighbourPair, formatMissingAddend, neighbourPrompt, signs } from "../../shared/mathNotation";
@@ -363,7 +363,7 @@ function RunnerPrompt({ state, prompt, promptKey, curriculum, locale, attach, an
 
 export function NumericRunner({
   missionId, exerciseCount, curriculum, slot, locale, onHome, onComplete, onUnauthorized,
-  kingdom, mainCompleted, onVisitKingdom, artwork,
+  kingdom, beforeTurn, mainCompleted, onVisitKingdom, artwork,
 }: {
   missionId: string;
   exerciseCount: number;
@@ -373,9 +373,10 @@ export function NumericRunner({
   onHome: (reason?: "topic-paused") => void;
   onComplete: () => void;
   onUnauthorized: () => void;
-  kingdom?: Kingdom;
+  kingdom?: Valley;
+  beforeTurn?: number;
   mainCompleted?: boolean;
-  onVisitKingdom: () => void;
+  onVisitKingdom: (site?: ValleySite) => void;
   artwork: CompletionArtwork;
 }) {
   const [state, send] = useMachine(numericRunner.provide({ actions: {
@@ -396,8 +397,11 @@ export function NumericRunner({
   const count = <PracticeCount state={state} locale={locale} total={exerciseCount} />;
   if (state.matches("KingdomHome")) return null;
   if (showsCompletion(state)) {
+    // The runner marks a newly accepted answer even when its award is zero.
+    // A replay or a loaded completion can show ready work, but cannot attribute it.
+    const newTurnBaseline = state.context.animateReward ? beforeTurn : undefined;
     return <MissionCompletion locale={locale} slot={slot} reward={progress?.reward} celebrate={state.matches("RewardMoment")}
-      count={count} onHome={() => onHome()} kingdom={kingdom} mainCompleted={mainCompleted}
+      count={count} onHome={() => onHome()} kingdom={kingdom} beforeTurn={newTurnBaseline} mainCompleted={mainCompleted}
       onVisitKingdom={onVisitKingdom} artwork={artwork} />;
   }
 

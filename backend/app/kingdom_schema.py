@@ -45,18 +45,18 @@ class Restoration(BaseModel):
 
 
 CATALOGUE = (
-    Restoration(item=Item.FLOWERS, price=5, requires=None),
-    Restoration(item=Item.BANNER, price=10, requires=None),
-    Restoration(item=Item.BRIDGE, price=20, requires=None),
-    Restoration(item=Item.GARDEN, price=20, requires=None),
-    Restoration(item=Item.NEST, price=30, requires=None),
-    Restoration(item=Item.POND, price=30, requires=None),
-    Restoration(item=Item.TREEHOUSE, price=40, requires=Item.BRIDGE),
-    Restoration(item=Item.MILL, price=45, requires=Item.BRIDGE),
-    Restoration(item=Item.SANCTUARY, price=55, requires=Item.NEST),
-    Restoration(item=Item.TOWER, price=60, requires=None),
-    Restoration(item=Item.MARKET, price=65, requires=None),
-    Restoration(item=Item.CASTLE, price=120, requires=Item.TOWER),
+    Restoration(item=Item.FLOWERS, price=2, requires=None),
+    Restoration(item=Item.BANNER, price=2, requires=None),
+    Restoration(item=Item.BRIDGE, price=5, requires=None),
+    Restoration(item=Item.GARDEN, price=5, requires=None),
+    Restoration(item=Item.NEST, price=5, requires=None),
+    Restoration(item=Item.POND, price=5, requires=None),
+    Restoration(item=Item.TREEHOUSE, price=7, requires=Item.BRIDGE),
+    Restoration(item=Item.MILL, price=7, requires=Item.BRIDGE),
+    Restoration(item=Item.SANCTUARY, price=8, requires=Item.NEST),
+    Restoration(item=Item.TOWER, price=8, requires=None),
+    Restoration(item=Item.MARKET, price=8, requires=None),
+    Restoration(item=Item.CASTLE, price=18, requires=Item.TOWER),
 )
 RESTORATIONS = {restoration.item: restoration for restoration in CATALOGUE}
 HABITATS = {Companion.FOX: Item.GARDEN, Companion.OWL: Item.TREEHOUSE, Companion.TURTLE: Item.POND}

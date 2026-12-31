@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from sqlalchemy import Connection
 
@@ -18,14 +18,19 @@ from app.kingdom_schema import (
     KingdomMutation,
     KingdomSnapshot,
 )
-from app.repositories import kid_auth, kingdom, onboarding
+from app.repositories import kid_auth, kingdom, onboarding, valley
 from app.repositories.database import make_engine
 from app.services.parent_auth import Principal, Role
+from app.services.valley_rules import apply, offer_for, view
+from app.valley_schema import SITE_IDS, Action, ValleyCommand, ValleySnapshot
 
 KingdomFailure = Literal[
     "forbidden", "not_found", "unauthorized", "invalid_request", "idempotency_conflict",
     "already_owned", "item_locked", "companion_locked", "insufficient_embers",
+    "stale_cycle", "project_busy", "project_not_ready", "research_required", "supplies_missing",
 ]
+
+_DEBIT_NAMESPACE = UUID("b1a2470b-c2e9-443e-8eec-aac00d291a7b")
 
 
 class KingdomRejected(Exception):
@@ -84,6 +89,49 @@ class Kingdom:
         with self._locked(kid) as (connection, scope, _):
             return kingdom.snapshot(connection, scope)
 
+    def load_valley(self, kid: Principal) -> ValleySnapshot:
+        with self._locked(kid) as (connection, scope, _):
+            return self._valley_view(connection, scope)
+
+    @staticmethod
+    def _valley_view(connection: Connection, scope: TreasuryScope) -> ValleySnapshot:
+        base = kingdom.snapshot(connection, scope)
+        save, new_sites = valley.load(connection, scope)
+        return view(base, (*base.owned, *new_sites), save)
+
+    def change_valley(self, kid: Principal, command: ValleyCommand, key: UUID) -> ValleySnapshot:
+        with self._locked(kid) as (connection, scope, expiry):
+            kingdom.lock_treasury(connection, scope)
+            now = self._clock()
+            if expiry <= now:
+                raise KingdomRejected("unauthorized")
+            state = self._valley_view(connection, scope)
+            if _replay(connection, scope, command, key):
+                return state
+            offer = offer_for(state, command)
+            if offer is None:
+                if command.action == Action.COLLECT:
+                    raise KingdomRejected("stale_cycle")
+                if command.action in (Action.WELCOME, Action.BUY_TOY, Action.BUY_FINISH):
+                    raise KingdomRejected("already_owned")
+                raise KingdomRejected("invalid_request")
+            if command.expected_cycle != offer.command.expected_cycle:
+                raise KingdomRejected("stale_cycle")
+            if offer.blocked is not None:
+                raise KingdomRejected(offer.blocked)
+            if offer.price:
+                restoration = command.action == Action.RESTORE
+                cause_id = _site_id(command.target) if restoration else uuid5(_DEBIT_NAMESPACE, str(key))
+                assert cause_id is not None
+                basis = command.target if restoration else ":".join(
+                    part for part in (command.action, command.target, command.choice) if part
+                )
+                kingdom.record_debit(connection, scope, cause_id, basis, offer.price, key,
+                                     state.balance - offer.price, now)
+            _save_profile(connection, scope, command)
+            valley.commit(connection, scope, apply(state, offer), command, key)
+            return self._valley_view(connection, scope)
+
     def change(self, kid: Principal, payload: KingdomMutation, key: UUID | None) -> KingdomSnapshot:
         with self._locked(kid) as (connection, scope, expiry):
             if payload.action == "buy":
@@ -113,6 +161,8 @@ class Kingdom:
                 raise KingdomRejected("idempotency_conflict")
             # A retry obtains current state, not the old balance or old goal.
             return state
+        if valley.prior(connection, scope, key) is not None:
+            raise KingdomRejected("idempotency_conflict")
         if item in state.owned:
             raise KingdomRejected("already_owned")
         if restoration.requires is not None and restoration.requires not in state.owned:
@@ -124,3 +174,45 @@ class Kingdom:
         if state.goal == item:
             kingdom.save_choices(connection, scope, state.model_copy(update={"goal": None}))
         return kingdom.snapshot(connection, scope)
+
+
+def _site_id(target: str) -> UUID | None:
+    return next((cause for site, cause in SITE_IDS.items() if site == target), None)
+
+
+def _replay(connection: Connection, scope: TreasuryScope, command: ValleyCommand, key: UUID) -> bool:
+    saved = valley.prior(connection, scope, key)
+    if saved is not None:
+        if saved != command:
+            raise KingdomRejected("idempotency_conflict")
+        return True
+    debit = kingdom.prior_request(connection, scope, key)
+    if debit is None:
+        return False
+    # A legacy restoration may be retried after the tablet updates to the valley.
+    if (command.action == Action.RESTORE and command.expected_cycle is None and not command.choice
+            and debit == (Cause.PURCHASE, _site_id(command.target))):
+        return True
+    raise KingdomRejected("idempotency_conflict")
+
+
+def _save_profile(connection: Connection, scope: TreasuryScope, command: ValleyCommand) -> None:
+    if command.action not in (Action.RESTORE, Action.COLOR, Action.INTRODUCE, Action.GOAL,
+                              Action.COMPANION, Action.WELCOME):
+        return
+    base = kingdom.snapshot(connection, scope)
+    match command.action:
+        case Action.RESTORE:
+            if base.goal == command.target:
+                kingdom.save_choices(connection, scope, base.model_copy(update={"goal": None}))
+        case Action.COMPANION | Action.WELCOME:
+            # The saved offer validated the actual pet or encounter, not a habitat flag.
+            kingdom.save_choices(connection, scope, base.model_copy(update={"companion": Companion(command.target)}))
+        case Action.COLOR:
+            kingdom.save_choices(connection, scope, base.model_copy(update={"color": Color(command.target)}))
+        case Action.GOAL:
+            kingdom.save_choices(
+                connection, scope, base.model_copy(update={"goal": Item(command.target) if command.target else None}),
+            )
+        case Action.INTRODUCE:
+            kingdom.save_choices(connection, scope, base.model_copy(update={"introduced": True}))
