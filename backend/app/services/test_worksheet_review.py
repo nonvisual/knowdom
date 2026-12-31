@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from hashlib import sha256
 from pathlib import Path
+from typing import Literal
 from uuid import UUID
 
 import pytest
@@ -10,7 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from app.core.arithmetic import Layout, Operation, topic_for
+from app.core.arithmetic import Operation, topic_for
 from app.core.curriculum import SkillId
 from app.repositories.first_mission import MissionSource, SourcePage
 from app.repositories.worksheet_review import Worksheet
@@ -259,7 +260,7 @@ def test_f002_legacy_uncertain_mark_remains_unconfirmable(version: str) -> None:
     ("inline", "division", (58, 7), "08R01", "8R1", "incorrect"),
 ])
 def test_f002_legacy_review_admissibility_and_observed_answer(
-    layout: Layout, operation: Operation, operands: tuple[int, ...], observed: str,
+    layout: Literal["inline", "column"], operation: Operation, operands: tuple[int, ...], observed: str,
     answer: str | None, verdict: str | None,
 ) -> None:
     row = ExtractedItem(

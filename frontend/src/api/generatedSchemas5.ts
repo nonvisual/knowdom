@@ -5,6 +5,125 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas5 {
+        /** TaskBand */
+        TaskBand: {
+            /**
+             * Layout
+             * @enum {string}
+             */
+            layout: "inline" | "column" | "a3_split_division_v1";
+            /** Operand Digits */
+            operand_digits: number[];
+            /**
+             * Feature
+             * @enum {string}
+             */
+            feature: "carry" | "noCarry" | "borrow" | "noBorrow" | "regroup" | "noRegroup" | "remainder" | "noRemainder";
+            /** Quotient Digits */
+            quotient_digits?: number | null;
+        };
+        /** TopicMinutes */
+        TopicMinutes: {
+            /**
+             * Topic Id
+             * @enum {string}
+             */
+            topic_id: "A2" | "A3" | "A4" | "A5" | "A6";
+            /** Minutes */
+            minutes: number;
+            /** Exercises */
+            exercises: number;
+            /** Help Count */
+            help_count: number;
+            /** Help Sessions */
+            help_sessions: number;
+        };
+        /**
+         * TopicSide
+         * @description Legacy requests can only replay an exact saved start; new work cannot use this selection.
+         */
+        TopicSide: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "topic";
+            /**
+             * Skill
+             * @enum {string}
+             */
+            skill: "multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens";
+            /**
+             * Minutes
+             * @default 5
+             * @enum {integer}
+             */
+            minutes: 5 | 10;
+        };
+        /**
+         * Toy
+         * @enum {string}
+         */
+        Toy: "ball" | "kite" | "enchanted";
+        /** TreasuryBalance */
+        TreasuryBalance: {
+            /** Balance */
+            balance: number;
+        };
+        /** Trip */
+        Trip: {
+            target: components["schemas"]["Companion"];
+            due_turn: components["schemas"]["Count"];
+            keepsake?: components["schemas"]["Keepsake"] | null;
+        };
+        /** UnsafePhotoResponse */
+        UnsafePhotoResponse: {
+            /**
+             * Code
+             * @default unsafe_or_invalid_photo
+             * @constant
+             */
+            code: "unsafe_or_invalid_photo";
+        };
+        /** UsualTime */
+        UsualTime: {
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "morning" | "afternoon" | "evening";
+            /** Starts */
+            starts: number;
+            /** Total Starts */
+            total_starts: number;
+            /** Dates */
+            dates: number;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
+        /** ValleyCommand */
+        ValleyCommand: {
+            action: components["schemas"]["Action"];
+            /** Target */
+            target: string;
+            /**
+             * Choice
+             * @default
+             */
+            choice: string;
+            expected_cycle?: components["schemas"]["Count"] | null;
+        };
         /** ValleySave */
         ValleySave: {
             /** Beds */
@@ -139,7 +258,7 @@ export interface Schemas5 {
              */
             coverage: "complete" | "incomplete";
             /** Items */
-            items: (components["schemas"]["ExtractedItem"] | components["schemas"]["ExtractedComparison"] | components["schemas"]["ExtractedNeighbour"] | components["schemas"]["ExcludedRow"])[];
+            items: (components["schemas"]["ExtractedItem"] | components["schemas"]["ExtractedComparison"] | components["schemas"]["ExtractedNeighbour"] | components["schemas"]["ExtractedSplitDivision"] | components["schemas"]["ExcludedRow"])[];
             /** Issues */
             issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
         };
@@ -171,7 +290,7 @@ export interface Schemas5 {
              */
             next_practice_date: string;
             /** Confirmed Items */
-            confirmed_items: (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"])[];
+            confirmed_items: (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"] | components["schemas"]["ConfirmedSplitDivision"])[];
         };
         /** WorksheetResponse */
         WorksheetResponse: {

@@ -31,7 +31,10 @@ def test_mental_candidates_and_examples_are_checked_and_within_1000(
     assert 0 <= expected <= 1000 and 0 <= a <= 1000 and 0 <= b <= 1000
     assert verify(draft, _CATALOG).answer == expected
     band = difficulty_band(draft)
-    assert band is not None and band[:2] == (operation, int(harder))
+    extent = expected if operation == "addition" else a
+    magnitude = 0 if extent <= 100 else 1 if extent < 200 else 2
+    assert band is not None and band[:2] == (operation, magnitude)
+    assert (extent > 100) == harder
     guide = checked_help(draft)
     assert isinstance(guide, SkillGuide) and guide.skill == operation and guide.example is not None
     left, right, answer = guide.example

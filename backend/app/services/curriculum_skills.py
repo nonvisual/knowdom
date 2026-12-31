@@ -28,6 +28,12 @@ from app.services.exercise_contracts import (
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
 from app.services.generation.neighbours import NeighbourDraft
+from app.services.mental_progression import (
+    MentalOperation,
+    Regrouping,
+    mental_band,
+    mental_candidates,
+)
 from app.services.verification.arithmetic import VerifiedArithmetic
 from app.services.verification.comparison import VerifiedComparison
 from app.services.verification.neighbours import VerifiedNeighbour
@@ -35,8 +41,7 @@ from app.taxonomy.catalog import Taxonomy, load_taxonomy
 from app.taxonomy.grade_four import GRADE_FOUR_COMPARISON
 
 GuideSkill = Literal["comparison", "hundreds", "thousands", "addition", "subtraction", "tens"]
-MentalOperation = Literal["addition", "subtraction"]
-Band = tuple[SkillId, int, bool]
+Band = tuple[SkillId, int, bool | Regrouping]
 
 
 class SkillGuide(BaseModel):
@@ -115,13 +120,8 @@ def difficulty_band(draft: ExerciseDraft, *, curriculum: bool = False) -> Band |
         farther = int(draft.target >= draft.step * policy.DAILY_NEIGHBOUR_EASY_INTERVALS)
         return skill, farther, draft.target % draft.step == 0
     if draft.operation in ("addition", "subtraction"):
-        extent = _mental_extent(draft)
-        if extent is None:
-            return None
-        left, right = draft.operands[:2]
-        crosses_ten = (sum(n % 10 for n in draft.operands) >= 10 if draft.operation == "addition"
-                       else left % 10 < right % 10)
-        return skill, int(extent > policy.DAILY_MENTAL_EASY_MAX), crosses_ten
+        magnitude, regrouping = mental_band(draft)
+        return skill, magnitude, regrouping
     family = _family(draft)
     if family is None or (curriculum and draft.layout != "inline"):
         return None
@@ -168,23 +168,12 @@ def _mental_task(operation: MentalOperation, left: int, right: int) -> Arithmeti
     return ArithmeticDraft(layout="inline", operation=operation, operands=(left, right), topic_id="A2")
 
 
-def _mental_candidates(operation: MentalOperation, rng: Random, *, harder: bool) -> Iterator[ArithmeticDraft]:
-    easy_max = policy.DAILY_MENTAL_EASY_MAX
-    low, high = (easy_max + 1, policy.DAILY_MENTAL_MAX) if harder else (12, easy_max)
-    for extent in rng.sample(range(low, high + 1), policy.DAILY_NUMBER_SAMPLE_SIZE):
-        # Two different splits per extent also leave room for a full replacement.
-        upper = extent // 2 if operation == "addition" else extent
-        for right in rng.sample(range(1, upper + 1), 2):
-            left = extent - right if operation == "addition" else extent
-            yield _mental_task(operation, left, right)
-
-
 def candidates(
     skill: SkillId, rng: Random, *, harder: bool, returning: bool,
 ) -> Iterator[ExerciseDraft]:
     rule = SKILLS[skill]
     if rule.operation in ("addition", "subtraction"):
-        yield from _mental_candidates(rule.operation, rng, harder=harder and not returning)
+        yield from mental_candidates(rule.operation, rng, harder=harder and not returning)
     elif rule.operation in ("multiplication", "division"):
         pattern, sizes = _topic_slots(rule.operation)[int(harder)]
         if returning:
@@ -223,11 +212,45 @@ def _neighbour_example(exercise: VerifiedNeighbour, catalog: Taxonomy) -> tuple[
     raise ValueError("Expected a checked neighbouring-number example with different neighbours.")
 
 
-def _mental_example(answer: int, operation: MentalOperation, catalog: Taxonomy) -> Fact:
-    first, alternate = ((38, 24), (46, 27)) if operation == "addition" else ((64, 28), (72, 35))
-    for left, right in (first, alternate):
+def _mental_example(exercise: VerifiedArithmetic, operation: MentalOperation, catalog: Taxonomy) -> Fact:
+    *leading, active_right = exercise.draft.operands
+    active_left = sum(leading)
+    addition = operation == "addition"
+
+    def regroup(left: int, right: int, place: int) -> bool:
+        return left % place + right % place >= place if addition else left % place < right % place
+
+    def extent(left: int, right: int) -> int:
+        return left + right if addition else left
+
+    def width_difference(left: int, right: int) -> int:
+        return abs(len(str(left)) - len(str(right)))
+
+    def similarity(pair: tuple[int, int]) -> tuple[int, int, int, int, int]:
+        left, right = pair
+        return (
+            width_difference(extent(left, right), extent(active_left, active_right)),
+            sum(regroup(left, right, place) != regroup(active_left, active_right, place) for place in (10, 100)),
+            width_difference(left, active_left) + width_difference(right, active_right),
+            int(left == active_left) + int(right == active_right),
+            abs(extent(left, right) - extent(active_left, active_right)),
+        )
+
+    # Keep the samples independent of the question. Include ones, tens and hundreds,
+    # both with and without regrouping, so the example teaches a similar move.
+    pairs = (
+        ((4, 3), (6, 8), (31, 6), (37, 5), (35, 20), (43, 26), (38, 24), (46, 27), (73, 24), (84, 19),
+         (146, 23), (183, 28), (194, 25), (186, 40), (243, 125), (238, 124), (286, 134), (287, 138),
+         (372, 6), (478, 7), (568, 210), (995, 5))
+        if addition else
+        ((7, 3), (9, 2), (36, 4), (32, 7), (68, 20), (65, 24), (64, 28), (72, 35), (86, 53),
+         (184, 32), (182, 38), (218, 34), (214, 27), (208, 40), (364, 121), (364, 128),
+         (426, 143), (423, 157), (305, 8), (348, 4), (354, 7), (1_000, 320), (1_000, 127))
+    )
+    for left, right in sorted(pairs, key=similarity):
         sample = verify(_mental_task(operation, left, right), catalog)
-        if isinstance(sample, VerifiedArithmetic) and isinstance(sample.answer, int) and sample.answer != answer:
+        if (isinstance(sample, VerifiedArithmetic) and isinstance(sample.answer, int)
+                and sample.answer != exercise.answer):
             return left, right, sample.answer
     raise ValueError("Expected a checked mental arithmetic example with a different answer.")
 
@@ -245,7 +268,7 @@ def checked(
         guide = SkillGuide(skill=skill, example=_neighbour_example(exercise, catalog))
     elif (isinstance(exercise, VerifiedArithmetic) and skill in ("addition", "subtraction")
           and isinstance(exercise.answer, int)):
-        guide = SkillGuide(skill=skill, example=_mental_example(exercise.answer, skill, catalog))
+        guide = SkillGuide(skill=skill, example=_mental_example(exercise, skill, catalog))
     else:
         raise ValueError("No checked guidance for this skill.")
     return exercise, guide

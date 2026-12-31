@@ -37,7 +37,7 @@ export interface Schemas1 {
              * Layout
              * @enum {string}
              */
-            layout: "inline" | "column";
+            layout: "inline" | "column" | "a3_split_division_v1";
             /**
              * Operation
              * @enum {string}
@@ -371,6 +371,35 @@ export interface Schemas1 {
              */
             verdict: "correct" | "incorrect";
         };
+        /** ConfirmedSplitDivision */
+        ConfirmedSplitDivision: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "a3_split_division_v1";
+            /** Ordinal */
+            ordinal: number;
+            /**
+             * Page
+             * @default 1
+             * @constant
+             */
+            page: 1;
+            draft: components["schemas"]["ArithmeticDraft"];
+            /** Answer */
+            answer: string;
+            /**
+             * Observed Mark
+             * @enum {string}
+             */
+            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "correct" | "incorrect";
+        };
         Count: number;
         /**
          * Crop
@@ -450,31 +479,5 @@ export interface Schemas1 {
              * @enum {string}
              */
             reason: "unsupported_layout" | "unmapped_item";
-        };
-        /** ExportedAttempt */
-        ExportedAttempt: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Phase */
-            phase: number;
-            /** Answer */
-            answer: string;
-            /** Verdict */
-            verdict: string;
-            /**
-             * Submitted At
-             * Format: date-time
-             */
-            submitted_at: string;
-            /** Active Ms */
-            active_ms: number | null;
-            /** Review Date */
-            review_date: string | null;
-            /** Review Rating */
-            review_rating: string | null;
-            dispute: components["schemas"]["ExportedDispute"] | null;
         };
 }

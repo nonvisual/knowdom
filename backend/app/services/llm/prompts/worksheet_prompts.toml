@@ -32,6 +32,17 @@ not missing or uncertain page coverage. A clipped task is not an accounted-for e
 excluded row is not a coverage issue. Otherwise issues is []. For a non-worksheet return no rows and \
 missing_item."""
 
+split_division = """
+Use a3_split_division_v1 only for one visibly linked printed task giving an original division, two \
+ordered partial divisions with the same divisor, and a final answer space. Never infer a split from a bare \
+division, nearby unrelated divisions or handwritten working. For a displayed task 84 : 4 with linked \
+80 : 4 and 4 : 4, with 19, 2 and 21 written in the corresponding answer spaces, return one row: \
+{\"kind\":\"a3_split_division_v1\",\"dividend\":84,\"divisor\":4,\"left_part\":80,\"right_part\":4,\
+\"observed_left\":\"19\",\"observed_right\":\"2\",\"observed_total\":\"21\",\"mark\":\"unmarked\"}. \
+Copy each actual answer, even when wrong; use null for each blank or unreadable answer. If the printed \
+task is visibly split but the links or any printed operand are unclear, record one excluded row. Never \
+report the component lines as separate tasks."""
+
 arithmetic = """
 Use arithmetic only when there is a clear printed +, minus, multiplication or division operator. For an \
 answer space after the equals sign or below a column, use blank_position result and copy the printed \

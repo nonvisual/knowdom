@@ -1,15 +1,18 @@
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
+from json import loads
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError, AuthErrorResponse
 from app.core.disputes import Reason
 from app.core.economy.policy import EmberBonus, PracticeMaterial
-from app.core.numeric_grading import MAX_ANSWER_LENGTH, Verdict
+from app.core.numeric_grading import Verdict
 from app.repositories.first_mission import RecoveryStage
 from app.repositories.numeric_attempts import HelpKind
 from app.services.curriculum import SkillGuide
@@ -18,10 +21,14 @@ from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
 from app.services.generation.neighbours import NeighbourDraft
 from app.services.numeric_attempts import (
+    AnswerText,
     AttemptRejected,
     NumericAttempts,
     Progress,
+    SplitAnswer,
+    SplitRetry,
     saved_guidance,
+    saved_split_retry,
 )
 from app.services.parent_auth import Principal
 from app.services.verdict_disputes import ReportRejected
@@ -30,9 +37,38 @@ from app.services.verdict_disputes import ReportRejected
 class SubmitAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    answer: Annotated[str, Field(min_length=1, max_length=MAX_ANSWER_LENGTH, strict=True)]
+    answer: AnswerText | SplitAnswer
     phase: Annotated[int, Field(ge=1, le=2, strict=True)]
     active_ms: Annotated[int, Field(ge=0, le=86_400_000, strict=True)] | None = None
+
+
+def _unique_json_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise AuthError("invalid_answer")
+    return fields
+
+
+async def _reject_duplicate_fields(request: Request, body: SubmitAnswer) -> SubmitAnswer:
+    # FastAPI validates the decoded object, which has already lost any repeated keys.
+    loads(await request.body(), object_pairs_hook=_unique_json_fields)
+    return body
+
+
+class _AttemptRoute(APIRoute):
+    def get_route_handler(self) -> Callable[[Request], Coroutine[object, object, Response]]:
+        handler = super().get_route_handler()
+
+        async def route(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError as error:
+                if any(item["loc"][:2] == ("body", "answer") or item["type"] == "json_invalid"
+                       for item in error.errors()):
+                    raise AuthError("invalid_answer") from error
+                raise
+
+        return route
 
 
 class RelationChoices(BaseModel):
@@ -57,6 +93,8 @@ class NumericPrompt(BaseModel):
     assistance: HelpKind | None = None
     recovery_stage: RecoveryStage | None = None
     guidance: CheckedGuidance | None = None
+    split_retry: SplitRetry | None = Field(default=None, exclude_if=lambda value: value is None)
+    ordinary_review: bool = False
     parameters: ArithmeticDraft | ComparisonPrompt | NeighbourDraft
 
 
@@ -89,6 +127,8 @@ class MissionProgress(BaseModel):
                 assistance=prompt.assistance,
                 recovery_stage=prompt.recovery_stage,
                 guidance=None if guidance is None else CheckedGuidance(kind=guidance[0], facts=guidance[1], guide=guidance[2]),
+                split_retry=saved_split_retry(prompt),
+                ordinary_review=prompt.ordinary_review,
                 parameters=parameters,
             ),
             reward=None if reward is None else CommittedReward(
@@ -190,12 +230,15 @@ def numeric_attempt_router(
         response.headers["Cache-Control"] = "no-store"
         return MissionProgress.from_progress(result)
 
-    @router.post(
+    submission_router = APIRouter(route_class=_AttemptRoute)
+
+    @submission_router.post(
         "/{mission_id}/exercises/{exercise_id}/attempts", status_code=201,
         responses={200: {"model": NumericAttemptResponse}, 409: {"model": AuthErrorResponse}},
     )
     def submit(
-        mission_id: UUID, exercise_id: UUID, body: SubmitAnswer, response: Response,
+        mission_id: UUID, exercise_id: UUID, response: Response,
+        body: Annotated[SubmitAnswer, Depends(_reject_duplicate_fields)],
         kid: Annotated[Principal, Depends(kid_principal)],
         service: Annotated[NumericAttempts, Depends(enabled)],
         key: Annotated[UUID, Header(alias="Idempotency-Key")],
@@ -216,6 +259,8 @@ def numeric_attempt_router(
             rule_version=result.rule_version, submitted_at=attempt.submitted_at.astimezone(UTC),
             reveal_answer=result.reveal, progress=MissionProgress.from_progress(result.progress),
         )
+
+    router.include_router(submission_router)
 
     @router.post(
         "/{mission_id}/attempts/{attempt_id}/dispute", status_code=201,

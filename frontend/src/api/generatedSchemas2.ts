@@ -5,6 +5,32 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExportedAttempt */
+        ExportedAttempt: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Phase */
+            phase: number;
+            /** Answer */
+            answer: string;
+            /** Verdict */
+            verdict: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Active Ms */
+            active_ms: number | null;
+            /** Review Date */
+            review_date: string | null;
+            /** Review Rating */
+            review_rating: string | null;
+            dispute: components["schemas"]["ExportedDispute"] | null;
+        };
         /** ExportedConsent */
         ExportedConsent: {
             /** Version */
@@ -300,7 +326,7 @@ export interface Schemas2 {
              */
             next_practice_date: string;
             /** Confirmed Item */
-            confirmed_item: components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"] | (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"])[];
+            confirmed_item: components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"] | components["schemas"]["ConfirmedSplitDivision"] | (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"] | components["schemas"]["ConfirmedSplitDivision"])[];
             /** Excluded */
             excluded: number[];
         };
@@ -418,68 +444,40 @@ export interface Schemas2 {
              */
             observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
         };
-        /** FamilyExport */
-        FamilyExport: {
-            /** Progress */
-            progress: components["schemas"]["ExportedProgress"][];
-            /**
-             * Family Id
-             * Format: uuid
-             */
-            family_id: string;
-            /** Parents */
-            parents: components["schemas"]["ExportedParent"][];
-            /** Kids */
-            kids: components["schemas"]["ExportedKid"][];
-            /** Documents */
-            documents: components["schemas"]["ExportedDocument"][];
-            /** Ledger Entries */
-            ledger_entries: components["schemas"]["ExportedLedgerEntry"][];
-            /** Missions */
-            missions: components["schemas"]["ExportedMission"][];
-        };
-        /** FamilyResponse */
-        FamilyResponse: {
-            /**
-             * Family Id
-             * Format: uuid
-             */
-            family_id: string;
-        };
-        /**
-         * Finish
-         * @enum {string}
-         */
-        Finish: "original" | "grove" | "starlight";
-        /** Forecast */
-        Forecast: {
+        /** ExtractedSplitDivision */
+        ExtractedSplitDivision: {
             /**
              * Kind
+             * @constant
+             */
+            kind: "a3_split_division_v1";
+            /** Dividend */
+            dividend: number;
+            /** Divisor */
+            divisor: number;
+            /** Left Part */
+            left_part: number;
+            /** Right Part */
+            right_part: number;
+            /** Observed Left */
+            observed_left: string | null;
+            /** Observed Right */
+            observed_right: string | null;
+            /** Observed Total */
+            observed_total: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Page */
+            page: number;
+            /**
+             * Topic Id
+             * @constant
+             */
+            topic_id: "A3";
+            /**
+             * Observed Mark
              * @enum {string}
              */
-            kind: "harvest" | "discovery" | "encounter" | "keepsake";
-            /** Target */
-            target: components["schemas"]["Crop"] | components["schemas"]["Discovery"] | components["schemas"]["Companion"] | components["schemas"]["Keepsake"];
-            site: components["schemas"]["Site"];
-            due_turn: components["schemas"]["Count"];
-        };
-        /** GeneratedSide */
-        GeneratedSide: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            mode: "familiar" | "mixed" | "retry";
-            /**
-             * Minutes
-             * @default 5
-             * @enum {integer}
-             */
-            minutes: 5 | 10;
-        };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
+            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
         };
 }

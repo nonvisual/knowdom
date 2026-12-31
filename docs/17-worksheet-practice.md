@@ -39,6 +39,13 @@ Decisions [DEC-030, DEC-031, DEC-044 and DEC-045](09-decision-log.md), [#84](htt
    unreadable field, or a target outside 1–9,999 is shown in review but cannot
    supply practice. Neighbouring tens are available in daily and extra rounds,
    but the reader does not extract them. You can still confirm the other usable rows.
+
+   For [division by splitting](15-staged-answers.md), both reads must agree
+   on the visibly linked original division, the two ordered partial divisions
+   and all three written answers. A bare division or incidental handwritten
+   working does not establish the method. Check the printed parts and the
+   copied answers in the detailed review before confirming. Using the topics
+   alone does not save the split.
 3. Check mark conflicts. If `13 ÷ 3 = 4 R 1` is crossed out, the arithmetic
    is still right. If `47 + 28 = 65` is unmarked, it still counts as a mistake.
    The mark is evidence, not the verdict. Missing or unclear marks do not
@@ -87,6 +94,12 @@ new pages into a later mission. Reinforcement draws only from proven previously
 used pages, including when a due review needs a substitute worksheet source.
 Each mission freezes the sources it actually uses.
 See [DEC-I146](decisions/DEC-I146-mission-choice.md).
+
+An eligible split contributes one staged task. The other slots use confirmed
+work when available, or ordinary division review labelled separately. If two
+new worksheets contain only splits, the second waits for another fresh round.
+When the linked round includes a staged task from that page, its parent result
+shows the three entries and one outcome for that task.
 
 ## What returns
 

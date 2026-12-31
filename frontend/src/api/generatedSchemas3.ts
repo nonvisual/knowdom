@@ -5,6 +5,70 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** FamilyExport */
+        FamilyExport: {
+            /** Progress */
+            progress: components["schemas"]["ExportedProgress"][];
+            /**
+             * Family Id
+             * Format: uuid
+             */
+            family_id: string;
+            /** Parents */
+            parents: components["schemas"]["ExportedParent"][];
+            /** Kids */
+            kids: components["schemas"]["ExportedKid"][];
+            /** Documents */
+            documents: components["schemas"]["ExportedDocument"][];
+            /** Ledger Entries */
+            ledger_entries: components["schemas"]["ExportedLedgerEntry"][];
+            /** Missions */
+            missions: components["schemas"]["ExportedMission"][];
+        };
+        /** FamilyResponse */
+        FamilyResponse: {
+            /**
+             * Family Id
+             * Format: uuid
+             */
+            family_id: string;
+        };
+        /**
+         * Finish
+         * @enum {string}
+         */
+        Finish: "original" | "grove" | "starlight";
+        /** Forecast */
+        Forecast: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "harvest" | "discovery" | "encounter" | "keepsake";
+            /** Target */
+            target: components["schemas"]["Crop"] | components["schemas"]["Discovery"] | components["schemas"]["Companion"] | components["schemas"]["Keepsake"];
+            site: components["schemas"]["Site"];
+            due_turn: components["schemas"]["Count"];
+        };
+        /** GeneratedSide */
+        GeneratedSide: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "familiar" | "mixed" | "retry";
+            /**
+             * Minutes
+             * @default 5
+             * @enum {integer}
+             */
+            minutes: 5 | 10;
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -238,6 +302,12 @@ export interface Schemas3 {
             /** Recovery Stage */
             recovery_stage?: ("guided" | "fresh" | "familiar") | null;
             guidance?: components["schemas"]["CheckedGuidance"] | null;
+            split_retry?: components["schemas"]["SplitRetry"] | null;
+            /**
+             * Ordinary Review
+             * @default false
+             */
+            ordinary_review: boolean;
             /** Parameters */
             parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonPrompt"] | components["schemas"]["NeighbourDraft"];
         };
@@ -360,6 +430,7 @@ export interface Schemas3 {
             /** Correct Exercise Count */
             correct_exercise_count: number;
             committed_reward_summary: components["schemas"]["CommittedRewardSummary"];
+            split_division?: components["schemas"]["PracticeExercise"] | null;
         };
         /** PendingOnboarding */
         PendingOnboarding: {
@@ -399,90 +470,5 @@ export interface Schemas3 {
              * Format: date
              */
             latest_unfinished: string;
-        };
-        /** Practice */
-        Practice: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
-            mission: components["schemas"]["MissionSummary"] | null;
-            /** Available Mission Types */
-            available_mission_types: (("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra"))[];
-            /** Daily Completed */
-            daily_completed: boolean;
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-            /** Estimated Minutes */
-            estimated_minutes: number | null;
-            /** Remaining Exercises */
-            remaining_exercises: number | null;
-        };
-        /** PracticeAdvice */
-        PracticeAdvice: {
-            /**
-             * Target Date
-             * Format: date
-             */
-            target_date: string;
-            /** Observed Days */
-            observed_days: number;
-            /** Measured Days */
-            measured_days: number;
-            /** Baseline Minutes */
-            baseline_minutes: number | null;
-            /** Reason */
-            reason: ("sparse" | "zero" | "noTopic") | null;
-            /** Direction */
-            direction?: ("more" | "same" | "less") | null;
-            /** Minutes */
-            minutes?: number | null;
-            /**
-             * Topics
-             * @default []
-             */
-            topics: components["schemas"]["TopicMinutes"][];
-            /** Focus */
-            focus?: ("A2" | "A3" | "A4" | "A5" | "A6") | null;
-            usual_time?: components["schemas"]["UsualTime"] | null;
-        };
-        /** PracticeDay */
-        PracticeDay: {
-            /**
-             * Day
-             * Format: date
-             */
-            day: string;
-            /** Sessions */
-            sessions: number;
-            /** Active Ms */
-            active_ms: number | null;
-        };
-        /** PracticeExercise */
-        PracticeExercise: {
-            /** Assistance */
-            assistance?: ("hint" | "example") | null;
-            /** Active Ms */
-            active_ms: number | null;
-            /** Parameters */
-            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonDraft"] | components["schemas"]["NeighbourDraft"];
-            /** Answers */
-            answers: string[];
-            /**
-             * Outcome
-             * @enum {string}
-             */
-            outcome: "first" | "retry" | "revealed" | "pending";
-            /** Solution */
-            solution: string | null;
-        };
-        /** PracticeFocusResponse */
-        PracticeFocusResponse: {
-            /** Topics */
-            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
         };
 }

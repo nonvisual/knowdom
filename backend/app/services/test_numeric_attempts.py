@@ -1,13 +1,14 @@
 from fractions import Fraction
+from uuid import uuid4
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from app.core.numeric_grading import InvalidAnswer, frozen_numeric_rule
-from app.repositories.numeric_attempts import HelpKind
+from app.repositories.numeric_attempts import HelpKind, Prompt
 from app.services.curriculum import SkillGuide
-from app.services.numeric_attempts import _help_content
+from app.services.numeric_attempts import SplitField, _help_content, saved_split_retry
 
 
 @given(st.integers(1, 100000), st.integers(1, 99))
@@ -43,3 +44,15 @@ def test_frozen_help_decodes_legacy_facts_and_new_guides(kind: HelpKind) -> None
     facts, guide = _help_content(raw_guide, kind)
     assert facts == ()
     assert guide == SkillGuide(skill="hundreds", example=None if kind == "hint" else (100, 150, 200))
+
+
+@pytest.mark.parametrize(("answer", "wrong"), [
+    ("19|2|21", "left"), ("19|1|20", "left"), ("1|20|21", "left"),
+    ("20|0|21", "right"), ("20|1|22", "total"),
+])
+def test_split_retry_returns_only_submitted_values_and_earliest_wrong(answer: str, wrong: SplitField) -> None:
+    prompt = Prompt(uuid4(), "{}", 2, 1, split_retry_data=(answer, "20|1|21"))
+    retry = saved_split_retry(prompt)
+    assert retry is not None
+    assert (retry.left, retry.right, retry.total) == tuple(answer.split("|"))
+    assert retry.wrong == wrong

@@ -5,6 +5,96 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** Practice */
+        Practice: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting_for_confirmation" | "ready" | "started" | "completed" | "expired";
+            mission: components["schemas"]["MissionSummary"] | null;
+            /** Available Mission Types */
+            available_mission_types: (("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra"))[];
+            /** Daily Completed */
+            daily_completed: boolean;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Estimated Minutes */
+            estimated_minutes: number | null;
+            /** Remaining Exercises */
+            remaining_exercises: number | null;
+        };
+        /** PracticeAdvice */
+        PracticeAdvice: {
+            /**
+             * Target Date
+             * Format: date
+             */
+            target_date: string;
+            /** Observed Days */
+            observed_days: number;
+            /** Measured Days */
+            measured_days: number;
+            /** Baseline Minutes */
+            baseline_minutes: number | null;
+            /** Reason */
+            reason: ("sparse" | "zero" | "noTopic") | null;
+            /** Direction */
+            direction?: ("more" | "same" | "less") | null;
+            /** Minutes */
+            minutes?: number | null;
+            /**
+             * Topics
+             * @default []
+             */
+            topics: components["schemas"]["TopicMinutes"][];
+            /** Focus */
+            focus?: ("A2" | "A3" | "A4" | "A5" | "A6") | null;
+            usual_time?: components["schemas"]["UsualTime"] | null;
+        };
+        /** PracticeDay */
+        PracticeDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Sessions */
+            sessions: number;
+            /** Active Ms */
+            active_ms: number | null;
+        };
+        /** PracticeExercise */
+        PracticeExercise: {
+            /** Assistance */
+            assistance?: ("hint" | "example") | null;
+            /** Active Ms */
+            active_ms: number | null;
+            /** Parameters */
+            parameters: components["schemas"]["ArithmeticDraft"] | components["schemas"]["ComparisonDraft"] | components["schemas"]["NeighbourDraft"];
+            /** Answers */
+            answers: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "first" | "retry" | "revealed" | "pending";
+            /** Solution */
+            solution: string | null;
+            /**
+             * Ordinary Review
+             * @default false
+             */
+            ordinary_review: boolean;
+        };
+        /** PracticeFocusResponse */
+        PracticeFocusResponse: {
+            /** Topics */
+            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
+        };
         /** PracticeHome */
         PracticeHome: {
             /**
@@ -318,6 +408,34 @@ export interface Schemas4 {
                 number
             ] | null;
         };
+        /** SplitAnswer */
+        SplitAnswer: {
+            /**
+             * Layout
+             * @constant
+             */
+            layout: "a3_split_division_v1";
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /** Total */
+            total: string;
+        };
+        /** SplitRetry */
+        SplitRetry: {
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /** Total */
+            total: string;
+            /**
+             * Wrong
+             * @enum {string}
+             */
+            wrong: "left" | "right" | "total";
+        };
         /** StartMain */
         StartMain: {
             /**
@@ -350,129 +468,10 @@ export interface Schemas4 {
         /** SubmitAnswer */
         SubmitAnswer: {
             /** Answer */
-            answer: string;
+            answer: string | components["schemas"]["SplitAnswer"];
             /** Phase */
             phase: number;
             /** Active Ms */
             active_ms?: number | null;
-        };
-        /** TaskBand */
-        TaskBand: {
-            /**
-             * Layout
-             * @enum {string}
-             */
-            layout: "inline" | "column";
-            /** Operand Digits */
-            operand_digits: number[];
-            /**
-             * Feature
-             * @enum {string}
-             */
-            feature: "carry" | "noCarry" | "borrow" | "noBorrow" | "regroup" | "noRegroup" | "remainder" | "noRemainder";
-            /** Quotient Digits */
-            quotient_digits?: number | null;
-        };
-        /** TopicMinutes */
-        TopicMinutes: {
-            /**
-             * Topic Id
-             * @enum {string}
-             */
-            topic_id: "A2" | "A3" | "A4" | "A5" | "A6";
-            /** Minutes */
-            minutes: number;
-            /** Exercises */
-            exercises: number;
-            /** Help Count */
-            help_count: number;
-            /** Help Sessions */
-            help_sessions: number;
-        };
-        /**
-         * TopicSide
-         * @description Legacy requests can only replay an exact saved start; new work cannot use this selection.
-         */
-        TopicSide: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            mode: "topic";
-            /**
-             * Skill
-             * @enum {string}
-             */
-            skill: "multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens";
-            /**
-             * Minutes
-             * @default 5
-             * @enum {integer}
-             */
-            minutes: 5 | 10;
-        };
-        /**
-         * Toy
-         * @enum {string}
-         */
-        Toy: "ball" | "kite" | "enchanted";
-        /** TreasuryBalance */
-        TreasuryBalance: {
-            /** Balance */
-            balance: number;
-        };
-        /** Trip */
-        Trip: {
-            target: components["schemas"]["Companion"];
-            due_turn: components["schemas"]["Count"];
-            keepsake?: components["schemas"]["Keepsake"] | null;
-        };
-        /** UnsafePhotoResponse */
-        UnsafePhotoResponse: {
-            /**
-             * Code
-             * @default unsafe_or_invalid_photo
-             * @constant
-             */
-            code: "unsafe_or_invalid_photo";
-        };
-        /** UsualTime */
-        UsualTime: {
-            /**
-             * Period
-             * @enum {string}
-             */
-            period: "morning" | "afternoon" | "evening";
-            /** Starts */
-            starts: number;
-            /** Total Starts */
-            total_starts: number;
-            /** Dates */
-            dates: number;
-        };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
-        };
-        /** ValleyCommand */
-        ValleyCommand: {
-            action: components["schemas"]["Action"];
-            /** Target */
-            target: string;
-            /**
-             * Choice
-             * @default
-             */
-            choice: string;
-            expected_cycle?: components["schemas"]["Count"] | null;
         };
 }

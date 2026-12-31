@@ -25,6 +25,8 @@ from app.services.exercise_contracts import ExerciseDraft, VerifiedExercise, ver
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.generation.comparison import ComparisonDraft
 from app.services.generation.neighbours import NeighbourDraft
+from app.services.learning_history import delayed_checks, difficulty_revisits
+from app.services.mental_progression import MentalOperation
 from app.services.verification.comparison import VerifiedComparison
 from app.services.verification.neighbours import VerifiedNeighbour
 from app.taxonomy.catalog import Taxonomy, load_taxonomy
@@ -284,14 +286,6 @@ def test_teaching_quota_and_return_openers_are_tunable(monkeypatch: pytest.Monke
     (NeighbourDraft.task(800, 100), NeighbourDraft.task(700, 100)),
     (NeighbourDraft.task(8000, 1000), NeighbourDraft.task(7000, 1000)),
     (NeighbourDraft.task(80, 10), NeighbourDraft.task(70, 10)),
-    (
-        ArithmeticDraft(layout="inline", operation="addition", operands=(137, 65), topic_id="A2"),
-        ArithmeticDraft(layout="inline", operation="addition", operands=(128, 57), topic_id="A2"),
-    ),
-    (
-        ArithmeticDraft(layout="inline", operation="subtraction", operands=(137, 68), topic_id="A2"),
-        ArithmeticDraft(layout="inline", operation="subtraction", operands=(128, 59), topic_id="A2"),
-    ),
 ])
 def test_revisit_matched_difficulty_on_fresh_tasks_until_independent_success(
     draft: ExerciseDraft, later: ExerciseDraft,
@@ -311,6 +305,59 @@ def test_revisit_matched_difficulty_on_fresh_tasks_until_independent_success(
     assert curriculum_exercises(
         seed="tomorrow", previous=history, outcomes=((history[0], "independent"), (history[1], "hint")), modes=modes,
     ) == baseline
+
+
+@pytest.mark.parametrize(("operation", "first", "later", "peer", "same_band"), [
+    ("addition", (137, 65), (128, 57), (146, 57), False),
+    ("addition", (128, 57), (137, 65), (133, 49), False),
+    ("subtraction", (137, 68), (128, 59), (146, 77), True),
+    ("subtraction", (128, 59), (137, 68), (143, 68), True),
+])
+def test_mental_history_revisits_a_fresh_finer_band_and_clears_only_within_that_band(
+    operation: MentalOperation, first: tuple[int, int], later: tuple[int, int], peer: tuple[int, int], same_band: bool,
+) -> None:
+    task, later_task, successful_peer = (
+        ArithmeticDraft(layout="inline", operation=operation, operands=pair, topic_id="A2")
+        for pair in (first, later, peer)
+    )
+    band = difficulty_band(task)
+    assert band is not None
+    assert (difficulty_band(later_task) == band) is same_band
+    assert difficulty_band(successful_peer) == band
+    previous = tuple(item.model_dump_json() for item in (task, later_task, successful_peer))
+    raw, later_raw, peer_raw = previous
+    assert len({freshness_key(item) for item in (task, later_task, successful_peer)}) == 3
+    assert difficulty_revisits(((raw, "hint"),)) == {band: 1}
+    assert difficulty_revisits(((later_raw, "independent"), (raw, "hint"))) == ({} if same_band else {band: 1})
+    assert not difficulty_revisits(((peer_raw, "independent"), (raw, "hint")))
+
+    today = date(2026, 12, 30)
+    age = policy.DELAYED_CHECK_DAYS
+
+    def plan(*history: Encounter) -> tuple[VerifiedExercise, ...]:
+        return curriculum_exercises(
+            seed=f"tomorrow {operation} {first}", day=today, previous=previous, history=history, modes=_modes(operation),
+        )
+
+    due = Encounter(raw, "independent", today - timedelta(days=age))
+    check = plan(due)[0].draft
+    assert difficulty_band(check) == band
+    assert freshness_key(check) not in {freshness_key(item) for item in (task, later_task, successful_peer)}
+    before_due = Encounter(raw, "independent", today - timedelta(days=age - 1))
+    assert delayed_checks((before_due,), today) == {}
+    yesterday = today - timedelta(days=1)
+    assert delayed_checks((Encounter(later_raw, "independent", yesterday), due), today) == (
+        {} if same_band else {band: age}
+    )
+    assert delayed_checks((Encounter(peer_raw, "independent", yesterday), due), today) == {}
+
+    supported = plan(Encounter(raw, "hint", yesterday))
+    assert supported == curriculum_exercises(
+        seed=f"tomorrow {operation} {first}", previous=previous, mistakes=(raw,), modes=_modes(operation),
+    )
+    assert len(supported) == len(plan()) == policy.DAILY_LESSON_SIZE
+    assert all(skill_for(item.draft) == operation and difficulty_band(item.draft) != band for item in supported)
+    assert set(previous).isdisjoint(_raw(supported))
 
 
 def test_a9_work_does_not_clear_or_create_evidence_for_a_different_skill() -> None:
