@@ -409,32 +409,22 @@ export interface operations extends More {
             };
         };
     };
-    upload_api_v1_kids__kid_id__documents_post: {
+    read_valley_api_v1_kid_kingdom_valley_get: {
         parameters: {
             query?: never;
-            header: {
-                "Idempotency-Key": string;
-                "X-Photo-Attestation"?: string | null;
-            };
-            path: {
-                kid_id: string;
-            };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "image/png": string;
-                "image/webp": string;
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            202: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QueuedPhoto"];
+                    "application/json": components["schemas"]["ValleySnapshot"];
                 };
             };
             /** @description Unauthorized */
@@ -462,24 +452,6 @@ export interface operations extends More {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DuplicatePhoto"] | components["schemas"]["AuthErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnsafePhotoResponse"] | components["schemas"]["AuthErrorResponse"];
                 };
             };
         };

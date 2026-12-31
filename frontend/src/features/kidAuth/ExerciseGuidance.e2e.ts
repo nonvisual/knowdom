@@ -5,7 +5,6 @@ import type { DailyHelp, NumericPrompt } from "../../api/numericMission";
 import { expect, test } from "../../shared/browserProof";
 import { launchSide, practiceHome } from "../../shared/practiceSlotsProof";
 import { routeSession } from "./kidSessionProof";
-import { kingdomSnapshot } from "./kingdomProof";
 
 // Only the HTTP replies are scripted. The kid home, runner, API parsing,
 // form submission and help/report rendering all run in the real browser.
@@ -19,8 +18,7 @@ async function practice(page: Page, slot: "main" | "side", topic: string, parame
     blocks: [{ topic_id: topic, exercise_ids: exerciseIds }],
   };
   let started = false;
-  await routeSession(page);
-  await page.route("**/api/v1/kid/kingdom", (route) => route.fulfill({ json: kingdomSnapshot(100) }));
+  await routeSession(page, { balance: 100 });
   await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
   await page.route("**/api/v1/kid/practice/home", (route) => route.fulfill({
     json: practiceHome(slot === "main"

@@ -31,10 +31,11 @@ def test_native_postgres_requires_an_explicit_supported_flow_opt_in(
 
     @contextmanager
     def stack(
-        *, native_postgres: bool, second_family: bool, **kwargs: object,
+        *, native_postgres: bool, second_family: bool, valley_cache: object, **kwargs: object,
     ) -> Iterator[tuple[dict[str, str], None, None]]:
         assert native_postgres is native
         assert second_family is (flow == "F-013")
+        assert (valley_cache is not None) is (flow == "F-013")
         calls.append("stack")
         yield {}, None, None
 

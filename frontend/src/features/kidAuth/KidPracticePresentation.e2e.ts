@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../../shared/browserProof";
 import { proofMessage } from "../../shared/localeProof";
 import { choiceCopy, emberReadout, launchSide, practiceHome, sideChooser, sideEmberPreview } from "../../shared/practiceSlotsProof";
-import { kingdomSnapshot } from "./kingdomProof";
+import { fixtureValley } from "../../shared/fixtures/valley";
 
 const balance = 1_234_567_890_123;
 
@@ -55,8 +55,8 @@ async function practiceFixture(
     treasuryReads++;
     return route.fulfill({ json: { balance: status === "completed" ? balance + (amount ?? 0) : balance } });
   });
-  await page.route("**/api/v1/kid/kingdom", (route) =>
-    route.fulfill({ json: kingdomSnapshot(balance + (status === "completed" ? (amount ?? 0) : 0), 1) }));
+  await page.route("**/api/v1/kid/kingdom/valley", (route) =>
+    route.fulfill({ json: fixtureValley(balance + (status === "completed" ? (amount ?? 0) : 0), status === "completed" ? 1 : 0) }));
   await page.route("**/api/v1/kid/missions/side", (route) => {
     status = "started";
     return route.fulfill({ status: 201, json: mission });

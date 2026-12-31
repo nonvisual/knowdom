@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import type { DailyHelp } from "../../api/numericMission";
 import { expect, test } from "../../shared/browserProof";
 import { launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
-import { kingdomSnapshot } from "./kingdomProof";
+import { routeQuietValley } from "./kidSessionProof";
 
 // Script only HTTP; exercise rendering, validation and request serialization are real.
 async function practice(page: Page, step: 10 | 100 | 1000) {
@@ -12,7 +12,7 @@ async function practice(page: Page, step: 10 | 100 | 1000) {
   const next = randomUUID();
   const kid = randomUUID();
   const main = step === 10;
-  await page.route("**/api/v1/kid/kingdom", (route) => route.fulfill({ json: kingdomSnapshot(110, 1) }));
+  await routeQuietValley(page, { balance: 100, turn: 1 });
   const total = main ? 6 : 12;
   const mission = {
     mission_id: randomUUID(), source_receipt_id: main ? null : randomUUID(), practice_date: "2026-12-17",
@@ -96,8 +96,11 @@ for (const copy of [
     const phase = await practice(page, copy.step);
     await page.setViewportSize({ width: 320, height: 760 });
     await page.goto(`/kid?lang=${copy.locale}`);
-    if (copy.step === 10) await page.getByRole("button", { name: "Start main mission" }).click();
-    else await launchSide(page, "fresh", copy.locale);
+    if (copy.step === 10) {
+      await expect(page.locator(".mission-preview-note")).toBeVisible();
+      await expect(page.locator(".mission-welcome")).toHaveCount(0);
+      await page.getByRole("button", { name: "Start main mission" }).click();
+    } else await launchSide(page, "fresh", copy.locale);
     const lower = page.getByRole("textbox", { name: copy.lower });
     const upper = page.getByRole("textbox", { name: copy.upper });
     const submit = page.getByRole("button", { name: copy.submit });

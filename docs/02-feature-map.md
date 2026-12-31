@@ -68,8 +68,8 @@ regression cases for confirmed sources.
 
 | ID | Name | Status | Summary |
 | --- | --- | --- | --- |
-| F-016 | DecorationShop | Prototype | Preview a site, choose a goal, or spend Dragon Embers once to restore it. |
-| F-017 | KingdomEditor | Prototype | Choose royal colours and a companion on a fixed settlement. Free placement is deferred. |
+| F-016 | DecorationShop | Prototype | Preview prices and unlocks. Spend Dragon Embers on restorations, upgrades, finishes, research, ranger trips and pet furnishings. |
+| F-017 | KingdomEditor | Prototype | [Plan the next turn](kingdom-game.md), grow crops, welcome and care for companions, and decorate a fixed valley. Each completed lesson advances all active projects. |
 
 ## Future / later
 

@@ -12,7 +12,11 @@ from app.family_data_integration import verify_family_data_postgres
 from app.family_plan_integration import verify_family_plan, verify_family_plan_migration
 from app.integration_support import require
 from app.kid_auth_integration import verify_kid_auth_postgres
-from app.kingdom_integration import verify_kingdom_migration, verify_kingdom_postgres
+from app.kingdom_integration import (
+    verify_kingdom_migration,
+    verify_kingdom_postgres,
+    verify_starter_budget_migration,
+)
 from app.legacy_repeat_practice_integration import verify_legacy_repeat_practice
 from app.legacy_review_migration_integration import (
     verify_legacy_review_completion_under_rollback,
@@ -72,6 +76,7 @@ from app.topic_pause_integration import (
     verify_topic_pause_schoolwork,
 )
 from app.topic_pause_migration_integration import verify_topic_pause_migration
+from app.valley_integration import verify_valley_migration, verify_valley_postgres
 from app.worksheet_review_integration import verify_worksheet_review_postgres
 
 
@@ -102,7 +107,10 @@ def run_postgres_smoke() -> None:
         verify_kid_auth_postgres(first)
         verify_family_data_postgres(first)
         verify_kingdom_migration(first)
+        verify_starter_budget_migration(first)
+        verify_valley_migration(first)
         verify_kingdom_postgres(first)
+        verify_valley_postgres(first)
         verify_practice_routine(first)
         verify_family_plan(first)
         verify_worksheet_review_postgres(first)

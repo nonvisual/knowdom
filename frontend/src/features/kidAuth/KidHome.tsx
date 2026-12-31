@@ -1,15 +1,17 @@
 import { useCallback, type ComponentType } from "react";
 
-import type { Kingdom } from "../../api/kingdom";
+import type { Valley, ValleySite } from "../../api/valley";
 import { t, type Locale } from "../../shared/i18n/messages";
+import { outcomeLabel } from "../../shared/i18n/valleyLabels";
 import { CoinReadout } from "../../shared/ui/CoinReadout";
 import { focusScreen } from "../../shared/ui/focusScreen";
+import { nextTurn } from "../../shared/valleyPlan";
 import { hasSideChoice } from "./kidMissionChoices";
 import { KingdomEntry } from "./KingdomEntry";
 import { MainMissionCard, SideMissionEntry } from "./MissionHomeCards";
 import { SideMissionChooser } from "./SideMissionChooser";
 import { useKidHome } from "./useKidHome";
-import { useKidKingdom } from "./useKidKingdom";
+import { useKidValley } from "./useKidValley";
 
 export type MissionRunner = ComponentType<{
   missionId: string;
@@ -20,14 +22,15 @@ export type MissionRunner = ComponentType<{
   onHome: (reason?: "topic-paused") => void;
   onComplete: () => void;
   onUnauthorized: () => void;
-  kingdom?: Kingdom;
+  kingdom?: Valley;
+  beforeTurn?: number;
   mainCompleted?: boolean;
-  onVisitKingdom: () => void;
+  onVisitKingdom: (site?: ValleySite) => void;
 }>;
 
-type KingdomState = ReturnType<typeof useKidKingdom>;
+type KingdomState = ReturnType<typeof useKidValley>;
 export type KingdomExperience = ComponentType<Pick<KingdomState,
-  "open" | "kingdom" | "error" | "saving" | "saveError" | "act" | "leave" | "retry" | "clearSaveError">
+  "open" | "site" | "kingdom" | "error" | "checking" | "saving" | "saveError" | "act" | "leave" | "retry" | "retrySave" | "clearSaveError">
   & { locale: Locale }>;
 type Props = ReturnType<typeof useKidHome> & { locale: Locale; town: KingdomState };
 
@@ -55,7 +58,7 @@ function MainChoice({ locale, view, busy, failedStart, startMain, resume, town }
   switch (main.status) {
     case "ready":
       return <MainMissionCard locale={locale} state="ready" minutes={minutes} onContinue={startMain} disabled={disabled}
-        welcome={town.kingdom?.lessons === 0} />;
+        welcome={town.kingdom?.turn === 0} />;
     case "started":
       return <MainMissionCard locale={locale} state="saved" minutes={minutes}
         remaining={main.remaining_exercises ?? undefined} onContinue={() => resume("main")} disabled={disabled} />;
@@ -92,6 +95,15 @@ function ChooseSide(props: Props) {
   </div>;
 }
 
+function HomeForecast({ locale, valley }: { locale: Locale; valley?: Valley }) {
+  const rows = valley && nextTurn(valley);
+  if (!rows?.length) return null;
+  return <aside className="valley-home-forecast" data-testid="valley-home-forecast">
+    <strong>{t(locale, "valley.forecast")}</strong>
+    <ul>{rows.map((row) => <li key={row.kind}>{outcomeLabel(locale, row)}</li>)}</ul>
+  </aside>;
+}
+
 function PracticeHome(props: Props) {
   const { locale, view, notice, town } = props;
   // A replayed start can close a mission after the cached kingdom snapshot.
@@ -115,8 +127,9 @@ function PracticeHome(props: Props) {
         {notice === "completed" && view && <p role="status">{t(locale, "runner.complete")}</p>}
         {notice === "expired" && view && <p role="status">{t(locale, "runner.closed")}</p>}
         <MainChoice {...props} />
+        <HomeForecast locale={locale} valley={town.kingdom} />
         <SideChoice {...props} />
-        <KingdomEntry locale={locale} onOpen={town.enter} />
+        <KingdomEntry locale={locale} onOpen={() => town.enter()} />
         {balance !== undefined && <CoinReadout locale={locale} label={t(locale, "practice.balance")} amount={balance} />}
         <PracticeStatus {...props} />
       </div>
@@ -124,29 +137,30 @@ function PracticeHome(props: Props) {
   );
 }
 
-export function KidHome({ locale, onUnauthorized, Runner, Town }: {
+export function KidHome({ locale, scope, onUnauthorized, Runner, Town }: {
   locale: Locale;
+  scope: string;
   onUnauthorized: () => void;
   Runner: MissionRunner;
   Town: KingdomExperience;
 }) {
   const home = useKidHome(onUnauthorized);
   const { running, returnHome, showResult, chooserOpen } = home;
-  const town = useKidKingdom(home.client, home.showingResult, onUnauthorized, home.updateBalance,
-    !running && !chooserOpen && home.view?.main.status === "ready");
+  const town = useKidValley(home.client, scope, running?.id, home.showingResult, onUnauthorized, home.updateBalance);
   const { discardOldSnapshot } = town;
   const onComplete = useCallback(() => {
     discardOldSnapshot();
     showResult();
   }, [discardOldSnapshot, showResult]);
   const props = { locale, ...home, town };
-  return <>
+  return <div ref={town.bindSession}>
     {running && <Runner key={running.id} missionId={running.id} exerciseCount={running.count}
       slot={running.slot} curriculum={running.curriculum} locale={locale} onUnauthorized={onUnauthorized}
       onHome={returnHome} onComplete={onComplete} kingdom={home.showingResult ? town.kingdom : undefined}
+      beforeTurn={town.beforeTurn}
       mainCompleted={home.view?.main.mission?.status === "completed"} onVisitKingdom={town.enter} />}
     {chooserOpen && <ChooseSide {...props} />}
     {!running && !chooserOpen && <PracticeHome {...props} />}
     <Town locale={locale} {...town} />
-  </>;
+  </div>;
 }

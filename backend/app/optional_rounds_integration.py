@@ -131,7 +131,7 @@ def verify_optional_rounds(engine: Engine) -> None:
                 latest = next_round
                 finished, _ = _finish(tablet, latest)
                 assert finished.progress.reward is not None and finished.progress.reward.amount == coins
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 123}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 28}
             assert parent.get(result_path, headers=owner).json() == original
             history = parent.get(f"/api/v1/documents/practice-history?kid_id={kid}", headers=owner).json()
             assert [(row["mission_id"], row["coins"]) for row in history[-2:]] == [
@@ -154,7 +154,7 @@ def verify_optional_rounds(engine: Engine) -> None:
             assert tomorrow.sequence == 1 and tomorrow.practice_date == daily.practice_date + timedelta(days=1)
             _finish(tablet, tomorrow)
             _unavailable(tablet, latest.mission_id)
-            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 135}
+            assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 40}
             assert parent.post(ERASE, headers=owner, json={"password": password}).status_code == 204
     verify_routine_missions(engine)
 

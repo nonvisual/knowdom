@@ -175,7 +175,7 @@ def _cap(tablet: TestClient, first: MissionSummary, engine: Engine, scope: Treas
         _preview(tablet, amount)
         round_ = _summary(_post(tablet, SIDE, _side_body(state, mode="mixed", minutes=10)))
         _reward(tablet, round_, amount, 12)
-    assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 140}
+    assert tablet.get("/api/v1/kid/treasury").json() == {"balance": 45}
 
 
 def _main_first_worksheet(tablet: TestClient, engine: Engine, family: UUID, kid: UUID, now: datetime) -> None:

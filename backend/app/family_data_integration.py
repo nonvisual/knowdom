@@ -81,7 +81,7 @@ def verify_family_data_postgres(engine: Engine) -> None:
             assert payload["kids"][0]["consent"][0]["version"] == 1
             assert payload["kids"][0]["practice_routine"] == {"weekdays": list(range(1, 8)), "minutes": 10}
             assert [row["id"] for row in payload["documents"]] == [str(document)]
-            assert [row["amount"] for row in payload["ledger_entries"]] == [100]
+            assert [row["amount"] for row in payload["ledger_entries"]] == [5]
             assert other_email not in exported.text and str(other_kid) not in exported.text
 
             other_export = client.post(EXPORT, headers=other, json={"password": other_password})

@@ -2,8 +2,8 @@ import { use, useCallback, useState, type FormEvent } from "react";
 
 import { clearPendingStart } from "../../api/firstMission";
 import { lockKid, pairTablet, readKidSession, unlockKid, type KidSession } from "../../api/kidAuth";
-import { clearPendingKingdomBuy } from "../../api/kingdom";
 import { RequestError } from "../../api/onboarding";
+import { clearPendingValley, keepPendingValleyFor } from "../../api/valley";
 
 type Screen = KidSession | { status: "unavailable" };
 type Message = "tablet.error" | "tablet.badCode" | "tablet.badPin" | "tablet.pinLocked";
@@ -12,12 +12,14 @@ const locked: KidSession = { status: "locked", kid_id: null, expires_at: null };
 
 function clearPendingActions() {
   clearPendingStart();
-  clearPendingKingdomBuy();
+  clearPendingValley();
 }
 
 export async function restoreKidSession(): Promise<Screen> {
   try {
-    return await readKidSession();
+    const session = await readKidSession();
+    keepPendingValleyFor(session.status === "unlocked" ? `${session.kid_id}:${session.expires_at}` : undefined);
+    return session;
   } catch {
     return { status: "unavailable" };
   }

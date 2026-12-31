@@ -1,0 +1,147 @@
+"""Synthetic lesson counts exercise the saved rules without a clock or database."""
+
+import pytest
+
+from app.kingdom_schema import CATALOGUE, Color, Companion, Item, KingdomSnapshot
+from app.services.valley_rules import apply, view
+from app.valley_schema import Action, NewSite, Offer, Site, ValleySave, ValleySnapshot
+
+
+class Valley:
+    def __init__(self) -> None:
+        self.base = KingdomSnapshot(
+            color=Color.GOLD, introduced=False, companion=Companion.DRAGON, goal=None,
+            lessons=0, balance=5, owned=(), catalogue=CATALOGUE,
+        )
+        self.owned: tuple[Site, ...] = ()
+        self.save = ValleySave()
+
+    def state(self) -> ValleySnapshot:
+        return view(self.base, self.owned, self.save)
+
+    def lesson(self, reward: int = 10) -> ValleySnapshot:
+        self.base = self.base.model_copy(update={"lessons": self.base.lessons + 1, "balance": self.base.balance + reward})
+        return self.state()
+
+    def offer(self, action: Action, target: str, choice: str = "") -> Offer:
+        return next(offer for offer in self.state().offers
+                    if (offer.command.action, offer.command.target, offer.command.choice) == (action, target, choice))
+
+    def do(self, action: Action, target: str, choice: str = "") -> ValleySnapshot:
+        offer = self.offer(action, target, choice)
+        assert offer.blocked is None, offer
+        if action == Action.RESTORE:
+            site = offer.site
+            assert site is not None
+            self.owned = (*self.owned, site)
+        self.save = apply(self.state(), offer)
+        self.base = self.base.model_copy(update={"balance": self.base.balance - offer.price})
+        return self.state()
+
+
+def test_first_week_on_base_rewards() -> None:
+    valley = Valley()
+    assert valley.state().companion is None
+    assert tuple(valley.state().encounters) == ("dragon",)
+    assert valley.do(Action.WELCOME, "dragon", "spark").balance == 5
+    assert valley.do(Action.RESTORE, "garden").balance == 0
+    assert "fox" not in valley.state().beds
+    assert valley.offer(Action.RESTORE, "workshop").blocked == "insufficient_embers"
+    valley.do(Action.PLANT, "berries")
+    assert valley.offer(Action.HARVEST, "berries").blocked == "project_not_ready"
+    assert valley.lesson().forecast[0].due_turn == 1
+    valley.do(Action.HARVEST, "berries")
+    valley.do(Action.SEARCH, "fox")
+    valley.do(Action.RESTORE, "lab")
+    valley.do(Action.RESEARCH, "luminous_plants")
+    first = valley.do(Action.PLANT, "berries")
+    assert first.balance == 0
+    assert valley.offer(Action.RESEARCH, "invention").blocked == "project_busy"
+    assert [(p.kind, p.due_turn) for p in first.forecast] == [("harvest", 2), ("encounter", 2), ("discovery", 3)]
+
+    second = valley.lesson()
+    assert second.turn == 2 and second.discoveries == {}
+    assert valley.offer(Action.PLANT, "berries").blocked == "project_busy"
+    valley.do(Action.HARVEST, "berries")
+    found = valley.do(Action.COLLECT, "fox")
+    assert found.encounters == ("fox",) and "fox" not in found.beds
+    assert valley.state() == found
+    assert valley.offer(Action.SEARCH, "fox").blocked == "already_owned"
+    valley.do(Action.WELCOME, "fox", "moss")
+    fed = valley.do(Action.FEED, "fox", "berries")
+    assert (fed.berries, fed.beds[Companion.FOX].growth) == (1, 1)
+    valley.do(Action.BUY_TOY, "fox", "ball")
+    valley.do(Action.PLAY, "fox")
+    assert valley.do(Action.RESTORE, "pond").balance == 3
+
+    third = valley.lesson()
+    assert third.discoveries == {"luminous_plants": 3} and third.study is None
+    valley.do(Action.PLANT, "luminous")
+    valley.do(Action.RESEARCH, "invention")
+    valley.do(Action.UPGRADE, "garden")
+    valley.do(Action.RESTORE, "workshop")
+    assert valley.lesson().discoveries == {"luminous_plants": 3, "invention": 4}
+    assert valley.offer(Action.LIGHT, "garden").blocked == "supplies_missing"
+    valley.do(Action.BUY_FINISH, "garden", "starlight")
+    balance = valley.state().balance
+    valley.do(Action.FINISH, "garden", "original")
+    styled = valley.do(Action.FINISH, "garden", "starlight")
+    assert styled.balance == balance and styled.styles[Item.GARDEN].level == 2
+    valley.do(Action.BUY_TOY, "fox", "enchanted")
+    valley.lesson()
+    valley.do(Action.HARVEST, "luminous")
+    assert valley.do(Action.LIGHT, "garden").garden_light
+    assert valley.do(Action.PLANT, "berries").crop is not None
+
+
+@pytest.mark.parametrize("pace", [2, 4, 5])
+def test_saver_and_renewable_play_after_permanent_restorations(pace: int) -> None:
+    valley = Valley()
+    for week in range(4):
+        if week == 1:
+            conserved = valley.state()
+            assert valley.state() == conserved  # no clock input while away
+        for _ in range(pace):
+            valley.lesson()
+    valley.do(Action.RESTORE, "tower")
+    valley.do(Action.RESTORE, "castle")
+    assert valley.offer(Action.RESTORE, "treehouse").blocked == "item_locked"
+    assert valley.offer(Action.RESTORE, "sanctuary").blocked == "item_locked"
+    # Finish all restorations. At the two-day pace some savings go into week five.
+    for offer in valley.state().offers:
+        cmd = offer.command
+        if cmd.action == Action.RESTORE and offer.site not in valley.owned:
+            while valley.state().balance < offer.price:
+                valley.lesson()
+            valley.do(Action.RESTORE, cmd.target)
+    assert set(valley.owned) == {*Item, *NewSite}
+    while valley.state().balance < 7:
+        valley.lesson()
+    for n in (1, 2):
+        valley.do(Action.PLANT, "berries")
+        valley.do(Action.OUTING, "turtle", "shell")
+        valley.lesson(0)
+        valley.do(Action.HARVEST, "berries")
+        state = valley.do(Action.COLLECT, "turtle")
+        assert state.keepsakes[Companion.TURTLE].count == n and state.berries == n
+    assert valley.state().forecast == ()
+    valley.do(Action.WELCOME, "dragon", "spark")
+    valley.do(Action.MAKE_TREAT, "treat")
+    assert valley.do(Action.FEED, "dragon", "treat").beds[Companion.DRAGON].growth == 2
+    assert valley.do(Action.BUY_BED, "dragon").beds[Companion.DRAGON].bed
+
+
+def test_invention_can_go_first_and_older_pets_never_stop_reacting() -> None:
+    valley = Valley()
+    valley.do(Action.RESTORE, "lab")
+    valley.lesson()
+    valley.do(Action.RESEARCH, "invention")
+    valley.lesson(0)
+    assert valley.state().discoveries == {"invention": 2}
+    assert valley.offer(Action.RESEARCH, "luminous_plants").blocked is None
+    valley.do(Action.WELCOME, "dragon", "pip")
+    dragon = valley.save.beds[Companion.DRAGON].model_copy(update={"growth": 25})
+    valley.save = valley.save.model_copy(update={"berries": 1, "beds": {Companion.DRAGON: dragon}})
+    fed = valley.do(Action.FEED, "dragon", "berries").beds[Companion.DRAGON]
+    played = valley.do(Action.PLAY, "dragon").beds[Companion.DRAGON]
+    assert (fed.growth, fed.reaction, played.growth, played.reaction) == (25, "fed", 25, "played")

@@ -102,7 +102,7 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   await expect(kid.getByRole("progressbar")).toHaveCount(0);
   const firstProblems = await finishPerfectPractice(kid);
   await expect(emberReadout(kid, 5, "en", "runner.reward")).toBeVisible();
-  await expect(emberReadout(kid, 105, "en", "runner.balance")).toBeVisible();
+  await expect(emberReadout(kid, 10, "en", "runner.balance")).toBeVisible();
   await expect(chooser.open).toHaveCount(0);
   await kid.screenshot({ path: testInfo.outputPath("mission-first-complete.png") });
   await kid.getByRole("button", { name: "Finish for today" }).click();
@@ -112,10 +112,10 @@ test("the child resumes and practises again with no new worksheet @F-012", async
   expect(secondProblems).toHaveLength(12);
   expect(secondProblems.every((problem) => !firstProblems.includes(problem))).toBe(true);
   await expect(emberReadout(kid, 3, "en", "runner.reward")).toBeVisible();
-  await expect(emberReadout(kid, 108, "en", "runner.balance")).toBeVisible();
+  await expect(emberReadout(kid, 13, "en", "runner.balance")).toBeVisible();
   await kid.screenshot({ path: testInfo.outputPath("mission-repeat-complete.png") });
   await kid.getByRole("button", { name: "Finish for today" }).click();
-  await expect(emberReadout(kid, 108)).toBeVisible();
+  await expect(emberReadout(kid, 13)).toBeVisible();
   await chooser.open.click();
   await expect(chooser.review).toBeEnabled();
   await kid.screenshot({ path: testInfo.outputPath("mission-choice-return.png") });
@@ -130,17 +130,17 @@ function additionTotal(calculation: string | null) {
   return calculation.split(" + ").reduce((sum, operand) => sum + Number(operand.replaceAll(".", "")), 0);
 }
 
-test("the child restores a kingdom, resumes a main mission retry and earns a committed reward @F-013", async ({
+test("the child plays a first week in the valley with real saved projects and lessons @F-013", async ({
   page, context,
 }, testInfo) => {
-  test.setTimeout(60_000);
+  test.setTimeout(145_000);
   await signIn(page, "another@example.test");
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox", { name: /I confirm/ }).check();
   await page.getByRole("button", { name: "Create profile" }).click();
-  const { kid } = await pairTablet(page, context);
+  const { kid, pin } = await pairTablet(page, context);
   await kid.bringToFront();
-  await showKingdomAndLesson(kid, testInfo);
+  await showKingdomAndLesson(kid, pin, testInfo);
   const recording = kid.video();
   if (!recording) throw new Error("Missing browser recording for the real Kingdom journey");
   await kid.close();
@@ -260,9 +260,9 @@ async function completePractice(
   await expect(reward).toHaveCSS("opacity", "1");
   await kid.screenshot({ path: testInfo.outputPath("runner-reward.png") });
   await kid.getByRole("button", { name: "Finish for today" }).click();
-  await expect(emberReadout(kid, 100 + earned)).toBeVisible();
+  await expect(emberReadout(kid, 5 + earned)).toBeVisible();
   await kid.reload();
-  await expect(emberReadout(kid, 100 + earned)).toBeVisible();
+  await expect(emberReadout(kid, 5 + earned)).toBeVisible();
   await expect(reward).toHaveCount(0);
 
   await page.bringToFront();
@@ -369,7 +369,7 @@ async function completeSecondPractice(kid: Page) {
   await finishPerfectPractice(kid);
   // The progress fixture crossed Berlin midnight before this side mission.
   await expect(emberReadout(kid, 5, "en", "runner.reward")).toBeVisible();
-  await expect(emberReadout(kid, 110, "en", "runner.balance")).toBeVisible();
+  await expect(emberReadout(kid, 15, "en", "runner.balance")).toBeVisible();
 }
 
 test("parent reconciles mixed results and sees progress update from another tablet @F-003", async ({
