@@ -24,6 +24,17 @@ def _png(image: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+def photographed(*, held_out: bool) -> tuple[bytes, tuple[Reference, ...]]:
+    """Keep all four edges visible while reducing the fraction occupied by the sheet."""
+    data, labels = mixed(held_out=held_out)
+    with Image.open(BytesIO(data)) as original:
+        page = original.resize((742, 1050), Image.Resampling.LANCZOS)
+    page = page.rotate(-4 if held_out else 5, Image.Resampling.BICUBIC, expand=True, fillcolor="#aaa69f")
+    frame = Image.new("RGB", PAGE_SIZE, "#aaa69f")
+    frame.paste(page, ((frame.width - page.width) // 2, (frame.height - page.height) // 2))
+    return _png(frame), labels
+
+
 def mixed(*, held_out: bool, grid_only: bool = False) -> tuple[bytes, tuple[Reference, ...]]:
     image = Image.new("RGB", PAGE_SIZE, "white")
     draw = ImageDraw.Draw(image)

@@ -8,7 +8,7 @@ from typing import Annotated, Literal, Never
 
 from pydantic import Field, StringConstraints
 
-from app.benchmarks.worksheet.dense import division, mixed
+from app.benchmarks.worksheet.dense import division, mixed, photographed
 from app.benchmarks.worksheet.scoring import EvidenceModel, Reference
 from app.benchmarks.worksheet.synthetic import SHEETS, render
 from app.services.llm.provider import SanitizedPage
@@ -16,9 +16,9 @@ from app.services.photo_sanitization import sanitize_photo
 
 CORPUS_VERSION: Literal["worksheet-review/v2"] = "worksheet-review/v2"
 Digest = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
-Corpus = Literal["worksheet-review/v2", "dense-tune/v1", "dense-holdout/v1"]
+Corpus = Literal["worksheet-review/v2", "dense-tune/v1", "dense-photo/v1", "dense-holdout/v1"]
 CaseId = Annotated[str, StringConstraints(
-    pattern=r"^(?:synthetic-(?:0[1-9]|1[0-8])|dense-(?:tune|holdout|grid|split|plain))$",
+    pattern=r"^(?:synthetic-(?:0[1-9]|1[0-8])|dense-(?:tune|photo|holdout|grid|split|plain))$",
 )]
 
 
@@ -85,12 +85,13 @@ SYNTHETIC_IDS = tuple(f"synthetic-{index:02}" for index in range(1, 19))
 MANIFESTS: dict[Corpus, tuple[str, ...]] = {
     CORPUS_VERSION: SYNTHETIC_IDS,
     "dense-tune/v1": ("dense-tune",),
+    "dense-photo/v1": ("dense-photo",),
     "dense-holdout/v1": ("dense-holdout", "dense-grid", "dense-split", "dense-plain"),
 }
 
 
 def dense_cases(corpus: Corpus) -> tuple[Case, ...]:
-    pages = [mixed(held_out=corpus == "dense-holdout/v1")]
+    pages = [mixed(held_out=False) if corpus == "dense-tune/v1" else photographed(held_out=corpus == "dense-holdout/v1")]
     if corpus == "dense-holdout/v1":
         pages.extend((mixed(held_out=True, grid_only=True), division(linked=True), division(linked=False)))
     return tuple(

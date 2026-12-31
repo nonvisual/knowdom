@@ -13,3 +13,10 @@ number. If a mark cannot be assigned to one row confidently, use uncertain."""
 
 [combined]
 append = ["literal-final", "adjacent-marks"]
+
+[section-scan]
+suffix = """Apply the split instructions only inside a visibly linked division exercise. \
+For each numbered section start again with its own heading. After a table, continue down the page. \
+Read each column top to bottom before moving right. A comparison has a sign space between two printed numbers; \
+a neighbour task has two answer spaces around a printed number. Copy visible ink without completing patterns. \
+Stop each section at the next heading, and stop the final section at the last printed task."""
