@@ -13,6 +13,7 @@ from sqlalchemy import Engine
 
 from app.api import create_app
 from app.core.arithmetic import SPLIT_DIVISION_LAYOUT
+from app.family_data_integration import ERASE
 from app.kid_auth_integration import COOKIE_ORIGIN, GUARD, _code, _pair, _unlock
 from app.onboarding_integration import PATH as ONBOARDING
 from app.onboarding_integration import PAYLOAD
@@ -206,4 +207,6 @@ def verify_split_worksheet_journey(engine: Engine) -> None:
                 assert reviews == ((1, None, None, None), (2, None, "A3:exact", "hard"))
                 assert split_division_test_support.grant_count(connection, UUID(mission)) == 1
             _legacy_reward_eligibility(engine, family, kid, now)
+            # The next downgrade proof must encounter its own lesson, not this side mission's replay binding.
+            assert parent.post(ERASE, headers=owner, json={"password": password}).status_code == 204
     print("PASS: synthetic two-read worksheet through real confirmation, fresh staged task, retry and linked result")
