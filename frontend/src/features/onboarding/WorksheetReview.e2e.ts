@@ -294,7 +294,7 @@ test("a parent distinguishes worksheet gaps and keeps practice available @F-002"
   }));
   const draft = (mixed: boolean) => ({
     schema_version: "vision-extraction.v3", coverage: "incomplete",
-    issues: ["missing_item", "unsupported_layout", "illegible_item"],
+    issues: mixed ? ["missing_item", "unsupported_layout", "illegible_item"] : ["unsupported_layout"],
     items: [...(mixed ? acceptedRows : []), ...gapRows.map((row, index) =>
       ({ ...row, ordinal: (mixed ? acceptedRows.length : 0) + index + 1 }))],
   });
@@ -385,6 +385,9 @@ test("a parent distinguishes worksheet gaps and keeps practice available @F-002"
   await upload(false);
   await page.getByRole("button", { name: "Read photo again" }).click();
   await expect(page.getByText("We couldn’t use any answers from this photo.", { exact: false })).toBeVisible();
+  await expect(page.getByText(/Nothing counts as a mistake/)).toBeVisible();
+  await expect(page.getByText(/whole page taken from above/)).toBeVisible();
+  await expect(page.getByText(/Compare the detected tasks|Skipped tasks don’t count|No supported practice topics/)).toHaveCount(0);
   const defaultSaved = page.waitForResponse((response) =>
     response.request().method() === "PUT" && response.url().endsWith("/practice-focus"));
   await page.getByRole("button", { name: "Let Knowdom choose" }).click();

@@ -62,7 +62,7 @@ export function WorksheetTopics({ document, locale, focus, busy, onReview }: {
           {t(locale, "focus.useTopics")}
         </button>
       </div>
-    </fieldset> : <p>{t(locale, "focus.noTopics")}</p>}
+    </fieldset> : document.usable.length > 0 && <p>{t(locale, "focus.noTopics")}</p>}
     {failed && <p role="alert">{stale ? t(locale, "focus.stale") : t(locale, "focus.saveError")}</p>}
     <div className="worksheet-actions">
       <button type="button" className="kd-button worksheet-secondary" disabled={busy} onClick={onReview}>

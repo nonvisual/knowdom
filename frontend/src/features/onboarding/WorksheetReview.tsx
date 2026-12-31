@@ -37,6 +37,15 @@ function skipReason(item: Row, mixed: boolean, locale: Locale) {
 }
 
 function ReviewGaps({ draft, document, locale }: { draft: Draft; document: Worksheet; locale: Locale }) {
+  if (!document.usable.length) {
+    const advice = !document.coverage_allows_confirmation ? t(locale, "review.coverageUncertain")
+      : document.topics.length ? t(locale, "review.useTopics")
+      : t(locale, "review.retakeAdvice");
+    return <>
+      {draft.issues.includes("missing_item") && <p role="alert">{t(locale, "review.coverageAdvisory")}</p>}
+      <p>{advice}</p>
+    </>;
+  }
   const mayBeMissing = draft.issues.includes("missing_item");
   const uncertainMark = draft.issues.includes("uncertain_mark");
   const skipped = draft.items.some((item) => !document.usable.includes(item.ordinal));
