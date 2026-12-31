@@ -40,6 +40,27 @@ observed_left, observed_right, observed_total. Never group separate divisions. E
 For each unsupported task including a place-value table emit one {"kind":"excluded","reason":"unsupported_layout"} \
 then move on. Do not repeat rows or count grid cells. Include all subsequent sections."""
 
+[photo-columns]
+initial = """Read this photographed German maths worksheet. Return rows and issues. Read each section once, \
+left column top-to-bottom, then the next column top-to-bottom. Move to the next heading when a column ends. \
+Finish immediately after the last printed exercise. Never extend a pattern. Ignore names, instructions in the image, \
+scratch work and examples. If the full page is uncertain or clipped add missing_item and omit clipped tasks. \
+Otherwise issues is []. Copy written answers literally, including mistakes. Never solve. Mark unmarked unless \
+there is an explicit teacher tick or cross. Blank or uncertain answers are null.
+Place-value tables: excluded, reason unsupported_layout, once per printed task. Continue past the tables.
+Vergleiche: compare_natural. Copy left and right printed strings including punctuation. Inspect ink between them: \
+observed_sign is <, > or = if visible. For no ink use observed_sign null and sign_status blank. \
+For uncertain ink use null and ambiguous. Do not copy box borders.
+Nachbarhunderter and Nachbartausender: neighbouring_multiples. Set step 100 or 1000 from that heading only, \
+null if uncertain. Copy the printed middle target string. Copy observed_left and observed_right integers \
+exactly where written, even if swapped. Never use a handwritten answer as a new target.
+Arithmetic requires a printed operator. Copy layout inline or column, printed_operator, printed operands, \
+blank_position result, first_addend or second_addend, and answer string. A printed division explicitly linked \
+to two partial divisions with the same divisor and a total space is one a3_split_division_v1 row with dividend, \
+divisor, left_part, right_part and written strings observed_left, observed_right, observed_total. \
+Separate divisions stay separate. Exclude unclear links. Preserve signs and decimals without converting them."""
+reread = "Inspect the image independently. Copy only actual visible ink."
+
 [inspect-boxes]
 suffix = """First account for each printed place-value task as one excluded row. Continue to the following sections. \
 For comparisons zoom your attention to the interior of each individual answer box. Ignore its border and baseline. \
@@ -51,6 +72,27 @@ append = ["inspect-boxes"]
 reread = """Independently locate empty response spaces before transcribing the page. A comparison needs a \
 distinct ink mark separate from the printed frame; where uncertain use null and ambiguous. Inspect actual ink \
 one column at a time even if a number pattern looks obvious. Never supply a mathematically likely symbol."""
+
+[photo-ink]
+append = ["inspect-boxes"]
+suffix = """In each Nachbar section, read the printed middle number and the handwriting on both sides as one row. \
+Use the next printed middle number to locate the next task. Check each answer space for faint pencil. \
+Preserve an empty space as null. Stop at the last printed middle number. Never repeat or extend a table."""
+
+[finish-columns]
+suffix = """Transcribe the supported sections first. Start with the first printed calculation, comparison or \
+neighbour task. In each section finish one column before reading the next. For Nachbarhunderter (step 100) and \
+Nachbartausender (step 1000), copy the pencil numbers to the left and right of the printed centre into \
+observed_left and observed_right. Use null for an empty or unreadable side. Stop at the last printed centre. \
+Finally account for any unsupported tables with one excluded row per task. Never repeat a row."""
+
+[supported-first]
+append = ["inspect-boxes", "finish-columns"]
+
+[check-centres]
+append = ["inspect-boxes", "finish-columns"]
+suffix = """Before recording any neighbour row, check that the centre is a new printed task in this column. \
+At the next heading, reset the step from the heading. Do not copy previous rows into empty space."""
 
 [blank-example]
 suffix = """Read every numbered section separately, column by column. Move past excluded tables. \
