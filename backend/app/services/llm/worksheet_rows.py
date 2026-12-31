@@ -20,11 +20,13 @@ from app.services.llm.schemas import (
     ExtractedComparison,
     ExtractedItem,
     ExtractedNeighbour,
+    ExtractedSplitDivision,
     ExtractionModel,
     Issue,
     Mark,
     NeighbourObservation,
     Operand,
+    SplitDivisionObservation,
     VisionExtraction,
     WorksheetRow,
 )
@@ -71,12 +73,18 @@ class NeighbourRow(NeighbourObservation):
     mark: Mark
 
 
+class SplitDivisionRow(SplitDivisionObservation):
+    mark: Mark
+
+
 class UnsupportedRow(ExtractionModel):
     kind: Literal["excluded"]
     reason: Exclusion
 
 
-ObservedRow = Annotated[Row | ComparisonRow | NeighbourRow | UnsupportedRow, Field(discriminator="kind")]
+ObservedRow = Annotated[
+    Row | ComparisonRow | NeighbourRow | SplitDivisionRow | UnsupportedRow, Field(discriminator="kind"),
+]
 
 
 class Transcription(ExtractionModel):
@@ -136,6 +144,17 @@ class Transcription(ExtractionModel):
                     topic_id="A9" if row.step is not None and scope.permits_neighbours(target) else None,
                 ))
                 continue
+            if isinstance(row, SplitDivisionRow):
+                if "A3" in scope.topics:
+                    items.append(ExtractedSplitDivision(
+                        kind=row.kind, page=1, ordinal=ordinal, dividend=row.dividend, divisor=row.divisor,
+                        left_part=row.left_part, right_part=row.right_part, observed_left=row.observed_left,
+                        observed_right=row.observed_right, observed_total=row.observed_total,
+                        topic_id="A3", observed_mark=row.mark,
+                    ))
+                else:
+                    items.append(ExcludedRow(kind="excluded", page=1, ordinal=ordinal, reason="unmapped_item"))
+                continue
             operation = _OPERATIONS[row.printed_operator]
             missing_addend = row.blank_position != "result"
             if missing_addend and not valid_missing_addend(operation, row.layout, row.operands):
@@ -179,6 +198,9 @@ def _evidence(row: ObservedRow) -> _Evidence:
     if isinstance(row, NeighbourRow):
         task = row.model_dump_json(include={"kind", "target", "step"})
         return _Evidence(task, (row.observed_left, row.observed_right), row.mark)
+    if isinstance(row, SplitDivisionRow):
+        task = row.model_dump_json(include={"kind", "dividend", "divisor", "left_part", "right_part"})
+        return _Evidence(task, (row.observed_left, row.observed_right, row.observed_total), row.mark)
     task = row.model_dump_json(include={"kind", "layout", "printed_operator", "operands", "blank_position"})
     inline_numbers = row.operands if valid_missing_addend(
         _OPERATIONS[row.printed_operator], row.layout, row.operands,

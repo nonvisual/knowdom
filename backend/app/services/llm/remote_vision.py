@@ -20,7 +20,10 @@ from app.services.llm.provider import (
     TransientProviderError,
     UnsupportedFixture,
 )
-from app.services.llm.worksheet_reader import ARITHMETIC_INSTRUCTIONS
+from app.services.llm.worksheet_reader import (
+    ARITHMETIC_INSTRUCTIONS,
+    SPLIT_DIVISION_INSTRUCTIONS,
+)
 from app.services.llm.worksheet_rows import Transcription
 
 logger = logging.getLogger(__name__)
@@ -33,6 +36,7 @@ _INSTRUCTIONS = (
     "or absent answers. Preserve the printed operator and the full comparison operands, including "
     "punctuation. Use excluded rows for unsupported visible tasks. "
     + ARITHMETIC_INSTRUCTIONS
+    + SPLIT_DIVISION_INSTRUCTIONS
 )
 _MAX_TRANSCRIPTION_BYTES = 32 * 1024
 

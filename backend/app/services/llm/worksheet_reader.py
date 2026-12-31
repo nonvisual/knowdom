@@ -16,7 +16,11 @@ ARITHMETIC_INSTRUCTIONS = _text["arithmetic"] + " "
 _operators = ARITHMETIC_INSTRUCTIONS + _text["other_tasks"]
 BASELINE_VISION_PROMPTS = (f"{_text['page']} {_operators}", _operators)
 BALANCED_VISION_INSTRUCTIONS = f"{_text['inventory']} {BASELINE_VISION_PROMPTS[0]}"
-ANCHORED_VISION_PROMPTS = (f"{BALANCED_VISION_INSTRUCTIONS} {_text['anchors']}", _text["reread"])
+ANSWER_SPACE_VISION_PROMPTS = (f"{BALANCED_VISION_INSTRUCTIONS} {_text['anchors']}", _text["reread"])
+SPLIT_DIVISION_INSTRUCTIONS = _text["split_division"]
+ANCHORED_VISION_PROMPTS = (
+    f"{ANSWER_SPACE_VISION_PROMPTS[0]} {SPLIT_DIVISION_INSTRUCTIONS}", ANSWER_SPACE_VISION_PROMPTS[1],
+)
 
 
 def read_worksheet(

@@ -453,7 +453,8 @@ class FirstMission:
         self, connection: Connection, kid: Principal, key: UUID, now: datetime, inputs: PracticeInputs,
         exercises: tuple[PracticeExercise, ...], side: SideStart | None,
     ) -> MissionSnapshot:
-        items = tuple((planned.receipt, planned.verified) for planned in exercises)
+        items = tuple((None if planned.ordinary_review else planned.receipt, planned.verified)
+                      for planned in exercises)
         return self._freeze(connection, kid, key, now, inputs.day, inputs.sequence, inputs.source, items,
                             binding=side.binding if side else None)
 
@@ -465,7 +466,10 @@ class FirstMission:
         binding: str | None = None,
         side: SidePurpose | None = None,
     ) -> MissionSnapshot:
-        snapshots = tuple(freeze_exercise(receipt, exercise, returns or {}) for receipt, exercise in items)
+        snapshots = tuple(
+            freeze_exercise(receipt, exercise, returns or {}, curriculum_help=source is None)
+            for receipt, exercise in items
+        )
         mission = MissionSnapshot(
             uuid4(), snapshots[0].receipt_id, day, sequence, "started",
             tuple(e.topic_id for _, e in items), tuple(exercise.id for exercise in snapshots), kind,

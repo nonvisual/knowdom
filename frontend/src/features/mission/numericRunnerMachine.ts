@@ -2,12 +2,14 @@ import { assign, fromPromise, setup } from "xstate";
 
 import {
   deferNumericTopic, readNumericMission, requestDailyHelp, submitNumericAnswer, type DailyHelp,
-  type MissionProgress, type NumericPrompt, type NumericVerdict,
+  type MissionProgress, type NumericAnswer, type NumericPrompt, type NumericVerdict,
 } from "../../api/numericMission";
 import { RequestError } from "../../api/onboarding";
+import type { SplitRow } from "../../api/splitDivision";
+import { changeSplit, completeSplit, confirmSplit, editSplit, restoreSplit, type SplitWorking } from "./splitWorking";
 
-type Submission = { answer: string; key: string; activeMs?: number | undefined };
-type Pending = Submission & { prompt: NumericPrompt };
+type RequestKey = { key: string; activeMs?: number | undefined };
+type Pending = RequestKey & { answer: NumericAnswer; prompt: NumericPrompt };
 type HelpRequest = { kind: DailyHelp["kind"]; key: string };
 type RunnerContext = {
   missionId: string;
@@ -19,13 +21,18 @@ type RunnerContext = {
   progress?: MissionProgress;
   verdict?: NumericVerdict;
   pending?: Pending;
+  split?: SplitWorking;
   animateReward?: boolean;
 };
 type RunnerEvent =
   | ({ type: "HELP" } & HelpRequest)
   | { type: "DEFER"; key: string }
   | { type: "PAUSE" }
-  | ({ type: "SUBMIT" } & Submission)
+  | ({ type: "SUBMIT"; answer: string } & RequestKey)
+  | ({ type: "SPLIT_SUBMIT" } & RequestKey)
+  | { type: "SPLIT_CHANGE"; value: string }
+  | { type: "SPLIT_EDIT"; row: SplitRow }
+  | { type: "SPLIT_CONFIRM" }
   | { type: "CONTINUE" }
   | { type: "PRACTISE_AGAIN" }
   | { type: "RELOAD" }
@@ -34,6 +41,20 @@ type RunnerEvent =
 function authFailure(error: unknown) {
   return error instanceof RequestError && error.status === 401;
 }
+
+function submittedAnswer(context: RunnerContext, event: RunnerEvent) {
+  if (context.progress?.status !== "started") return undefined;
+  if (event.type === "SPLIT_SUBMIT" && context.split) return completeSplit(context.split);
+  if (event.type === "SUBMIT" && !context.split && event.answer.trim()) return event.answer;
+  return undefined;
+}
+
+const splitEvents = {
+  SPLIT_CHANGE: { actions: "changeSplit" },
+  SPLIT_EDIT: { actions: "editSplit" },
+  SPLIT_CONFIRM: { actions: "confirmSplit" },
+  SPLIT_SUBMIT: { target: "VerdictPending", guard: "hasAnswer", actions: "savePending" },
+} as const;
 
 export function canDeferTopic({ daily, progress }: RunnerContext) {
   return daily === true && progress?.prompt?.phase === 1;
@@ -78,7 +99,7 @@ export const numericRunner = setup({
     canDefer: ({ context }) => canDeferTopic(context),
     canHelp: ({ context, event }) => {
       const prompt = context.progress?.prompt;
-      if (!context.daily || !prompt || event.type !== "HELP") return false;
+      if (!context.daily || !prompt || context.split || event.type !== "HELP") return false;
       const support = context.support ?? prompt.guidance;
       if (support) return support.kind === "hint" && event.kind === "example";
       return event.kind === (prompt.assistance ?? "hint");
@@ -87,19 +108,27 @@ export const numericRunner = setup({
     hasPrompt: ({ context }) => context.progress?.status === "started",
     hasReward: ({ context }) => context.animateReward === true && (context.progress?.reward?.amount ?? 0) > 0,
     isComplete: ({ context }) => context.progress?.status === "completed",
-    hasAnswer: ({ context, event }) => event.type === "SUBMIT" && Boolean(event.answer.trim())
-      && context.progress?.status === "started",
+    hasAnswer: ({ context, event }) => submittedAnswer(context, event) !== undefined,
   },
   actions: {
     applyDeferral: assign((_, progress: MissionProgress) => ({
       progress, topicDeferred: true, deferKey: undefined, support: undefined, animateReward: false,
+      split: restoreSplit(progress.prompt),
     })),
     saveHelp: assign({ helpRequest: ({ event }) => event.type === "HELP" ? { kind: event.kind, key: event.key } : undefined }),
     returnHome: () => undefined,
     showResult: () => undefined,
+    changeSplit: assign({ split: ({ context, event }) =>
+      context.split && event.type === "SPLIT_CHANGE" ? changeSplit(context.split, event.value) : context.split }),
+    editSplit: assign({ split: ({ context, event }) =>
+      context.split && event.type === "SPLIT_EDIT" ? editSplit(context.split, event.row) : context.split }),
+    confirmSplit: assign({ split: ({ context }) => context.split && confirmSplit(context.split) }),
+    discardSplit: assign({ split: undefined }),
     savePending: assign(({ context, event }) => {
-      if (event.type !== "SUBMIT" || context.progress?.status !== "started") return {};
-      return { pending: { prompt: context.progress.prompt, answer: event.answer,
+      const answer = submittedAnswer(context, event);
+      if ((event.type !== "SUBMIT" && event.type !== "SPLIT_SUBMIT")
+        || !answer || context.progress?.status !== "started") return {};
+      return { pending: { prompt: context.progress.prompt, answer,
         key: event.key, activeMs: event.activeMs } };
     }),
     clearFeedback: assign({ pending: undefined, verdict: undefined }),
@@ -110,10 +139,12 @@ export const numericRunner = setup({
   initial: "MissionBriefing",
   states: {
     MissionBriefing: {
-      entry: assign({ support: undefined, helpRequest: undefined, deferKey: undefined, topicDeferred: undefined }),
+      entry: assign({ support: undefined, helpRequest: undefined, deferKey: undefined, topicDeferred: undefined, split: undefined }),
       invoke: {
         src: "load", input: ({ context }) => context.missionId,
-        onDone: { target: "RestoreProgress", actions: assign({ progress: ({ event }) => event.output }) },
+        onDone: { target: "RestoreProgress", actions: assign(({ event }) => ({
+          progress: event.output, split: restoreSplit(event.output.prompt),
+        })) },
         onError: [
           { target: "Locked", guard: ({ event }) => authFailure(event.error) },
           { target: "LoadFailed" },
@@ -130,19 +161,21 @@ export const numericRunner = setup({
     },
     ExercisePrompt: {
       on: {
+        ...splitEvents,
         SUBMIT: { target: "VerdictPending", guard: "hasAnswer", actions: "savePending" },
         HELP: { target: "HelpPending", guard: "canHelp", actions: "saveHelp" },
         DEFER: { target: "DeferPending", guard: "canDefer", actions: assign({
           deferKey: ({ event }) => event.key, topicDeferred: undefined,
         }) },
-        PAUSE: "KingdomHome",
+        PAUSE: { target: "KingdomHome", actions: "discardSplit" },
       },
     },
     RetryWithHint: {
       on: {
+        ...splitEvents,
         SUBMIT: { target: "VerdictPending", guard: "hasAnswer", actions: "savePending" },
         HELP: { target: "HelpPending", guard: "canHelp", actions: "saveHelp" },
-        PAUSE: "KingdomHome",
+        PAUSE: { target: "KingdomHome", actions: "discardSplit" },
       },
     },
     HelpPending: {
@@ -153,7 +186,7 @@ export const numericRunner = setup({
           actions: assign(({ context, event }) => {
             const { progress, ...support } = event.output;
             return {
-              progress, helpRequest: undefined, animateReward: false,
+              progress, helpRequest: undefined, animateReward: false, split: restoreSplit(progress.prompt),
               support: currentSupport(context.progress?.prompt, progress, support),
             };
           }),
@@ -228,6 +261,7 @@ export const numericRunner = setup({
     Advance: {
       entry: assign(({ context }) => ({
         progress: context.verdict?.progress,
+        split: restoreSplit(context.verdict?.progress.prompt),
         support: currentSupport(context.pending?.prompt, context.verdict?.progress, context.support),
         animateReward: context.verdict?.created,
         topicDeferred: undefined,
@@ -238,7 +272,10 @@ export const numericRunner = setup({
     },
     InvalidAnswer: { on: { CONTINUE: { target: "RestoreProgress", actions: "clearFeedback" } } },
     SubmitFailed: {
-      on: { RETRY_REQUEST: "VerdictPending", RELOAD: { target: "MissionBriefing", actions: "clearFeedback" } },
+      on: {
+        RETRY_REQUEST: "VerdictPending",
+        RELOAD: { target: "MissionBriefing", actions: "clearFeedback", guard: ({ context }) => !context.split },
+      },
     },
     LoadFailed: { on: { RELOAD: "MissionBriefing" } },
     RewardMoment: { on: { PRACTISE_AGAIN: "KingdomHome" } },
@@ -250,6 +287,6 @@ export const numericRunner = setup({
     KingdomHome: { type: "final", entry: "returnHome" },
     Unavailable: {},
     Locked: { entry: assign({ progress: undefined, verdict: undefined, pending: undefined,
-      support: undefined, helpRequest: undefined, deferKey: undefined, topicDeferred: undefined }) },
+      support: undefined, helpRequest: undefined, deferKey: undefined, topicDeferred: undefined, split: undefined }) },
   },
 });

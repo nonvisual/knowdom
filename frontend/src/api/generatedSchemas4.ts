@@ -5,6 +5,56 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** PracticeSession */
+        PracticeSession: {
+            /** Active Ms */
+            active_ms: number | null;
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Sequence */
+            sequence: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "started" | "completed" | "expired";
+            /**
+             * Lesson Kind
+             * @enum {string}
+             */
+            lesson_kind: "worksheet" | "daily" | "voluntary" | "extra" | "side";
+            /** Side Mode */
+            side_mode: ("mixed" | "topic" | "retry") | null;
+            /** Side Minutes */
+            side_minutes: (5 | 10) | null;
+            /** Side Skill */
+            side_skill: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens") | null;
+            /** Coins */
+            coins: number | null;
+            /** Exercises */
+            exercises: components["schemas"]["PracticeExercise"][];
+        };
+        /** PreviousWorksheet */
+        PreviousWorksheet: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+        };
         /** Progress */
         Progress: {
             /** Updating */
@@ -220,6 +270,34 @@ export interface Schemas4 {
                 number
             ] | null;
         };
+        /** SplitAnswer */
+        SplitAnswer: {
+            /**
+             * Layout
+             * @constant
+             */
+            layout: "a3_split_division_v1";
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /** Total */
+            total: string;
+        };
+        /** SplitRetry */
+        SplitRetry: {
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /** Total */
+            total: string;
+            /**
+             * Wrong
+             * @enum {string}
+             */
+            wrong: "left" | "right" | "total";
+        };
         /** StartMain */
         StartMain: {
             /**
@@ -252,7 +330,7 @@ export interface Schemas4 {
         /** SubmitAnswer */
         SubmitAnswer: {
             /** Answer */
-            answer: string;
+            answer: string | components["schemas"]["SplitAnswer"];
             /** Phase */
             phase: number;
             /** Active Ms */
@@ -264,7 +342,7 @@ export interface Schemas4 {
              * Layout
              * @enum {string}
              */
-            layout: "inline" | "column";
+            layout: "inline" | "column" | "a3_split_division_v1";
             /** Operand Digits */
             operand_digits: number[];
             /**
@@ -379,94 +457,8 @@ export interface Schemas4 {
              */
             coverage: "complete" | "incomplete";
             /** Items */
-            items: (components["schemas"]["ExtractedItem"] | components["schemas"]["ExtractedComparison"] | components["schemas"]["ExtractedNeighbour"] | components["schemas"]["ExcludedRow"])[];
+            items: (components["schemas"]["ExtractedItem"] | components["schemas"]["ExtractedComparison"] | components["schemas"]["ExtractedNeighbour"] | components["schemas"]["ExtractedSplitDivision"] | components["schemas"]["ExcludedRow"])[];
             /** Issues */
             issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
-        };
-        /** WorksheetReceipt */
-        WorksheetReceipt: {
-            /**
-             * Receipt Id
-             * Format: uuid
-             */
-            receipt_id: string;
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /**
-             * Confirmed At
-             * Format: date-time
-             */
-            confirmed_at: string;
-            /**
-             * Next Practice Date
-             * Format: date
-             */
-            next_practice_date: string;
-            /** Confirmed Items */
-            confirmed_items: (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"])[];
-        };
-        /** WorksheetResponse */
-        WorksheetResponse: {
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /** Status */
-            status: string;
-            /** Photo Status */
-            photo_status: string;
-            /** Elapsed Seconds */
-            elapsed_seconds: number;
-            /** Estimated Seconds */
-            estimated_seconds: number;
-            /** Draft Revision */
-            draft_revision: number | null;
-            draft: components["schemas"]["VisionExtraction"] | null;
-            /** Coverage Allows Confirmation */
-            coverage_allows_confirmation: boolean;
-            /** Usable */
-            usable: number[];
-            /** Conflicts */
-            conflicts: number[];
-            /** Topics */
-            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
-            /**
-             * Arithmetic Checks
-             * @default []
-             */
-            arithmetic_checks: components["schemas"]["ArithmeticCheck"][];
-            receipt: components["schemas"]["WorksheetReceipt"] | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /** WorksheetSide */
-        WorksheetSide: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            mode: "worksheet";
-            /**
-             * Mission Type
-             * @enum {string}
-             */
-            mission_type: "fresh" | "reinforcement";
         };
 }

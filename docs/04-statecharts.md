@@ -40,6 +40,10 @@ stateDiagram-v2
     HelpPending --> HelpPending : retry lost response with same key
     HelpPending --> KidPinEntry : lock or close
     ExercisePrompt --> VerdictPending : complete answer submitted
+    VerdictPending --> SubmitFailed : reply lost
+    SubmitFailed --> VerdictPending : repeat the frozen answer
+    SubmitFailed --> MissionBriefing : reload progress for existing single-step work
+    VerdictPending --> MissionBriefing : request conflicts with saved progress
     VerdictPending --> VerdictCorrect : checker ok
     VerdictPending --> VerdictIncorrect : first submission fails
     VerdictCorrect --> ExercisePrompt : next saved exercise, fresh unassisted try after guided success if room
@@ -174,6 +178,9 @@ Invariants:
   enters `VerdictPending`. Keep the phase there: first failure goes to
   `VerdictIncorrect`, retry failure to `Reveal`, either success to
   `VerdictCorrect`. Discard drafts on lock; recover the persisted phase on resume.
+  Split-division retry restores the persisted working with focus on the row
+  named by the checker. If the reply is lost, the in-session recovery repeats
+  the frozen answer before allowing edits; a conflict reloads saved progress.
 - No verdict is ever displayed without a persisted `ExerciseAttempt` and verifier trace.
 - The Report Verdict control is reachable in `VerdictCorrect`, `VerdictIncorrect`,
   `RetryWithHint`, and `Reveal` states (disputing a correct verdict is allowed — a wrong

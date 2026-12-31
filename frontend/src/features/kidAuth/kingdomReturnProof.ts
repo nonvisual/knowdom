@@ -13,6 +13,7 @@ export const returnDay = "2026-12-22";
 const operands = [[247, 386], [12, 14], [21, 17], [30, 25], [42, 16], [25, 30]];
 const reward = { amount: 10, balance_after: 25 };
 const hint: DailyHelp = { kind: "hint", facts: [], guide: { skill: "addition", example: null } };
+const example: DailyHelp = { kind: "example", facts: [], guide: { skill: "addition", example: [287, 138, 425] } };
 
 // Inheritance (100) plus a first side on two days (5 each), less tower (60) and nest (30).
 const previousSites: Kingdom["owned"] = ["tower", "nest"];
@@ -55,7 +56,7 @@ export async function routeKingdomReturn(page: Page) {
   const mutationKeys: string[] = [];
   let day = lessonDay;
   let started = false;
-  let hintShown = false;
+  let support: DailyHelp | null = null;
   let nextReply = 0;
   const completed = () => nextReply === lessonReplies.length;
   function progress(): MissionProgress {
@@ -65,7 +66,7 @@ export async function routeKingdomReturn(page: Page) {
     return { status: "started", reward: null, prompt: {
       exercise_id: exerciseIds[exercise]!, remaining: exerciseIds.length - exercise, phase: ordinal,
       parameters: { layout: "inline", operation: "addition", operands: operands[exercise]!, blank_position: "result" },
-      ...(exercise === 0 && hintShown ? { assistance: "hint", guidance: hint } : {}),
+      ...(exercise === 0 && support ? { assistance: support.kind, guidance: support } : {}),
     } };
   }
 
@@ -106,8 +107,9 @@ export async function routeKingdomReturn(page: Page) {
     }
     if (path === `${exercisePath(0)}/help`) {
       writes.push({ path: "help", exercise: 0, body });
-      hintShown = true;
-      return { json: { ...hint, progress: progress() } };
+      expect(body.kind).toBe(support ? "example" : "hint");
+      support = body.kind === "example" ? example : hint;
+      return { json: { ...support, progress: progress() } };
     }
     const next = lessonReplies[nextReply];
     if (!next || path !== `${exercisePath(next.exercise)}/attempts`) {

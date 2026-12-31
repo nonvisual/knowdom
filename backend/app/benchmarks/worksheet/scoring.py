@@ -7,12 +7,13 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from app.core.arithmetic import BlankPosition, Layout, Operation
+from app.core.arithmetic import SPLIT_DIVISION_LAYOUT, BlankPosition, Layout, Operation
 from app.services.llm.schemas import Mark, Operand
 
-Kind = Operation | Literal["compare_natural", "neighbouring_multiples", "excluded"]
+Kind = Operation | Literal["compare_natural", "neighbouring_multiples", "a3_split_division_v1", "excluded"]
 Answer = Annotated[str, StringConstraints(
-    pattern=r"^(?:[0-9]{1,6}(?:R[0-9]{1,5})?|[<=>]|(?:[0-9]{1,5}|\?)\|(?:[0-9]{1,5}|\?))$",
+    pattern=(r"^(?:[0-9]{1,6}(?:R[0-9]{1,5})?|[<=>]|(?:[0-9]{1,6}|\?)\|(?:[0-9]{1,6}|\?)"
+             r"(?:\|(?:[0-9]{1,6}|\?))?)$"),
 )]
 
 
@@ -22,11 +23,22 @@ class EvidenceModel(BaseModel):
 
 class RowEvidence(EvidenceModel):
     kind: Kind
-    numbers: Annotated[tuple[Operand, ...], Field(max_length=3)]
+    numbers: Annotated[tuple[Operand, ...], Field(max_length=4)]
     layout: Layout | None = None
     blank: BlankPosition | None = None
     answer: Answer | None = None
     mark: Mark | None = "unmarked"
+
+    @model_validator(mode="after")
+    def valid_observation_shape(self) -> Self:
+        if self.kind == SPLIT_DIVISION_LAYOUT:
+            if len(self.numbers) != 4 or (self.answer is not None and self.answer.count("|") != 2):
+                raise ValueError("A staged observation has four operands and three answer spaces.")
+        elif len(self.numbers) > 3 or (self.answer and "|" in self.answer and (
+            self.answer.count("|") != 1 or any(len(value) > 5 for value in self.answer.split("|"))
+        )):
+            raise ValueError("Invalid legacy observation.")
+        return self
 
     @property
     def structure(self) -> tuple[tuple[int, ...], Layout | None, BlankPosition | None]:

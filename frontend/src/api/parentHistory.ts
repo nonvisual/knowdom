@@ -6,6 +6,8 @@ import { comparison } from "./comparison";
 import type { paths } from "./generated";
 import { neighbourPair, neighbourTask, observedPair } from "./neighbours";
 import { request } from "./onboarding";
+import { splitAttempt } from "./parentSplitDivision";
+import { matchesSplitReveal, splitLayout, splitParameters, splitReveal } from "./splitDivision";
 
 const history = "/api/v1/documents/practice-history";
 const calendar = "/api/v1/documents/practice-calendar";
@@ -15,17 +17,23 @@ const dailyResult = "/api/v1/documents/kids/{kid_id}/daily-result";
 type Kid = paths[typeof history]["get"]["parameters"]["query"]["kid_id"];
 const exercise = z.object({
   active_ms: duration,
-  parameters: z.union([comparison, neighbourTask, z.object({
+  parameters: z.union([comparison, neighbourTask, splitParameters, z.object({
     kind: z.undefined().optional(), operation, operands, blank_position: blankPosition,
+    layout: z.enum(["inline", "column"]).optional(),
   })]),
   answers: z.array(z.string().min(1)).max(2),
   outcome: z.enum(["first", "retry", "revealed", "pending"]),
   assistance: z.enum(["hint", "example"]).nullish(),
   solution: z.string().nullable(),
+  ordinary_review: z.boolean().default(false),
 }).refine(({ parameters, outcome, answers, solution }) => {
   if (parameters.kind === "neighbouring_multiples" && (
     answers.some((value) => !observedPair.safeParse(value).success) ||
     (solution !== null && !neighbourPair.safeParse(solution).success)
+  )) return false;
+  if (parameters.kind === undefined && parameters.layout === splitLayout && (
+    answers.some((value) => !splitAttempt.safeParse(value).success) ||
+    (solution !== null && (!splitReveal.safeParse(solution).success || !matchesSplitReveal(parameters, solution)))
   )) return false;
   if (outcome === "pending") return answers.length <= 1 && solution === null;
   return solution !== null && answers.length === (outcome === "first" ? 1 : 2);

@@ -5,6 +5,35 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExportedDispute */
+        ExportedDispute: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "answer" | "wording" | "rule";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "maintainer_review" | "eligible_for_remediation";
+            /**
+             * Reported At
+             * Format: date-time
+             */
+            reported_at: string;
+            exercise: components["schemas"]["ExportedFrozenExercise"];
+        };
         /** ExportedDocument */
         ExportedDocument: {
             /**
@@ -256,7 +285,7 @@ export interface Schemas2 {
              */
             next_practice_date: string;
             /** Confirmed Item */
-            confirmed_item: components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"] | (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"])[];
+            confirmed_item: components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"] | components["schemas"]["ConfirmedSplitDivision"] | (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"] | components["schemas"]["ConfirmedSplitDivision"])[];
             /** Excluded */
             excluded: number[];
         };
@@ -374,6 +403,42 @@ export interface Schemas2 {
              */
             observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
         };
+        /** ExtractedSplitDivision */
+        ExtractedSplitDivision: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "a3_split_division_v1";
+            /** Dividend */
+            dividend: number;
+            /** Divisor */
+            divisor: number;
+            /** Left Part */
+            left_part: number;
+            /** Right Part */
+            right_part: number;
+            /** Observed Left */
+            observed_left: string | null;
+            /** Observed Right */
+            observed_right: string | null;
+            /** Observed Total */
+            observed_total: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Page */
+            page: number;
+            /**
+             * Topic Id
+             * @constant
+             */
+            topic_id: "A3";
+            /**
+             * Observed Mark
+             * @enum {string}
+             */
+            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
+        };
         /** FamilyExport */
         FamilyExport: {
             /** Progress */
@@ -415,60 +480,5 @@ export interface Schemas2 {
              * @enum {integer}
              */
             minutes: 5 | 10;
-        };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
-        };
-        /** HealthResponse */
-        HealthResponse: {
-            /**
-             * Status
-             * @constant
-             */
-            status: "ok";
-        };
-        /** IntegerBounds */
-        IntegerBounds: {
-            /** Min */
-            min: number;
-            /** Max */
-            max: number;
-        };
-        /**
-         * Item
-         * @enum {string}
-         */
-        Item: "flowers" | "banner" | "bridge" | "garden" | "nest" | "pond" | "treehouse" | "mill" | "sanctuary" | "tower" | "market" | "castle";
-        /** KidSession */
-        KidSession: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "unpaired" | "locked" | "unlocked";
-            /** Kid Id */
-            kid_id?: string | null;
-            /** Expires At */
-            expires_at?: string | null;
-        };
-        /** KingdomChoices */
-        KingdomChoices: {
-            color: components["schemas"]["Color"];
-            /** Introduced */
-            introduced: boolean;
-            goal: components["schemas"]["Item"] | null;
-            companion: components["schemas"]["Companion"];
-        };
-        /** KingdomMutation */
-        KingdomMutation: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "buy" | "goal" | "color" | "companion" | "introduce";
-            /** Value */
-            value: string;
         };
 }

@@ -5,12 +5,14 @@ from random import Random
 from typing import TypeGuard
 from uuid import UUID
 
+from app.core.arithmetic import SPLIT_DIVISION_LAYOUT
 from app.core.practice import (
     PENDING_PAGE_LIMIT,
     RECIPES,
     DailyReview,
     MissionType,
     Pool,
+    Recipe,
     practice_mix,
 )
 from app.repositories.first_mission import MissionSource
@@ -28,7 +30,7 @@ from app.services.generation.neighbours import NeighbourDraft
 from app.services.spaced_review import due_reviews
 from app.services.verification.arithmetic import VerifiedArithmetic
 from app.services.worksheet_review import receipt_items
-from app.taxonomy.catalog import load_taxonomy
+from app.taxonomy.catalog import Taxonomy, load_taxonomy
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,7 @@ class Planned[V: VerifiedExercise, D: ExerciseDraft]:
     verified: V
     pool: Pool | None = field(default=None, compare=False)
     reference: D | None = field(default=None, compare=False)
+    ordinary_review: bool = False
 
 
 Pattern = SourcePattern[ArithmeticDraft]
@@ -54,6 +57,7 @@ PracticeExercise = Planned[VerifiedExercise, ExerciseDraft]
 
 def arithmetic_plan(plan: tuple[PracticeExercise, ...]) -> TypeGuard[tuple[PlannedExercise, ...]]:
     return all(isinstance(item.verified, VerifiedArithmetic)
+               and not _is_split(item.verified.draft)
                and item.verified.draft.blank_position == "result"
                and (item.reference is None or isinstance(item.reference, ArithmeticDraft)) for item in plan)
 
@@ -106,9 +110,15 @@ def _skill(draft: ExerciseDraft) -> tuple[str, str, bool | int]:
         return draft.topic_id, draft.kind, draft.step
     if isinstance(draft, ComparisonDraft):
         return draft.topic_id, draft.kind, False
+    if _is_split(draft):
+        return draft.topic_id, SPLIT_DIVISION_LAYOUT, False
     if draft.blank_position != "result":
         return draft.topic_id, draft.blank_position, False
     return draft.topic_id, draft.operation, draft.operation == "division" and bool(draft.operands[0] % draft.operands[1])
+
+
+def _is_split(draft: ExerciseDraft) -> bool:
+    return isinstance(draft, ArithmeticDraft) and draft.layout == SPLIT_DIVISION_LAYOUT
 
 
 def _due_patterns(
@@ -121,7 +131,14 @@ def _due_patterns(
         if row.topic in reviewed_today:
             continue
         draft = read_draft(row.parameters)
-        if row.receipt_id is not None and row.receipt_id in eligible:
+        if _is_split(draft):
+            # A staged review must still be backed by an explicit confirmation.
+            if any(pattern.receipt == row.receipt_id and _is_split(pattern.draft) for pattern in confirmed):
+                assert row.receipt_id is not None
+                due.append(PracticePattern(row.receipt_id, draft))
+            elif pattern := by_skill.get(_skill(draft)):
+                due.append(pattern)
+        elif row.receipt_id is not None and row.receipt_id in eligible:
             due.append(PracticePattern(row.receipt_id, draft))
         elif pattern := by_skill.get(_skill(draft)):
             due.append(pattern)
@@ -142,7 +159,8 @@ def plan_block(
     pools: dict[Pool, list[PracticePattern]] = {
         "new_mistakes": [], "new_correct": [], "used_mistakes": [], "used_correct": [], "due": [],
     }
-    confirmed = []
+    confirmed: list[PracticePattern] = []
+    staged: list[tuple[Pool, PracticePattern]] = []
     for page in pages:
         for item in receipt_items(page.item):
             pattern = PracticePattern(page.receipt_id, item.draft)
@@ -152,26 +170,91 @@ def plan_block(
                 pool: Pool = "used_mistakes" if mistake else "used_correct"
             else:
                 pool = "new_mistakes" if mistake else "new_correct"
-            pools[pool].append(pattern)
+            if _is_split(item.draft):
+                staged.append((pool, pattern))
+            else:
+                pools[pool].append(pattern)
     pools["due"] = _due_patterns(history, day, eligible, confirmed)
+    ordinary_pages = {pattern.receipt for pool, items in pools.items() if pool != "due" for pattern in items}
+    staged_pick = _staged_pick(staged, pools["due"], pending_ids, ordinary_pages)
+    all_due = pools["due"]
+    pools["due"] = [pattern for pattern in all_due if not _is_split(pattern.draft)]
     for pool, examples in pools.items():
         if pool != "due":
             rng.shuffle(examples)
-    seen = {pattern.draft.identity for pattern in confirmed + pools["due"]}
+    seen = {key for pattern in confirmed + all_due for key in _freshness_keys(pattern.draft)}
     recipe = RECIPES[mission_type]
+    if staged_pick is not None:
+        recipe = _reserve_slot(recipe, staged_pick[0])
     required = _prioritize_new_pages(pools, dict(recipe.quotas))
-    choices = practice_mix(recipe, pools)
+    if staged_pick is not None:
+        required.pop(staged_pick[1].receipt, None)
     past = [(mission, read_draft(raw).identity) for mission, raw in previous]
     recency = {key: index for index, (_, key) in reversed(tuple(enumerate(past)))}
     latest = {key for mission, key in past if mission == past[0][0]}
     groups: dict[str, list[PracticeExercise]] = {}
-    for pool, pattern in _include_new_pages(choices, required):
+    if staged_pick is not None:
+        pool, pattern = staged_pick
+        chosen = _fresh_variant(pattern.draft, rng, seen | latest, recency)
+        groups[chosen.topic_id] = [PracticeExercise(pattern.receipt, verify(chosen, catalog), pool, pattern.draft)]
+        seen.update(_freshness_keys(chosen))
+    if not any(pools[pool] for pool in recipe.fallback):
+        if staged_pick is None:
+            raise ValueError("Worksheet contains no confirmed practice.")
+        return (*groups["A3"], *_ordinary_review(staged_pick[1].receipt, recipe, rng, seen, latest, recency, catalog))
+    for pool, pattern in _include_new_pages(practice_mix(recipe, pools), required):
         chosen = _fresh_variant(pattern.draft, rng, seen | latest, recency)
         groups.setdefault(chosen.topic_id, []).append(
             PracticeExercise(pattern.receipt, verify(chosen, catalog), pool, pattern.draft),
         )
         seen.add(chosen.identity)
     return tuple(exercise for group in groups.values() for exercise in group)
+
+
+def _staged_pick(
+    staged: list[tuple[Pool, PracticePattern]], due: list[PracticePattern],
+    pending: set[UUID], ordinary: set[UUID],
+) -> tuple[Pool, PracticePattern] | None:
+    if not staged:
+        return None
+    # One staged slot per round. Cover an otherwise unrepresented new page
+    # first; other split-only pages remain unused for later fresh rounds.
+    new = [choice for choice in staged if choice[1].receipt in pending]
+    if new:
+        first_page = min(new, key=lambda choice: choice[1].receipt in ordinary)[1].receipt
+        return min((choice for choice in new if choice[1].receipt == first_page),
+                   key=lambda choice: choice[0] == "new_correct")
+    if review := next((pattern for pattern in due if _is_split(pattern.draft)), None):
+        return "due", review
+    return min(staged, key=lambda choice: choice[0] == "used_correct")
+
+
+def _reserve_slot(recipe: Recipe, pool: Pool) -> Recipe:
+    quotas = dict(recipe.quotas)
+    # Fresh and reinforcement recipes do not both budget every pool.
+    take_from = pool if quotas.get(pool, 0) else recipe.quotas[-1][0]
+    quotas[take_from] -= 1
+    return Recipe(tuple(quotas.items()), recipe.fallback)
+
+
+def _freshness_keys(draft: ExerciseDraft) -> tuple[TaskIdentity, ...]:
+    if isinstance(draft, ArithmeticDraft) and draft.layout == SPLIT_DIVISION_LAYOUT:
+        return draft.identity, ("division", draft.operands[:2])
+    return (draft.identity,)
+
+
+def _ordinary_review(
+    staged_receipt: UUID, recipe: Recipe, rng: Random, seen: set[TaskIdentity],
+    latest: set[TaskIdentity], recency: dict[TaskIdentity, int], catalog: Taxonomy,
+) -> tuple[PracticeExercise, ...]:
+    # Ordinary exact division is a verified filler, not evidence from the page.
+    seed = ArithmeticDraft(topic_id="A3", layout="inline", operation="division", operands=(12, 3))
+    items = []
+    for _ in range(sum(count for _, count in recipe.quotas)):
+        draft = _fresh_variant(seed, rng, seen | latest, recency)
+        items.append(PracticeExercise(staged_receipt, verify(draft, catalog), ordinary_review=True))
+        seen.add(draft.identity)
+    return tuple(items)
 
 
 def _fresh_variant(
@@ -183,7 +266,7 @@ def _fresh_variant(
             return fallback
         candidate = variant(pattern, rng, attempt)
         key = candidate.identity
-        if key in excluded:
+        if any(identity in excluded for identity in _freshness_keys(candidate)):
             continue
         if key not in recency:
             return candidate

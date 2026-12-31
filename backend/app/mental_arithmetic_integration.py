@@ -31,6 +31,7 @@ from app.services.curriculum import SKILLS, skill_for
 from app.services.curriculum_skills import difficulty_band, freshness_key
 from app.services.generation.arithmetic import ArithmeticDraft
 from app.services.llm.fake import MENTAL_WORKSHEET
+from app.services.mental_progression import Regrouping
 from app.topic_pause_integration import (
     _DEFERS,
     _PASSWORD,
@@ -121,7 +122,10 @@ def verify_mental_arithmetic(engine: Engine) -> None:
         restored = _start(tablet, _key(), 201, "daily")
         prompt = _prompt(tablet, restored)
         assert skill_for(prompt.parameters) == "subtraction"
-        assert difficulty_band(prompt.parameters) in (("subtraction", 0, False), ("subtraction", 0, True))
+        assert difficulty_band(prompt.parameters) in (
+            ("subtraction", 0, Regrouping(0, 0)),
+            ("subtraction", 0, Regrouping(0, 10)),
+        )
         assert _counts(engine, restored)["subtraction"] == 1
         _finish(tablet, restored)
         with engine.connect() as connection:

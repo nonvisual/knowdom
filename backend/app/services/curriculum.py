@@ -30,7 +30,14 @@ from app.services.learning_history import (
     delayed_checks,
     difficulty_revisits,
     history_band,
+    mental_evidence,
     related_practice,
+)
+from app.services.mental_progression import (
+    MentalOperation,
+    Regrouping,
+    mental_band,
+    mental_candidates,
 )
 from app.taxonomy.catalog import load_taxonomy
 
@@ -166,15 +173,20 @@ def curriculum_exercises(
             # Rank each skill by the most recent sighting, not the number
             # of exercises in its last session.
             skill_recency.setdefault(skill, len(skill_recency))
-    slots = _schedule(lesson_size, focus, modes or {}, skill_recency)[:count]
+    modes = modes or {}
+    slots = _schedule(lesson_size, focus, modes, skill_recency)
     if not slots:
         return ()
+    turns = Counter(slot.skill for slot in slots)
     used = {freshness_key(read_draft(raw)) for raw in exclude}
     struggles = Counter(band for raw in mistakes if (band := history_band(raw)) is not None)
     revisits = difficulty_revisits(outcomes)
     related = related_practice(revisits) if history else set()
     rng = Random(seed)
     catalog = load_taxonomy("DE-BB", "taxonomy/v0.1")
+    evidence = mental_evidence(outcomes, mistakes)
+    mental_pools: dict[MentalOperation, list[tuple[ExerciseDraft, int, Regrouping]]] = {}
+    mental_seen: Counter[SkillId] = Counter()
 
     def rank(draft: ExerciseDraft) -> tuple[bool, bool, int, bool, int, int]:
         key = freshness_key(draft)
@@ -192,12 +204,55 @@ def curriculum_exercises(
         check_age = due.get(band, 0) if unseen and band is not None else 0
         return unseen, old, weight, unseen and band in related, check_age, age
 
+    def mental_options(skill: MentalOperation) -> list[ExerciseDraft]:
+        if skill not in mental_pools:
+            mental_rng = Random(f"{seed}:{skill}")
+            pool: list[tuple[ExerciseDraft, int, Regrouping]] = [
+                (draft, *mental_band(draft))
+                for harder in (False, True) for draft in mental_candidates(skill, mental_rng, harder=harder)
+            ]
+            mental_rng.shuffle(pool)
+            mental_pools[skill] = pool
+
+        returning = modes.get(skill) == "return"
+        opening = mental_seen[skill] == 0
+        recent = evidence.get(skill)
+        if returning:
+            target = 0
+        elif recent is None:
+            target = int(not opening)
+        elif recent.independent:
+            target = recent.level + int(not opening or turns[skill] == 1)
+        else:
+            # A difficult question isn't proof that its prerequisite is
+            # already familiar. Use earlier independent work if available.
+            familiar = recent.familiar_level if recent.familiar_level is not None else 1
+            target = min(familiar, max(0, recent.level - 1))
+
+        def mental_rank(item: tuple[ExerciseDraft, int, Regrouping]) -> tuple[bool, bool, int, int, int]:
+            draft, magnitude, regrouping = item
+            level = regrouping.level(magnitude)
+            key = freshness_key(draft)
+            unseen = key not in recency
+            check_age = due.get((skill, magnitude, regrouping), 0) if unseen and not returning else 0
+            if level > target and recent is not None and not recent.independent:
+                check_age = 0
+            return level <= target or bool(check_age), unseen, check_age, -abs(level - target), recency.get(key, 0)
+
+        options = (item for item in mental_pools[skill] if freshness_key(item[0]) not in used)
+        mental_seen[skill] += 1
+        return [draft for draft, _, _ in sorted(options, key=mental_rank, reverse=True)]
+
     result: list[VerifiedExercise] = []
-    for slot in slots:
-        options = [draft for draft in candidates(slot.skill, rng, harder=slot.harder, returning=slot.returning)
-                   if freshness_key(draft) not in used]
-        rng.shuffle(options)
-        for draft in sorted(options, key=rank, reverse=True):
+    for slot in slots[:count]:
+        if slot.skill in ("addition", "subtraction"):
+            options = mental_options(slot.skill)
+        else:
+            options = [draft for draft in candidates(slot.skill, rng, harder=slot.harder, returning=slot.returning)
+                       if freshness_key(draft) not in used]
+            rng.shuffle(options)
+            options.sort(key=rank, reverse=True)
+        for draft in options:
             try:
                 exercise, _ = checked(draft, catalog)
             except ValueError:

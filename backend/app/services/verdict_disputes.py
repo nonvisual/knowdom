@@ -5,7 +5,9 @@ from uuid import UUID
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import Connection
 
+from app.core.arithmetic import SPLIT_DIVISION_LAYOUT
 from app.core.disputes import Disposition, Reason, classify
+from app.core.numeric_grading import SPLIT_DIVISION_RULE
 from app.repositories import verdict_disputes
 from app.repositories.verdict_disputes import ReportableAttempt
 from app.services.parent_auth import Principal
@@ -22,10 +24,17 @@ class FrozenRule(BaseModel):
     acceptance: NumericConstraints
 
 
+class _DisputedRule(FrozenRule):
+    parameters: dict[str, object] | None = None
+
+
 def replay(attempt: ReportableAttempt, reason: Reason) -> Disposition:
     try:
-        rule = FrozenRule.model_validate_json(attempt.snapshot)
+        rule = _DisputedRule.model_validate_json(attempt.snapshot)
     except ValidationError:
+        return "maintainer_review"
+    split_layout = (rule.parameters or {}).get("layout") == SPLIT_DIVISION_LAYOUT
+    if split_layout != (rule.rule_version == SPLIT_DIVISION_RULE):
         return "maintainer_review"
     return classify(
         reason, attempt.verdict, attempt.answer, rule.answer_key, rule.rule_version,
