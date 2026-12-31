@@ -337,6 +337,7 @@ for (const failRefresh of [false, true]) {
       await page.getByRole("button", { name: "Send again" }).click();
       const { resume } = chooser;
       if (failRefresh) {
+        await expect(page.getByRole("button", { name: "Check for practice" })).toBeVisible();
         await expect(error).toHaveText("Practice could not be loaded. Try again.");
         await expect(page.getByText(/^Dragon Embers:/)).toHaveCount(0);
         await expect(resume).toHaveCount(0);
