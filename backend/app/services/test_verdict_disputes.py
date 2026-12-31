@@ -77,3 +77,26 @@ def test_f028_replays_frozen_comparison(
         },
     })
     assert replay(ReportableAttempt(answer, "incorrect", snapshot, None), "answer") == disposition
+
+
+@pytest.mark.parametrize(("answer", "layout", "eligible"), [
+    ("20|1|21", "a3_split_division_v1", True),
+    ("19|2|21", "a3_split_division_v1", False),
+    ("19|1|20", "a3_split_division_v1", False),
+    ("1|20|21", "a3_split_division_v1", False),
+    ("20|1|22", "a3_split_division_v1", False),
+    ("21", "a3_split_division_v1", False),
+    ("20|1|21", "inline", False),
+])
+def test_f028_replays_once_against_the_frozen_split(answer: str, layout: str, eligible: bool) -> None:
+    snapshot = dumps({
+        "parameters": {"layout": layout, "operation": "division", "operands": [84, 4, 80, 4], "topic_id": "A3"},
+        "answer_key": "20|1|21", "rule_version": "split-division.v1",
+        "acceptance": {
+            "zahlraum": 99, "term_operands": {"min": 4, "max": 4}, "digits": {"min": 1, "max": 2},
+            "acceptance_mode": "exact_form", "units": [],
+        },
+    })
+    attempt = ReportableAttempt(answer, "incorrect", snapshot, None)
+    assert replay(attempt, "answer") == ("eligible_for_remediation" if eligible else "maintainer_review")
+    assert replay(attempt, "rule") == "maintainer_review"

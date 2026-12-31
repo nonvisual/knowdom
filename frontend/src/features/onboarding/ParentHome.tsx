@@ -4,8 +4,10 @@ import { useState } from "react";
 import { LanguageSwitch } from "../../shared/i18n/LanguageSwitch";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatComparison, formatMissingAddend, formatNeighbourPair, neighbourPrompt, signs } from "../../shared/mathNotation";
+import { SplitTask } from "./ParentSplitDivision";
 import { SessionResult, SessionSummary } from "./SessionResult";
 import { PracticeCalendar } from "./PracticeCalendar";
+import { PracticeResult } from "./PracticeResult";
 import { PracticeRoutineSetting } from "./PracticeRoutine";
 import { ProgressArchive } from "./ProgressArchive";
 import { ProgressSummary } from "./ProgressSummary";
@@ -28,7 +30,12 @@ function PreviousPage({ parent, id }: { parent: Parent; id: string }) {
     correct: t(locale, "review.mark.correct"), incorrect: t(locale, "review.mark.incorrect"),
     unmarked: t(locale, "review.mark.unmarked"), uncertain: t(locale, "review.mark.uncertain"),
   };
-  return <ol>{query.data.receipt.confirmed_items.map((item, index) => {
+  const items = query.data.receipt.confirmed_items;
+  return <><ol>{items.map((item, index) => {
+    if ("kind" in item) return <li key={index}>
+      <SplitTask locale={locale} operands={item.draft.operands} working={item.answer.split("|")} />
+      <div>{marks[item.observed_mark]}</div>
+    </li>;
     const text = item.draft?.kind === "neighbouring_multiples"
       ? `${neighbourPrompt(locale, item.draft.target, item.draft.step)}: ${formatNeighbourPair(item.answer)}`
       : item.draft ? formatComparison(item.draft.left, item.draft.right, item.answer)
@@ -36,7 +43,10 @@ function PreviousPage({ parent, id }: { parent: Parent; id: string }) {
           ? `${formatMissingAddend(item.operands, item.blank_position)} · ${t(locale, "review.written")} ${item.answer}`
         : [item.operands.join(` ${signs[item.operation]} `), item.answer].join(" = ");
     return <li key={index}>{text}<div>{marks[item.observed_mark]}</div></li>;
-  })}</ol>;
+  })}</ol>
+    {items.some((item) => "kind" in item) && <PracticeResult documentId={id} locale={locale}
+      token={parent.token} onUnauthorized={parent.onUnauthorized} />}
+  </>;
 }
 
 function PreviousWorksheets({ parent }: { parent: Parent }) {

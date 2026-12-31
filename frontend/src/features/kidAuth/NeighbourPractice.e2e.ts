@@ -59,13 +59,13 @@ for (const copy of [
     locale: "en", flow: "F-013", step: 100,
     task: "Neighbouring hundreds of 8.000", lower: "Lower neighbour", upper: "Upper neighbour",
     submit: "Check answer", next: "Continue", answer: "The answer is: 7.900 · 8.100",
-    hint: /Find the closest multiple below the number/,
+    hint: /If the number is already a multiple, go one step down and one up/,
   },
   {
     locale: "de", flow: "F-012", step: 1000,
     task: "Nachbartausender von 8.000", lower: "Kleinerer Nachbar", upper: "Größerer Nachbar",
     submit: "Antwort prüfen", next: "Weiter", answer: "Die Lösung lautet: 7.000 · 9.000",
-    hint: /Suche das nächste Vielfache unter der Zahl/,
+    hint: /Ist die Zahl schon ein Vielfaches, gehe einen Schritt zurück und einen weiter/,
   },
 ] as const) {
   test(`independent neighbour fields, retry on reload and one resolved item in ${copy.locale} @${copy.flow}`, async ({

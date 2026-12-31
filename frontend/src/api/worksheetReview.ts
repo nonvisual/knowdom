@@ -5,7 +5,9 @@ import { comparison, relation } from "./comparison";
 import type { paths } from "./generated";
 import { worksheetNeighbourStep, worksheetNeighbourTask, observedNumber, observedPair } from "./neighbours";
 import { request, requestResponse } from "./onboarding";
+import { completedSplitDivision, worksheetQuotient } from "./parentSplitDivision";
 import { practiceTopic } from "./practiceFocus";
+import { splitLayout, splitParameters } from "./splitDivision";
 
 type DocumentRoute = paths["/api/v1/documents/{document_id}"]["get"];
 type RetryRoute = paths["/api/v1/documents/{document_id}/retry"]["post"];
@@ -32,6 +34,12 @@ const row = z.union([
     observed_right: observedNumber.nullable(), observed_mark: mark, topic_id: z.literal("A9").nullable(),
   }).refine(({ topic_id, step, target }) => topic_id === null || (step !== null && target >= 1 && target < 10_000)),
   z.object({
+    kind: z.literal(splitLayout), ordinal, dividend: observedNumber, divisor: observedNumber,
+    left_part: observedNumber, right_part: observedNumber,
+    observed_left: worksheetQuotient.nullable(), observed_right: worksheetQuotient.nullable(),
+    observed_total: worksheetQuotient.nullable(), observed_mark: mark, topic_id: z.literal("A3"),
+  }),
+  z.object({
     kind: z.literal("excluded"), ordinal, reason: z.enum(["unsupported_layout", "unmapped_item"]),
   }),
 ]);
@@ -48,6 +56,10 @@ const receipt = z.object({
   confirmed_items: z.array(z.union([
     z.object({ draft: comparison, answer: relation, observed_mark: mark }),
     z.object({ draft: worksheetNeighbourTask, answer: observedPair, observed_mark: mark }),
+    z.object({
+      kind: z.literal(splitLayout), draft: splitParameters,
+      answer: z.string().regex(/^[0-9]{1,6}\|[0-9]{1,6}\|[0-9]{1,6}$/), observed_mark: mark,
+    }),
     z.object({ draft: z.undefined().optional(), operation, operands, answer: numericResult,
       blank_position: blankPosition, observed_mark: mark }),
   ])),
@@ -75,6 +87,7 @@ const practiceResult = z.discriminatedUnion("status", [
     status: z.literal("completed"),
     correct_exercise_count: z.int().min(0).max(12),
     committed_reward_summary: z.object({ mission_completion_amount: z.int().nonnegative() }),
+    split_division: completedSplitDivision.optional(),
   }),
 ]);
 

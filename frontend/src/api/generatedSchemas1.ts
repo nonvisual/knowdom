@@ -32,7 +32,7 @@ export interface Schemas1 {
              * Layout
              * @enum {string}
              */
-            layout: "inline" | "column";
+            layout: "inline" | "column" | "a3_split_division_v1";
             /**
              * Operation
              * @enum {string}
@@ -343,6 +343,35 @@ export interface Schemas1 {
              */
             verdict: "correct" | "incorrect";
         };
+        /** ConfirmedSplitDivision */
+        ConfirmedSplitDivision: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "a3_split_division_v1";
+            /** Ordinal */
+            ordinal: number;
+            /**
+             * Page
+             * @default 1
+             * @constant
+             */
+            page: 1;
+            draft: components["schemas"]["ArithmeticDraft"];
+            /** Answer */
+            answer: string;
+            /**
+             * Observed Mark
+             * @enum {string}
+             */
+            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "correct" | "incorrect";
+        };
         /** DailyResult */
         DailyResult: {
             /**
@@ -449,34 +478,5 @@ export interface Schemas1 {
             granted_at: string;
             /** Method */
             method: string;
-        };
-        /** ExportedDispute */
-        ExportedDispute: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Attempt Id
-             * Format: uuid
-             */
-            attempt_id: string;
-            /**
-             * Reason
-             * @enum {string}
-             */
-            reason: "answer" | "wording" | "rule";
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "maintainer_review" | "eligible_for_remediation";
-            /**
-             * Reported At
-             * Format: date-time
-             */
-            reported_at: string;
-            exercise: components["schemas"]["ExportedFrozenExercise"];
         };
 }

@@ -7,7 +7,12 @@ import pytest
 from PIL import Image
 
 from app.benchmarks.worksheet.compare import main as compare_reports
-from app.benchmarks.worksheet.runner import PageLabels, _score, main
+from app.benchmarks.worksheet.runner import (
+    PageLabels,
+    _reconciled_observations,
+    _score,
+    main,
+)
 from app.services.extraction import extraction_scope
 from app.services.llm.ollama import OllamaVisionAdapter
 from app.services.llm.test_worksheet_rows import THOUSANDS, transcription
@@ -39,6 +44,20 @@ def test_f002_corpus_rejects_duplicate_label_keys_instead_of_overwriting() -> No
     }''')
     with pytest.raises(ValueError, match="Repeated printed task identities"):
         labels.expected()
+
+
+def test_f027_corpus_reports_unexpected_staged_row_instead_of_scoring_it_as_ordinary_division() -> None:
+    scope = extraction_scope("DE-BB", "taxonomy/v0.1")
+    row = {
+        "kind": "a3_split_division_v1", "dividend": 84, "divisor": 4, "left_part": 80, "right_part": 4,
+        "observed_left": "19", "observed_right": "2", "observed_total": "21", "mark": "unmarked",
+    }
+    draft = transcription(row).draft(scope)
+    [observation] = _reconciled_observations(draft)
+    assert observation.kind == "a3_split_division_v1"
+    assert observation.numbers == (84, 4, 80, 4)
+    assert observation.usable and observation.answer == "19|2|21"
+    assert _score(draft, {("division", (84, 4)): ("21R0", "unmarked")})[0]["false_support"] == 1
 
 
 @pytest.mark.parametrize("case", ["success", "model_output", "missing", "corrupt", "labels", "report_exists", "args"])
