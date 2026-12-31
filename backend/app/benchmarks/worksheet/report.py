@@ -16,7 +16,8 @@ from pydantic import Field, StringConstraints, model_validator
 from app.benchmarks.worksheet.config import Name
 from app.benchmarks.worksheet.dataset import (
     CORPUS_VERSION,
-    SYNTHETIC_IDS,
+    MANIFESTS,
+    Corpus,
     Digest,
     InputIdentity,
     Labels,
@@ -127,7 +128,7 @@ class Provenance(EvidenceModel):
     revision: Annotated[str, StringConstraints(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")]
     pipeline: Pipeline
     runtime: Runtime | HostedRuntime
-    corpus: Literal["worksheet-review/v2"] = CORPUS_VERSION
+    corpus: Corpus = CORPUS_VERSION
     alignment: Literal["printed-order-anchors/v1"] = ALIGNMENT_VERSION
     scoring: ScoringConfig
     scorer_sha256: Digest
@@ -136,9 +137,10 @@ class Provenance(EvidenceModel):
 
     @model_validator(mode="after")
     def complete_manifest(self) -> Self:
-        if tuple(entry.id for entry in self.inputs) != SYNTHETIC_IDS:
-            raise ValueError("Expected all 18 synthetic worksheets in corpus order.")
-        if len({entry.image_sha256 for entry in self.inputs}) != len(SYNTHETIC_IDS):
+        manifest = MANIFESTS[self.corpus]
+        if tuple(entry.id for entry in self.inputs) != manifest:
+            raise ValueError("Expected all synthetic worksheets in corpus order.")
+        if len({entry.image_sha256 for entry in self.inputs}) != len(manifest):
             raise ValueError("Corpus pages must be distinct images.")
         if self.scoring.accuracy_method not in ACCURACY_METHODS or self.scoring.mistake_method not in MISTAKE_METHODS:
             raise ValueError("Unknown scorer implementation.")
@@ -152,6 +154,7 @@ class CaseEvidence(EvidenceModel):
     actual: Annotated[tuple[Observation, ...], Field(max_length=64)]
     coverage: Literal["complete", "incomplete"] | None
     issues: tuple[Issue, ...]
+    reads: tuple[tuple[Observation, ...], ...] = ()
     seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)]
 
     @model_validator(mode="after")

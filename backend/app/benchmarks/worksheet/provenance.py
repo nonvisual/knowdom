@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import features
 
-from app.benchmarks.worksheet.dataset import Case, digest
+from app.benchmarks.worksheet.dataset import CORPUS_VERSION, Case, Corpus, digest
 from app.benchmarks.worksheet.report import (
     Environment,
     HostedRuntime,
@@ -40,7 +40,7 @@ def _fingerprint(root: Path, paths: list[Path]) -> str:
 
 def capture_provenance(
     root: Path, identity: ollama.OllamaIdentity | ChatProfile, cases: tuple[Case, ...],
-    scoring: ScoringConfig, *, port: int | None = None,
+    scoring: ScoringConfig, *, port: int | None = None, corpus: Corpus = CORPUS_VERSION,
 ) -> Provenance:
     app = root / "backend/app"
     benchmark = app / "benchmarks/worksheet"
@@ -82,9 +82,10 @@ def capture_provenance(
         options = dict(ollama.VISION_OPTIONS)
         timeout = ollama.VISION_TIMEOUT_SECONDS
     return Provenance(
-        revision=revision, scoring=scoring,
+        revision=revision, scoring=scoring, corpus=corpus,
         scorer_sha256=_fingerprint(root, [benchmark / "scoring.py"]),
-        dataset_source_sha256=_fingerprint(root, [benchmark / "dataset.py", benchmark / "synthetic.py"]),
+        dataset_source_sha256=_fingerprint(root, [benchmark / "dataset.py", benchmark / "synthetic.py",
+                                                  benchmark / "dense.py"]),
         inputs=tuple(case.identity for case in cases),
         pipeline=Pipeline(
             source_sha256=_fingerprint(root, pipeline_sources),

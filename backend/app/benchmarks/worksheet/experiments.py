@@ -6,7 +6,12 @@ from pathlib import Path
 from PIL import Image
 
 from app.benchmarks.worksheet.config import Catalog, load_catalog
-from app.benchmarks.worksheet.dataset import private_directory
+from app.benchmarks.worksheet.dataset import (
+    CORPUS_VERSION,
+    MANIFESTS,
+    Corpus,
+    private_directory,
+)
 from app.benchmarks.worksheet.provenance import repo_root
 from app.benchmarks.worksheet.report import (
     immutable_write,
@@ -26,7 +31,7 @@ from app.services.llm.openai_transcription import ChatProfile
 
 def _matrix(
     directory: Path, catalog: Catalog, models: list[str], prompts: list[str], scoring: ScoringConfig,
-    rationale: str | None, allow_hosted: bool,
+    rationale: str | None, allow_hosted: bool, corpus: Corpus,
 ) -> None:
     lines = ["# Worksheet experiments", "", "Descriptive results; unresolved rows prevent ranking.", "",
              "| Model | Prompt | Accuracy | Points | Unresolved entries | Seconds |",
@@ -37,7 +42,7 @@ def _matrix(
             output = directory / f"{key}.{name}.json"
             run = evaluate_synthetic(
                 output, name, rationale or f"{key} / {name}", None if name == "production" else baseline,
-                None, scoring, profile=catalog.models[key], allow_hosted=allow_hosted, catalog=catalog,
+                None, scoring, profile=catalog.models[key], allow_hosted=allow_hosted, catalog=catalog, corpus=corpus,
             )
             score = summarize(run)
             line = (f"| {run.provenance.runtime.model} | [{run.prompt.version}]({output.name}) | "
@@ -53,6 +58,7 @@ def _matrix(
 def main(argv: list[str]) -> None:
     parser = _PrivateArguments(prog="knowdom worksheet-corpus --v2", allow_abbrev=False)
     parser.add_argument("--list", action="store_true", help="list models and prompt versions without inference")
+    parser.add_argument("--corpus", choices=tuple(MANIFESTS), default=CORPUS_VERSION)
     parser.add_argument("--model", action="append", help="catalog model; repeat for a matrix")
     parser.add_argument("--prompt", action="append", help="catalog prompt; repeat for a matrix")
     parser.add_argument("--allow-hosted", action="store_true", help="permit explicitly selected paid models")
@@ -84,6 +90,7 @@ def main(argv: list[str]) -> None:
             evaluate_synthetic(
                 args.output, prompts[0], args.rationale or prompts[0], args.baseline, args.predecessor, scoring,
                 profile=catalog.models[models[0]] if models else None, allow_hosted=args.allow_hosted, catalog=catalog,
+                corpus=args.corpus,
             )
             return
         if not args.output_dir or args.output or not models or args.baseline or args.predecessor:
@@ -91,6 +98,6 @@ def main(argv: list[str]) -> None:
         if args.output_dir.exists() or args.output_dir.is_symlink():
             parser.exit(2, "Choose a new matrix directory.\n")
         directory = private_directory(args.output_dir, repo_root())
-        _matrix(directory, catalog, models, prompts, scoring, args.rationale, args.allow_hosted)
+        _matrix(directory, catalog, models, prompts, scoring, args.rationale, args.allow_hosted, args.corpus)
     except (OSError, ValueError, RuntimeError, ImportError, subprocess.SubprocessError, Image.DecompressionBombError):
         parser.exit(1, "Worksheet run blocked or incomplete. Check catalog, baseline, provider and private output.\n")

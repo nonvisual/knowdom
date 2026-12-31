@@ -8,6 +8,7 @@ from typing import Annotated, Literal, Never
 
 from pydantic import Field, StringConstraints
 
+from app.benchmarks.worksheet.dense import division, mixed
 from app.benchmarks.worksheet.scoring import EvidenceModel, Reference
 from app.benchmarks.worksheet.synthetic import SHEETS, render
 from app.services.llm.provider import SanitizedPage
@@ -15,7 +16,10 @@ from app.services.photo_sanitization import sanitize_photo
 
 CORPUS_VERSION: Literal["worksheet-review/v2"] = "worksheet-review/v2"
 Digest = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
-CaseId = Annotated[str, StringConstraints(pattern=r"^synthetic-(?:0[1-9]|1[0-8])$")]
+Corpus = Literal["worksheet-review/v2", "dense-tune/v1", "dense-holdout/v1"]
+CaseId = Annotated[str, StringConstraints(
+    pattern=r"^(?:synthetic-(?:0[1-9]|1[0-8])|dense-(?:tune|holdout|grid|split|plain))$",
+)]
 
 
 def digest(data: bytes) -> str:
@@ -78,6 +82,21 @@ def _case(identifier: str, raw_image: bytes, labels: Labels) -> Case:
 
 
 SYNTHETIC_IDS = tuple(f"synthetic-{index:02}" for index in range(1, 19))
+MANIFESTS: dict[Corpus, tuple[str, ...]] = {
+    CORPUS_VERSION: SYNTHETIC_IDS,
+    "dense-tune/v1": ("dense-tune",),
+    "dense-holdout/v1": ("dense-holdout", "dense-grid", "dense-split", "dense-plain"),
+}
+
+
+def dense_cases(corpus: Corpus) -> tuple[Case, ...]:
+    pages = [mixed(held_out=corpus == "dense-holdout/v1")]
+    if corpus == "dense-holdout/v1":
+        pages.extend((mixed(held_out=True, grid_only=True), division(linked=True), division(linked=False)))
+    return tuple(
+        _case(identifier, image, Labels(rows=rows))
+        for identifier, (image, rows) in zip(MANIFESTS[corpus], pages, strict=True)
+    )
 
 
 def synthetic_cases() -> tuple[Case, ...]:

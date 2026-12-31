@@ -59,6 +59,8 @@ class Reference(RowEvidence):
                 self.answer_status == "excluded" and self.mark is None
                 and not self.numbers and self.layout is None and self.blank is None
             )
+        elif self.kind == SPLIT_DIVISION_LAYOUT:
+            valid = self.layout is None and self.blank is None and self.mark is not None
         elif self.kind in ("compare_natural", "neighbouring_multiples"):
             valid = (
                 len(self.numbers) == 2 and self.layout is None and self.blank is None and self.mark is not None
@@ -80,7 +82,7 @@ class Reference(RowEvidence):
             raise ValueError("Only a partially legible pair can retain a value with missing ink.")
         if self.answer is not None and (
             (self.kind == "compare_natural") != (self.answer in ("<", "=", ">"))
-            or (self.kind == "neighbouring_multiples") != ("|" in self.answer)
+            or (self.kind in ("neighbouring_multiples", SPLIT_DIVISION_LAYOUT)) != ("|" in self.answer)
             or ("R" in self.answer and self.kind != "division")
         ):
             raise ValueError("Answer notation does not match the printed task.")
