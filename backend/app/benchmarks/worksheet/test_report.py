@@ -12,6 +12,7 @@ from app.benchmarks.worksheet.compare import main as compare
 from app.benchmarks.worksheet.dataset import (
     CORPUS_VERSION,
     Case,
+    dense_cases,
     digest,
     synthetic_cases,
 )
@@ -136,6 +137,12 @@ def _wire_row(row: Reference, ordinal: int, preset: str, case_id: str, reread: b
         return {"kind": row.kind, "target": str(row.numbers[0]), "step": row.numbers[1],
                 "observed_left": None if left == "?" else int(left),
                 "observed_right": None if right == "?" else int(right), "mark": mark}
+    if row.kind == "a3_split_division_v1":
+        dividend, divisor, first, second = row.numbers
+        assert answer
+        left_answer, right_answer, total = answer.split("|")
+        return {"kind": row.kind, "dividend": dividend, "divisor": divisor, "left_part": first, "right_part": second,
+                "observed_left": left_answer, "observed_right": right_answer, "observed_total": total, "mark": mark}
     return {
         "kind": "arithmetic", "layout": row.layout, "blank_position": row.blank,
         "printed_operator": _OPERATORS[row.kind], "operands": row.numbers, "answer": answer, "mark": mark,
@@ -187,6 +194,35 @@ def _replay(
 
     monkeypatch.setattr(ollama.OllamaVisionAdapter, "_request", request)
     return calls
+
+
+def test_dense_replay_keeps_reads_and_rejects_tuning_baseline_on_holdout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    photo, = dense_cases("dense-photo/v1")
+    clean, = dense_cases("dense-tune/v1")
+    holdout = dense_cases("dense-holdout/v1")
+    assert clean.labels == photo.labels != holdout[0].labels
+    assert clean.identity.prepared_sha256 != photo.identity.prepared_sha256
+    calls = _replay(monkeypatch, (photo, *holdout))
+    baseline = tmp_path / "private" / "photo.json"
+    evaluate_synthetic(baseline, "production", "photo", None, None, ScoringConfig(), corpus="dense-photo/v1")
+    saved, _ = read_run(baseline)
+    mixed, = saved.pages
+    assert mixed.reads == (mixed.actual, mixed.actual)
+    assert len(mixed.actual) == 35
+    assert sum(row.usable for row in mixed.actual) == 30
+    assert [row.sign_status for row in mixed.actual if row.kind == "compare_natural" and not row.usable] == ["blank"]
+    output = baseline.with_name("holdout.json")
+    with pytest.raises(ValueError, match="differ in fixed"):
+        evaluate_synthetic(output, "literal-final", "test", baseline, None, ScoringConfig(), corpus="dense-holdout/v1")
+    assert len(calls) == 2 and not output.exists()
+    run = evaluate_synthetic(output, "production", "holdout", None, None, ScoringConfig(), corpus="dense-holdout/v1")
+    assert len(calls) == 10
+    for page, count in zip(run.pages, (30, 0, 1, 3), strict=True):
+        assert page.reads == (page.actual, page.actual)
+        assert sum(row.usable for row in page.actual) == count
+        assert [(row.task, row.answer) for row in page.actual] == [(row.task, row.answer) for row in page.expected.rows]
 
 
 def test_f002_f027_real_provider_reconciliation_and_review_replayed(

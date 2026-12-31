@@ -59,6 +59,33 @@ and `OPENAI_API_KEY`. The model comes from the catalog. Set a conservative
 image, text, schema and max output at that model's prices. Reservations share
 one ledger across retries and profiles. There is no live inference on `--list`.
 
+### Dense mixed pages
+
+For [#306](https://github.com/nonvisual/knowdom/issues/306), use `--corpus`
+with local Ollama. Omitting it keeps the original 18 pages. The new suites
+share the original evaluators and require separate production baselines.
+
+```sh
+uv run --locked knowdom worksheet-corpus --v2 --model qwen \
+  --corpus dense-tune/v1 --output-dir "$HOME/knowdom-worksheet-runs/clean"
+uv run --locked knowdom worksheet-corpus --v2 --model qwen \
+  --corpus dense-photo/v1 --prompt section-scan --prompt compact-sections \
+  --prompt inspect-boxes --prompt independent-ink --prompt blank-example \
+  --output-dir "$HOME/knowdom-worksheet-runs/tilted"
+```
+
+Choose a candidate before opening `dense-holdout/v1`. Run it in a fresh
+directory with `--model qwen --corpus dense-holdout/v1 --prompt <candidate>`.
+This changes the numbers, order of neighbour sections, answer layout,
+blank location and tilt. It also checks a grid alone, a linked division
+and three separate divisions. Use a fresh unseen variant for later tuning.
+
+Inspect `pages[].reads` for each successful transcription in request order,
+including any retries. Each contains normalized observations before agreement.
+Only `pages[].actual` represents the reconciled result. Check every usable
+row against the labels even when the ordered scorer cannot align rows.
+See the [local experiment results](evidence/dense-worksheets.md).
+
 ### Automatic versions
 
 The [production instructions](../backend/app/services/llm/prompts/worksheet_prompts.toml)
