@@ -18,7 +18,7 @@ async function practice(page: Page, slot: "main" | "side", topic: string, parame
     blocks: [{ topic_id: topic, exercise_ids: exerciseIds }],
   };
   let started = false;
-  await routeSession(page);
+  await routeSession(page, { balance: 100 });
   await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 100 } }));
   await page.route("**/api/v1/kid/practice/home", (route) => route.fulfill({
     json: practiceHome(slot === "main"
@@ -92,7 +92,11 @@ for (const copy of [
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const question = page.getByRole("img", { name: copy.compare, exact: true });
     const worked = page.getByText("42 < 47", { exact: true });
+    const welcome = page.locator(".mission-welcome");
+    await expect(welcome.locator("li")).toHaveCount(3);
+    await expect(welcome).toContainText(copy.locale === "de" ? "Drachenglut" : "Dragon Embers");
     await button(copy.main).click();
+    await expect(page.getByText(/Like your worksheet|Wie auf deinem Arbeitsblatt/)).toHaveCount(0);
     await expect(question).toBeVisible();
     await button(copy.ask).click();
     await expect(button(copy.show)).toBeEnabled();
@@ -146,8 +150,12 @@ for (const copy of [
     const submit = page.getByRole("button", { name: copy.submit, exact: true });
     const revealed = page.getByRole("status").filter({ hasText: "8 R 2" });
     await expect(question).toBeVisible();
-    await quotient.fill("8");
-    await remainder.fill("0");
+    await expect(quotient).toBeFocused();
+    await page.keyboard.type("8");
+    await page.keyboard.press("Tab");
+    await expect(remainder).toBeFocused();
+    await page.keyboard.type("0");
+    await expect(remainder).toBeFocused();
     await submit.click();
     await expect(page.getByRole("status")).toContainText(copy.firstVerdict);
     await expect(revealed).toHaveCount(0);
@@ -155,6 +163,7 @@ for (const copy of [
     await next.click();
     await expect(page.getByText(copy.divisionHint)).toBeVisible();
     await expect(question).toBeVisible();
+    await expect(quotient).toBeFocused();
     await quotient.fill("7");
     await remainder.fill("2");
     await submit.click();
@@ -162,6 +171,6 @@ for (const copy of [
     await expect(quotient).toHaveCount(0);
     await next.click();
     await expect(page.getByRole("img", { name: "13 : 3", exact: true })).toBeVisible();
-    await expect(quotient).toBeEditable();
+    await expect(quotient).toBeFocused();
   });
 }

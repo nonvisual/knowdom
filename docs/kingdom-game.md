@@ -32,7 +32,8 @@ are tuning targets for the prototype. The child can change paths at any time.
    A sign explains that the garden could also be a fox's home. No fox yet.
 2. **First lesson.** Pick the berries. Spend three to send the royal ranger
    along the fox trail. Spend five to open the lab and two to start a study
-   of luminous plants. Replant for free. Preview tomorrow's three changes.
+   of luminous plants. Replant for free. Preview the harvest and fox search
+   for the next lesson. The study has two steps left and isn't due yet.
 3. **Second lesson.** The ranger has found a fox. Meet it, choose a name
    from illustrated suggestions, and invite it home. Give it berries, play
    with a new ball for two and see its response. The lab has one step left.

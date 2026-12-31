@@ -3,8 +3,10 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 import { launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
+import { routeQuietValley } from "./kidSessionProof";
 
 async function comparisonFixture(page: Page) {
+  await routeQuietValley(page);
   const first = randomUUID();
   const next = randomUUID();
   const mission = {
@@ -106,7 +108,8 @@ for (const copy of [
     await page.getByRole("button", { name: copy.send }).click();
     await expect(page.getByText(copy.sent)).toBeVisible();
     await next.click();
-    await expect(page.getByRole("img", { name: "27 + 38" })).toBeFocused();
-    await expect(page.getByRole("textbox")).toBeEditable();
+    const input = page.getByRole("textbox");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAccessibleDescription("27 + 38");
   });
 }

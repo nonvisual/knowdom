@@ -40,7 +40,8 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
     await expect(map).toBeVisible();
   };
   const openPanel = async (name: "sites" | "goal" | "companions") => {
-    await id(`dock-${name}`).click();
+    const dock = id(`dock-${name}`);
+    if (await dock.getAttribute("aria-expanded") !== "true") await dock.click();
     await expect(id("panel")).toHaveAttribute("data-panel", name);
   };
   const expectGoal = async (name: string, saved: number, price: number) => {
@@ -49,9 +50,11 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
     await expect(goal.getByRole("progressbar")).toHaveAttribute("value", String(saved));
     await expect(goal.getByRole("progressbar")).toHaveAttribute("max", String(price));
   };
-  const kingdomWrite = (action: string, value: string) => ({ path: "/kingdom", body: { action, value } });
+  const kingdomWrite = (action: string, target: string) => ({
+    path: "/kingdom/valley", body: { action, target, choice: "", expected_cycle: null },
+  });
   const beforeReturn = [
-    kingdomWrite("buy", "flowers"), kingdomWrite("goal", "garden"),
+    kingdomWrite("restore", "flowers"), kingdomWrite("goal", "garden"),
     { path: "/missions/main", body: { practice_date: lessonDay } },
     { path: "help", exercise: 0, body: { kind: "hint" } },
     { path: "help", exercise: 0, body: { kind: "example" } },
@@ -75,6 +78,7 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
     await expect(id("map-flowers")).toHaveAttribute("data-owned", "true");
     await expect(id("map-nest")).toHaveAttribute("data-owned", "true");
     await expect(id("balance")).toHaveText("3 Dragon Embers");
+    await id("cancel").click();
     await openPanel("sites");
     await id("item-garden").click();
     await expect(preview.getByRole("heading")).toHaveText("Garden");
@@ -82,6 +86,7 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
     await expect(preview.getByText(/Restore first/)).toHaveCount(0);
     await expect(id("confirm")).toHaveCount(0);
     await id("set-goal").click();
+    await id("cancel").click();
     await openPanel("goal");
     await expectGoal("Garden", 3, 5);
     await show("02-chosen-attainable-goal");
@@ -130,7 +135,7 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
 
     await expect(emberReadout(page, 10, "en", "runner.reward")).toBeVisible();
     await expect(emberReadout(page, 13, "en", "runner.balance")).toBeVisible();
-    await expect(id("progress")).toContainText("Lessons finished: 3");
+    await expect(id("progress")).toContainText("Valley chapter 3");
     await expect(id("result-goal")).toHaveText("Saving for Garden: 5 of 5 Dragon Embers.");
     await expect(page.getByText("You can stop here for today.", { exact: true })).toBeVisible();
     await expect(button("Finish for today")).toBeEnabled();
@@ -158,9 +163,11 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
     await expect(id("map-flowers")).toHaveAttribute("data-owned", "true");
     await expect(garden).toHaveAttribute("data-owned", "false");
     await openPanel("companions");
-    await expect(id("dragon-progress")).toContainText("Little dragon");
-    await expect(id("dragon-progress")).toContainText("Lessons finished: 3");
+    await expect(id("map-pet-dragon").locator("img")).toHaveAttribute("data-growth", "10");
+    await id("pet-dragon").click();
+    await expect(page.getByTestId("valley-naming")).toContainText("Your old friend is still here.");
     await show("08-preserved-lesson-progress");
+    await id("cancel").click();
     await openPanel("goal");
     await expectGoal("Garden", 5, 5);
     await show("09-preserved-goal-and-balance");
@@ -175,17 +182,19 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
     await id("confirm").click();
     await expect(garden).toHaveAttribute("data-owned", "true");
     await expect(id("balance")).toHaveText("8 Dragon Embers");
+    await id("cancel").click();
     await openPanel("goal");
     await expect(goal.getByText(/Want to save for something/)).toBeVisible();
     await openPanel("sites");
     await id("item-garden").click();
-    await expect(preview.getByRole("status")).toHaveText("Restored");
+    await expect(preview.getByTestId("valley-restored")).toHaveText("Restored");
     await expect(id("confirm")).toHaveCount(0);
     await show("11-restored-no-second-purchase");
     await id("cancel").click();
     await id("item-castle").click();
     await expect(preview.getByRole("heading")).toHaveText("Castle");
     await id("set-goal").click();
+    await id("cancel").click();
     await openPanel("goal");
     await expectGoal("Castle", 8, 18);
     await expect(id("balance")).toHaveText("8 Dragon Embers");
@@ -197,7 +206,7 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
     await expect(id("balance")).toHaveText("8 Dragon Embers");
     await openPanel("goal");
     await expectGoal("Castle", 8, 18);
-    expect(writes).toEqual([...beforeReturn, kingdomWrite("buy", "garden"), kingdomWrite("goal", "castle")]);
+    expect(writes).toEqual([...beforeReturn, kingdomWrite("restore", "garden"), kingdomWrite("goal", "castle")]);
   });
 
   // Playwright saves video.webm when it tears down the test context.

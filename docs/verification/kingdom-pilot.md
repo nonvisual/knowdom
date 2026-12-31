@@ -21,8 +21,8 @@ not evidence that a child wants to return.
 
 ## What did the synthetic checks establish?
 
-Run `knowdom check` for the [four-week cases](../../backend/app/services/test_kingdom.py).
-They use the new prices, purchase checks and reward policy with simulated
+Run `knowdom check` for the [four-week budget cases](../../backend/app/services/test_kingdom.py).
+These cases use the original 12-site catalogue, purchase checks and reward policy with simulated
 history and storage. The child restores the garden with the five-Ember gift,
 then buys flowers, banner and pond after one ordinary main, leaving one Ember.
 The spender keeps buying in order: bridge, treehouse, mill, nest, sanctuary,
@@ -39,7 +39,9 @@ A saver can buy the tower for 8 after the first ordinary main and the
 castle for 18 after the third, whether they spent the starter gift or saved it.
 All sites can be bought within four weeks even at two ordinary lessons a
 week. This proves affordability, not that there are enough activities beyond
-restoration. Those are outside the budget change.
+restoration. Separate [valley cases](../../backend/app/services/test_valley_rules.py)
+rehearse spending, saving and returning with the project rules and 15-site
+catalogue.
 
 Run `knowdom e2e --flow F-013` for the browser checks. The recorded
 [return journey](../../frontend/src/features/kidAuth/returnJourney.ts) starts
@@ -47,8 +49,11 @@ with 5 saved. After buying flowers, the child has 3 toward a garden.
 A hint, two wrong answers and a completed main bring the balance to 13.
 The child finishes for the day, returns seven simulated days later, buys
 the garden once and has 8 toward a castle after reloading. The test checks
-requests and screens against scripted replies. The separate real-service
-journey checks a garden purchase, a reload and lesson earnings. Run
+requests and screens against scripted replies. The separate [real-service
+journey](../../frontend/src/features/kidAuth/kingdomVideoProof.ts) puts a
+harvest, a search and two studies through five lessons, with a break and
+reload. It uses simulated calendar dates and real grading, prices and
+saves. Run
 `knowdom test-postgres --kingdom` for storage and retry checks.
 
 The earlier balance-only build (`be31665`) showed a worksheet side reward,
@@ -63,13 +68,13 @@ had no saved site to revisit. No child participated in these checks.
 | --- | --- |
 | 1 | Restore the garden with 5 Embers. Finish a guided main lesson with help and mistakes. Spend 5 on the bridge and 2 each on flowers and the banner, leaving 1. Save for the treehouse and check that its price and what remains to earn are clear. Check for lasting progress and an obvious place to stop at the result. |
 | 2 | Simulate a missed week without practice. On return, check that the balance, purchases and saved goal are intact and there is no catch-up demand. |
-| 3 | Reopen the saved goal and finish ordinary practice. Separately, simulate 35 Embers already earned from side missions that day. A main should award only 5. Buy flowers, then finish a side mission on the same day: expect zero Embers, but the lesson should still count toward dragon growth. |
+| 3 | Reopen the saved goal and finish ordinary practice. Separately, simulate 35 Embers already earned from side missions that day. A main should award only 5. Buy flowers, then finish a side mission on the same day: expect zero Embers, but any active valley projects should still advance. |
 | 4 | Buy the treehouse for 7 and reload. Check that ownership persists, the acquired goal clears, and starting another lesson is not required. |
 
 For this example, use one main in week 1, two in week 3 and one in week 4,
 each on a separate day without a bonus. These are fixture steps, not a
 calendar or lesson quota for a child. See the
-[catalogue and earning rules](../kingdom.md#can-children-afford-the-first-goals)
+[catalogue and earning rules](../kingdom.md)
 and [#309](https://github.com/nonvisual/knowdom/issues/309).
 Rehearse the same practice, help, break and stopping points in the earlier
 balance-only experience. Compare what the balance tells you with what the

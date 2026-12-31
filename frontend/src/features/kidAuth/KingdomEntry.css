@@ -46,3 +46,20 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+.valley-home-forecast {
+  display: grid;
+  gap: .3rem;
+  padding: .65rem .85rem;
+  border-inline-start: .24rem solid #7d9767;
+  border-radius: .5rem;
+  background: #eaf0dc;
+  color: #263f35;
+  font-size: .86rem;
+}
+.valley-home-forecast ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1.2rem;
+  padding-inline-start: 1.05rem;
+  margin: 0;
+}

@@ -1,0 +1,168 @@
+import { useState } from "react";
+
+import type { Pet } from "../../api/valley";
+import { kingdomPets } from "../../shared/i18n/kingdomLabels";
+import { t } from "../../shared/i18n/messages";
+import { nameLabels, toyLabels } from "../../shared/i18n/valleyLabels";
+import { homes, offersFor } from "../../shared/valleyPlan";
+import { PetArt } from "./PetArt";
+import { Basket, OfferButton, petLabel, SiteLink, type ValleyContext } from "./ValleyActions";
+import { EggArt, NameCrest, PetProp } from "./ValleyIllustrations";
+
+const pets = Object.keys(homes) as Pet[];
+
+function DragonStage({ locale, growth }: Pick<ValleyContext, "locale"> & { growth: number }) {
+  const stage = growth >= 25 ? t(locale, "kingdom.dragon.25") : growth >= 10 ? t(locale, "kingdom.dragon.10")
+    : growth >= 3 ? t(locale, "kingdom.dragon.3") : t(locale, "kingdom.dragon.0");
+  return <p>{growth >= 25 ? t(locale, "kingdom.dragonGrown") : stage}</p>;
+}
+
+export function Friends(context: ValleyContext) {
+  const { locale, valley, select } = context;
+  const ordered = [...valley.encounters, ...pets.filter((pet) => !valley.encounters.includes(pet))];
+  return <section className="town-panel">
+    <h2>{t(locale, "kingdom.companions")}</h2>
+    <p>{t(locale, "kingdom.companionIntro")}</p>
+    <div className="town-pets">
+      {ordered.map((pet) => {
+        const friend = valley.beds[pet];
+        const waiting = valley.encounters.includes(pet);
+        const label = petLabel(locale, valley, pet);
+        return <article className="town-pet" data-favorite={valley.companion === pet} key={pet}>
+          <div className="town-pet-art" aria-hidden="true">
+            {waiting && pet === "dragon" ? <EggArt /> : <PetArt pet={pet} growth={friend?.growth ?? 0} />}
+          </div>
+          <strong>{label}</strong>
+          <button type="button" className="town-small-button" onClick={() => select(homes[pet])}
+            data-testid={`kingdom-pet-${pet}`}>
+            {waiting ? t(locale, "valley.meet") : friend
+              ? t(locale, "valley.petOpen", { what: label }) : t(locale, "kingdom.seeSite")}
+          </button>
+        </article>;
+      })}
+    </div>
+  </section>;
+}
+
+function Naming({ pet, ...context }: ValleyContext & { pet: Pet }) {
+  const { locale, valley, busy, act } = context;
+  const [picked, choose] = useState<string>();
+  const names = offersFor(valley, "welcome", pet);
+  const choice = names.find(({ command }) => command.choice === picked);
+  const returning = Boolean(valley.beds[pet]);
+  const prompt = returning ? t(locale, "valley.nameReturning") : t(locale, "valley.namePrompt");
+  const chosen = choice && nameLabels(locale)[choice.command.choice];
+  const confirm = chosen
+    ? returning ? t(locale, "valley.nameSave", { what: chosen }) : t(locale, "valley.nameConfirm", { what: chosen })
+    : t(locale, "valley.action.welcome");
+  return <section className="valley-naming" data-testid="valley-naming">
+    <div className="valley-friend-portrait">
+      {pet === "dragon" && !returning ? <EggArt /> : <PetArt pet={pet} growth={valley.beds[pet]?.growth ?? 0} />}
+    </div>
+    <div className="valley-choice">
+      <h3>{kingdomPets(locale)[pet]}</h3>
+      {pet === "dragon" && !returning && <p>{t(locale, "valley.egg")}</p>}
+      <div role="group" aria-label={prompt}>
+        <p>{prompt}</p>
+        <div className="valley-name-options">
+          {names.map(({ command }) => <button key={command.choice} type="button" className="town-small-button"
+            aria-pressed={picked === command.choice} disabled={busy} onClick={() => choose(command.choice)}
+            data-testid={`valley-name-${command.choice}`}>
+            <NameCrest name={command.choice} />{nameLabels(locale)[command.choice]}
+          </button>)}
+        </div>
+      </div>
+      <button className="kd-button valley-action" type="button" disabled={busy || !choice} data-testid="valley-welcome"
+        onClick={() => choice && act(choice)}>
+        {confirm}
+      </button>
+    </div>
+  </section>;
+}
+
+function Care({ pet, ...context }: ValleyContext & { pet: Pet }) {
+  const { locale, valley, select } = context;
+  const friend = valley.beds[pet];
+  const [cycleAtArrival] = useState(friend?.care_cycle);
+  if (!friend) return null;
+  const active = valley.companion === pet;
+  const next = [3, 10, 25].find((threshold) => threshold > friend.growth);
+  const reaction = friend.care_cycle !== cycleAtArrival ? friend.reaction : null;
+  const snacks = offersFor(valley, "feed", pet).filter(({ blocked }) => !blocked);
+  const toys = offersFor(valley, "choose_toy", pet);
+  const reactions = { fed: t(locale, "valley.reaction.fed"), played: t(locale, "valley.reaction.played") };
+  return <section className="valley-care" data-testid={`valley-care-${pet}`}>
+    <div className="valley-friend-portrait" data-reaction={reaction}>
+      <div className="valley-pet-expression" key={friend.care_cycle}><PetArt pet={pet} growth={friend.growth} /></div>
+      <PetProp toy={friend.toy} bed={friend.bed} />
+    </div>
+    <div className="valley-choice">
+      <div className="valley-title-line">
+        <h3>{petLabel(locale, valley, pet)}</h3>
+        {active && <span className="valley-pill">{t(locale, "kingdom.favoriteActive")}</span>}
+      </div>
+      <p data-testid="valley-growth">{t(locale, "valley.growth", { now: friend.growth, max: 25 })}</p>
+      {pet === "dragon" && <DragonStage locale={locale} growth={friend.growth} />}
+      <progress className="valley-growth" max={25} value={friend.growth} aria-label={kingdomPets(locale)[pet]} />
+      {next !== undefined && <p className="town-quiet">{t(locale, "valley.growthStage", { count: next })}</p>}
+      <p role="status" className="valley-reaction">{reaction && <span key={friend.care_cycle}>{reactions[reaction]}</span>}</p>
+      {friend.toy && <p>{t(locale, "valley.activeToy", { what: toyLabels(locale)[friend.toy] })}</p>}
+      <OfferButton {...context} offer={offersFor(valley, "play", pet)[0]} primary />
+      <Basket locale={locale} valley={valley} />
+      <div className="valley-choices">
+        {snacks.map((offer) => <OfferButton key={offer.command.choice} {...context} offer={offer} />)}
+      </div>
+      {!snacks.length && <><p>{t(locale, "valley.foodNext")}</p><div className="valley-choices">
+        <SiteLink locale={locale} site="garden" select={select} /><SiteLink locale={locale} site="mill" select={select} />
+      </div></>}
+      <div className="valley-choices">
+        {!active && <OfferButton {...context} offer={offersFor(valley, "companion", pet)[0]} />}
+        {toys.filter(({ command }) => command.choice !== friend.toy)
+          .map((offer) => <OfferButton {...context} key={offer.command.choice} offer={offer} />)}
+        {!friend.toys.includes("ball") && <OfferButton {...context} offer={offersFor(valley, "buy_toy", pet)
+          .find(({ command }) => command.choice === "ball")} />}
+      </div>
+      {friend.bed ? <p>{t(locale, "valley.bedOwned")}</p> : <SiteLink locale={locale} site="sanctuary" select={select} />}
+      <p className="town-quiet">{t(locale, "valley.toysNext")}</p>
+      <div className="valley-choices">
+        <SiteLink locale={locale} site="market" select={select} /><SiteLink locale={locale} site="workshop" select={select} />
+      </div>
+    </div>
+  </section>;
+}
+
+export function HabitatFriend({ pet, ...context }: ValleyContext & { pet: Pet }) {
+  if (offersFor(context.valley, "welcome", pet).length) return <Naming pet={pet} {...context} />;
+  if (context.valley.beds[pet]) return <Care pet={pet} {...context} />;
+  return null;
+}
+
+export function FriendShop({ shop, ...context }: ValleyContext & { shop: "sanctuary" | "workshop" | "market" }) {
+  const { locale, valley, select, busy } = context;
+  const saved = pets.filter((pet) => Boolean(valley.beds[pet]));
+  const [picked, setPicked] = useState<Pet>();
+  const pet = picked ?? valley.companion ?? saved[0];
+  if (!pet) return <div className="valley-choice">
+    <p>{t(locale, "valley.chooseFriend")}</p>
+    <SiteLink locale={locale} site="nest" select={select} />
+  </div>;
+  const friend = valley.beds[pet];
+  const choice = shop === "workshop" ? "enchanted" : "kite";
+  const offer = shop === "sanctuary" ? offersFor(valley, "buy_bed", pet)[0]
+    : offersFor(valley, "buy_toy", pet).find(({ command }) => command.choice === choice);
+  return <section className="valley-station" data-station="shop">
+    <div className="valley-station-hero">
+      <PetArt pet={pet} growth={friend?.growth ?? 0} />
+      <strong>{t(locale, "valley.craftFor", { what: petLabel(locale, valley, pet) })}</strong>
+    </div>
+    {saved.length > 1 && <div className="valley-choices">
+      {saved.map((option) => <button key={option} type="button" className="town-small-button"
+        aria-pressed={pet === option} disabled={busy} onClick={() => setPicked(option)}>{petLabel(locale, valley, option)}</button>)}
+    </div>}
+    {offer && !offer.blocked ? <OfferButton {...context} offer={offer} primary /> : <>
+      {offer?.blocked === "already_owned" && <p>{t(locale, "valley.bedOwned")}</p>}
+      {offer && <OfferButton {...context} offer={offer} />}
+      <SiteLink locale={locale} site={homes[pet]} select={select} />
+    </>}
+  </section>;
+}

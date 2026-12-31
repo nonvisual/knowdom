@@ -130,17 +130,17 @@ function additionTotal(calculation: string | null) {
   return calculation.split(" + ").reduce((sum, operand) => sum + Number(operand.replaceAll(".", "")), 0);
 }
 
-test("the child restores a kingdom, resumes a main mission retry and earns a committed reward @F-013", async ({
+test("the child plays a first week in the valley with real saved projects and lessons @F-013", async ({
   page, context,
 }, testInfo) => {
-  test.setTimeout(60_000);
+  test.setTimeout(145_000);
   await signIn(page, "another@example.test");
   await page.getByRole("radio", { name: "Cloudwood" }).check();
   await page.getByRole("checkbox", { name: /I confirm/ }).check();
   await page.getByRole("button", { name: "Create profile" }).click();
-  const { kid } = await pairTablet(page, context);
+  const { kid, pin } = await pairTablet(page, context);
   await kid.bringToFront();
-  await showKingdomAndLesson(kid, testInfo);
+  await showKingdomAndLesson(kid, pin, testInfo);
   const recording = kid.video();
   if (!recording) throw new Error("Missing browser recording for the real Kingdom journey");
   await kid.close();

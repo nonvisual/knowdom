@@ -1,8 +1,8 @@
-# Saved valley contract for #308
+# Saved valley API
 
-#310 adds `GET /api/v1/kid/kingdom/valley` and
+The tablet uses `GET /api/v1/kid/kingdom/valley` and
 `POST /api/v1/kid/kingdom/valley`. The original `/api/v1/kid/kingdom`
-still serves the #309 town. Both use the child's tablet session and return
+still serves older clients. Both use the child's tablet session and return
 `Cache-Control: no-store`. The new POST also needs `X-Knowdom-Tablet: 1`
 and a UUID `Idempotency-Key`. Generated frontend types are `ValleySnapshot`,
 `ValleyCommand`, and `Offer`. Use the new route for both the valley and
@@ -87,6 +87,5 @@ from an old session.
 
 Family export includes the saved `valley` document and identifies
 non-restoration debits in `ledger_entries[].valley_action`. Erasure
-removes the saved document and request receipts. The old route
-continues to show legacy mock habitat companions until #308 switches
-the UI; it does not add actual companions to the saved valley.
+removes the saved document and request receipts. The old route still
+infers companions from habitats. It cannot add them to the saved valley.

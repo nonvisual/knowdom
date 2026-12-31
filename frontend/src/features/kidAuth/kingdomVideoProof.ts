@@ -1,146 +1,334 @@
-import { setTimeout } from "node:timers/promises";
+import { rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
 import { answer, visibleTask } from "../../shared/curriculumAnswerProof";
 import { emberReadout } from "../../shared/practiceSlotsProof";
 
-export async function showKingdomAndLesson(kid: Page, info: TestInfo) {
+function firstWeek(kid: Page, pin: string, info: TestInfo, cache: string) {
   const id = (name: string) => kid.getByTestId(`kingdom-${name}`);
+  const action = (name: string) => kid.getByTestId(`valley-${name}`);
   const button = (name: string) => kid.getByRole("button", { name, exact: true });
-  const town = id("town");
   const preview = id("preview");
-  const panel = id("panel");
-  const story = id("story");
-  const garden = id("map").locator('[data-item="garden"]');
-  const goal = id("goal-progress");
-  const fox = id("map-pet-fox");
-  const show = async (stage?: string) => {
-    // Let viewers read an already-verified screen; never wait for readiness here.
+  const result = kid.locator(".mission-completion");
+  const newWork = kid.getByTestId("valley.new");
+  const show = async (stage: string) => {
     await kid.locator("img:visible").evaluateAll((images) =>
       Promise.all(images.map((image) => (image as HTMLImageElement).decode())));
-    await setTimeout(1500);
-    if (stage) await kid.screenshot({ path: info.outputPath(`kingdom-${stage}.png`) });
+    expect(await kid.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const fullPage = !(await id("town").isVisible());
+    await kid.screenshot({ path: info.outputPath(`runner-valley-real-${stage}.png`), fullPage });
   };
-  const openPanel = async (name: "sites" | "companions" | "colors" | "goal") => {
-    await id(`dock-${name}`).click();
-    await expect(panel).toHaveAttribute("data-panel", name);
+  const open = async () => { await id("open").click(); await expect(id("town")).toBeVisible(); };
+  const site = async (name: string) => {
+    await id(`map-${name}`).click();
+    await expect(preview).toHaveAttribute("data-site", name);
   };
-  const closePanel = async () => {
-    await id("panel-close").click();
-    await expect(panel).toHaveCount(0);
-  };
-  const showValley = async (stage: string) => {
-    await expect(id("map")).toBeInViewport({ ratio: .99 });
-    await expect(panel).toHaveCount(0);
-    await expect(preview).toHaveCount(0);
-    await show(stage);
-  };
-  const savedTown = async (amount: number) => {
-    await expect(story).toHaveCount(0);
-    await expect(id("balance")).toHaveText(`${amount} Dragon Embers`);
-    await expect(id("map")).toHaveAttribute("data-color", "ocean");
-    await expect(garden).toHaveAttribute("data-owned", "true");
-    await expect(fox).toHaveAttribute("data-favorite", "true");
-    await openPanel("colors");
-    await expect(id("color-ocean")).toHaveAttribute("aria-pressed", "true");
-    await openPanel("goal");
-    await expect(goal.getByText("Castle", { exact: true })).toBeVisible();
-    await expect(goal.getByRole("progressbar")).toHaveAttribute("value", String(amount));
-    await expect(goal.getByRole("progressbar")).toHaveAttribute("max", "18");
-  };
-
-  await test.step("Inherit the valley and choose ocean colours", async () => {
-    await expect(emberReadout(kid, 5)).toBeVisible();
-    await id("open").click();
-    await expect(story.getByRole("heading")).toHaveText("A valley in the mist");
-    await show("01-introduction");
-    await id("story-next").click();
-    await expect(story.getByRole("heading")).toHaveText("Meet your dragon");
-    await id("color-ocean").click();
-    await expect(id("color-ocean")).toHaveAttribute("aria-pressed", "true");
-    await show("02-ocean-colours");
-    await id("story-next").click();
-    await expect(story.getByRole("heading")).toHaveText("The old treasury");
-    await expect(story.getByText(/5 Dragon Embers/)).toBeVisible();
-    await show("03-inheritance");
-    await id("story-next").click();
-    await showValley("03a-first-valley");
-  });
-
-  await test.step("Restore the garden, favourite the fox and save toward the castle", async () => {
-    await expect(fox).toHaveCount(0);
-    await id("map-garden").click();
-    await expect(preview.getByRole("heading")).toHaveText("Garden");
-    await expect(preview.getByRole("definition")).toHaveText(["5 Dragon Embers", "0 Dragon Embers"]);
-    await show("04-garden-preview");
+  const restore = async (name: string) => {
+    await site(name);
     await id("confirm").click();
-    await expect(preview).toHaveCount(0);
-    await expect(garden).toHaveAttribute("data-owned", "true");
-    await expect(id("balance")).toHaveText("0 Dragon Embers");
-    await expect(fox).toBeVisible();
-    await showValley("05-garden-restored");
-    await openPanel("companions");
-    await id("pet-fox").click();
-    await expect(id("pet-fox")).toHaveAttribute("aria-pressed", "true");
-    await expect(fox).toHaveAttribute("data-favorite", "true");
-    await closePanel();
-    await showValley("06-favourite-fox");
-    await openPanel("sites");
-    await id("item-castle").click();
-    await expect(preview.getByRole("heading")).toHaveText("Castle");
-    await expect(preview.getByText("You need 18 more Dragon Embers.")).toBeVisible();
-    await expect(id("confirm")).toHaveCount(0);
-    await id("set-goal").click();
-    await expect(preview).toHaveCount(0);
-    await expect(panel).toHaveCount(0);
-    await savedTown(0);
-    await show("07-castle-goal");
-    await closePanel();
-  });
-
-  await test.step("Reload and confirm that the restoration, fox, colours and goal were saved", async () => {
+    await expect(id(`map-${name}`)).toHaveAttribute("data-owned", "true");
+    await expect(preview).toHaveAttribute("data-site", name);
+  };
+  const back = async () => { await id("cancel").click(); await expect(preview).toHaveCount(0); };
+  const close = async () => { await id("close").click(); await expect(id("town")).toHaveCount(0); };
+  const finish = async () => { await button("Finish for today").click(); await expect(result).toHaveCount(0); };
+  const day = async (offset: number) => {
+    await button("Lock tablet").click();
+    const marker = join(cache, "valley-practice-day");
+    const next = join(cache, "valley-next-day");
+    await writeFile(next, String(offset));
+    await rename(next, marker);
     await kid.reload();
-    await expect(emberReadout(kid, 0)).toBeVisible();
-    await id("open").click();
-    await savedTown(0);
-    await closePanel();
-    await showValley("08-restoration-after-reload");
-    await id("close").click();
-    await expect(town).toHaveCount(0);
-  });
-
-  await test.step("Resume a retry, finish the main lesson and see the committed reward", async () => {
+    await button("My profile").click();
+    await kid.getByLabel("Four-digit PIN").fill(pin);
+    await button("Unlock").click();
+    await expect(button("Start main mission")).toBeEnabled();
+  };
+  const lesson = async (chapter: number, difficult = false) => {
     await button("Start main mission").click();
     const first = await visibleTask(kid);
     const total = Number(await kid.getByRole("progressbar").getAttribute("max"));
+    let remaining = total;
     expect(total).toBeGreaterThan(1);
-    await show("09-main-lesson");
-    await answer(kid, false);
-    await button("Take a break").click();
-    await expect(emberReadout(kid, 0)).toBeVisible();
-    await button("Continue main mission").click();
-    expect(await visibleTask(kid)).toBe(first);
-    await answer(kid, false);
-    for (let question = 1; question < total; question++) await answer(kid);
-    await expect(emberReadout(kid, 10, "en", "runner.reward")).toBeVisible();
-    await expect(emberReadout(kid, 10, "en", "runner.balance")).toBeVisible();
-    await expect(id("result-goal")).toHaveText("Saving for Castle: 10 of 18 Dragon Embers.");
+    if (difficult) {
+      await answer(kid, false);
+      await button("Take a break").click();
+      await expect(kid.getByTestId("valley-home-forecast")).toContainText("Berries to pick");
+      await button("Continue main mission").click();
+      expect(await visibleTask(kid)).toBe(first);
+      await answer(kid, false);
+      remaining--;
+    }
+    for (let question = 0; question < remaining; question++) await answer(kid);
+    await expect(id("progress")).toContainText(`Valley chapter ${chapter}`);
     await expect(button("Finish for today")).toBeVisible();
-    await show("10-main-lesson-reward");
-  });
+  };
+  return { id, action, button, preview, newWork, show, open, site, restore, back, close, finish, day, lesson };
+}
 
-  await test.step("Return to the kingdom with the new balance and stop", async () => {
-    await id("open").click();
-    await savedTown(10);
-    await openPanel("companions");
-    await expect(id("dragon-progress")).toContainText("Lessons finished: 1");
-    await closePanel();
-    await showValley("11-return-to-kingdom");
-    await id("close").click();
-    await button("Finish for today").click();
-    await expect(emberReadout(kid, 10)).toBeVisible();
-    await expect(button("Start main mission")).toHaveCount(0);
-    await show("12-done-for-today");
+export async function showKingdomAndLesson(kid: Page, pin: string, info: TestInfo) {
+  const cache = process.env.KNOWDOM_E2E_CACHE;
+  if (!cache) throw new Error("Missing isolated browser clock directory");
+  info.annotations.push({
+    type: "Evidence boundary",
+    description: "Real browser, FastAPI, PostgreSQL, grading, wallet and saved valley. Synthetic child and Berlin dates; no learner observation.",
   });
+  kid.setDefaultTimeout(10_000);
+  await kid.emulateMedia({ reducedMotion: "reduce" });
+  const proof = firstWeek(kid, pin, info, cache);
+  try {
+    await arrival(proof);
+    await firstLesson(kid, proof);
+    await secondLesson(kid, proof);
+    await thirdLesson(kid, proof);
+    await fifthLesson(kid, proof);
+  } finally {
+    await rm(join(cache, "valley-practice-day"), { force: true });
+  }
+}
+
+type Week = ReturnType<typeof firstWeek>;
+
+async function arrival({ id, action, open, restore, site, back, close, show }: Week) {
+  await test.step("Inherit a garden and explicitly welcome the starter", async () => {
+    await open();
+    await expect(id("story")).toContainText("A valley in the mist");
+    await id("story-next").click();
+    await id("color-ocean").click();
+    await expect(id("color-ocean")).toHaveAttribute("aria-pressed", "true");
+    await id("story-next").click();
+    await expect(id("story")).toContainText("5 Dragon Embers");
+    await id("story-next").click();
+    await restore("garden");
+    await expect(id("balance")).toHaveText("0 Dragon Embers");
+    await expect(id("map-pet-fox")).toHaveCount(0);
+    await action("plant-berries").click();
+    await expect(action("plant-berries")).toHaveCount(0);
+    await back();
+    await site("nest");
+    await expect(action("welcome")).toBeDisabled();
+    await action("name-spark").click();
+    await show("egg-welcome");
+    await action("welcome").click();
+    await expect(action("care-dragon")).toBeVisible();
+    await back();
+    await close();
+  });
+}
+
+async function firstLesson(kid: Page, { id, action, newWork, restore, back, close, show, finish, lesson }: Week) {
+  await test.step("Complete a difficult lesson, harvest and start three independent jobs", async () => {
+    await lesson(1, true);
+    await expect(emberReadout(kid, 10, "en", "runner.reward")).toBeVisible();
+    await expect(newWork).toContainText("Berries to pick");
+    await newWork.getByRole("button", { name: /Berries/ }).click();
+    await action("harvest-berries").click();
+    await expect(action("basket")).toContainText("Berries: 1");
+    await action("plant-berries").click();
+    await action("search-fox").click();
+    await expect(id("map-pet-fox")).toHaveCount(0);
+    await back();
+    await restore("lab");
+    await action("research-luminous_plants").click();
+    await expect(id("preview")).toContainText("after 2 lessons");
+    await back();
+    await expect(id("balance")).toHaveText("0 Dragon Embers");
+    await show("three-active-jobs");
+    await close();
+    await finish();
+    const forecast = kid.getByTestId("valley-home-forecast");
+    await expect(forecast).toContainText("Berries");
+    await expect(forecast).toContainText("Fox");
+    await expect(forecast).not.toContainText("Glow plants");
+  });
+}
+
+async function secondLesson(kid: Page, { id, action, newWork, open, site, back, close, finish, day, lesson, show }: Week) {
+  await test.step("Collect the ranger, take a break and name the fox after reloading", async () => {
+    await day(1);
+    await expect(kid.getByTestId("valley-home-forecast")).toContainText("Tracks found: Fox");
+    await lesson(2);
+    await expect(newWork).toContainText("Berries to pick");
+    await expect(newWork).toContainText("Tracks found: Fox");
+    await expect(kid.getByTestId("valley.forecast")).toContainText("Glow plants");
+    await newWork.getByRole("button", { name: /Fox/ }).click();
+    await action("collect-fox").click();
+    await expect(action("naming")).toBeVisible();
+    await back();
+    await close();
+    await finish();
+    await kid.reload();
+    await open();
+    await expect(id("map-garden")).toHaveAccessibleName(/Meet/);
+    await site("garden");
+    await expect(action("welcome")).toBeDisabled();
+    await action("name-clover").click();
+    for (const [width, height] of [[390, 844], [1024, 800]]) {
+      await kid.setViewportSize({ width, height });
+      await showScrolledWelcome(kid, width, show);
+    }
+    await action("welcome").click();
+    await action("harvest-berries").click();
+    await action("feed-fox-berries").click();
+    await expect(action("growth")).toContainText("1 of 25");
+    await action("buy_toy-fox-ball").click();
+    await expect(id("preview")).toContainText("Toy: Cloth ball");
+    await action("play-fox").click();
+    await expect(action("care-fox").getByRole("status")).toHaveText("That was fun!");
+    await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
+    await back();
+    await site("nest");
+    await action("companion-dragon").click();
+    await expect(id("map-pet-dragon")).toHaveAttribute("data-favorite", "true");
+    await back();
+    await site("garden");
+    await action("companion-fox").click();
+    await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
+    await back();
+    await close();
+  });
+}
+
+async function showScrolledWelcome(kid: Page, width: number, show: Week["show"]) {
+  const body = kid.getByTestId("valley-preview-body");
+  const back = kid.getByTestId("kingdom-cancel");
+  const heading = kid.getByRole("heading", { name: "Garden", exact: true });
+  const room = await body.evaluate((element) => {
+    const dialog = element.closest("dialog")!;
+    const header = dialog.querySelector("header")!;
+    const before = header.getBoundingClientRect().top;
+    element.scrollTop = element.scrollHeight;
+    return {
+      before, after: header.getBoundingClientRect().top, bodyScroll: element.scrollTop, dialogScroll: dialog.scrollTop,
+      closeBottom: header.querySelector("button")!.getBoundingClientRect().bottom,
+      bodyTop: element.getBoundingClientRect().top,
+    };
+  });
+  expect(room.bodyScroll).toBeGreaterThan(0);
+  expect(room.dialogScroll).toBe(0);
+  expect(room.after).toBeCloseTo(room.before);
+  expect(room.closeBottom).toBeLessThan(room.bodyTop);
+  await expect(heading).toBeInViewport();
+  await expect(kid.getByTestId("valley-welcome")).toBeInViewport({ ratio: 1 });
+  await back.click({ trial: true });
+  await show(`fox-welcome-${width}`);
+}
+
+async function thirdLesson(kid: Page, { id, action, newWork, site, restore, back, close, finish, day, lesson, show }: Week) {
+  await test.step("Use the discovery, upgrade the garden, and send an outing", async () => {
+    await day(2);
+    await lesson(3);
+    await expect(newWork).toContainText("Glow plants");
+    await kid.getByRole("button", { name: "Deutsch", exact: true }).click();
+    await expect(newWork).toContainText("Leuchtpflanzen");
+    for (const [width, height] of [[390, 844], [1024, 800]]) {
+      await kid.setViewportSize({ width, height });
+      await show(`de-result-${width}`);
+    }
+    await kid.getByRole("button", { name: "English", exact: true }).click();
+    await newWork.getByRole("button", { name: /Glow plants/ }).click();
+    await expect(id("preview")).toContainText("Unlocks glow seeds");
+    await action("research-invention").click();
+    await back();
+    await site("garden");
+    await action("plant-luminous").click();
+    await action("style").locator("summary").click();
+    await action("preview-upgrade").click();
+    await action("upgrade-garden").click();
+    await expect(id("map-garden")).toHaveAttribute("data-level", "2");
+    await back();
+    await restore("ranger_lodge");
+    await action("outing-fox-leaf").click();
+    await expect(id("preview")).toContainText("The ranger is on the trail.");
+    await back();
+    await close();
+    await finish();
+  });
+}
+
+async function fifthLesson(kid: Page, proof: Week) {
+  const { id, action, newWork, open, site, restore, back, close, finish, day, lesson, show } = proof;
+  await test.step("Use invention first, then combine the fifth lesson with the earlier keepsake", async () => {
+    await day(3);
+    await lesson(4);
+    await expect(newWork).toContainText("Inventions");
+    await expect(newWork).toContainText("golden leaf");
+    await open();
+    await restore("workshop");
+    await action("buy_toy-fox-enchanted").click();
+    await expect(action("buy_toy-fox-enchanted")).toHaveCount(0);
+    await back();
+    await close();
+    await finish();
+
+    await day(5);
+    await lesson(5);
+    await expect(newWork).toContainText("Glow plants to pick");
+    await expect(newWork).not.toContainText("golden leaf");
+    await expect(kid.getByTestId("valley.waiting")).toContainText("golden leaf");
+    await newWork.getByRole("button", { name: /Glow plants/ }).click();
+    await action("harvest-luminous").click();
+    await expect(action("basket").first()).toContainText("Glow plants: 1");
+    await action("plant-berries").click();
+    await action("play-fox").click();
+    await expect(action("care-fox").getByRole("status")).toHaveText("That was fun!");
+    await back();
+    await site("workshop");
+    await action("light-garden").click();
+    await expect(action("light-garden")).toHaveCount(0);
+    await id("preview").getByRole("combobox").selectOption("garden");
+    await action("style").locator("summary").click();
+    await action("finish-preview-starlight").click();
+    await action("buy_finish-garden-starlight").click();
+    await expect(id("map-garden")).toHaveAttribute("data-finish", "starlight");
+    await expect(id("map-garden")).toHaveAttribute("data-level", "2");
+    await back();
+    await site("ranger_lodge");
+    await action("collect-fox").click();
+    await expect(id("preview")).toContainText("golden leaf × 1");
+    await action("outing-fox-leaf").click();
+    await back();
+    await restore("bridge");
+    await back();
+    await restore("mill");
+    await action("make_treat-treat").click();
+    await expect(action("basket")).toContainText("Treats: 1");
+    await back();
+    await site("garden");
+    await action("feed-fox-treat").click();
+    await expect(action("growth")).toContainText("3 of 25");
+    await expect(id("map-pet-fox").locator("img")).toHaveAttribute("data-growth", "3");
+    await back();
+    await close();
+    await kid.getByRole("button", { name: "Deutsch", exact: true }).click();
+    await open();
+    for (const [width, height] of [[390, 844], [1024, 800]]) {
+      await kid.setViewportSize({ width, height });
+      await expectMapLabelsClear(kid);
+      await kid.mouse.move(0, 0);
+      await show(`de-map-${width}`);
+    }
+    await close();
+    await kid.getByRole("button", { name: "English", exact: true }).click();
+    await finish();
+    await kid.reload();
+    await open();
+    await expect(id("map-garden")).toHaveAttribute("data-finish", "starlight");
+    await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
+  });
+}
+
+async function expectMapLabelsClear(kid: Page) {
+  const labels = await kid.locator(".valley-map-event > span").all();
+  expect(labels.length).toBeGreaterThan(2);
+  const header = await kid.locator(".town-header").boundingBox();
+  const dock = await kid.locator(".town-dock").boundingBox();
+  for (const label of labels) {
+    await expect(label).toBeInViewport({ ratio: 1 });
+    const box = await label.boundingBox();
+    expect(box!.y).toBeGreaterThan(header!.y + header!.height);
+    expect(box!.y + box!.height).toBeLessThan(dock!.y);
+  }
 }

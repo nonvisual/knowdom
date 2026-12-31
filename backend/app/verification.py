@@ -261,6 +261,7 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
             native_postgres=flow in NATIVE_POSTGRES_FLOWS and os.environ.get("KNOWDOM_E2E_NATIVE_POSTGRES") == "1",
             worker_env=worker_env, m1=flow == M1_FLOW, second_family=flow in {"F-003", "F-013"},
             progress_cache=Path(cache) if flow == "F-003" else None,
+            valley_cache=Path(cache) if flow == "F-013" else None,
             api_env=api_env,
             teacher_choices=(("fresh", "reinforcement") if flow == "F-012" else ("fresh",)) if ai_teacher else (),
             comparison_history=flow == "F-002",

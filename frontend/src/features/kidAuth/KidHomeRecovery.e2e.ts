@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { emberReadout, launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
 import { routeSession } from "./kidSessionProof";
-import { kingdomSnapshot } from "./kingdomProof";
+import { fixtureValley } from "../../shared/fixtures/valley";
 
 const waiting = practiceHome();
 const ready = practiceHome({ schools: ["fresh"] });
@@ -333,7 +333,7 @@ test("a completed side mission on a day off offers another without a daily flag 
   };
   let completed = false;
   await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: completed ? 105 : 100 } }));
-  await page.route("**/api/v1/kid/kingdom", (route) => route.fulfill({ json: kingdomSnapshot(105, 1) }));
+  await page.route("**/api/v1/kid/kingdom/valley", (route) => route.fulfill({ json: fixtureValley(105, 1) }));
   await page.route(`**${homePath}`, (route) => route.fulfill({ json: practiceHome({
     side: completed ? { ...mission, status: "completed" } : null, adventures: ["mixed"],
     sideAward: completed ? 3 : 5,
@@ -368,7 +368,7 @@ test("a completed side mission on a day off offers another without a daily flag 
 });
 
 test("a stale side choice refreshes to today's main mission without replacing school choices @F-012", async ({ page }) => {
-  await routeSession(page);
+  await routeSession(page, { balance: 110, turn: 1 });
   const completed = { ...savedMission("completed"), source_receipt_id: null };
   const schoolChoices = ["fresh", "reinforcement"] as const;
   const lastSide = savedMission("completed");

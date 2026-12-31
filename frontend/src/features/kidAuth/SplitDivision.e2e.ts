@@ -4,9 +4,11 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../../shared/browserProof";
 import { proofMessage } from "../../shared/localeProof";
 import { launchSide, practiceHome, sideChooser } from "../../shared/practiceSlotsProof";
+import { routeQuietValley } from "./kidSessionProof";
 
 // Simulated HTTP responses: 96 : 4 is the fresh example in #154.
 async function splitFixture(page: Page, reveal: boolean) {
+  await routeQuietValley(page);
   const first = randomUUID();
   const next = randomUUID();
   const mission = {
@@ -88,6 +90,8 @@ for (const locale of ["en", "de"] as const) {
 
       await expect(left).toBeFocused();
       const reviewLabel = copy("parent.ordinaryReview");
+      const source = page.getByText(copy("runner.worksheetSource"), { exact: true });
+      await expect(source).toBeVisible();
       await expect(page.getByText(reviewLabel, { exact: true })).toHaveCount(0);
       await left.fill("99");
       await button("tablet.lock").click();
@@ -117,11 +121,13 @@ for (const locale of ["en", "de"] as const) {
       await left.fill("18");
       await left.press("Enter");
       await expect(right).toBeFocused();
-      await right.fill("5");
+      await page.keyboard.type("5");
+      await expect(right).toBeFocused();
       await button("split.confirm").click();
       await expect(total).toHaveAccessibleName(`${copy("split.total")}: 18 + 5 =`);
       await expect(total).toBeFocused();
-      await total.fill("23");
+      await page.keyboard.type("23");
+      await expect(total).toBeFocused();
 
       await button("split.back").click();
       await expect(right).toBeFocused();
@@ -181,9 +187,10 @@ for (const locale of ["en", "de"] as const) {
       }
       await button("runner.continue").click();
       await expect(page.getByText(reviewLabel, { exact: true })).toBeVisible();
+      await expect(source).toHaveCount(0);
       const review = page.getByRole("img", { name: "24 : 6" });
-      await expect(review).toBeFocused();
       await expect(review).toHaveAccessibleDescription(reviewLabel);
+      await expect(page.getByRole("textbox", { name: copy("runner.answer") })).toBeFocused();
     });
   }
 }
