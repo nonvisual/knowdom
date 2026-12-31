@@ -72,6 +72,9 @@ test("a real reader preserves a full page through parent confirmation @F-027-rel
   if (!dense) return; // Local reader only. Hosted runs retain their approved request budget.
   await review.getByRole("button", { name: "Upload another worksheet" }).click();
   await page.getByLabel("Take or choose a worksheet photo").setInputFiles(join(dense, "mixed.png"));
+  await review.getByRole("img", { name: "Worksheet photo to approve" }).screenshot({
+    path: testInfo.outputPath("mixed-preview.png"),
+  });
   await page.getByRole("checkbox", { name: /whole page is visible and legible/ }).check();
   const mixedStart = Date.now();
   await page.getByRole("button", { name: "Approve and upload" }).click();
@@ -82,7 +85,7 @@ test("a real reader preserves a full page through parent confirmation @F-027-rel
   const labels: { rows: Label[] } = JSON.parse(await readFile(join(dense, "mixed.json"), "utf8"));
   const written = labels.rows.filter((row) => row.answer !== null);
   const number = new Intl.NumberFormat("de-DE").format;
-  await expect(review.getByRole("checkbox")).toHaveCount(written.length);
+  await expect(items.getByRole("checkbox")).toHaveCount(written.length);
   for (const { kind, numbers: [a, b], answer } of written) {
     if (!answer) throw new Error("Missing written reference");
     const [left, right] = answer.split("|").map(Number);
@@ -91,7 +94,11 @@ test("a real reader preserves a full page through parent confirmation @F-027-rel
     const row = items.filter({ hasText: text });
     await expect(row.getByRole("checkbox")).not.toBeChecked();
   }
-  await review.screenshot({ path: testInfo.outputPath("mixed-review.png") });
+  await page.screenshot({ path: testInfo.outputPath("mixed-review.png") });
+  for (const index of [9, 17, 24, 31]) {
+    await items.nth(index).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`mixed-row-${index + 1}.png`) });
+  }
   const mixedResult = page.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/confirm"));
   await review.getByRole("button", { name: "Confirm worksheet" }).click();
@@ -101,5 +108,6 @@ test("a real reader preserves a full page through parent confirmation @F-027-rel
   expect(confirmed).toHaveLength(written.length);
   expect(confirmed.filter((item) => item.verdict === "incorrect")).toHaveLength(3);
   await expect(review.getByText("Worksheet confirmed.", { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("mixed-confirmed.png") });
   console.log(`Dense worksheet proof: ${confirmed.length} confirmed rows in ${Date.now() - mixedStart} ms`);
 });

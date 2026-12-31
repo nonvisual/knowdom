@@ -219,7 +219,10 @@ for **each affected production provider**, using the deployment's model,
 timeout and token settings. The command starts an isolated app, database and
 production worker. Playwright creates a synthetic family, uploads a generated
 16-row page, checks the exact answers (including errors) and confirms all rows.
-Fake providers are rejected. No personal worksheet or existing database is used.
+The local run also uploads a tilted mixed page, checks all 30 written
+answers and confirms the three deliberate mistakes. This adds two local
+reads and leaves the hosted request budget unchanged. Fake providers are
+rejected. No personal worksheet or existing database is used.
 
 ```sh
 # Local: start the loopback Ollama server described below first.

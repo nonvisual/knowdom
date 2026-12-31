@@ -1,9 +1,50 @@
-# Dense worksheets: two reads can agree on an invented sign
+# Dense worksheets: local production reader results
 
-Keep the current reader while [#306](https://github.com/nonvisual/knowdom/issues/306)
-remains open. None of the six prompt changes passed the tilted-page test.
-This experiment used synthetic pages only. It does not establish accuracy
-on a family's worksheet.
+The local reader now straightens tilted full pages and compensates for
+uneven light on dim paper. It asks both reads to inspect the ink inside
+comparison boxes. For dim photos the first read also checks each printed
+centre before counting another neighbour task. The original sanitized
+upload, ordered agreement rules and confirmation process stay unchanged.
+
+## What survived parent review?
+
+On four synthetic mixed photos, every one of the 120 written answers was
+available for review with the correct printed task, answer and mark.
+No proposed answer filled a blank. A fresh dim page produced an invented
+equals sign on the second read. The first read omitted it, so reconciliation
+removed it and flagged incomplete coverage.
+
+| Production run | First / second usable | Matching proposals | Weighted accuracy | Mistake points per reference | Seconds |
+|---|---:|---:|---:|---:|---:|
+| Tilted | 30 / 30 | 30/30 | 28.57% | 0 | 185.0 |
+| Second tilt and three controls | 30 / 30 on mixed page | 30/30 plus one linked split | 25.58% | 0 | 257.9 |
+| Uneven light | 30 / 30 | 30/30 | 62.86% | 0 | 223.3 |
+| Fresh dim page | 30 / 31 | 30/30 | 28.57% | 0 | 212.6 |
+
+These are separate measures. The ordered scorer could only align 10/35,
+11/43, 22/35 and 10/35 rows respectively on all five dimensions. It left
+50, 49, 26 and 49 entries unresolved because the reader traversed columns
+in a different order. Both scores are provisional. The additional check
+matches each complete proposal at most once against unique synthetic tasks,
+independently of their order. It does not change scoring or production matching.
+The original two tilted runs had 0% and 2.33% weighted accuracy with no
+confirmed mistake points and 99 unresolved entries each. The pipeline
+changed, so these runs cannot establish a prompt-only ranking.
+
+The grid produced no proposals. The linked division survived. On three
+separate divisions the reread proposed a false split and the matcher
+rejected it. All three are still omitted, as in the original run.
+This is a remaining limitation. The original 18 clean recipe images pass
+through unchanged. These results cover synthetic photos and cannot
+establish accuracy on family handwriting.
+
+The local F-027-release browser test confirmed the original 16 additions
+and then 30 answers on the tilted page, including three incorrect answers.
+It used the real local worker and an isolated PostgreSQL database.
+
+## Earlier prompt-only investigation
+
+None of the six initial prompt changes passed the tilted-page test.
 
 ## What did the reader see?
 
@@ -36,7 +77,7 @@ rows left unresolved alignments, so its aggregate scores cannot rank prompts.
 The last diagnostic used an in-memory catalog entry removing just the
 worked example from the production split instructions, from ` For a displayed task`
 up to but excluding ` Copy each actual answer`. Other variants live in the
-[catalog](../../benchmarks/worksheet/prompts.toml). The clean run used
+[experiment catalog](https://github.com/nonvisual/knowdom/blob/e78b95e/benchmarks/worksheet/prompts.toml). The clean run used
 `3dd2782`; the tilted comparisons shared a baseline from `f0aa5ad`.
 The reports record the resolved text for each run, including catalog edits.
 
@@ -63,6 +104,5 @@ invented sign left 30 matching answers in the saved receipt after reload.
 The benchmark saved no private photo. There was no live model call in this
 replay and no child participated.
 
-Next experiment: keep all four edges visible and test straightening and
-resizing separately with the production prompt. Check blanks and handwritten
-errors on fresh pages before considering a change to photo processing.
+This earlier replay explains why the prompt alone was rejected. The later
+production browser test required no manual exclusion.
