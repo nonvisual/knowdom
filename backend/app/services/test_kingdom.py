@@ -32,7 +32,7 @@ from app.kingdom_schema import (
     KingdomSnapshot,
     Restoration,
 )
-from app.repositories import economy, kingdom
+from app.repositories import economy, kingdom, valley
 from app.services.kingdom import Kingdom, KingdomRejected
 
 _NOW = datetime(2026, 12, 29, 10, tzinfo=UTC)
@@ -83,6 +83,7 @@ def treasury(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Treasury]:
     state = _Treasury(service)
     monkeypatch.setattr(kingdom, "lock_treasury", lambda *_: None)
     monkeypatch.setattr(kingdom, "prior_request", lambda *_: None)
+    monkeypatch.setattr(valley, "prior", lambda *_: None)
     monkeypatch.setattr(kingdom, "snapshot", lambda *_: state.state)
     monkeypatch.setattr(kingdom, "record_purchase", state.record_purchase)
     try:

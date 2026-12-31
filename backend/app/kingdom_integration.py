@@ -42,6 +42,7 @@ from app.services.kingdom import Kingdom, KingdomRejected
 from app.services.onboarding import Onboarding
 from app.services.parent_auth import Principal, Role, provision_local_parent
 from app.test_api import bearer, login
+from app.valley_integration import verify_valley_migration, verify_valley_postgres
 
 PATH = "/api/v1/kid/kingdom"
 PRIOR = "0031_ember_rewards"
@@ -390,7 +391,9 @@ def verify_kingdom_local() -> None:
         try:
             verify_kingdom_migration(engine)
             verify_starter_budget_migration(engine)
+            verify_valley_migration(engine)
             _verify_concurrent_onboarding(engine)
             verify_kingdom_postgres(engine)
+            verify_valley_postgres(engine)
         finally:
             engine.dispose()

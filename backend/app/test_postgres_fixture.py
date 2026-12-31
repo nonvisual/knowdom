@@ -73,6 +73,7 @@ from app.topic_pause_integration import (
     verify_topic_pause_schoolwork,
 )
 from app.topic_pause_migration_integration import verify_topic_pause_migration
+from app.valley_integration import verify_valley_migration, verify_valley_postgres
 from app.worksheet_review_integration import verify_worksheet_review_postgres
 
 
@@ -104,7 +105,9 @@ def run_postgres_smoke() -> None:
         verify_family_data_postgres(first)
         verify_kingdom_migration(first)
         verify_starter_budget_migration(first)
+        verify_valley_migration(first)
         verify_kingdom_postgres(first)
+        verify_valley_postgres(first)
         verify_practice_routine(first)
         verify_family_plan(first)
         verify_worksheet_review_postgres(first)

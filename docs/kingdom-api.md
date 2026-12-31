@@ -1,0 +1,92 @@
+# Saved valley contract for #308
+
+#310 adds `GET /api/v1/kid/kingdom/valley` and
+`POST /api/v1/kid/kingdom/valley`. The original `/api/v1/kid/kingdom`
+still serves the #309 town. Both use the child's tablet session and return
+`Cache-Control: no-store`. The new POST also needs `X-Knowdom-Tablet: 1`
+and a UUID `Idempotency-Key`. Generated frontend types are `ValleySnapshot`,
+`ValleyCommand`, and `Offer`. Use the new route for both the valley and
+the lesson forecast; don't combine its pet state with the old town.
+
+## What should the map show?
+
+- `owned` lists restored sites. A restored site without a `styles` entry
+  has level 1 and its original finish. Level 2 changes its structure;
+  `finish` changes its appearance independently. `garden_light` is a
+  permanent decoration, not a crop.
+- `offers` contains server-priced actions. Group them by `site`; the
+  workshop can also show finishes whose `requires_sites` includes it.
+  An offer gives the exact `command` to submit, `price` in Embers,
+  `turns` until the result, the sites and discovery it requires, and
+  `blocked` (null when usable). Show the next relevant choice, not every
+  blocked offer. Localize the fixed IDs and explain missing prerequisites.
+- `beds` contains companions at home. `encounters` contains animals
+  still waiting for a welcome, including the free starter dragon on new
+  saves. `companion` is the active friend or null. A migrated friend can
+  have `name: null` until named; naming does not reset its growth.
+  `growth` is permanent: use the existing 0, 3, 10 and 25 art thresholds.
+  `reaction` with `care_cycle` lets the UI replay the same reaction
+  after a later feed or play.
+- `berries`, `luminous` and `treats` are inventory counts. Ranger
+  `keepsakes` is keyed by destination (companion ID); each entry gives a
+  `kind` and a trip `count`. For example, `fox: {kind: "leaf", count: 2}`.
+
+## When does a project finish?
+
+`turn` is the child's committed lesson count, across main and side
+lessons. Refresh after completing a lesson or returning to the map.
+Waiting, answering part of a lesson, replaying the final reply and
+collecting a result never advance turns. A completed lesson at the
+Ember cap still advances one turn.
+
+- Before a lesson, show `forecast` rows with `due_turn === turn + 1`.
+  Each row contains an outcome `kind`, a `target`, and the map `site`
+  to open. After the lesson, use `due_turn <= turn` to show a ready
+  crop or trip. Use `discoveries` (which maps study ID to the turn
+  completed) to show research outcomes. For a lesson result, compare
+  against the turn before the lesson to distinguish new results from
+  results that were already waiting. Take the actual Ember earnings
+  from the lesson completion, not the valley balance.
+- Harvest and ranger collection are manual. An unclaimed crop or trip
+  waits and occupies its slot. Collecting a search reveals the encounter
+  and frees the ranger; naming the friend can wait. Research unlocks
+  its new offer automatically at the due turn and frees the lab.
+- If nothing is due, still show the chapter (`turn`) advancing. Offer
+  a renewable berry crop or a ranger outing if either is available.
+
+## What do actions cost and unlock?
+
+| Action | Server rule |
+|---|---|
+| Restore | Existing sites keep their #309 prices and prerequisites. Lodge, lab, and workshop each cost 5. |
+| Plant | One bed; berries take one turn, luminous crops take two. Both seeds are free. The first study unlocks luminous seeds. Each harvest adds one to the basket. |
+| Research | One project at a time: `luminous_plants` costs 2 and takes two turns; `invention` costs 3 and takes one. Invention unlocks starlight finishes and an enchanted toy at the workshop. Either line can go first. |
+| Search | The fox, turtle and owl routes cost 3 and take one turn. Restore the corresponding home first; no lodge needed. No duplicate companions. |
+| Outing | The ranger lodge and the destination's restored home are required. The preview names the guaranteed keepsake. Each trip costs 2 and takes one turn; search and outing share one ranger. |
+| Welcome, feed and play | The supplied names are fixed choices. A berry adds one point; a mill treat adds two. Make a treat from one berry. Growth caps at 25. Food and play still produce a reaction after that. |
+| Furnish | The ball costs 2 with no shop requirement. The market kite costs 2, the enchanted toy costs 3, and a sanctuary bed costs 3. Use or switch owned toys for free. |
+| Decorate | Upgrade any restored site for 3. Grove and starlight finishes cost 2 with workshop access, except the free grove pattern for flowers and crest for the banner. Reapply owned finishes for free. Use one luminous harvest at the workshop to light the garden. |
+
+These are prototype prices. The first week in the design is possible
+using only ten base Embers per main lesson. The garden starts with one
+planting bed; the other destinations don't add beds or earn Embers.
+
+## How should the client recover?
+
+Submit the exact offer command. In particular don't recompute
+`expected_cycle`: it protects the specific garden, ranger, research,
+kitchen or pet interaction shown to the child. Keep the same key and
+payload if a request might have been committed but the reply was lost.
+A successful replay returns the **current** snapshot; it never
+reapplies the action. Using that key for a different payload yields
+`idempotency_conflict`. With a fresh key, a stale cycle yields
+`stale_cycle`; refresh and confirm a new offer rather than automatically
+submitting it. The server also rechecks prerequisites and balance.
+Clear pending requests on session changes, and ignore late results
+from an old session.
+
+Family export includes the saved `valley` document and identifies
+non-restoration debits in `ledger_entries[].valley_action`. Erasure
+removes the saved document and request receipts. The old route
+continues to show legacy mock habitat companions until #308 switches
+the UI; it does not add actual companions to the saved valley.

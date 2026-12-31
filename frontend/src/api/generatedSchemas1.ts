@@ -5,6 +5,11 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas1 {
+        /**
+         * Action
+         * @enum {string}
+         */
+        Action: "restore" | "goal" | "color" | "introduce" | "plant" | "harvest" | "research" | "search" | "outing" | "collect" | "welcome" | "companion" | "upgrade" | "buy_finish" | "finish" | "light" | "make_treat" | "buy_bed" | "buy_toy" | "choose_toy" | "feed" | "play";
         /** Applied */
         Applied: {
             /**
@@ -58,8 +63,31 @@ export interface Schemas1 {
              * Code
              * @enum {string}
              */
-            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "stale_plan" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "mission_type_unavailable" | "invalid_answer" | "mission_closed" | "exercise_not_current" | "already_owned" | "item_locked" | "companion_locked" | "insufficient_embers";
+            code: "unauthorized" | "forbidden" | "not_found" | "invalid_request" | "idempotency_conflict" | "pin_already_set" | "pairing_required" | "invalid_pin" | "pin_locked" | "draft_not_confirmable" | "stale_draft" | "stale_plan" | "photo_expired" | "already_confirmed" | "waiting_for_confirmation" | "mission_type_unavailable" | "invalid_answer" | "mission_closed" | "exercise_not_current" | "already_owned" | "item_locked" | "companion_locked" | "insufficient_embers" | "stale_cycle" | "project_busy" | "project_not_ready" | "research_required" | "supplies_missing";
         };
+        /** Bedroom */
+        Bedroom: {
+            name?: components["schemas"]["PetName"] | null;
+            /** @default 0 */
+            growth: components["schemas"]["Count"];
+            /**
+             * Bed
+             * @default false
+             */
+            bed: boolean;
+            /**
+             * Toys
+             * @default []
+             */
+            toys: components["schemas"]["Toy"][];
+            toy?: components["schemas"]["Toy"] | null;
+            /** @default 0 */
+            care_cycle: components["schemas"]["Count"];
+            /** Reaction */
+            reaction?: ("fed" | "played") | null;
+        };
+        /** @enum {string} */
+        Blocked: "item_locked" | "companion_locked" | "insufficient_embers" | "already_owned" | "project_busy" | "project_not_ready" | "research_required" | "supplies_missing";
         /** CheckedGuidance */
         CheckedGuidance: {
             /**
@@ -343,6 +371,12 @@ export interface Schemas1 {
              */
             verdict: "correct" | "incorrect";
         };
+        Count: number;
+        /**
+         * Crop
+         * @enum {string}
+         */
+        Crop: "berries" | "luminous";
         /** DailyResult */
         DailyResult: {
             /**
@@ -376,6 +410,11 @@ export interface Schemas1 {
              */
             status: "discarded";
         };
+        /**
+         * Discovery
+         * @enum {string}
+         */
+        Discovery: "luminous_plants" | "invention";
         /** DuplicatePhoto */
         DuplicatePhoto: {
             /**
@@ -437,46 +476,5 @@ export interface Schemas1 {
             /** Review Rating */
             review_rating: string | null;
             dispute: components["schemas"]["ExportedDispute"] | null;
-        };
-        /** ExportedConsent */
-        ExportedConsent: {
-            /** Version */
-            version: number;
-            /**
-             * Granted At
-             * Format: date-time
-             */
-            granted_at: string;
-            /** Method */
-            method: string;
-        };
-        /** ExportedDispute */
-        ExportedDispute: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Attempt Id
-             * Format: uuid
-             */
-            attempt_id: string;
-            /**
-             * Reason
-             * @enum {string}
-             */
-            reason: "answer" | "wording" | "rule";
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "maintainer_review" | "eligible_for_remediation";
-            /**
-             * Reported At
-             * Format: date-time
-             */
-            reported_at: string;
-            exercise: components["schemas"]["ExportedFrozenExercise"];
         };
 }

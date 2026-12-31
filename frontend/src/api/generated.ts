@@ -266,6 +266,24 @@ export interface paths extends More {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kid/kingdom/valley": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Valley */
+        get: operations["read_valley_api_v1_kid_kingdom_valley_get"];
+        put?: never;
+        /** Change Valley */
+        post: operations["change_valley_api_v1_kid_kingdom_valley_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kids/{kid_id}/documents": {
         parameters: {
             query?: never;
@@ -447,40 +465,6 @@ export interface paths extends More {
         put?: never;
         /** Confirm */
         post: operations["confirm_api_v1_documents__document_id__confirm_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/documents/{document_id}/result": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Result */
-        get: operations["result_api_v1_documents__document_id__result_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/documents/{document_id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Retry */
-        post: operations["retry_api_v1_documents__document_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;

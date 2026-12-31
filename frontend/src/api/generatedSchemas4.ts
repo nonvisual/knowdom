@@ -5,6 +5,75 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** PracticeHome */
+        PracticeHome: {
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            main: components["schemas"]["MainSlot"];
+            side: components["schemas"]["SideSlot"];
+        };
+        /** PracticePlanView */
+        PracticePlanView: {
+            routine: components["schemas"]["RoutinePreferences"];
+            /** Limit Minutes */
+            limit_minutes: number;
+            /** Version */
+            version: number;
+            recommendation: components["schemas"]["RecommendedPlan"];
+        };
+        /** PracticeSession */
+        PracticeSession: {
+            /** Active Ms */
+            active_ms: number | null;
+            /**
+             * Mission Id
+             * Format: uuid
+             */
+            mission_id: string;
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Sequence */
+            sequence: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "started" | "completed" | "expired";
+            /**
+             * Lesson Kind
+             * @enum {string}
+             */
+            lesson_kind: "worksheet" | "daily" | "voluntary" | "extra" | "side";
+            /** Side Mode */
+            side_mode: ("mixed" | "topic" | "retry") | null;
+            /** Side Minutes */
+            side_minutes: (5 | 10) | null;
+            /** Side Skill */
+            side_skill: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens") | null;
+            /** Coins */
+            coins: number | null;
+            /** Exercises */
+            exercises: components["schemas"]["PracticeExercise"][];
+        };
+        /** PreviousWorksheet */
+        PreviousWorksheet: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+        };
         /** Progress */
         Progress: {
             /** Updating */
@@ -30,6 +99,16 @@ export interface Schemas4 {
             entries: components["schemas"]["SavedProgress"][];
             /** Has Older */
             has_older: boolean;
+        };
+        /** Project[Crop] */
+        Project_Crop_: {
+            target: components["schemas"]["Crop"];
+            due_turn: components["schemas"]["Count"];
+        };
+        /** Project[Discovery] */
+        Project_Discovery_: {
+            target: components["schemas"]["Discovery"];
+            due_turn: components["schemas"]["Count"];
         };
         /** QueuedPhoto */
         QueuedPhoto: {
@@ -206,6 +285,25 @@ export interface Schemas4 {
              */
             default_minutes: 5 | 10;
         };
+        Site: components["schemas"]["Item"] | components["schemas"]["NewSite"];
+        /** SiteStyle */
+        SiteStyle: {
+            /**
+             * Level
+             * @default 1
+             * @enum {integer}
+             */
+            level: 1 | 2;
+            /**
+             * Finishes
+             * @default [
+             *       "original"
+             *     ]
+             */
+            finishes: components["schemas"]["Finish"][];
+            /** @default original */
+            finish: components["schemas"]["Finish"];
+        };
         /** SkillGuide */
         SkillGuide: {
             /**
@@ -313,10 +411,21 @@ export interface Schemas4 {
              */
             minutes: 5 | 10;
         };
+        /**
+         * Toy
+         * @enum {string}
+         */
+        Toy: "ball" | "kite" | "enchanted";
         /** TreasuryBalance */
         TreasuryBalance: {
             /** Balance */
             balance: number;
+        };
+        /** Trip */
+        Trip: {
+            target: components["schemas"]["Companion"];
+            due_turn: components["schemas"]["Count"];
+            keepsake?: components["schemas"]["Keepsake"] | null;
         };
         /** UnsafePhotoResponse */
         UnsafePhotoResponse: {
@@ -354,119 +463,16 @@ export interface Schemas4 {
             /** Context */
             ctx?: Record<string, never>;
         };
-        /** VerdictReportResponse */
-        VerdictReportResponse: {
+        /** ValleyCommand */
+        ValleyCommand: {
+            action: components["schemas"]["Action"];
+            /** Target */
+            target: string;
             /**
-             * Dispute Id
-             * Format: uuid
+             * Choice
+             * @default
              */
-            dispute_id: string;
-        };
-        /** VisionExtraction */
-        VisionExtraction: {
-            /**
-             * Schema Version
-             * @enum {string}
-             */
-            schema_version: "vision-extraction.v1" | "vision-extraction.v2" | "vision-extraction.v3";
-            /** Curriculum Id */
-            curriculum_id: string;
-            /** Taxonomy Version */
-            taxonomy_version: string;
-            /**
-             * Coverage
-             * @enum {string}
-             */
-            coverage: "complete" | "incomplete";
-            /** Items */
-            items: (components["schemas"]["ExtractedItem"] | components["schemas"]["ExtractedComparison"] | components["schemas"]["ExtractedNeighbour"] | components["schemas"]["ExcludedRow"])[];
-            /** Issues */
-            issues: ("missing_item" | "illegible_item" | "uncertain_mark" | "unmapped_item" | "unsupported_layout")[];
-        };
-        /** WorksheetReceipt */
-        WorksheetReceipt: {
-            /**
-             * Receipt Id
-             * Format: uuid
-             */
-            receipt_id: string;
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /**
-             * Confirmed At
-             * Format: date-time
-             */
-            confirmed_at: string;
-            /**
-             * Next Practice Date
-             * Format: date
-             */
-            next_practice_date: string;
-            /** Confirmed Items */
-            confirmed_items: (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"])[];
-        };
-        /** WorksheetResponse */
-        WorksheetResponse: {
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /** Status */
-            status: string;
-            /** Photo Status */
-            photo_status: string;
-            /** Elapsed Seconds */
-            elapsed_seconds: number;
-            /** Estimated Seconds */
-            estimated_seconds: number;
-            /** Draft Revision */
-            draft_revision: number | null;
-            draft: components["schemas"]["VisionExtraction"] | null;
-            /** Coverage Allows Confirmation */
-            coverage_allows_confirmation: boolean;
-            /** Usable */
-            usable: number[];
-            /** Conflicts */
-            conflicts: number[];
-            /** Topics */
-            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
-            /**
-             * Arithmetic Checks
-             * @default []
-             */
-            arithmetic_checks: components["schemas"]["ArithmeticCheck"][];
-            receipt: components["schemas"]["WorksheetReceipt"] | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /** WorksheetSide */
-        WorksheetSide: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            mode: "worksheet";
-            /**
-             * Mission Type
-             * @enum {string}
-             */
-            mission_type: "fresh" | "reinforcement";
+            choice: string;
+            expected_cycle?: components["schemas"]["Count"] | null;
         };
 }

@@ -114,6 +114,8 @@ Show the result and town in German at phone and tablet sizes.
 Deliver in order: [budget](https://github.com/nonvisual/knowdom/issues/309),
 [saved game rules](https://github.com/nonvisual/knowdom/issues/310), then
 [the playable valley](https://github.com/nonvisual/knowdom/issues/308).
+The [saved valley contract](kingdom-api.md) lists the available actions,
+prototype prices and rules for the forecast.
 Review the combined experience once. Record differences from these targets
 in the delivery notes. Simulations show what is affordable. Only later
 family observation can tell us whether children want to come back.

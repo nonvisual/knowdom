@@ -5,6 +5,66 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** HealthResponse */
+        HealthResponse: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "ok";
+        };
+        /** IntegerBounds */
+        IntegerBounds: {
+            /** Min */
+            min: number;
+            /** Max */
+            max: number;
+        };
+        /**
+         * Item
+         * @enum {string}
+         */
+        Item: "flowers" | "banner" | "bridge" | "garden" | "nest" | "pond" | "treehouse" | "mill" | "sanctuary" | "tower" | "market" | "castle";
+        /**
+         * Keepsake
+         * @enum {string}
+         */
+        Keepsake: "leaf" | "shell" | "feather" | "scale";
+        /** KeepsakeCount */
+        KeepsakeCount: {
+            kind: components["schemas"]["Keepsake"];
+            count: components["schemas"]["Count"];
+        };
+        /** KidSession */
+        KidSession: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unpaired" | "locked" | "unlocked";
+            /** Kid Id */
+            kid_id?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+        };
+        /** KingdomChoices */
+        KingdomChoices: {
+            color: components["schemas"]["Color"];
+            /** Introduced */
+            introduced: boolean;
+            goal: components["schemas"]["Item"] | null;
+            companion: components["schemas"]["Companion"];
+        };
+        /** KingdomMutation */
+        KingdomMutation: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "buy" | "goal" | "color" | "companion" | "introduce";
+            /** Value */
+            value: string;
+        };
         /** KingdomSnapshot */
         KingdomSnapshot: {
             color: components["schemas"]["Color"];
@@ -106,6 +166,11 @@ export interface Schemas3 {
              */
             step: 10 | 100 | 1000;
         };
+        /**
+         * NewSite
+         * @enum {string}
+         */
+        NewSite: "ranger_lodge" | "lab" | "workshop";
         /** NumericAttemptResponse */
         NumericAttemptResponse: {
             /**
@@ -200,6 +265,22 @@ export interface Schemas3 {
             /** Previous Sessions */
             previous_sessions?: number | null;
             band?: components["schemas"]["TaskBand"] | null;
+        };
+        /** Offer */
+        Offer: {
+            command: components["schemas"]["ValleyCommand"];
+            site?: components["schemas"]["Site"] | null;
+            /** @default 0 */
+            price: components["schemas"]["Count"];
+            /** @default 0 */
+            turns: components["schemas"]["Count"];
+            /**
+             * Requires Sites
+             * @default []
+             */
+            requires_sites: components["schemas"]["Site"][];
+            requires_discovery?: components["schemas"]["Discovery"] | null;
+            blocked?: components["schemas"]["Blocked"] | null;
         };
         /** OnboardingRequest */
         OnboardingRequest: {
@@ -297,6 +378,11 @@ export interface Schemas3 {
              */
             status: "pending";
         };
+        /**
+         * PetName
+         * @enum {string}
+         */
+        PetName: "pip" | "moss" | "clover" | "spark";
         /** PinRequest */
         PinRequest: {
             /** Pin */
@@ -398,74 +484,5 @@ export interface Schemas3 {
         PracticeFocusResponse: {
             /** Topics */
             topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
-        };
-        /** PracticeHome */
-        PracticeHome: {
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-            main: components["schemas"]["MainSlot"];
-            side: components["schemas"]["SideSlot"];
-        };
-        /** PracticePlanView */
-        PracticePlanView: {
-            routine: components["schemas"]["RoutinePreferences"];
-            /** Limit Minutes */
-            limit_minutes: number;
-            /** Version */
-            version: number;
-            recommendation: components["schemas"]["RecommendedPlan"];
-        };
-        /** PracticeSession */
-        PracticeSession: {
-            /** Active Ms */
-            active_ms: number | null;
-            /**
-             * Mission Id
-             * Format: uuid
-             */
-            mission_id: string;
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-            /** Sequence */
-            sequence: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "started" | "completed" | "expired";
-            /**
-             * Lesson Kind
-             * @enum {string}
-             */
-            lesson_kind: "worksheet" | "daily" | "voluntary" | "extra" | "side";
-            /** Side Mode */
-            side_mode: ("mixed" | "topic" | "retry") | null;
-            /** Side Minutes */
-            side_minutes: (5 | 10) | null;
-            /** Side Skill */
-            side_skill: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens") | null;
-            /** Coins */
-            coins: number | null;
-            /** Exercises */
-            exercises: components["schemas"]["PracticeExercise"][];
-        };
-        /** PreviousWorksheet */
-        PreviousWorksheet: {
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Confirmed At
-             * Format: date-time
-             */
-            confirmed_at: string;
         };
 }

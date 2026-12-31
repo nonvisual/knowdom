@@ -5,6 +5,47 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExportedConsent */
+        ExportedConsent: {
+            /** Version */
+            version: number;
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at: string;
+            /** Method */
+            method: string;
+        };
+        /** ExportedDispute */
+        ExportedDispute: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "answer" | "wording" | "rule";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "maintainer_review" | "eligible_for_remediation";
+            /**
+             * Reported At
+             * Format: date-time
+             */
+            reported_at: string;
+            exercise: components["schemas"]["ExportedFrozenExercise"];
+        };
         /** ExportedDocument */
         ExportedDocument: {
             /**
@@ -105,6 +146,7 @@ export interface Schemas2 {
             /** Kingdom Name */
             kingdom_name: string;
             kingdom: components["schemas"]["KingdomChoices"];
+            valley: components["schemas"]["ValleySave"] | null;
             /** Practice Focus */
             practice_focus: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
             practice_routine: components["schemas"]["RoutinePreferences"];
@@ -133,7 +175,9 @@ export interface Schemas2 {
              * Format: uuid
              */
             cause_id: string;
-            item: components["schemas"]["Item"] | null;
+            item: components["schemas"]["Site"] | null;
+            /** Valley Action */
+            valley_action: string | null;
             /** Reward Policy Version */
             reward_policy_version: number;
             /** Amount */
@@ -402,6 +446,23 @@ export interface Schemas2 {
              */
             family_id: string;
         };
+        /**
+         * Finish
+         * @enum {string}
+         */
+        Finish: "original" | "grove" | "starlight";
+        /** Forecast */
+        Forecast: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "harvest" | "discovery" | "encounter" | "keepsake";
+            /** Target */
+            target: components["schemas"]["Crop"] | components["schemas"]["Discovery"] | components["schemas"]["Companion"] | components["schemas"]["Keepsake"];
+            site: components["schemas"]["Site"];
+            due_turn: components["schemas"]["Count"];
+        };
         /** GeneratedSide */
         GeneratedSide: {
             /**
@@ -420,55 +481,5 @@ export interface Schemas2 {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
-        };
-        /** HealthResponse */
-        HealthResponse: {
-            /**
-             * Status
-             * @constant
-             */
-            status: "ok";
-        };
-        /** IntegerBounds */
-        IntegerBounds: {
-            /** Min */
-            min: number;
-            /** Max */
-            max: number;
-        };
-        /**
-         * Item
-         * @enum {string}
-         */
-        Item: "flowers" | "banner" | "bridge" | "garden" | "nest" | "pond" | "treehouse" | "mill" | "sanctuary" | "tower" | "market" | "castle";
-        /** KidSession */
-        KidSession: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "unpaired" | "locked" | "unlocked";
-            /** Kid Id */
-            kid_id?: string | null;
-            /** Expires At */
-            expires_at?: string | null;
-        };
-        /** KingdomChoices */
-        KingdomChoices: {
-            color: components["schemas"]["Color"];
-            /** Introduced */
-            introduced: boolean;
-            goal: components["schemas"]["Item"] | null;
-            companion: components["schemas"]["Companion"];
-        };
-        /** KingdomMutation */
-        KingdomMutation: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "buy" | "goal" | "color" | "companion" | "introduce";
-            /** Value */
-            value: string;
         };
 }
