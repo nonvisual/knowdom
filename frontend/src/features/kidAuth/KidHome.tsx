@@ -93,7 +93,9 @@ function ChooseSide(props: Props) {
 
 function PracticeHome(props: Props) {
   const { locale, view, notice, town } = props;
-  const balance = view?.balance ?? town.kingdom?.balance;
+  // A replayed start can close a mission after the cached kingdom snapshot.
+  const replayed = notice === "completed" || notice === "expired";
+  const balance = replayed ? view?.balance : view?.balance ?? town.kingdom?.balance;
   return (
     <section className="kid-home" aria-labelledby="kid-home-title">
       <header className="kid-home-banner">
