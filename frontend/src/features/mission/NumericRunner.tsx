@@ -61,7 +61,7 @@ function RunnerFeedback({ state, locale, onContinue, onUnauthorized }: {
           {feedbackMessages[state.value]}
           <FeedbackAnswer state={state} />
         </div>
-        <button className="kd-button" onClick={onContinue}>{t(locale, "runner.continue")}</button>
+        <button className="kd-button runner-primary" onClick={onContinue}>{t(locale, "runner.continue")}</button>
         {attempt && <VerdictReport key={attempt} attempt={attempt} mission={state.context.missionId}
           locale={locale} onUnauthorized={onUnauthorized} />}
       </>;
@@ -114,11 +114,14 @@ function PracticeCount({ state, locale, total }: { state: RunnerState; locale: L
   </div>;
 }
 
-function AnswerFields({ withRemainder, locale }: { withRemainder: boolean; locale: Locale }) {
+function AnswerFields({ withRemainder, locale, description }: {
+  withRemainder: boolean; locale: Locale; description: string;
+}) {
   if (withRemainder) return (
     <>
       <div className="division-answer">
-        <input aria-label={t(locale, "runner.answer")} name="answer" required maxLength={6}
+        <input ref={focusScreen} aria-label={t(locale, "runner.answer")} aria-describedby={description}
+          name="answer" required maxLength={6}
           autoComplete="off" inputMode="numeric" enterKeyHint="next" />
         <span aria-hidden="true">{t(locale, "runner.r")}</span>
         <input aria-label={t(locale, "runner.remainder")} name="remainder" required maxLength={5}
@@ -130,14 +133,19 @@ function AnswerFields({ withRemainder, locale }: { withRemainder: boolean; local
   return (
     <label className="kd-field kd-field-label">
       {t(locale, "runner.answer")}
-      <input className="kd-text-input" name="answer" required maxLength={32}
+      <input ref={focusScreen} className="kd-text-input" name="answer" aria-describedby={description} required maxLength={32}
         autoComplete="off" inputMode="decimal" />
     </label>
   );
 }
 
-function Calculation({ prompt, canAnswer, locale }: { prompt: NumericPrompt; canAnswer: boolean; locale: Locale }) {
-  const reviewLabelId = useId();
+function showsOrdinaryReview(prompt: NumericPrompt) {
+  return prompt.parameters.kind === undefined && prompt.ordinary_review === true;
+}
+
+function Calculation({ prompt, canAnswer, locale, id, reviewLabelId }: {
+  prompt: NumericPrompt; canAnswer: boolean; locale: Locale; id: string; reviewLabelId: string;
+}) {
   if (prompt.parameters.kind === "compare_natural") {
     const left = formatMathNumber(prompt.parameters.left);
     const right = formatMathNumber(prompt.parameters.right);
@@ -151,18 +159,18 @@ function Calculation({ prompt, canAnswer, locale }: { prompt: NumericPrompt; can
   }
   if (prompt.parameters.kind === "neighbouring_multiples") {
     const text = neighbourPrompt(locale, prompt.parameters.target, prompt.parameters.step);
-    return <p className="numeric-calculation" tabIndex={-1} ref={canAnswer ? focusScreen : undefined}>{text}</p>;
+    return <p className="numeric-calculation" id={id}>{text}</p>;
   }
   const { operation, layout, blank_position } = prompt.parameters;
   const sign = signs[operation];
   const operands = prompt.parameters.operands.map(formatMathNumber);
   const text = blank_position === "result"
     ? operands.join(` ${sign} `) : formatMissingAddend(prompt.parameters.operands, blank_position);
+  const ordinaryReview = showsOrdinaryReview(prompt);
   return <div className="numeric-exercise">
-    {prompt.ordinary_review && <p className="kd-badge" id={reviewLabelId}>{t(locale, "parent.ordinaryReview")}</p>}
-    <div className="numeric-calculation" role="img" aria-label={text}
-      aria-describedby={prompt.ordinary_review ? reviewLabelId : undefined}
-      tabIndex={-1} ref={canAnswer ? focusScreen : undefined}>
+    {ordinaryReview && <p className="kd-badge" id={reviewLabelId}>{t(locale, "parent.ordinaryReview")}</p>}
+    <div className="numeric-calculation" role="img" aria-label={text} id={id}
+      aria-describedby={ordinaryReview ? reviewLabelId : undefined}>
       {layout === "inline" || operation === "division"
         ? text : operands.map((operand, index) => <div key={index} aria-hidden="true">
         {index === operands.length - 1 && <span>{sign}</span>}
@@ -172,9 +180,10 @@ function Calculation({ prompt, canAnswer, locale }: { prompt: NumericPrompt; can
   </div>;
 }
 
-function AnswerControls({ prompt, curriculum, locale, attach, onAnswer }: {
+function AnswerControls({ prompt, curriculum, locale, description, attach, onAnswer }: {
   curriculum: boolean;
-  prompt: NumericPrompt; locale: Locale; attach: RefCallback<HTMLElement>; onAnswer: (answer: string) => void;
+  prompt: NumericPrompt; locale: Locale; description: string;
+  attach: RefCallback<HTMLElement>; onAnswer: (answer: string) => void;
 }) {
   const { parameters } = prompt;
   if (parameters.kind === "compare_natural") return <SingleChoice
@@ -196,24 +205,27 @@ function AnswerControls({ prompt, curriculum, locale, attach, onAnswer }: {
   }
 
   return <form ref={attach} className="kd-form-stack" onSubmit={submit}>
-    {neighbours ? <NeighbourFields locale={locale} /> : <AnswerFields withRemainder={division && !curriculum} locale={locale} />}
-    <button className="kd-button">{t(locale, "runner.submit")}</button>
+    {neighbours ? <NeighbourFields target={parameters.target} locale={locale} description={description} />
+      : <AnswerFields withRemainder={division && !curriculum} locale={locale} description={description} />}
+    <button className="kd-button runner-primary" type="submit">{t(locale, "runner.submit")}</button>
   </form>;
 }
 
-function NeighbourFields({ locale }: { locale: Locale }) {
-  return <>
+function NeighbourFields({ target, locale, description }: { target: number; locale: Locale; description: string }) {
+  return <div className="neighbour-answer">
     <label className="kd-field kd-field-label">
       {t(locale, "neighbours.lower")}
-      <input className="kd-text-input" name="answer" required pattern="[0-9]{1,5}"
+      <input ref={focusScreen} className="kd-text-input" name="answer" aria-describedby={description}
+        required pattern="[0-9]{1,5}"
         autoComplete="off" inputMode="numeric" />
     </label>
+    <span className="neighbour-target" aria-hidden="true">{formatMathNumber(target)}</span>
     <label className="kd-field kd-field-label">
       {t(locale, "neighbours.upper")}
-      <input className="kd-text-input" name="upper" required pattern="[0-9]{1,5}"
+      <input className="kd-text-input" name="upper" aria-describedby={description} required pattern="[0-9]{1,5}"
         autoComplete="off" inputMode="numeric" />
     </label>
-  </>;
+  </div>;
 }
 
 function retryHint(parameters: NumericPrompt["parameters"], locale: Locale, curriculum: boolean) {
@@ -267,10 +279,10 @@ function CoachingActions({ locale, prompt, support, ask }: {
   ask: (kind: DailyHelp["kind"]) => void;
 }) {
   return <>
-    {!support && <button className="kd-button kid-secondary" onClick={() => ask(prompt.assistance ?? "hint")}>
+    {!support && <button className="kd-button runner-secondary" onClick={() => ask(prompt.assistance ?? "hint")}>
       {prompt.assistance === "example" ? t(locale, "daily.show") : t(locale, "daily.ask")}
     </button>}
-    {support?.kind === "hint" && <button className="kd-button kid-secondary" onClick={() => ask("example")}>
+    {support?.kind === "hint" && <button className="kd-button runner-secondary" onClick={() => ask("example")}>
       {t(locale, "daily.show")}
     </button>}
   </>;
@@ -285,7 +297,9 @@ function RunnerError({ state, locale, retry, reload }: {
     <p role="alert">{t(locale, "runner.error")}</p>
     {!loadFailed && <button className="kd-button" onClick={retry}>{t(locale, "runner.retryRequest")}</button>}
     {!(state.matches("SubmitFailed") && state.context.split) &&
-      <button className="kd-button" onClick={reload}>{t(locale, "runner.reload")}</button>}
+      <button className={loadFailed ? "kd-button" : "kd-button runner-secondary"} onClick={reload}>
+        {t(locale, "runner.reload")}
+      </button>}
   </>;
 }
 
@@ -295,7 +309,7 @@ function awaitingHelp(state: RunnerState) {
 
 function TopicPauseAction({ state, locale, defer }: { state: RunnerState; locale: Locale; defer: () => void }) {
   if (!state.matches("ExercisePrompt") || !canDeferTopic(state.context)) return null;
-  return <button className="kd-button kid-secondary" onClick={defer}>{t(locale, "daily.deferTopic")}</button>;
+  return <button className="kd-button runner-secondary" type="button" onClick={defer}>{t(locale, "daily.deferTopic")}</button>;
 }
 
 function RunnerPrompt({ state, prompt, promptKey, curriculum, locale, attach, answer, ask, pause, defer, splitActions }: {
@@ -304,35 +318,45 @@ function RunnerPrompt({ state, prompt, promptKey, curriculum, locale, attach, an
   answer: (value: string) => void; ask: (kind: DailyHelp["kind"]) => void; pause: () => void; defer: () => void;
   splitActions: Pick<ComponentProps<typeof SplitControls>, "change" | "edit" | "confirm" | "submit">;
 }) {
-  const canAnswer = state.matches("ExercisePrompt") || state.matches("RetryWithHint");
+  const promptId = useId();
+  const hintId = `${promptId}-hint`;
+  const reviewLabelId = `${promptId}-review`;
+  const retrying = state.matches("RetryWithHint");
+  const canAnswer = state.matches("ExercisePrompt") || retrying;
   const task = prompt.parameters;
+  const pauseActions = <>
+    <button className="kd-button runner-secondary" type="button" onClick={pause}>{t(locale, "daily.pause")}</button>
+    <TopicPauseAction state={state} locale={locale} defer={defer} />
+  </>;
   if (task.kind === undefined && task.layout === splitLayout) {
     if (state.matches("VerdictCorrect") || state.matches("Reveal")) return null;
     return <>
       <SplitQuestion task={task} locale={locale} />
-      {canAnswer && state.context.split && <>
+      {canAnswer && state.context.split &&
         <SplitControls key={promptKey} task={task} locale={locale} working={state.context.split}
-          retry={prompt.split_retry} attach={attach} {...splitActions} />
-        <button className="kd-button kid-secondary" onClick={pause}>{t(locale, "daily.pause")}</button>
-        <TopicPauseAction state={state} locale={locale} defer={defer} />
-      </>}
+          retry={prompt.split_retry} attach={attach} {...splitActions}>
+          {pauseActions}
+        </SplitControls>}
     </>;
   }
   const support = state.context.support ?? prompt.guidance;
+  const description = [promptId, retrying && hintId, showsOrdinaryReview(prompt) && reviewLabelId]
+    .filter(Boolean).join(" ");
   return <>
     {canAnswer && state.context.topicDeferred && <p role="status">{t(locale, "daily.topicPaused")}</p>}
-    <Calculation key={`calculation:${promptKey}`} prompt={prompt} canAnswer={canAnswer} locale={locale} />
-    {state.matches("RetryWithHint") && <p>{retryHint(prompt.parameters, locale, curriculum)}</p>}
+    <Calculation key={`calculation:${promptKey}`} prompt={prompt} canAnswer={canAnswer}
+      locale={locale} id={promptId} reviewLabelId={reviewLabelId} />
+    {retrying && <p id={hintId}>{retryHint(prompt.parameters, locale, curriculum)}</p>}
     {(canAnswer || awaitingHelp(state)) && <>
       {curriculum && canAnswer && <CoachingSupport locale={locale} prompt={prompt} support={support} />}
       <div inert={!canAnswer}>
         <AnswerControls key={promptKey} prompt={prompt} curriculum={curriculum}
-          locale={locale} attach={attach} onAnswer={answer} />
+          locale={locale} description={description} attach={attach} onAnswer={answer} />
       </div>
-      {curriculum && canAnswer && <CoachingActions locale={locale} prompt={prompt}
-        support={support} ask={ask} />}
-      {canAnswer && <button className="kd-button kid-secondary" onClick={pause}>{t(locale, "daily.pause")}</button>}
-      <TopicPauseAction state={state} locale={locale} defer={defer} />
+      {canAnswer && <div className="runner-actions">
+        {curriculum && <CoachingActions locale={locale} prompt={prompt} support={support} ask={ask} />}
+        {pauseActions}
+      </div>}
     </>}
   </>;
 }
@@ -379,7 +403,11 @@ export function NumericRunner({
 
   return (
     <section className="kd-form-stack numeric-runner">
-      <h1>{t(locale, "runner.title")}</h1>
+      <header className="runner-heading">
+        <h1>{t(locale, "runner.title")}</h1>
+        {!curriculum && prompt && !prompt.ordinary_review &&
+          <p className="runner-source">{t(locale, "runner.worksheetSource")}</p>}
+      </header>
       {count}
       {prompt && <RunnerPrompt state={state} prompt={prompt} promptKey={promptKey} curriculum={curriculum}
         locale={locale} attach={timer.attach} answer={choose} pause={() => send({ type: "PAUSE" })}

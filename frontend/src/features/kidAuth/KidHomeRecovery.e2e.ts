@@ -373,6 +373,7 @@ test("a stale side choice refreshes to today's main mission without replacing sc
   const schoolChoices = ["fresh", "reinforcement"] as const;
   const lastSide = savedMission("completed");
   let rolledOver = false;
+  await page.route("**/api/v1/kid/kingdom", (route) => route.fulfill({ json: kingdomSnapshot(110, 1) }));
   await page.route("**/api/v1/kid/treasury", (route) => route.fulfill({ json: { balance: 110 } }));
   await page.route(`**${homePath}`, (route) => route.fulfill({
     json: rolledOver

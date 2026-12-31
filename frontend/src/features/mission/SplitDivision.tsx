@@ -1,4 +1,4 @@
-import { useId, type FormEvent, type RefCallback } from "react";
+import { useId, type FormEvent, type ReactNode, type RefCallback } from "react";
 
 import type { SplitParameters, SplitRetry, SplitRow } from "../../api/splitDivision";
 import { t, type Locale } from "../../shared/i18n/messages";
@@ -44,10 +44,11 @@ export function SplitSolution({ task, answer: { left, right, total } }: {
   </div>;
 }
 
-export function SplitControls({ task, working, retry, locale, attach, change, edit, confirm, submit }: {
+export function SplitControls({ task, working, retry, locale, attach, change, edit, confirm, submit, children }: {
   task: SplitParameters; working: SplitWorking; retry: SplitRetry | null | undefined; locale: Locale;
   attach: RefCallback<HTMLElement>;
   change: (value: string) => void; edit: (row: SplitRow) => void; confirm: () => void; submit: () => void;
+  children: ReactNode;
 }) {
   const hintId = useId();
   const { row, values, confirmed } = working;
@@ -88,17 +89,20 @@ export function SplitControls({ task, working, retry, locale, attach, change, ed
       const summary = `${label}: ${questions[field]} · ${t(locale, "split.entry").replace("{value}", values[field])}`;
       return <div className="split-working" key={field}>
         <p>{summary}</p>
-        <button type="button" className="kd-button kid-secondary"
+        <button type="button" className="kd-button runner-secondary"
           aria-label={t(locale, "split.editRow").replace("{row}", label)} onClick={() => edit(field)}>
           {t(locale, "split.edit")}
         </button>
       </div>;
     })}
-    <button className="kd-button" type="submit">
+    <button className="kd-button runner-primary" type="submit">
       {row === "total" ? t(locale, "split.submit") : t(locale, "split.confirm")}
     </button>
-    {back && <button className="kd-button kid-secondary" type="button" onClick={() => edit(back)}>
-      {t(locale, "split.back")}
-    </button>}
+    <div className="runner-actions">
+      {back && <button className="kd-button runner-secondary" type="button" onClick={() => edit(back)}>
+        {t(locale, "split.back")}
+      </button>}
+      {children}
+    </div>
   </form>;
 }

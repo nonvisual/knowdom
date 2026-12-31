@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { Page, TestInfo } from "@playwright/test";
 
 import { expect, test } from "../../shared/browserProof";
+import { checkEmptyReview } from "./emptyReviewProof";
 import { provePracticeFocus, proveTopicPause } from "./practiceFocusProof";
 
 const worksheet = new URL("../../../../docs/fixtures/m1-a4-single-error/worksheet.png", import.meta.url);
@@ -294,7 +295,7 @@ test("a parent distinguishes worksheet gaps and keeps practice available @F-002"
   }));
   const draft = (mixed: boolean) => ({
     schema_version: "vision-extraction.v3", coverage: "incomplete",
-    issues: ["missing_item", "unsupported_layout", "illegible_item"],
+    issues: mixed ? ["missing_item", "unsupported_layout", "illegible_item"] : ["unsupported_layout"],
     items: [...(mixed ? acceptedRows : []), ...gapRows.map((row, index) =>
       ({ ...row, ordinal: (mixed ? acceptedRows.length : 0) + index + 1 }))],
   });
@@ -384,7 +385,7 @@ test("a parent distinguishes worksheet gaps and keeps practice available @F-002"
   await retake.click();
   await upload(false);
   await page.getByRole("button", { name: "Read photo again" }).click();
-  await expect(page.getByText("We couldn’t use any answers from this photo.", { exact: false })).toBeVisible();
+  await checkEmptyReview(page, testInfo);
   const defaultSaved = page.waitForResponse((response) =>
     response.request().method() === "PUT" && response.url().endsWith("/practice-focus"));
   await page.getByRole("button", { name: "Let Knowdom choose" }).click();

@@ -18,6 +18,23 @@
   background: var(--kd-color-primary-subtle);
 }
 
+.mission-welcome {
+  border-inline-start: 3px solid var(--kd-color-primary);
+  padding-inline-start: var(--kd-space-3);
+}
+
+.mission-welcome ol {
+  margin: var(--kd-space-1) 0 0;
+  padding-inline-start: 1.4em;
+  display: grid;
+  gap: var(--kd-space-1);
+}
+
+.mission-welcome li::marker {
+  color: var(--kd-color-primary-hover);
+  font-weight: 750;
+}
+
 .mission-home-card h2 {
   font: 700 1.4rem/1.2 var(--kd-font-display);
 }

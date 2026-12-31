@@ -15,6 +15,46 @@
   font: 700 1.35rem/1.2 var(--kd-font-display);
 }
 
+.runner-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--kd-space-1) var(--kd-space-3);
+}
+
+.runner-source {
+  color: var(--kd-color-muted);
+  font-size: var(--kd-text-small);
+}
+
+.numeric-runner .runner-primary {
+  min-height: 3.25rem;
+  font-size: 1.0625rem;
+}
+
+.runner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--kd-space-1) var(--kd-space-2);
+}
+
+.numeric-runner .runner-secondary {
+  min-width: var(--kd-control-height);
+  padding: var(--kd-space-2) var(--kd-space-3);
+  color: var(--kd-color-primary-hover);
+  background: transparent;
+  font-size: var(--kd-text-small);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.numeric-runner .runner-secondary:hover:enabled {
+  background: var(--kd-color-primary-subtle);
+}
+
 .numeric-exercise {
   display: grid;
   place-items: center;
@@ -89,6 +129,31 @@
 .division-answer + small {
   text-align: center;
   color: var(--kd-color-muted);
+}
+
+.neighbour-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) auto minmax(0, 9rem);
+  justify-content: center;
+  align-items: end;
+  gap: clamp(var(--kd-space-1), 2vw, var(--kd-space-3));
+  text-align: center;
+}
+
+.neighbour-answer .kd-text-input {
+  width: 100%;
+  padding-inline: var(--kd-space-1);
+  text-align: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.neighbour-target {
+  display: grid;
+  place-items: center;
+  min-height: var(--kd-control-height);
+  font-size: clamp(1.125rem, 5vw, 1.65rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .split-working {
