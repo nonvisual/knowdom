@@ -20,7 +20,7 @@ from app.migrations import migrate
 from app.onboarding_integration import PATH as ONBOARDING
 from app.onboarding_integration import PAYLOAD
 from app.photo_extraction_integration import ScriptedAdapter
-from app.repositories import first_mission, split_division_test_support
+from app.repositories import family_data, first_mission, split_division_test_support
 from app.repositories.database import make_engine
 from app.services.exercise_contracts import verify
 from app.services.generation.arithmetic import ArithmeticDraft
@@ -247,6 +247,9 @@ def verify_split_division_attempts(engine: Engine) -> None:
             assert _unlock(tablet, pin) == 200
             mission, exercise = _publish(engine, kid, now, source, mixed=True)
             _frozen_dispute(engine, tablet, mission, exercise)
+    # Direct extraction leaves the upload job queued, which blocks teacher preparation across families.
+    with engine.begin() as connection:
+        family_data.erase(connection, family)
     print("PASS: real Postgres split attempts, retry/reload, one grant, and frozen dispute replay")
 
 
