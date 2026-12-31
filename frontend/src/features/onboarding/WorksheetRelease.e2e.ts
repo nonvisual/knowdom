@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test } from "../../shared/browserProof";
-import { formatComparison, formatMathNumber } from "../../shared/mathNotation";
 
 test("a real reader preserves a full page through parent confirmation @F-027-release", async ({ page }, testInfo) => {
   test.setTimeout(900_000);
@@ -82,12 +81,13 @@ test("a real reader preserves a full page through parent confirmation @F-027-rel
   type Label = { kind: string; numbers: number[]; answer: string | null };
   const labels: { rows: Label[] } = JSON.parse(await readFile(join(dense, "mixed.json"), "utf8"));
   const written = labels.rows.filter((row) => row.answer !== null);
+  const number = new Intl.NumberFormat("de-DE").format;
   await expect(review.getByRole("checkbox")).toHaveCount(written.length);
   for (const { kind, numbers: [a, b], answer } of written) {
     if (!answer) throw new Error("Missing written reference");
     const [left, right] = answer.split("|").map(Number);
-    const text = kind === "compare_natural" ? formatComparison(a, b, answer)
-      : [left, a, right].map(formatMathNumber).join(" · ");
+    const text = kind === "compare_natural" ? `${number(a)} ${answer} ${number(b)}`
+      : [left, a, right].map(number).join(" · ");
     const row = items.filter({ hasText: text });
     await expect(row.getByRole("checkbox")).not.toBeChecked();
   }
