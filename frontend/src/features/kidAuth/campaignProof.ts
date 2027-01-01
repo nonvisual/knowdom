@@ -1,0 +1,219 @@
+import { randomUUID } from "node:crypto";
+import type { Locator, Page, TestInfo } from "@playwright/test";
+
+import type { KidPracticeHome } from "../../api/firstMission";
+import type { MissionProgress, NumericAnswer, NumericPrompt, NumericVerdict } from "../../api/numericMission";
+import { expect } from "../../shared/browserProof";
+import { snapshot, type CampaignId, type Command, type Offer, type Valley, type ValleySite } from "../../shared/valleySchema";
+
+const root = "/api/v1/kid";
+const valley = "/kingdom/valley";
+const fixedDay = { "X-Test-Campaign": "1" };
+
+// Solve the published prompts. There is no endpoint for advancing the turn.
+function solve(task: NumericPrompt["parameters"]): NumericAnswer {
+  if (task.kind === "compare_natural") return task.left < task.right ? "<" : task.left === task.right ? "=" : ">";
+  if (task.kind === "neighbouring_multiples") {
+    const { target, step } = task;
+    return `${Math.floor((target - 1) / step) * step}|${(Math.floor(target / step) + 1) * step}`;
+  }
+  const [a, b, left, right] = task.operands;
+  if (task.layout === "a3_split_division_v1") {
+    return { layout: task.layout, left: String(left / b), right: String(right / b), total: String(a / b) };
+  }
+  switch (task.operation) {
+    case "addition": return String(task.blank_position && task.blank_position !== "result"
+      ? b - a : task.operands.reduce((sum, operand) => sum + operand));
+    case "subtraction": return String(a - b);
+    case "multiplication": return String(a * b);
+    case "division": return `${Math.floor(a / b)}R${a % b}`;
+  }
+}
+
+export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" | "explorer") {
+  const fixture = process.env.KNOWDOM_TEST_CAMPAIGN;
+  if (!fixture) throw new Error("Missing isolated F-013 campaign tablets");
+  const tokens: Record<string, string> = JSON.parse(fixture)[route];
+  const cookies = Object.entries(tokens);
+  await page.context().addCookies(cookies.map(([name, value]) => ({
+    name, value, domain: "127.0.0.1", path: "/", secure: true, httpOnly: true, sameSite: "Strict" as const,
+  })));
+  await page.setExtraHTTPHeaders(fixedDay);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  page.setDefaultTimeout(10_000);
+  const headers = { ...fixedDay, Cookie: cookies.map(([name, value]) => `${name}=${value}`).join("; ") };
+  async function api<T>(path: string, data?: object, status = 200): Promise<T> {
+    const response = data
+      ? await page.request.post(root + path, { data, headers: { ...headers, "X-Knowdom-Tablet": "1", "Idempotency-Key": randomUUID() } })
+      : await page.request.get(root + path, { headers });
+    try {
+      if (response.status() !== status) {
+        throw new Error(`${path} ${JSON.stringify(data)}: expected ${status}, got ${response.status()} ${await response.text()}`);
+      }
+      return await response.json();
+    } finally {
+      await response.dispose();
+    }
+  }
+  async function lesson() {
+    const home = await api<KidPracticeHome>("/practice/home");
+    const { mission_id } = await api<{ mission_id: string }>("/missions/side", {
+      practice_date: home.practice_date, latest_side_mission_id: home.side.latest_mission_id,
+      selection: { mode: "mixed", minutes: 5 },
+    }, 201);
+    const path = `/missions/${mission_id}`;
+    let progress = await api<MissionProgress>(`${path}/progress`);
+    expect(progress.status).toBe("started");
+    while (progress.prompt) {
+      const { exercise_id, phase, parameters } = progress.prompt;
+      const result = await api<NumericVerdict>(`${path}/exercises/${exercise_id}/attempts`,
+        { phase, answer: solve(parameters), active_ms: 2000 }, 201);
+      expect(result.verdict).toBe("correct");
+      progress = result.progress;
+    }
+    expect(progress.status).toBe("completed");
+    if (!progress.reward) throw new Error("Missing mission receipt");
+    return progress.reward;
+  }
+  const read = async () => snapshot.parse(await api(valley));
+  let state = await read();
+  expect(state.balance).toBeGreaterThanOrEqual(1600);
+  expect(state.owned).toEqual([]);
+  expect(state.completed).toEqual({});
+  const baseline = state.turn;
+  let capped = 0;
+  const log: string[] = [];
+
+  function offer(action: Command["action"], target: string, choice = "") {
+    const match = state.offers.find(({ command: c }) =>
+      c.action === action && c.target === target && c.choice === choice);
+    if (!match) throw new Error(`Missing ${action}:${target}:${choice} after ${log.slice(-5).join(", ")}`);
+    return match;
+  }
+  function accepted(item: Offer, updated: Valley) {
+    const { action, target, choice } = item.command;
+    log.push(`${state.turn - baseline}: ${action}:${target}:${choice} (-${item.price})`);
+    expect(updated.turn).toBe(state.turn);
+    expect(updated.balance).toBe(state.balance - item.price);
+    if (item.turns) {
+      expect(updated.forecast).toContainEqual(expect.objectContaining({
+        target: action === "outing" ? choice : target, due_turn: state.turn + item.turns,
+      }));
+    }
+    state = updated;
+  }
+  async function act(action: Command["action"], target: string, choice = "") {
+    const item = offer(action, target, choice);
+    expect(item.blocked, `${action}:${target}:${choice} on turn ${state.turn}`).toBeNull();
+    accepted(item, snapshot.parse(await api(valley, item.command)));
+  }
+  const plan = (target: string, choice = "") => act("campaign", target, choice);
+  async function rejected(item: Offer, reason: string) {
+    expect(await api(valley, item.command, 409)).toEqual({ code: reason });
+    expect(await read()).toEqual(state);
+  }
+  async function advance(count = 1) {
+    for (let i = 0; i < count; i++) {
+      const reward = await lesson();
+      const updated = await read();
+      expect(updated.turn).toBe(state.turn + 1);
+      expect(updated.balance).toBe(state.balance + reward.amount);
+      expect(updated.balance).toBe(reward.balance_after);
+      if (reward.amount === 0) capped++;
+      state = updated;
+    }
+  }
+  async function travel(target: CampaignId, turns: number) {
+    const previous = state.completed[target] ?? 0;
+    await plan(target);
+    expect(state.expedition).toEqual({ target, due_turn: state.turn + turns });
+    await advance(turns);
+    await plan(target, "collect");
+    expect(state.completed).toMatchObject({ [target]: previous + 1 });
+    expect(state.expedition).toBeNull();
+  }
+  const id = (name: string) => page.getByTestId(name);
+  async function open() {
+    await page.goto("/kid?lang=de");
+    await id("kingdom-open").click();
+    await expect(id("kingdom-map")).toBeVisible();
+    await expect(id("kingdom-balance")).toContainText(state.balance.toLocaleString("de"));
+  }
+  async function site(target: ValleySite) {
+    await id(`kingdom-map-${target}`).click();
+    await expect(id("kingdom-preview")).toHaveAttribute("data-site", target);
+  }
+  async function project(target: CampaignId) {
+    const preview = id("kingdom-preview");
+    const card = preview.locator(`[data-project="${target}"]`);
+    const group = preview.locator("details.valley-style").filter({
+      has: page.locator(`option[value="${target}"], [data-project="${target}"]`),
+    });
+    const summary = group.locator(":scope > summary");
+    if (await summary.count() && !await group.evaluate(element => element.hasAttribute("open"))) await summary.click();
+    if (!await card.count()) await group.locator(":scope > .valley-choice > select").selectOption(target);
+    await expect(card).toBeVisible();
+    await card.scrollIntoViewIfNeeded();
+    return card;
+  }
+  async function capture(name: string, focus?: Locator) {
+    for (const [width, height] of [[390, 844], [1024, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.mouse.move(0, 0);
+      await page.locator("img:visible").evaluateAll(images =>
+        Promise.all(images.map(image => (image as HTMLImageElement).decode())));
+      if (focus) {
+        await focus.scrollIntoViewIfNeeded();
+        await expect(focus).toBeInViewport();
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      const path = info.outputPath(`${route}-${name}-${width}.png`);
+      await page.screenshot({ path, animations: "disabled" });
+      await info.attach(`${route} ${name} ${width}`, { path, contentType: "image/png" });
+    }
+  }
+  async function click(item: Offer, button: string) {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith(root + valley) && r.request().method() === "POST"),
+      id(button).click(),
+    ]);
+    expect(response.request().postDataJSON()).toEqual(item.command);
+    expect(response.status()).toBe(200);
+    accepted(item, snapshot.parse(await response.json()));
+  }
+  async function retryGarden() {
+    const item = offer("restore", "garden");
+    await site("garden");
+    let key = "";
+    await page.route(`**${root}${valley}`, async route => {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      expect(route.request().postDataJSON()).toEqual(item.command);
+      key = route.request().headers()["idempotency-key"];
+      // The write reached PostgreSQL, but its reply was unreadable.
+      await route.fulfill({ json: null });
+    }, { times: 1 });
+    await id("kingdom-confirm").click();
+    await expect(id("valley-retry-save")).toBeVisible();
+    await page.reload();
+    await id("kingdom-open").click();
+    const replay = page.waitForRequest(r => r.url().endsWith(root + valley) && r.method() === "POST");
+    await click(item, "valley-retry-save");
+    expect((await replay).headers()["idempotency-key"]).toBe(key);
+    await expect(id("valley-retry-save")).toHaveCount(0);
+    await expect(id("kingdom-map-garden")).toHaveAttribute("data-owned", "true");
+    expect(await read()).toEqual(state);
+  }
+  async function finish() {
+    expect(await read()).toEqual(state);
+    if (route === "maker") expect(capped).toBeGreaterThan(0);
+    await info.attach(`${route} purchases and choices`, {
+      body: `${log.join("\n")}\nCompleted missions: ${state.turn - baseline}, including ${capped} without Embers`,
+      contentType: "text/plain",
+    });
+  }
+  return { get state() { return state; }, offer, act, plan, rejected, advance, travel, id, open,
+    site, project, capture, click, retryGarden, finish };
+}
+
+export type Campaign = Awaited<ReturnType<typeof fundedCampaign>>;
