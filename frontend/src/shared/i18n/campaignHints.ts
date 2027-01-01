@@ -16,7 +16,7 @@ const hints: Partial<Record<CampaignId, Hint>> = {
   turtle: ["Am Teich wackelt ein Panzer.", "A shell rocks beside the pond."],
   dragon: ["Im Nest wartet ein Ei auf einen Namen.", "An egg in the nest is waiting for a name."],
   owl: ["Folge der Feder zum Baumhaus.", "Follow the feather to the treehouse."],
-  otter: ["Auf der Schilfinsel sind Pfotenspuren! Baue am Teich eine trockene Höhle.", "Paw prints on Reed Island! Build a dry den at the pond."],
+  otter: ["Otter schwimmen gern. Vom Teich aus kannst du zur Schilfinsel fahren.", "Otters love water. You can sail from the pond to Reed Island."],
   hare: ["Zwei Ohren im Gras! Nach dem Flug zur Hochwiese braucht der Hase einen Bau.", "Two ears in the grass! After the flight to High Meadow, build a burrow."],
   bat: ["Folge dem Echo. Baue am Echoposten II einen Schlafplatz.", "Follow the echo. Make a roost at the level II echo post."],
   garden_light: ["Bring eine Leuchtpflanze in die Werkstatt. Dein Garten strahlt!", "Take a glow plant to the workshop to light the garden."],

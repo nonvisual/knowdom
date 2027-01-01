@@ -32,7 +32,7 @@ function Wish({ id, ...context }: Page) {
   return <section className="campaign-page campaign-wish" data-testid="campaign-wish">
     <CampaignArt id={id} valley={valley} />
     <h3>{bookText(locale, "wish")}{t(locale, "valley.divider")}{campaignLabel(locale, id)}</h3>
-    {campaignHint(locale, id) && <p>{campaignHint(locale, id)}</p>}
+    {step?.command.target === id && campaignHint(locale, id) && <p>{campaignHint(locale, id)}</p>}
     <div aria-live="polite" className="valley-choice">
       {step && <strong>{bookText(locale, "next")}{t(locale, "valley.divider")}{stepLabel(locale, step)}</strong>}
       {step && !choice && (step.blocked && step.blocked !== "insufficient_embers"

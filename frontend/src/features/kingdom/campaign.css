@@ -75,6 +75,10 @@
 .campaign-art[data-forest="true"] {
   background: linear-gradient(#f4f4bc13, #1d473661), url("./art/forest.webp") 50% 52% / cover;
 }
+@media (max-width: 600px) {
+  .campaign-book .campaign-page[data-active="true"] .campaign-art { min-height:4rem; height:10dvh; }
+  .campaign-book .campaign-page[data-active="true"] { gap:.3rem; }
+}
 .campaign-art[data-picture-colour="ocean"] { filter: hue-rotate(95deg) saturate(.9); }
 .campaign-art[data-picture-colour="sunset"] { filter: hue-rotate(-48deg) saturate(1.3); }
 .campaign-art[data-picture-colour="violet"] { filter: hue-rotate(192deg); }

@@ -27,6 +27,7 @@ test("the otter picture keeps the first missing study in focus, including the ac
   expect(book).toContain("valley-research-waterproofing");
   expect(book).toContain("16 ");
   expect(book).not.toContain("valley-campaign-den");
+  expect(book).not.toContain("Build a dry den");
   expect(renderToStaticMarkup(<CampaignNews {...props} />)).toContain("Waterproofing");
 });
 

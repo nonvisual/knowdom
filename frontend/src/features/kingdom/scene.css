@@ -233,9 +233,9 @@
 .valley-legacy-art[data-finish="coral"] { filter: hue-rotate(-34deg) saturate(1.45); }
 .valley-legacy-art[data-finish="night"] { filter: hue-rotate(217deg) brightness(.77) drop-shadow(0 0 6px #7ceeff); }
 .valley-legacy-art[data-finish="striped"]::after {
-  content: ""; position: absolute; inset: 52% 22% 30%;
-  background: repeating-linear-gradient(109deg,#f1dca2 0 10%,#a94630 10% 20%);
-  clip-path: polygon(8% 0,92% 0,100% 100%,0 100%);
+  content: ""; position: absolute;
+  background: url("./art/upgrade-canopy.webp") center / contain no-repeat;
+  inset:40% 24% 17%;
 }
 .valley-legacy-art img.kingdom-extension { position:absolute; width:44%; height:53%; left:0; bottom:5%; object-fit:contain; object-position:bottom; }
 .valley-legacy-art[data-shape="second"] img.kingdom-extension { left:58%; }

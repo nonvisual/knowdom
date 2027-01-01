@@ -5,7 +5,7 @@ export function SiteArt({ item, owned, level = 1, finish = "original", shape }: 
   item: ValleySite; owned: boolean; level?: number; finish?: Finish; shape?: string;
 }) {
   const forest = ["hollow_oak", "moss_bed", "nursery", "echo_post", "crossing"].includes(item);
-  const forestArt = item === "crossing" && shape === "wildlife" ? "wildlife" : item;
+  const forestArt = item === "crossing" ? crossingArt(owned, shape) : item;
   const file = forest ? forestArt : `${item}-${owned ? "after" : "before"}`;
   const workshop = item === "ranger_lodge" || item === "lab" || item === "workshop";
   return <span className="valley-legacy-art" data-finish={finish} data-shape={shape}
@@ -16,6 +16,11 @@ export function SiteArt({ item, owned, level = 1, finish = "original", shape }: 
     {owned && level >= 2 && <Annex site={item} second={shape === "second"} level={level} />}
     {owned && finish !== "original" && <span className="valley-finish-seal" aria-hidden="true" />}
   </span>;
+}
+
+function crossingArt(owned: boolean, shape?: string) {
+  if (!owned) return "upgrade-jetty";
+  return shape === "wildlife" ? "wildlife" : "crossing";
 }
 
 const annexes: Record<ValleySite, [string, string, string]> = {

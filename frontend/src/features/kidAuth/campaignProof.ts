@@ -160,6 +160,9 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
     for (const [width, height] of [[390, 844], [1024, 800]]) {
       await page.setViewportSize({ width, height });
       await page.mouse.move(0, 0);
+      if (name === "theatre-staging") {
+        await expect(page.getByTestId("valley-campaign-theatre-collect")).toBeInViewport({ ratio: 1 });
+      }
       await page.locator("img:visible").evaluateAll(images =>
         Promise.all(images.map(image => (image as HTMLImageElement).decode())));
       if (focus) {
