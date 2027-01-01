@@ -105,23 +105,33 @@ function Snacks({ pet, ...context }: ValleyContext & { pet: Pet }) {
   </>;
 }
 
-function Preferences({ pet, ...context }: ValleyContext & { pet: Pet }) {
+function Poses({ pet, ...context }: ValleyContext & { pet: Pet }) {
   const { locale, valley, busy, act } = context;
   const friend = valley.beds[pet];
-  const hangouts = offersFor(valley, "hangout", pet).filter((offer) => !offer.blocked);
   const poses = offersFor(valley, "pose", pet).filter((offer) => !offer.blocked);
   return <>
     {poses.length > 0 && <fieldset className="kd-fieldset" disabled={busy}>
       <legend>{t(locale, "valley.pose")}</legend>
       <div className="valley-choices">
         {poses.map((offer) => <button key={offer.command.choice} type="button" className="town-small-button"
-          data-testid={`valley-pose-${pet}-${offer.command.choice}`} onClick={() => act(offer)}
+          data-testid={`valley-pose-${pet}-${offer.command.choice}`} onClick={event => {
+            const scene = event.currentTarget.closest(".valley-care")?.querySelector(".valley-friend-portrait");
+            act(offer, () => scene?.scrollIntoView({ block: "nearest" }));
+          }}
           aria-pressed={friend?.pose === offer.command.choice}>
           {offer.command.choice === "first" ? t(locale, "valley.pose.first")
             : pet === "bat" ? t(locale, "valley.pose.hang") : t(locale, "valley.pose.second")}
         </button>)}
       </div>
     </fieldset>}
+  </>;
+}
+
+function Hangouts({ pet, ...context }: ValleyContext & { pet: Pet }) {
+  const { locale, valley, busy, act } = context;
+  const friend = valley.beds[pet];
+  const hangouts = offersFor(valley, "hangout", pet).filter((offer) => !offer.blocked);
+  return <>
     {hangouts.length > 0 && <details className="valley-style">
       <summary>{t(locale, "valley.hangout", { where: kingdomItems(locale)[friend?.hangout ?? homes[pet]] })}</summary>
       <div className="valley-choices">{hangouts.map((offer) =>
@@ -176,6 +186,7 @@ function Care({ pet, ...context }: ValleyContext & { pet: Pet }) {
       </>}
     </div>
     <div className="valley-choice care-actions">
+      <Poses {...context} pet={pet} />
       <div className="valley-title-line care-stats">
         <h3>{petLabel(locale, valley, pet)}</h3>
         {active && <span className="valley-pill">{t(locale, "kingdom.favoriteActive")}</span>}
@@ -189,7 +200,7 @@ function Care({ pet, ...context }: ValleyContext & { pet: Pet }) {
         label={friend.toy ? t(locale, "valley.playToy", { what: toyLabels(locale)[friend.toy] }) : undefined} />
       <Snacks {...context} pet={pet} />
       {!active && <OfferButton {...context} offer={offersFor(valley, "companion", pet)[0]} />}
-      <Preferences {...context} pet={pet} />
+      <Hangouts {...context} pet={pet} />
       <Toys {...context} pet={pet} />
     </div>
   </section>;

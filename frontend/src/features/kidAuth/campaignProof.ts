@@ -162,6 +162,9 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
     for (const [width, height] of [...phones, [390, 844], [1024, 800]]) {
       await page.setViewportSize({ width, height });
       await page.mouse.move(0, 0);
+      if (name === "bat-care" || name === "bat-flight") {
+        await expect(page.locator(".bat-scene")).toBeInViewport({ ratio: 1 });
+      }
       if (map && width < 500) {
         const controls = page.locator(".kingdom-scene button, .town-regions button, .town-navigation button");
         await expect.poll(() => controls
