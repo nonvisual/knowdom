@@ -72,7 +72,7 @@ function Placement({ offers, id, saved, ...context }: Page & { offers: PlanOffer
         return <button type="button" className="town-small-button" key={o.command.choice}
           aria-pressed={selected === o} data-testid={`campaign-placement-${id}-${o.command.choice}`}
           onClick={() => pick(o.command.choice)}>
-          {site && <SiteArt item={site} owned />}
+          {site && <SiteArt item={site} valley={valley} owned />}
           {actionTitle(locale, o)}
         </button>;
       })}</div>

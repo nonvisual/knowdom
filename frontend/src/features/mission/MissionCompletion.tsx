@@ -12,7 +12,7 @@ import "./MissionCompletion.css";
 
 export type CompletionArtwork = {
   PetArt: ComponentType<{ pet: Pet; growth: number }>;
-  SiteArt: ComponentType<{ item: ValleySite; owned: boolean }>;
+  SiteArt: ComponentType<{ item: ValleySite; valley: Valley; owned: boolean }>;
 };
 
 function bonusReason(locale: Locale, reward: MissionProgress["reward"] | undefined) {
@@ -105,7 +105,7 @@ function LessonMilestones({ kingdom, baseline, locale, artwork: { PetArt, SiteAr
       </button>
     </div>}
     {goal && kingdom.goal && <div className="completion-milestone">
-      <div className="completion-site-art" aria-hidden="true"><SiteArt item={kingdom.goal} owned /></div>
+      <div className="completion-site-art" aria-hidden="true"><SiteArt item={kingdom.goal} valley={kingdom} owned /></div>
       <div><p data-testid="kingdom-result-goal">
         {t(locale, "kingdom.resultGoal").replace("{item}", kingdomItems(locale)[kingdom.goal])
           .replace("{saved}", format.format(Math.min(kingdom.balance, goal.price)))

@@ -99,7 +99,7 @@ function Unrestored({ site, ...context }: ValleyContext & { site: ValleySite }) 
   const planter = site === "garden" && (valley.crop || offersFor(valley, "plant", "berries").some((o) => !o.blocked));
   return <>
     {!forestSites.includes(site) && <div className="town-preview-art">
-      <SiteArt item={site} owned shape={valley.designs[site]} />
+      <SiteArt item={site} valley={valley} owned />
       <span className="valley-art-caption">{t(locale, "valley.preview")}</span>
     </div>}
     {caption && <p>{caption}</p>}
@@ -174,14 +174,13 @@ export function SitePreview({ site, pet, outcome, saving, saveError, retrySave, 
 }) {
   const { locale, valley } = context;
   const heading = useId();
-  const style = valley.styles[site];
   const left = ["mill", "bridge", "tower", "banner", "market", "workshop"].includes(site);
   const title = pet ? petLabel(locale, valley, pet) : kingdomItems(locale)[site];
   return <section className="town-preview" aria-labelledby={heading} data-testid="kingdom-preview"
     data-left={left} data-site={site}>
     <header className="valley-preview-header">
       {!pet && valley.owned.includes(site) && <span className="valley-header-site">
-        <SiteArt item={site} owned level={style?.level} finish={style?.finish} shape={valley.designs[site]} />
+        <SiteArt item={site} valley={valley} owned />
       </span>}
       <h2 key={pet ?? site} ref={focusSite} tabIndex={-1} id={heading}>{title}</h2>
       <button className="valley-preview-close town-small-button" type="button" data-testid="kingdom-cancel"

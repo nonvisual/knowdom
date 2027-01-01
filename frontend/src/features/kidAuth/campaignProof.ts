@@ -239,6 +239,25 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
 }
 
 export type Campaign = Awaited<ReturnType<typeof fundedCampaign>>;
+export async function previewNest(c: Campaign) {
+  await c.open();
+  await c.site("nest");
+  await c.id("kingdom-preview").locator("details:has([data-testid=valley-style]) > summary").click();
+  await c.id("valley-style").locator("summary").click();
+  await c.id("valley-preview-upgrade").click();
+  const preview = c.id("valley-style-preview").locator("img");
+  await expect(preview).toHaveAttribute("src", /egg-nest-2/);
+  const painting = await preview.getAttribute("src");
+  await c.click(c.offer("upgrade", "nest"), "valley-upgrade-nest");
+  const nest = c.id("kingdom-map-nest").locator("img");
+  await expect(nest).toHaveAttribute("src", painting!);
+  await c.open();
+  await expect(nest).toHaveAttribute("src", painting!);
+  await c.act("welcome", "dragon", "spark");
+  await c.open();
+  await expect(nest).toHaveAttribute("src", /\/nest-2/);
+}
+
 export async function previewLab(c: Campaign) {
   await c.open();
   await c.site("lab");

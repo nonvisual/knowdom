@@ -29,7 +29,7 @@ export function SiteStyles({ site, ...context }: ValleyContext & { site: ValleyS
       <p>{t(locale, "valley.styleHint")}</p>
       <div className="valley-style-preview" data-testid="valley-style-preview" data-level={previewLevel}
         data-finish={finish}>
-        <SiteArt item={site} owned level={previewLevel} finish={finish} shape={valley.designs[site]} />
+        <SiteArt item={site} valley={valley} owned level={previewLevel} finish={finish} />
       </div>
       {level === 1 && upgrade && <div className="valley-choices">
         <button type="button" className="town-small-button" disabled={busy} aria-pressed={previewUpgrade}

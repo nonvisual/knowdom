@@ -1,6 +1,6 @@
 import { expect, test } from "../../shared/browserProof";
 import type { CampaignId, Discovery, Pet } from "../../shared/valleySchema";
-import { fundedCampaign, previewLab, type Campaign } from "./campaignProof";
+import { fundedCampaign, previewLab, previewNest, type Campaign } from "./campaignProof";
 
 async function study(c: Campaign, target: Discovery, turns: number) {
   await c.act("research", target);
@@ -280,7 +280,7 @@ async function checkOak(c: Campaign, active: string) {
 async function valley(c: Campaign) {
   for (const site of ["pond", "tower", "castle", "bridge", "treehouse", "mill", "nest", "sanctuary", "flowers",
     "banner", "market"]) await c.act("restore", site);
-  await c.act("welcome", "dragon", "spark");
+  await previewNest(c);
   await meet(c, "fox", "clover");
   await meet(c, "turtle", "pip");
   await meet(c, "owl", "moss");

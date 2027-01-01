@@ -67,10 +67,9 @@ function Ornament({ id, choice }: { id: CampaignId; choice?: Choice }) {
 
 function Subjects({ valley, scene, stage, choice }: { valley: Valley; scene: Scene; stage: number; choice?: Choice }) {
   const { site, friend, guest, boat } = scene;
-  const style = site && valley.styles[site];
   return <>
-    {stage >= 1 && site && <span className="campaign-house"><SiteArt item={site} owned level={style?.level}
-      shape={site === "crossing" ? choice : valley.designs[site]} finish={style?.finish} /></span>}
+    {stage >= 1 && site && <span className="campaign-house"><SiteArt item={site} valley={valley} owned
+      shape={site === "crossing" ? choice : undefined} /></span>}
     {stage >= 2 && boat && <img className="campaign-boat" alt="" src={new URL("./art/boat.webp", import.meta.url).href} />}
     {stage >= 2 && friend && <PetArt pet={friend} growth={valley.beds[friend]?.growth ?? 10} />}
     {guest && <span className="campaign-guest"><PetArt pet={guest} growth={10} /></span>}
@@ -88,7 +87,9 @@ export function CampaignArt({ valley, id, preview, turn = valley.turn }: {
     data-picture-colour={colour} data-forest={!!scene.forest} data-single={singleSubjects.includes(id)}>
     {id === "diorama" && <CampaignObject id="model" />}
     <Subjects valley={valley} scene={scene} stage={stage} choice={choice} />
-    {id === "village" && <span className="campaign-village"><SiteArt item="garden" owned /><SiteArt item="mill" owned /></span>}
+    {id === "village" && <span className="campaign-village">
+      <SiteArt item="garden" valley={valley} owned /><SiteArt item="mill" valley={valley} owned />
+    </span>}
     {studies.some(study => study === id) && !scene.site && <StudyArt done={id in valley.discoveries} />}
     {objects.includes(id) && <CampaignObject id={id} />}
     {stage === 3 && <span className="campaign-sparkles" />}
