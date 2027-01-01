@@ -1,7 +1,7 @@
 """Apply a validated offer to an isolated copy of the saved kingdom."""
 
 from app.kingdom_schema import Color
-from app.services.campaign import OPTIONS, RESIDENTS, SITES
+from app.services.campaign import OPTIONS, RESIDENTS, SITES, picture_page
 from app.services.campaign_catalogue import (
     FESTIVALS,
     LARGE,
@@ -122,7 +122,7 @@ def apply_campaign(save: ValleySave, offer: Offer, turn: int) -> None:
         supply(save, Crop(choice), -1)
         _design(save, key, choice)
     elif key == "picture":
-        page = save.pictures.setdefault(turn // 3, Picture())
+        page = save.pictures.setdefault(picture_page(turn), Picture())
         if choice in Color:
             page.color = Color(choice)
         else:

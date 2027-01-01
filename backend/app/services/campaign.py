@@ -51,6 +51,19 @@ OPTIONS: dict[str, tuple[str, ...]] = {
 }
 
 
+def picture_page(turn: int) -> int:
+    return turn // 3
+
+
+def campaign_cycle(save: ValleySave, turn: int, key: str) -> int:
+    if key in TRAVEL:
+        return save.ranger_cycle
+    if key == "picture":
+        # Both counters only increase. A new page invalidates edits even without a valley write.
+        return save.campaign_cycle + picture_page(turn)
+    return save.campaign_cycle
+
+
 class Progress:
     def __init__(self, save: ValleySave, owned: tuple[Site, ...], turn: int, balance: int) -> None:
         self.save = save
@@ -134,7 +147,7 @@ class Progress:
             blocked = "insufficient_embers"
         return Offer(
             command=ValleyCommand(action=Action.CAMPAIGN, target=key, choice=choice,
-                                  expected_cycle=self.save.ranger_cycle if key in TRAVEL else self.save.campaign_cycle),
+                                   expected_cycle=campaign_cycle(self.save, self.turn, key)),
             site=plan.site, price=plan.price, turns=plan.turns, blocked=blocked,
             requires_sites=tuple(SITES[key] for key in needs if key in SITES),
             requires_discovery=next((Discovery(key) for key in needs if key in Discovery), None),

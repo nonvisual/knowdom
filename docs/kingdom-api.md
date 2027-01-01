@@ -85,7 +85,19 @@ submitting it. The server also rechecks prerequisites and balance.
 Clear pending requests on session changes, and ignore late results
 from an old session.
 
+Picture offers cover one page. For example, turns 3–5 share page 1.
+When lesson 6 opens page 2, a delayed site or color edit for page 1
+returns `stale_cycle`. Retrying an edit that already succeeded with its
+original key and payload still returns the current snapshot.
+
 Family export includes the saved `valley` document and identifies
 non-restoration debits in `ledger_entries[].valley_action`. Erasure
 removes the saved document and request receipts. The old route still
 infers companions from habitats. It cannot add them to the saved valley.
+
+## Can I roll back migration `0035_campaign`?
+
+Downgrade to `0034_saved_valley` is blocked once any saved valley contains
+`campaign_cycle`. Any successful valley command can write this field,
+even a free action. Reading a valley alone does not write it. After that
+first write, keep the migration in place and apply fixes forward.
