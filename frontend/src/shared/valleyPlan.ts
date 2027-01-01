@@ -1,6 +1,17 @@
-import type { Command, Forecast, Offer, Pet, Valley, ValleySite } from "./valleySchema";
+import type { Command, Discovery, Forecast, Offer, Pet, Valley, ValleySite } from "./valleySchema";
 
-export const homes = { dragon: "nest", fox: "garden", turtle: "pond", owl: "treehouse" } as const satisfies Record<Pet, ValleySite>;
+export const homes = {
+  dragon: "nest", fox: "garden", turtle: "pond", owl: "treehouse", otter: "pond", hare: "treehouse", bat: "echo_post",
+} as const satisfies Record<Pet, ValleySite>;
+
+export const forestSites: ValleySite[] = ["hollow_oak", "moss_bed", "nursery", "echo_post", "crossing"];
+
+export function visiblePets(valley: Valley) {
+  const found = { otter: valley.completed.island, hare: valley.completed.meadow, bat: valley.completed.echo };
+  return (Object.keys(homes) as Pet[]).filter((pet) =>
+    valley.beds[pet] || valley.encounters.includes(pet) || valley.trip?.target === pet
+    || (pet === "otter" || pet === "hare" || pet === "bat" ? found[pet] : valley.owned.includes(homes[pet])));
+}
 
 type Action = Command["action"];
 type ActionOffer<A extends Action> = Offer & { command: Extract<Command, { action: A }> };
@@ -28,7 +39,7 @@ export function waitingAt(valley: Valley, site: ValleySite) {
 
 export function resultOutcomes(valley: Valley, before?: number) {
   const ready: Forecast[] = valley.forecast.filter((row) => row.due_turn <= valley.turn);
-  const studies = ["luminous_plants", "invention"] as const;
+  const studies = Object.keys(valley.discoveries) as Discovery[];
   for (const target of studies) {
     const due_turn = valley.discoveries[target];
     if (due_turn !== undefined && due_turn <= valley.turn) ready.push({ kind: "discovery", target, site: "lab", due_turn });
@@ -41,11 +52,24 @@ export function resultOutcomes(valley: Valley, before?: number) {
 }
 
 export function suggestedOffer(valley: Valley) {
+  if (valley.next_step?.site && !valley.next_step.blocked) return valley.next_step;
   const goal = valley.goal && restoration(valley, valley.goal);
   if (goal && !goal.blocked) return goal;
+  const missing = goal && goal.requires_sites.find((site) => !valley.owned.includes(site));
+  const prerequisite = missing && restoration(valley, missing);
+  if (prerequisite && !prerequisite.blocked) return prerequisite;
   const garden = restoration(valley, "garden");
   if (garden && !garden.blocked) return garden;
-  for (const action of ["plant", "outing", "search", "research", "restore"] as const) {
+  const ready = valley.offers.filter(({ site, blocked }) => site && !blocked);
+  const firsts = [
+    ready.find(({ command }) => command.action === "welcome"),
+    ready.find(({ command }) => command.action === "harvest"),
+    !valley.harvested.length && ready.find(({ command }) => command.action === "plant" && command.target === "berries"),
+    !Object.keys(valley.discoveries).length && ready.find(({ command }) => command.action === "research"),
+    !valley.garden_light && ready.find(({ command }) => command.action === "light"),
+  ];
+  for (const offer of firsts) if (offer) return offer;
+  for (const action of ["search", "plant", "research", "outing", "restore"] as const) {
     const choice = offersFor(valley, action).find(({ site, blocked }) => site && !blocked);
     if (choice) return choice;
   }

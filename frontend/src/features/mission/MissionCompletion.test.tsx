@@ -52,7 +52,7 @@ test.each(["de", "en"] as const)("keeps exactly two exits when the kingdom and r
 test("shows lesson progress and the chosen goal even at the Ember cap", () => {
   const result = render("en", { amount: 0, balance_after: 140 }, "side", withFixtureOffers({
     ...fixtureValley(150, 10), companion: "owl", introduced: true, goal: "castle",
-    beds: { owl: { name: "clover", growth: 3, bed: false, toys: [], toy: null, care_cycle: 3, reaction: "fed" } },
+    beds: { owl: { name: "clover", growth: 3, bed: false, toys: [], toy: null, care_cycle: 3, reaction: "fed", hangout: null, pose: null } },
   }));
   expect(result).toContain(t("en", "practice.capReached"));
   expect(result).toContain("<strong>150</strong>");

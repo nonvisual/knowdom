@@ -1,12 +1,11 @@
 import { t, type Locale } from "../../shared/i18n/messages";
 import { number } from "./KingdomPanels";
 
-const panels = ["sites", "companions", "colors", "goal"] as const;
-export type TownPanel = typeof panels[number];
+export type TownPanel = "sites" | "companions" | "colors" | "goal";
 
 export function panelLabels(locale: Locale) {
   return {
-    sites: t(locale, "kingdom.sites"),
+    sites: t(locale, "kingdom.book"),
     companions: t(locale, "kingdom.companions"),
     colors: t(locale, "kingdom.colors"),
     goal: t(locale, "kingdom.goalTitle"),
@@ -14,7 +13,8 @@ export function panelLabels(locale: Locale) {
 }
 
 const icons = {
-  sites: "M3 21h18M5 21V10h4v3h6v-3h4v11M4 10l3-6 3 6m4 0 3-6 3 6M10 21v-3a2 2 0 0 1 4 0v3",
+  sites: "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
+  map: "M2 5l7-2 6 2 7-2v16l-7 2-6-2-7 2ZM9 3v16m6-14v16",
   companions: "M7 16c1-1 2-4 5-4s4 3 5 4c3 3 0 6-3 5l-2-1-2 1c-3 1-6-2-3-5Z M6 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm5-4a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm6 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm5 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
   colors: "M5 22V2m1 2c5-4 9 3 15 0l-3 5 3 5c-6 3-10-4-15 0",
   goal: "M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10Z",
@@ -28,21 +28,36 @@ function Icon({ name }: { name: keyof typeof icons }) {
   </svg>;
 }
 
-export function TownDock({ locale, panel, controls, toggle }: {
-  locale: Locale; panel?: TownPanel; controls: string;
+export function TownDock({ locale, panel, controls, toggle, map, detail, goal, friends }: {
+  locale: Locale; panel?: TownPanel; controls: string; map: () => void; detail: boolean; goal: boolean; friends: boolean;
   toggle: (panel: TownPanel, trigger: HTMLButtonElement) => void;
 }) {
   const labels = panelLabels(locale);
-  return <nav className="town-dock" aria-label={t(locale, "kingdom.title")}>
-    {panels.map((option) => (
+  function button(option: TownPanel) {
+    return (
       <button key={option} type="button" className="town-dock-button" data-testid={`kingdom-dock-${option}`}
+        title={labels[option]}
         aria-expanded={panel === option} aria-controls={panel === option ? controls : undefined}
         onClick={(event) => toggle(option, event.currentTarget)}>
         <Icon name={option} />
         <span>{labels[option]}</span>
       </button>
-    ))}
-  </nav>;
+    );
+  }
+  return <div className="town-navigation">
+    <nav className="town-dock" aria-label={t(locale, "kingdom.title")}>
+      <button className="town-dock-button" type="button" data-testid="kingdom-dock-map"
+        aria-current={!panel && !detail ? "page" : undefined} onClick={map}>
+        <Icon name="map" /><span>{t(locale, "kingdom.map")}</span>
+      </button>
+      {friends && button("companions")}
+      {button("sites")}
+    </nav>
+    <div className="town-tools">
+      {button("colors")}
+      {(goal || panel === "goal") && button("goal")}
+    </div>
+  </div>;
 }
 
 export function TownPanelClose({ locale, close }: { locale: Locale; close: () => void }) {

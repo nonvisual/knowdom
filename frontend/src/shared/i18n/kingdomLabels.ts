@@ -1,4 +1,5 @@
 import { t, type Locale } from "./messages";
+import { campaignLabel } from "./campaign";
 
 export function kingdomItems(locale: Locale) {
   return {
@@ -10,6 +11,9 @@ export function kingdomItems(locale: Locale) {
     market: t(locale, "kingdom.item.market"), castle: t(locale, "kingdom.item.castle"),
     ranger_lodge: t(locale, "valley.site.ranger_lodge"),
     lab: t(locale, "valley.site.lab"), workshop: t(locale, "valley.site.workshop"),
+    hollow_oak: campaignLabel(locale, "hollow_oak"), moss_bed: campaignLabel(locale, "moss_bed"),
+    nursery: campaignLabel(locale, "nursery"), echo_post: campaignLabel(locale, "echo_post"),
+    crossing: campaignLabel(locale, "crossing"),
   };
 }
 
@@ -17,5 +21,6 @@ export function kingdomPets(locale: Locale) {
   return {
     dragon: t(locale, "kingdom.pet.dragon"), fox: t(locale, "kingdom.pet.fox"),
     owl: t(locale, "kingdom.pet.owl"), turtle: t(locale, "kingdom.pet.turtle"),
+    otter: campaignLabel(locale, "otter"), hare: campaignLabel(locale, "hare"), bat: campaignLabel(locale, "bat"),
   };
 }

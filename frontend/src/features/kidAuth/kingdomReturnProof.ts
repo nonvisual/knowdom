@@ -45,7 +45,7 @@ export async function routeKingdomReturn(page: Page) {
   const kid = randomUUID();
   const kingdom: Valley = {
     ...fixtureValley(5, 2), introduced: true, owned: previousSites, encounters: [], companion: "dragon",
-    beds: { dragon: { name: null, growth: 10, bed: false, toys: [], toy: null, care_cycle: 0, reaction: null } },
+    beds: { dragon: { name: null, growth: 10, bed: false, toys: [], toy: null, care_cycle: 0, reaction: null, hangout: null, pose: null } },
     offers: (["pip", "moss", "clover", "spark"] as const).map((choice) =>
       fixtureOffer({ action: "welcome", target: "dragon", choice, expected_cycle: null }, { site: "nest" })),
   };

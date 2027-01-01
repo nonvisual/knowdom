@@ -1,0 +1,149 @@
+import { useState } from "react";
+
+import { bookText, campaignLabel, choiceLabel } from "../../shared/i18n/campaign";
+import { campaignHint } from "../../shared/i18n/campaignHints";
+import { t, type Locale } from "../../shared/i18n/messages";
+import { offerLabel, turnLabel } from "../../shared/i18n/valleyLabels";
+import { offersFor } from "../../shared/valleyPlan";
+import type { CampaignId, Offer, Valley } from "../../shared/valleySchema";
+import { CampaignArt } from "./CampaignArt";
+import { isFestival, journeys, places, Route, scenes, souvenirs } from "./CampaignRoutes";
+import { OfferBlock, OfferButton, SiteLink, type ValleyContext } from "./ValleyActions";
+
+export type Page = ValleyContext & { id: CampaignId };
+
+export function Pin({ id, ...context }: Page) {
+  const { locale, valley } = context;
+  if (valley.wish === id) return <strong className="valley-pill">{bookText(locale, "wish")}</strong>;
+  const wish = offersFor(valley, "wish", id)[0];
+  return <OfferButton {...context} offer={wish} label={bookText(locale, "pin")} />;
+}
+
+export function actionTitle(locale: Locale, offer: Offer) {
+  const cmd = offer.command;
+  if (cmd.action === "shape") return choiceLabel(locale, cmd.target, cmd.choice);
+  if (cmd.action === "upgrade" && cmd.choice === "third") return bookText(locale, "third");
+  if (cmd.action !== "campaign") return offerLabel(locale, offer);
+  const id = cmd.target;
+  if (cmd.choice) return choiceLabel(locale, id, cmd.choice);
+  const label = campaignLabel(locale, id);
+  if (journeys.includes(id)) return `${bookText(locale, "start")}: ${label}`;
+  if (isFestival(id)) return `${bookText(locale, "newPlan")}: ${label}`;
+  if (id === "keeper" || id === "carver") return `${bookText(locale, "activate")}: ${label}`;
+  return label;
+}
+
+export function Available({ offer, ...context }: ValleyContext & { offer: Offer }) {
+  return <div className="campaign-action">
+    <OfferButton {...context} offer={offer} label={actionTitle(context.locale, offer)} />
+  </div>;
+}
+
+export function Blocked({ offer, ...context }: ValleyContext & { offer: Offer }) {
+  const { locale, valley, select } = context;
+  const busy = offer.blocked === "project_busy";
+  const project = [valley.expedition, valley.construction, valley.study, valley.trip, valley.crop,
+    ...Object.values(valley.plots)].find(row => row?.target === offer.command.target);
+  const left = project ? project.due_turn - valley.turn : 0;
+  return <div className="valley-choice">
+    <OfferBlock {...context} offer={offer} />
+    {busy && <p>{bookText(locale, "busy")}</p>}
+    {offer.blocked === "project_not_ready" &&
+      <p>{left > 0 ? turnLabel(locale, left) : bookText(locale, "choose")}</p>}
+    {offer.blocked === "supplies_missing" && <SiteLink site="garden" select={select} locale={locale} />}
+  </div>;
+}
+
+type PlanOffer = Offer & { command: Extract<Offer["command"], { action: "campaign" }> };
+
+function Placement({ offers, id, saved, ...context }: Page & { offers: PlanOffer[]; saved?: string | null }) {
+  const { locale, valley } = context;
+  const [picked, pick] = useState<string>();
+  const selected = offers.find(o => o.command.choice === (picked ?? saved ?? valley.designs[id])) ?? offers[0];
+  return <div className="valley-choice">
+    <label className="kd-field">{isFestival(id) ? bookText(locale, souvenirs[id]) : campaignLabel(locale, id)}
+      <select className="kd-text-input" value={selected.command.choice} onChange={event => pick(event.currentTarget.value)}>
+        {offers.map(o => <option key={o.command.choice} value={o.command.choice}>{actionTitle(locale, o)}</option>)}
+      </select>
+    </label>
+    <Available {...context} offer={selected} />
+  </div>;
+}
+
+export function isPlacement(offer: PlanOffer) {
+  return places.some(place => place === offer.command.choice);
+}
+
+export function Hang({ id, ...context }: Page) {
+  const { valley, locale } = context;
+  const offers = offersFor(valley, "campaign", id).filter(isPlacement);
+  if (!offers.length) return null;
+  const saved = isFestival(id) ? valley.souvenirs?.[id] : valley.pictures?.[Math.floor(valley.turn / 3)]?.site;
+  return <details>
+    <summary>{bookText(locale, "place")}{saved && <>{t(locale, "valley.divider")}{campaignLabel(locale, saved)}</>}</summary>
+    <Placement {...context} id={id} offers={offers} saved={saved} />
+  </details>;
+}
+
+export function Options({ id, offers, ...context }: Page & { offers: PlanOffer[] }) {
+  const { valley, locale } = context;
+  const available = offers.filter(o => !o.blocked || o.blocked === "insufficient_embers");
+  const blocked = offers.find(o => o.blocked && o.blocked !== "already_owned");
+  const current = valley.construction?.target === id ? valley.staging : valley.designs[id];
+  if (!available.length) return blocked ? <>
+    {blocked.price > 0 && <small>{t(locale, "kingdom.embers", { amount: blocked.price })}</small>}
+    <Blocked {...context} offer={blocked} />
+  </> : null;
+  if (available.length > 3) return <Placement {...context} id={id} offers={available} />;
+  return <div className="valley-choices">{available.map(o => <div key={o.command.choice}
+    className="campaign-option" data-current={current === o.command.choice}>
+    <Available {...context} offer={o} />
+    {current === o.command.choice && <small>{bookText(locale, "saved")}</small>}
+  </div>)}</div>;
+}
+
+function Progress({ id, valley, locale }: Page) {
+  const project = [valley.expedition, valley.construction].find(row => row?.target === id);
+  if (!project) return null;
+  const left = project.due_turn - valley.turn;
+  return <strong role="status">{left > 0 ? turnLabel(locale, left) :
+    valley.construction === project && !valley.staging ? bookText(locale, "choose") : bookText(locale, "ready")}</strong>;
+}
+
+export function Project({ id, ...context }: Page) {
+  const { valley, locale } = context;
+  const offers = offersFor(valley, "campaign", id).filter(o => !isFestival(id) || !isPlacement(o));
+  const active = valley.construction?.target === id;
+  const saved = active ? valley.staging : valley.designs[id];
+  const hint = campaignHint(locale, id);
+  const completed = valley.completed[id];
+  const souvenir = isFestival(id) && souvenirs[id];
+  const [preview, show] = useState<"first" | "second">();
+  return <article className="campaign-page" data-project={id}>
+    <CampaignArt valley={valley} id={id} preview={completed ? undefined : preview} />
+    <strong>{campaignLabel(locale, id)}</strong>
+    {hint && <p>{hint}</p>}
+    {completed && <span className="valley-pill">{souvenir ? bookText(locale, souvenir) : bookText(locale, "unlocked")}</span>}
+    {saved && <p>{bookText(locale, "saved")}{t(locale, "valley.divider")}{choiceLabel(locale, id, saved)}</p>}
+    {scenes.includes(id) && !completed && <div className="valley-choices">
+      {offers[0]?.blocked === "item_locked" && <p>{bookText(locale, "useSite")}</p>}
+      {(["first", "second"] as const).map(choice => <button key={choice} type="button" className="town-small-button"
+        aria-pressed={(preview ?? "first") === choice} onClick={() => show(choice)}>
+        {bookText(locale, "preview")}{t(locale, "valley.divider")}{choiceLabel(locale, id, choice)}
+      </button>)}
+      <small>{bookText(locale, "freeChanges")}</small>
+    </div>}
+    <Progress {...context} id={id} />
+    <Options {...context} id={id} offers={offers} />
+    {souvenir && <Hang {...context} id={id} />}
+    <Pin {...context} id={id} />
+    <Route {...context} id={id} />
+  </article>;
+}
+
+export function priority(valley: Valley, ids: CampaignId[]) {
+  const wanted = valley.next_step?.command.target;
+  const underway = [valley.construction, valley.expedition].find(row => row && ids.includes(row.target));
+  return underway?.target ?? ids.find(id => id === wanted) ?? ids.find(id =>
+    valley.offers.some(o => o.command.target === id && o.command.action !== "wish" && !o.blocked)) ?? ids[0];
+}

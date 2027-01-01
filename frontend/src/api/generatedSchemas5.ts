@@ -5,6 +5,15 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas5 {
+        /** SubmitAnswer */
+        SubmitAnswer: {
+            /** Answer */
+            answer: string | components["schemas"]["SplitAnswer"];
+            /** Phase */
+            phase: number;
+            /** Active Ms */
+            active_ms?: number | null;
+        };
         /** TaskBand */
         TaskBand: {
             /**
@@ -64,7 +73,7 @@ export interface Schemas5 {
          * Toy
          * @enum {string}
          */
-        Toy: "ball" | "kite" | "enchanted";
+        Toy: "ball" | "kite" | "enchanted" | "ribbon" | "mobile";
         /** TreasuryBalance */
         TreasuryBalance: {
             /** Balance */
@@ -72,7 +81,7 @@ export interface Schemas5 {
         };
         /** Trip */
         Trip: {
-            target: components["schemas"]["Companion"];
+            target: components["schemas"]["Pet"];
             due_turn: components["schemas"]["Count"];
             keepsake?: components["schemas"]["Keepsake"] | null;
         };
@@ -136,7 +145,7 @@ export interface Schemas5 {
              *       "dragon"
              *     ]
              */
-            encounters: components["schemas"]["Companion"][];
+            encounters: components["schemas"]["Pet"][];
             /** Styles */
             styles?: {
                 [key: string]: components["schemas"]["SiteStyle"];
@@ -171,6 +180,63 @@ export interface Schemas5 {
             keepsakes?: {
                 [key: string]: components["schemas"]["KeepsakeCount"];
             };
+            selected_pet?: components["schemas"]["ForestPet"] | null;
+            /** @default 0 */
+            campaign_cycle: components["schemas"]["Count"];
+            /** Completed */
+            completed?: {
+                [key: string]: components["schemas"]["Count"];
+            };
+            /**
+             * Used Sites
+             * @default []
+             */
+            used_sites: components["schemas"]["Site"][];
+            /** Designs */
+            designs?: {
+                [key: string]: string;
+            };
+            /** Arrangements */
+            arrangements?: {
+                [key: string]: string[];
+            };
+            /** Souvenirs */
+            souvenirs?: {
+                [key: string]: components["schemas"]["Site"];
+            };
+            /** Pictures */
+            pictures?: {
+                [key: string]: components["schemas"]["Picture"];
+            };
+            /** Supplies */
+            supplies?: {
+                [key: string]: components["schemas"]["Count"];
+            };
+            /**
+             * Harvested
+             * @default []
+             */
+            harvested: components["schemas"]["Crop"][];
+            /** @default 0 */
+            rolls: components["schemas"]["Count"];
+            /** Plots */
+            plots?: {
+                [key: string]: components["schemas"]["Project_Crop_"];
+            };
+            /** Plot Cycles */
+            plot_cycles?: {
+                [key: string]: components["schemas"]["Count"];
+            };
+            /** Last Seeds */
+            last_seeds?: {
+                [key: string]: components["schemas"]["Crop"];
+            };
+            expedition?: components["schemas"]["Project_str_"] | null;
+            construction?: components["schemas"]["Project_str_"] | null;
+            /** Staging */
+            staging?: string | null;
+            /** Wish */
+            wish?: string | null;
         };
         /** ValleySnapshot */
         ValleySnapshot: {
@@ -184,7 +250,7 @@ export interface Schemas5 {
              *       "dragon"
              *     ]
              */
-            encounters: components["schemas"]["Companion"][];
+            encounters: components["schemas"]["Pet"][];
             /** Styles */
             styles?: {
                 [key: string]: components["schemas"]["SiteStyle"];
@@ -219,19 +285,77 @@ export interface Schemas5 {
             keepsakes?: {
                 [key: string]: components["schemas"]["KeepsakeCount"];
             };
+            selected_pet?: components["schemas"]["ForestPet"] | null;
+            /** @default 0 */
+            campaign_cycle: components["schemas"]["Count"];
+            /** Completed */
+            completed?: {
+                [key: string]: components["schemas"]["Count"];
+            };
+            /**
+             * Used Sites
+             * @default []
+             */
+            used_sites: components["schemas"]["Site"][];
+            /** Designs */
+            designs?: {
+                [key: string]: string;
+            };
+            /** Arrangements */
+            arrangements?: {
+                [key: string]: string[];
+            };
+            /** Souvenirs */
+            souvenirs?: {
+                [key: string]: components["schemas"]["Site"];
+            };
+            /** Pictures */
+            pictures?: {
+                [key: string]: components["schemas"]["Picture"];
+            };
+            /** Supplies */
+            supplies?: {
+                [key: string]: components["schemas"]["Count"];
+            };
+            /**
+             * Harvested
+             * @default []
+             */
+            harvested: components["schemas"]["Crop"][];
+            /** @default 0 */
+            rolls: components["schemas"]["Count"];
+            /** Plots */
+            plots?: {
+                [key: string]: components["schemas"]["Project_Crop_"];
+            };
+            /** Plot Cycles */
+            plot_cycles?: {
+                [key: string]: components["schemas"]["Count"];
+            };
+            /** Last Seeds */
+            last_seeds?: {
+                [key: string]: components["schemas"]["Crop"];
+            };
+            expedition?: components["schemas"]["Project_str_"] | null;
+            construction?: components["schemas"]["Project_str_"] | null;
+            /** Staging */
+            staging?: string | null;
+            /** Wish */
+            wish?: string | null;
             balance: components["schemas"]["Count"];
             turn: components["schemas"]["Count"];
             color: components["schemas"]["Color"];
             /** Introduced */
             introduced: boolean;
             goal: components["schemas"]["Site"] | null;
-            companion: components["schemas"]["Companion"] | null;
+            companion: components["schemas"]["Pet"] | null;
             /** Owned */
             owned: components["schemas"]["Site"][];
             /** Offers */
             offers: components["schemas"]["Offer"][];
             /** Forecast */
             forecast: components["schemas"]["Forecast"][];
+            next_step?: components["schemas"]["Offer"] | null;
         };
         /** VerdictReportResponse */
         VerdictReportResponse: {

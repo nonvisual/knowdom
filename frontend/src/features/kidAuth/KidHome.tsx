@@ -1,6 +1,6 @@
 import { useCallback, type ComponentType } from "react";
 
-import type { Valley, ValleySite } from "../../api/valley";
+import type { Forecast, Valley, ValleySite } from "../../api/valley";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { outcomeLabel } from "../../shared/i18n/valleyLabels";
 import { CoinReadout } from "../../shared/ui/CoinReadout";
@@ -25,12 +25,12 @@ export type MissionRunner = ComponentType<{
   kingdom?: Valley;
   beforeTurn?: number;
   mainCompleted?: boolean;
-  onVisitKingdom: (site?: ValleySite) => void;
+  onVisitKingdom: (site?: ValleySite, outcome?: Forecast) => void;
 }>;
 
 type KingdomState = ReturnType<typeof useKidValley>;
 export type KingdomExperience = ComponentType<Pick<KingdomState,
-  "open" | "site" | "kingdom" | "error" | "checking" | "saving" | "saveError" | "act" | "leave" | "retry" | "retrySave" | "clearSaveError">
+  "open" | "site" | "outcome" | "kingdom" | "error" | "checking" | "saving" | "saveError" | "act" | "leave" | "retry" | "retrySave" | "clearSaveError">
   & { locale: Locale }>;
 type Props = ReturnType<typeof useKidHome> & { locale: Locale; town: KingdomState };
 
@@ -100,7 +100,8 @@ function HomeForecast({ locale, valley }: { locale: Locale; valley?: Valley }) {
   if (!rows?.length) return null;
   return <aside className="valley-home-forecast" data-testid="valley-home-forecast">
     <strong>{t(locale, "valley.forecast")}</strong>
-    <ul>{rows.map((row) => <li key={row.kind}>{outcomeLabel(locale, row)}</li>)}</ul>
+    <ul>{[...new Set(rows.map((row) => outcomeLabel(locale, row)))].slice(0, 2)
+      .map((label) => <li key={label}>{label}</li>)}</ul>
   </aside>;
 }
 

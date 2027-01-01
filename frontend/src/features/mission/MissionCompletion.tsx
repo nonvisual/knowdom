@@ -32,7 +32,7 @@ function awardNote(locale: Locale, slot: "main" | "side", reward: NonNullable<Mi
 
 function OutcomeGroup({ locale, rows, group, visit }: {
   locale: Locale; rows: Forecast[]; group: "new" | "waiting" | "forecast" | "unlocked";
-  visit: (site: ValleySite) => void;
+  visit: (site: ValleySite, outcome?: Forecast) => void;
 }) {
   if (!rows.length) return null;
   const places = kingdomItems(locale);
@@ -40,25 +40,49 @@ function OutcomeGroup({ locale, rows, group, visit }: {
     new: t(locale, "valley.new"), waiting: t(locale, "valley.waiting"), forecast: t(locale, "valley.forecast"),
     unlocked: t(locale, "valley.unlocked"),
   };
-  return <div className="completion-outcomes" data-testid={`valley.${group}`}>
-    <h3>{heading[group]}</h3>
-    <ul>{rows.map((row) => <li key={`${row.kind}:${row.target}`}>
-      <button type="button" className="completion-outcome" onClick={() => visit(row.site)}>
+  const actions = (items: Forecast[]) => <ul>{items.map((row) => <li key={`${row.kind}:${row.target}:${row.site}`}>
+      <button type="button" className="completion-outcome" onClick={() => visit(row.site, row)}>
         <strong>{outcomeLabel(locale, row)}</strong><span>{t(locale, "valley.openSite", { where: places[row.site] })}</span>
       </button>
-    </li>)}</ul>
+    </li>)}</ul>;
+  return <div className="completion-outcomes" data-testid={`valley.${group}`}>
+    <h3>{heading[group]}</h3>
+    {actions(rows.slice(0, 1))}
+    {rows.length > 1 && <details>
+      <summary>{t(locale, "valley.moreChanges", { count: rows.length - 1 })}</summary>
+      {actions(rows.slice(1))}
+    </details>}
+  </div>;
+}
+
+function Changes({ kingdom, beforeTurn, locale, visit }: {
+  kingdom: Valley; beforeTurn?: number; locale: Locale; visit: (site: ValleySite, outcome?: Forecast) => void;
+}) {
+  const plan = resultOutcomes(kingdom, beforeTurn);
+  const groups = { new: plan.completed, waiting: plan.waiting, unlocked: plan.unlocked, forecast: plan.next };
+  const priority = (row: Forecast) => row.target === kingdom.wish ? 0 : row.kind === "encounter" ? 1 : 2;
+  const rows = (Object.keys(groups) as (keyof typeof groups)[]).flatMap(group => {
+    const distinct = new Map(groups[group].map(row => [`${row.kind}:${row.site}:${row.target}`, row]));
+    return [...distinct.values()].sort((a, b) => priority(a) - priority(b)).map(row => ({ group, row }));
+  });
+  if (!rows.length) return null;
+  return <div className="completion-changes">
+    {(Object.keys(groups) as (keyof typeof groups)[]).map(key =>
+      <OutcomeGroup key={key} locale={locale} rows={rows.filter(entry => entry.group === key).map(entry => entry.row)}
+        group={key} visit={visit} />)}
   </div>;
 }
 
 function LessonMilestones({ kingdom, beforeTurn, locale, artwork: { PetArt, SiteArt }, visit }: {
   kingdom?: Valley; beforeTurn?: number; locale: Locale; artwork: CompletionArtwork;
-  visit: (site: ValleySite) => void;
+  visit: (site: ValleySite, outcome?: Forecast) => void;
 }) {
   if (!kingdom) return null;
   const goal = kingdom.goal && restoration(kingdom, kingdom.goal);
-  const pet = kingdom.companion;
   const plan = resultOutcomes(kingdom, beforeTurn);
-  const suggestion = suggestedOffer(kingdom);
+  const pet = plan.completed.find(row => row.kind === "encounter")?.target ?? kingdom.companion;
+  const quiet = !Object.values(plan).some(group => group.length);
+  const suggestion = quiet ? suggestedOffer(kingdom) : undefined;
   const format = new Intl.NumberFormat(locale);
   return <div className="completion-milestones">
     <div className="completion-milestone" aria-live="polite" data-testid="kingdom-progress">
@@ -67,14 +91,10 @@ function LessonMilestones({ kingdom, beforeTurn, locale, artwork: { PetArt, Site
       </div>}
       <div>
         <h2>{t(locale, "valley.chapter", { count: kingdom.turn })}</h2>
-        {!plan.completed.length && !plan.waiting.length && !plan.next.length && !plan.unlocked.length &&
-          <p>{t(locale, "valley.quietTurn")}</p>}
+        {quiet && <p>{t(locale, "valley.quietTurn")}</p>}
       </div>
     </div>
-    <OutcomeGroup locale={locale} rows={plan.completed} group="new" visit={visit} />
-    <OutcomeGroup locale={locale} rows={plan.waiting} group="waiting" visit={visit} />
-    <OutcomeGroup locale={locale} rows={plan.unlocked} group="unlocked" visit={visit} />
-    <OutcomeGroup locale={locale} rows={plan.next} group="forecast" visit={visit} />
+    <Changes kingdom={kingdom} beforeTurn={beforeTurn} locale={locale} visit={visit} />
     {suggestion?.site && <div className="completion-outcomes">
       <h3>{t(locale, "valley.suggest")}</h3>
       <button type="button" className="completion-outcome" data-testid="valley-result-suggestion"
@@ -109,7 +129,7 @@ export function MissionCompletion({
   kingdom?: Valley;
   beforeTurn?: number;
   mainCompleted?: boolean;
-  onVisitKingdom: (site?: ValleySite) => void;
+  onVisitKingdom: (site?: ValleySite, outcome?: Forecast) => void;
   artwork: CompletionArtwork;
 }) {
   const bonusId = useId();

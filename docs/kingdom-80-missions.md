@@ -1,6 +1,6 @@
 # A kingdom worth coming back to
 
-**Campaign design for discussion · 1 January 2027 · no implementation yet**
+**Campaign design · 1 January 2027 · [approved prototype scope](decisions/DEC-I326-kingdom-campaign.md)**
 
 Imagine a child saying: “I want to finish because the ranger is bringing
 my fox back from the forest. We found a tree with a door in it.” Three
@@ -47,8 +47,8 @@ a look or an adventure. The book remembers **one current wish**. Under
 the picture, show the first missing step and what it will achieve.
 
 > **I want an otter** → “We saw tracks on Reed Island. An otter needs
-> a dry place to sleep.” → **Build a den · 4** → “The ranger can visit
-> after your next mission.” → **Send ranger · 3**
+> a dry place to sleep.” → **Build a den · 4** → “The ranger can leave
+> now.” → **Send ranger · 3** → “Back after one mission.”
 
 If the child only owns the pond, begin at the lab or the first missing
 study. Don't offer a den yet. “Show the route” expands the relevant
@@ -212,7 +212,7 @@ give a place a purpose by choosing who moves in.
 | 42 | A seed keeper and a woodcarver both want the room. Invite the seed keeper first. | Fit a seed counter 6 |
 | 43 | The keeper brings bell seeds. Plant them in a forest bed and send the ranger to the moss bank. | Moss bed 5 + moss trip 3 |
 | 44 | The ranger finds springy moss. Choose a roof garden or a cushion for Clover. Learn to shape living branches. | Grafting 6 + cushion 2 |
-| 45 | The bell flowers ring when a friend walks by. Hang a bell on the original valley gate. | Flower arch 8 |
+| 45 | The bell flowers ring when a friend walks by. Hang a bell on the original valley gate. | Flowers II 3 + flower arch 8 |
 | 46 | Two branches start joining. An empty upstairs window offers room for a neighbour. | Hollow Oak II 6 |
 | 47 | The tree grows a balcony. Invite the carver too. Carve a tiny version of a favourite friend. | Carving bench 6 + figure 3 |
 | 48 | Someone swapped the figure for an acorn. Follow the little tracks to the stump. | Stump walk 3 + nursery 7 |
@@ -389,8 +389,8 @@ The illustration assumes one main per eligible day, no bonuses, no
 additional practice. Costs include personal touches that can be skipped.
 The arithmetic is a feasibility check, not a prediction of motivation.
 
-**Finding:** the example spends 635 of 800 earned Embers. Even with
-several decorative purchases, 165 remain. A child who earns bonuses
+**Finding:** the example spends 638 of 800 earned Embers. Even with
+several decorative purchases, 162 remain. A child who earns bonuses
 could finish with substantially more. The game needs a few big, beautiful
 things to save for. Keep these out of the first lessons and never require
 them for travel. The following are optional personal commissions. Each
@@ -420,12 +420,12 @@ most one suggestion at a time. Never sell the same scene twice.
 | 11–20 | 100 | 72 | 68 | 36 |
 | 21–30 | 100 | 83 | 85 | 31 |
 | 31–40 | 100 | 88 | 97 | 25 |
-| 41–50 | 100 | 78 | 119 | 27 |
-| 51–60 | 100 | 83 | 136 | 26 |
-| 61–70 | 100 | 98 | 138 | 28 |
-| 71–80 | 100 | 73 | 165 | 35 |
+| 41–50 | 100 | 81 | 116 | 24 |
+| 51–60 | 100 | 83 | 133 | 23 |
+| 61–70 | 100 | 98 | 135 | 25 |
+| 71–80 | 100 | 73 | 162 | 32 |
 
-Buying all seven on those dates spends 765 in total, leaving 35.
+Buying all seven on those dates spends 768 in total, leaving 32.
 Every purchase in both examples is affordable at the moment it appears.
 The first garden used the original five before mission 1. This checks
 one spending route and its more decorative variant. It does **not** show
@@ -435,8 +435,8 @@ being able to surprise a friend with a gift is part of the fun.
 
 **Stress case:** four ordinary mains and one first side mission per
 five completions yield 720 over 80 turns, before bonuses and assuming
-the cap does not clip them. The 635 route fits. All optional commissions
-together would exceed earnings by 45. Keep the 80th return available
+the cap does not clip them. The 638 route fits. All optional commissions
+together would exceed earnings by 48. Keep the 80th return available
 without them. A child who finishes only first side missions earns 400.
 Their book should guide them to an affordable path and free interactions;
 never recommend doing extra work to fund the example timetable.

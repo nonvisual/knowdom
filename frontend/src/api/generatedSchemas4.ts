@@ -5,6 +5,18 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** PlanEvidence */
+        PlanEvidence: {
+            /** Unfinished */
+            unfinished: number;
+            /** Considered */
+            considered: number;
+            /**
+             * Latest Unfinished
+             * Format: date
+             */
+            latest_unfinished: string;
+        };
         /** Practice */
         Practice: {
             /**
@@ -200,6 +212,12 @@ export interface Schemas4 {
             target: components["schemas"]["Discovery"];
             due_turn: components["schemas"]["Count"];
         };
+        /** Project[str] */
+        Project_str_: {
+            /** Target */
+            target: string;
+            due_turn: components["schemas"]["Count"];
+        };
         /** QueuedPhoto */
         QueuedPhoto: {
             /**
@@ -375,7 +393,7 @@ export interface Schemas4 {
              */
             default_minutes: 5 | 10;
         };
-        Site: components["schemas"]["Item"] | components["schemas"]["NewSite"];
+        Site: components["schemas"]["Item"] | components["schemas"]["NewSite"] | components["schemas"]["ForestSite"];
         /** SiteStyle */
         SiteStyle: {
             /**
@@ -383,7 +401,7 @@ export interface Schemas4 {
              * @default 1
              * @enum {integer}
              */
-            level: 1 | 2;
+            level: 1 | 2 | 3;
             /**
              * Finishes
              * @default [
@@ -464,14 +482,5 @@ export interface Schemas4 {
             latest_side_mission_id: string | null;
             /** Selection */
             selection: components["schemas"]["GeneratedSide"] | components["schemas"]["TopicSide"] | components["schemas"]["WorksheetSide"];
-        };
-        /** SubmitAnswer */
-        SubmitAnswer: {
-            /** Answer */
-            answer: string | components["schemas"]["SplitAnswer"];
-            /** Phase */
-            phase: number;
-            /** Active Ms */
-            active_ms?: number | null;
         };
 }

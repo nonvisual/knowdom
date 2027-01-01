@@ -1,13 +1,29 @@
 import type { Forecast, Offer } from "../valleySchema";
+import { campaignLabel } from "./campaign";
 import { kingdomItems, kingdomPets } from "./kingdomLabels";
 import { t, type Locale } from "./messages";
 
 export function cropLabels(locale: Locale) {
-  return { berries: t(locale, "valley.crop.berries"), luminous: t(locale, "valley.crop.luminous") };
+  return {
+    berries: t(locale, "valley.crop.berries"), luminous: t(locale, "valley.crop.luminous"),
+    petal: campaignLabel(locale, "petal"), pumpkin: campaignLabel(locale, "pumpkin"),
+    lily: campaignLabel(locale, "lily"), pea: campaignLabel(locale, "pea"),
+    moth: campaignLabel(locale, "moth"), bell: campaignLabel(locale, "bell"),
+    striped: campaignLabel(locale, "striped"), nightbell: campaignLabel(locale, "nightbell"),
+  };
 }
 
 export function studyLabels(locale: Locale) {
-  return { luminous_plants: t(locale, "valley.study.luminous_plants"), invention: t(locale, "valley.study.invention") };
+  return {
+    luminous_plants: t(locale, "valley.study.luminous_plants"), invention: t(locale, "valley.study.invention"),
+    soil: campaignLabel(locale, "soil"), pigments: campaignLabel(locale, "pigments"),
+    warmth: campaignLabel(locale, "warmth"), lenses: campaignLabel(locale, "lenses"),
+    waterproofing: campaignLabel(locale, "waterproofing"), weaving: campaignLabel(locale, "weaving"),
+    wind: campaignLabel(locale, "wind"), aurora: campaignLabel(locale, "aurora"),
+    tree_rings: campaignLabel(locale, "tree_rings"), grafting: campaignLabel(locale, "grafting"),
+    clockwork: campaignLabel(locale, "clockwork"), resonance: campaignLabel(locale, "resonance"),
+    night_bloom: campaignLabel(locale, "night_bloom"), balance: campaignLabel(locale, "balance"),
+  };
 }
 
 export function keepsakeLabels(locale: Locale) {
@@ -28,17 +44,22 @@ export function finishLabels(locale: Locale) {
   return {
     original: t(locale, "valley.finish.original"), grove: t(locale, "valley.finish.grove"),
     starlight: t(locale, "valley.finish.starlight"),
+    blue: t(locale, "valley.finish.blue"), coral: t(locale, "valley.finish.coral"),
+    striped: t(locale, "valley.finish.striped"), night: t(locale, "valley.finish.night"),
   };
 }
 
 export function toyLabels(locale: Locale) {
   return {
     ball: t(locale, "valley.toy.ball"), kite: t(locale, "valley.toy.kite"), enchanted: t(locale, "valley.toy.enchanted"),
+    mobile: t(locale, "valley.toy.mobile"), ribbon: t(locale, "valley.toy.ribbon"),
   };
 }
 
 export function outcomeLabel(locale: Locale, row: Forecast) {
   switch (row.kind) {
+    case "expedition":
+    case "construction": return campaignLabel(locale, row.target);
     case "harvest": return t(locale, "valley.outcome.harvest", { what: cropLabels(locale)[row.target] });
     case "discovery": return studyLabels(locale)[row.target];
     case "encounter": return t(locale, "valley.outcome.encounter", { what: kingdomPets(locale)[row.target] });
@@ -72,7 +93,15 @@ export function offerLabel(locale: Locale, { command: cmd }: Offer) {
     case "finish": return finishLabels(locale)[cmd.choice];
     case "buy_toy":
     case "choose_toy": return toyLabels(locale)[cmd.choice];
-    case "feed": return cmd.choice === "berries" ? t(locale, "valley.feed.berries") : t(locale, "valley.feed.treat");
+    case "feed": return {
+      berries: t(locale, "valley.feed.berries"), treat: t(locale, "valley.feed.treat"),
+      pumpkin: t(locale, "valley.feed.pumpkin"), roll: t(locale, "valley.feed.roll"), striped: t(locale, "valley.feed.striped"),
+    }[cmd.choice];
+    case "hangout": return kingdomItems(locale)[cmd.choice];
+    case "pose": return cmd.choice === "first" ? t(locale, "valley.pose.first") : t(locale, "valley.pose.second");
+    case "wish":
+    case "campaign": return campaignLabel(locale, cmd.target);
+    case "shape": return kingdomItems(locale)[cmd.target];
     default: return specialOfferLabel(locale, cmd.action);
   }
 }

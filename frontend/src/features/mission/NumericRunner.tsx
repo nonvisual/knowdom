@@ -2,7 +2,7 @@ import { useMachine } from "@xstate/react";
 import { useId, type ComponentProps, type FormEvent, type RefCallback } from "react";
 import type { SnapshotFrom } from "xstate";
 
-import type { Valley, ValleySite } from "../../api/valley";
+import type { Forecast, Valley, ValleySite } from "../../api/valley";
 import type { DailyHelp, NumericPrompt } from "../../api/numericMission";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { formatComparison, formatFact, formatMathNumber, formatNeighbourPair, formatMissingAddend, neighbourPrompt, signs } from "../../shared/mathNotation";
@@ -376,7 +376,7 @@ export function NumericRunner({
   kingdom?: Valley;
   beforeTurn?: number;
   mainCompleted?: boolean;
-  onVisitKingdom: (site?: ValleySite) => void;
+  onVisitKingdom: (site?: ValleySite, outcome?: Forecast) => void;
   artwork: CompletionArtwork;
 }) {
   const [state, send] = useMachine(numericRunner.provide({ actions: {

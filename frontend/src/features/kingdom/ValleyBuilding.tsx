@@ -150,7 +150,7 @@ export function ValleyBuilding({ site, owned, level, finish }: {
     <ellipse cx="82" cy="110" rx="78" ry="13" fill={paint(id, "ground")} />
     <image href={leaves} x="105" y={site === "lab" ? 65 : 56} width="55" height="54" opacity=".9" />
     <g strokeLinejoin="round" strokeLinecap="round">
-      {owned ? <Building id={id} upgraded={level === 2} /> : <Ruin site={site} id={id} />}
+      {owned ? <Building id={id} upgraded={level >= 2} /> : <Ruin site={site} id={id} />}
     </g>
     <image href={undergrowth} x="1" y="93" width="52" height="28" preserveAspectRatio="none" />
     <image href={undergrowth} x="108" y="96" width="50" height="25" preserveAspectRatio="none" />
