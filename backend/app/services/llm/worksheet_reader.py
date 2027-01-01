@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from app.services.llm.provider import UnsupportedFixture
+from app.services.llm.worksheet_image import Preparation
 from app.services.llm.worksheet_rows import Transcription
 
 PROMPT_DIR = Path(__file__).with_name("prompts")
@@ -21,6 +22,17 @@ SPLIT_DIVISION_INSTRUCTIONS = _text["split_division"]
 ANCHORED_VISION_PROMPTS = (
     f"{ANSWER_SPACE_VISION_PROMPTS[0]} {SPLIT_DIVISION_INSTRUCTIONS}", ANSWER_SPACE_VISION_PROMPTS[1],
 )
+
+
+def photo_instructions(preparation: Preparation, *, reread: bool) -> str:
+    if preparation == "original":
+        return ""
+    suffix = " " + _text["photo_boxes"]
+    if preparation == "shaded":
+        suffix += " " + _text["photo_columns"]
+        if not reread:
+            suffix += " " + _text["photo_centres"]
+    return suffix
 
 
 def read_worksheet(

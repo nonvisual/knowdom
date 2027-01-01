@@ -20,6 +20,7 @@ from app.services.llm.provider import (
     UnsupportedFixture,
 )
 from app.services.llm.trace import parser_metrics
+from app.services.llm.worksheet_image import reader_page
 from app.services.llm.worksheet_reader import (
     ANCHORED_VISION_PROMPTS as ANCHORED_VISION_PROMPTS,
 )
@@ -35,7 +36,7 @@ from app.services.llm.worksheet_reader import (
 from app.services.llm.worksheet_reader import (
     VISION_REREAD_CONTEXT as VISION_REREAD_CONTEXT,
 )
-from app.services.llm.worksheet_reader import read_worksheet
+from app.services.llm.worksheet_reader import photo_instructions, read_worksheet
 from app.services.llm.worksheet_rows import Transcription
 
 DEFAULT_MODEL = "qwen3-vl:8b-instruct"
@@ -184,6 +185,7 @@ class OllamaVisionAdapter(LocalOllama):
         try:
             with Image.open(BytesIO(page.content), formats=["PNG", "WEBP"]) as image:
                 image.verify()
+            page, preparation = reader_page(page)
         except (OSError, ValueError, Image.DecompressionBombError) as error:
             raise UnsupportedFixture("Expected a sanitized worksheet image.") from error
         instance = self._vision_instance() if self._teacher_ports else None
@@ -191,7 +193,8 @@ class OllamaVisionAdapter(LocalOllama):
         def transcribe(instructions: str, context: str) -> Transcription:
             if context == VISION_REREAD_CONTEXT and instance is not None and self._vision_instance() != instance:
                 raise OllamaIdentityChanged("The vision listener changed before the reread.")
-            return self._transcribe(page, identity, instructions, context)
+            suffix = photo_instructions(preparation, reread=context == VISION_REREAD_CONTEXT)
+            return self._transcribe(page, identity, instructions + suffix, context)
 
         try:
             rows = read_worksheet(transcribe, self._vision_prompts, repair=repair)

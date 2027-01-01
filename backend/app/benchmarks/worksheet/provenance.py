@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import features
 
-from app.benchmarks.worksheet.dataset import Case, digest
+from app.benchmarks.worksheet.dataset import CORPUS_VERSION, Case, Corpus, digest
 from app.benchmarks.worksheet.report import (
     Environment,
     HostedRuntime,
@@ -23,6 +23,7 @@ from app.services.llm import ollama, openai_transcription, worksheet_reader
 from app.services.llm.chat_completions import TranscriptionSchema
 from app.services.llm.openai_transcription import ChatProfile
 from app.services.llm.provider import MAX_ATTEMPTS
+from app.services.llm.worksheet_image import Preparation
 from app.services.llm.worksheet_rows import Transcription
 
 
@@ -40,7 +41,7 @@ def _fingerprint(root: Path, paths: list[Path]) -> str:
 
 def capture_provenance(
     root: Path, identity: ollama.OllamaIdentity | ChatProfile, cases: tuple[Case, ...],
-    scoring: ScoringConfig, *, port: int | None = None,
+    scoring: ScoringConfig, *, port: int | None = None, corpus: Corpus = CORPUS_VERSION,
 ) -> Provenance:
     app = root / "backend/app"
     benchmark = app / "benchmarks/worksheet"
@@ -81,12 +82,20 @@ def capture_provenance(
         schema = Transcription.model_json_schema()
         options = dict(ollama.VISION_OPTIONS)
         timeout = ollama.VISION_TIMEOUT_SECONDS
+    modes: tuple[Preparation, ...] = ("levelled", "shaded")
+    local = not isinstance(identity, ChatProfile)
     return Provenance(
-        revision=revision, scoring=scoring,
+        revision=revision, scoring=scoring, corpus=corpus,
         scorer_sha256=_fingerprint(root, [benchmark / "scoring.py"]),
-        dataset_source_sha256=_fingerprint(root, [benchmark / "dataset.py", benchmark / "synthetic.py"]),
+        dataset_source_sha256=_fingerprint(root, [benchmark / "dataset.py", benchmark / "synthetic.py",
+                                                  benchmark / "dense.py"]),
         inputs=tuple(case.identity for case in cases),
         pipeline=Pipeline(
+            preprocessing="local-full-page/v2" if local else "production-sanitize-photo/v1",
+            photo_suffixes={mode: (
+                worksheet_reader.photo_instructions(mode, reread=False),
+                worksheet_reader.photo_instructions(mode, reread=True),
+            ) for mode in modes} if local else {},
             source_sha256=_fingerprint(root, pipeline_sources),
             taxonomy_sha256=_fingerprint(root, list(taxonomy.rglob("*.json"))),
             scope=asdict(extraction_scope("DE-BB", "taxonomy/v0.1")),

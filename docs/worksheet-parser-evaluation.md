@@ -59,6 +59,39 @@ and `OPENAI_API_KEY`. The model comes from the catalog. Set a conservative
 image, text, schema and max output at that model's prices. Reservations share
 one ledger across retries and profiles. There is no live inference on `--list`.
 
+### Dense mixed pages
+
+For [#306](https://github.com/nonvisual/knowdom/issues/306), use `--corpus`
+with local Ollama. Omitting it keeps the original 18 pages. The new suites
+share the original evaluators and require separate production baselines.
+
+```sh
+uv run --locked knowdom worksheet-corpus --v2 --model qwen \
+  --corpus dense-tune/v1 --output-dir "$HOME/knowdom-worksheet-runs/clean"
+uv run --locked knowdom worksheet-corpus --v2 --model qwen \
+  --corpus dense-photo/v1 --check-dense \
+  --output "$HOME/knowdom-worksheet-runs/tilted/production.json"
+```
+
+Repeat with `dense-shadow/v1` for the unevenly lit phone photo. Choose a
+candidate before opening `dense-holdout/v1` and `dense-validation/v1`.
+Use a fresh output for each. The first is a tilted page with controls;
+the second changes the direction of the shadow and the printed numbers.
+The layouts vary the order of neighbour sections, answer layout and blank
+location. `--check-dense` rejects any unsafe proposal or missing supported
+section on the mixed pages and checks a grid alone and a linked division.
+Three separate divisions serve as a negative control: a false split fails;
+abstention is reported. Use a fresh unseen variant for later tuning.
+
+Inspect `pages[].reads` for each successful transcription in request order,
+including any retries. Each contains normalized observations before agreement.
+Only `pages[].actual` represents the reconciled result. For local photo
+runs `provenance.pipeline.photo_suffixes` records the additional instructions
+for each read. The prompt version identifies the shared base instructions.
+Check every usable
+row against the labels even when the ordered scorer cannot align rows.
+See the [local experiment results](evidence/dense-worksheets.md).
+
 ### Automatic versions
 
 The [production instructions](../backend/app/services/llm/prompts/worksheet_prompts.toml)

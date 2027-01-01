@@ -252,6 +252,13 @@ def e2e(flow: str, *, ai_teacher: bool = False) -> None:
             KNOWDOM_FRONTEND_PORT=str(port),
             KNOWDOM_E2E_CACHE=cache,
         )
+        if flow == RELEASE_FLOW and local:
+            from app.benchmarks.worksheet.dataset import dense_cases
+
+            mixed, = dense_cases("dense-photo/v1")
+            (Path(cache) / "mixed.png").write_bytes(mixed.page.content)
+            (Path(cache) / "mixed.json").write_text(mixed.labels.model_dump_json())
+            env["KNOWDOM_DENSE_PROOF"] = cache
         if flow not in ONBOARDING_FLOWS:
             subprocess.run(command, env=env, check=True)
             return

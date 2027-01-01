@@ -18,7 +18,10 @@ from pydantic import BaseModel, ConfigDict
 
 from app.benchmarks.worksheet.config import Catalog, LocalProfile, Profile, load_catalog
 from app.benchmarks.worksheet.dataset import (
+    CORPUS_VERSION,
     Case,
+    Corpus,
+    dense_cases,
     private_directory,
     synthetic_cases,
 )
@@ -245,13 +248,16 @@ class _EvaluationAdapter(ollama.OllamaVisionAdapter):
         self._vision_prompts = prompt.texts
         self._listener_pid = self._vision_instance()
         self.pinned_identity = self.identity()
+        self.reads: list[Transcription] = []
 
     def _transcribe(
         self, page: SanitizedPage, identity: ollama.OllamaIdentity, instructions: str, context: str,
     ) -> Transcription:
         if self._vision_instance() != self._listener_pid or identity != self.pinned_identity:
             raise ollama.OllamaIdentityChanged("The direct local Ollama listener changed before transcription.")
-        return super()._transcribe(page, identity, instructions, context)
+        read = super()._transcribe(page, identity, instructions, context)
+        self.reads.append(read)
+        return read
 
     def verify_unchanged(self) -> None:
         if self._vision_instance() != self._listener_pid or self.identity() != self.pinned_identity:
@@ -320,7 +326,7 @@ REMAINING_CENTS = 2000 - 711
 def evaluate_synthetic(
     output: Path, preset: Preset, rationale: str, baseline: Path | None,
     predecessor: Path | None, scoring: ScoringConfig, *, profile: Profile | None = None,
-    allow_hosted: bool = False, catalog: Catalog | None = None,
+    allow_hosted: bool = False, catalog: Catalog | None = None, corpus: Corpus = CORPUS_VERSION,
 ) -> Run:
     from app.benchmarks.worksheet.evaluators import run_evaluation, validate_evaluation
 
@@ -341,7 +347,9 @@ def evaluate_synthetic(
         saved.require_complete()
         if saved.prompt != _prompt("production", catalog):
             raise ValueError("Candidate requires the current production prompt baseline.")
-    cases = synthetic_cases()
+    if corpus != CORPUS_VERSION and isinstance(profile, ChatProfile):
+        raise ValueError("Dense worksheets are for local evaluation only.")
+    cases = synthetic_cases() if corpus == CORPUS_VERSION else dense_cases(corpus)
     prompt = _prompt(preset, catalog)
     adapter: _EvaluationAdapter | OpenAITranscriptionAdapter
     identity: ollama.OllamaIdentity | ChatProfile
@@ -363,7 +371,7 @@ def evaluate_synthetic(
     else:
         adapter = _EvaluationAdapter(prompt, profile)
         identity, port = adapter.pinned_identity, adapter.port
-    provenance = capture_provenance(root, identity, cases, scoring, port=port)
+    provenance = capture_provenance(root, identity, cases, scoring, port=port, corpus=corpus)
     if saved is not None:
         require_compatible(saved.provenance, provenance)
     provider = ModelProvider(adapter)
@@ -377,6 +385,11 @@ def evaluate_synthetic(
         evidence = evaluate_case(provider, local_cases[identifier])
         if isinstance(adapter, _EvaluationAdapter):
             adapter.verify_unchanged()
+            if corpus != CORPUS_VERSION:
+                scope = extraction_scope("DE-BB", "taxonomy/v0.1")
+                reads = tuple(_reconciled_observations(read.draft(scope)) for read in adapter.reads)
+                evidence = evidence.model_copy(update={"reads": reads})
+            adapter.reads.clear()
         else:
             # Pydantic Evals continues after task exceptions. Do not spend after
             # a transport failure or an unsuccessful checkpoint.
@@ -395,7 +408,7 @@ def evaluate_synthetic(
         provenance.corpus, tuple(local_cases), task, scoring,
         framework_metadata(provenance, prompt, baseline_id, previous_id),
     )
-    if capture_provenance(root, identity, cases, scoring, port=port) != provenance:
+    if capture_provenance(root, identity, cases, scoring, port=port, corpus=corpus) != provenance:
         raise RuntimeError("Worksheet code or provenance changed during evaluation.")
     run = Run(
         version=3, created_at=datetime.now(UTC), provenance=provenance, prompt=prompt, rationale=rationale,
