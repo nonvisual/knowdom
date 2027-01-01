@@ -105,7 +105,7 @@ def _start_race(engine: Engine, race: str) -> None:
                         assert control.post("/api/v1/kid/lock", headers=GUARD).status_code == 204
                     if race in ("idle", "idle_replaced", "absolute", "tablet"):
                         if race.startswith("idle"):
-                            now += timedelta(minutes=15)
+                            now += timedelta(minutes=30)
                         else:
                             _expire_one(engine, UUID(kid), now, race)
                     if race in ("replaced", "idle_replaced", "stale_replay"):

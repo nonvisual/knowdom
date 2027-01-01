@@ -4,6 +4,7 @@ import { clearPendingStart } from "../../api/firstMission";
 import { lockKid, pairTablet, readKidSession, unlockKid, type KidSession } from "../../api/kidAuth";
 import { RequestError } from "../../api/onboarding";
 import { clearPendingValley, keepPendingValleyFor } from "../../api/valley";
+import { watchKidActivity } from "./watchKidActivity";
 
 type Screen = KidSession | { status: "unavailable" };
 type Message = "tablet.error" | "tablet.badCode" | "tablet.badPin" | "tablet.pinLocked";
@@ -15,10 +16,14 @@ function clearPendingActions() {
   clearPendingValley();
 }
 
+export function kidScope(session: KidSession) {
+  return `${session.kid_id}:${session.session_id ?? session.expires_at}`;
+}
+
 export async function restoreKidSession(): Promise<Screen> {
   try {
     const session = await readKidSession();
-    keepPendingValleyFor(session.status === "unlocked" ? `${session.kid_id}:${session.expires_at}` : undefined);
+    keepPendingValleyFor(session.status === "unlocked" ? kidScope(session) : undefined);
     return session;
   } catch {
     return { status: "unavailable" };
@@ -32,16 +37,14 @@ export function useKidAuth(initial: Promise<Screen>) {
   const pairing = screen.status === "unpaired" || switching;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message>();
-  const expires = screen.status === "unlocked" ? screen.expires_at : null;
   const watchExpiry = useCallback((element: HTMLElement | null) => {
-    if (!element || !expires) return;
-    const timer = window.setTimeout(() => {
+    if (!element || screen.status !== "unlocked") return;
+    return watchKidActivity(element, screen, () => {
       clearPendingActions();
       setSelected(false);
       setScreen(locked);
-    }, Math.max(0, Date.parse(expires) - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [expires]);
+    });
+  }, [screen]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

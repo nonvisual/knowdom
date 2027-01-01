@@ -5,6 +5,42 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas3 {
+        /** ExtractedSplitDivision */
+        ExtractedSplitDivision: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "a3_split_division_v1";
+            /** Dividend */
+            dividend: number;
+            /** Divisor */
+            divisor: number;
+            /** Left Part */
+            left_part: number;
+            /** Right Part */
+            right_part: number;
+            /** Observed Left */
+            observed_left: string | null;
+            /** Observed Right */
+            observed_right: string | null;
+            /** Observed Total */
+            observed_total: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Page */
+            page: number;
+            /**
+             * Topic Id
+             * @constant
+             */
+            topic_id: "A3";
+            /**
+             * Observed Mark
+             * @enum {string}
+             */
+            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
+        };
         /** FamilyExport */
         FamilyExport: {
             /** Progress */
@@ -110,6 +146,8 @@ export interface Schemas3 {
             kid_id?: string | null;
             /** Expires At */
             expires_at?: string | null;
+            /** Session Id */
+            session_id?: string | null;
         };
         /** KingdomChoices */
         KingdomChoices: {
@@ -440,35 +478,5 @@ export interface Schemas3 {
              * @constant
              */
             status: "pending";
-        };
-        /** PendingResult */
-        PendingResult: {
-            /**
-             * Status
-             * @constant
-             */
-            status: "pending";
-        };
-        /**
-         * PetName
-         * @enum {string}
-         */
-        PetName: "pip" | "moss" | "clover" | "spark";
-        /** PinRequest */
-        PinRequest: {
-            /** Pin */
-            pin: string;
-        };
-        /** PlanEvidence */
-        PlanEvidence: {
-            /** Unfinished */
-            unfinished: number;
-            /** Considered */
-            considered: number;
-            /**
-             * Latest Unfinished
-             * Format: date
-             */
-            latest_unfinished: string;
         };
 }

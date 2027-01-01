@@ -5,6 +5,36 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** PendingResult */
+        PendingResult: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "pending";
+        };
+        /**
+         * PetName
+         * @enum {string}
+         */
+        PetName: "pip" | "moss" | "clover" | "spark";
+        /** PinRequest */
+        PinRequest: {
+            /** Pin */
+            pin: string;
+        };
+        /** PlanEvidence */
+        PlanEvidence: {
+            /** Unfinished */
+            unfinished: number;
+            /** Considered */
+            considered: number;
+            /**
+             * Latest Unfinished
+             * Format: date
+             */
+            latest_unfinished: string;
+        };
         /** Practice */
         Practice: {
             /**
@@ -452,26 +482,5 @@ export interface Schemas4 {
             after_mission_id?: string | null;
             /** Practice Date */
             practice_date?: string | null;
-        };
-        /** StartSide */
-        StartSide: {
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-            /** Latest Side Mission Id */
-            latest_side_mission_id: string | null;
-            /** Selection */
-            selection: components["schemas"]["GeneratedSide"] | components["schemas"]["TopicSide"] | components["schemas"]["WorksheetSide"];
-        };
-        /** SubmitAnswer */
-        SubmitAnswer: {
-            /** Answer */
-            answer: string | components["schemas"]["SplitAnswer"];
-            /** Phase */
-            phase: number;
-            /** Active Ms */
-            active_ms?: number | null;
         };
 }

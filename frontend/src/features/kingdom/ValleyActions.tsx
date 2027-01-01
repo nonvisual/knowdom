@@ -35,7 +35,9 @@ export function OfferBlock({ offer, locale, valley, select }: ValleyContext & { 
     </SiteLink>;
   }
   if (offer.blocked === "insufficient_embers") {
-    return <p className="town-quiet">{t(locale, "kingdom.shortfall", { amount: offer.price - valley.balance })}</p>;
+    const amount = offer.price - valley.balance;
+    return <p className="town-quiet">{amount === 1 ? t(locale, "kingdom.shortfallOne")
+      : t(locale, "kingdom.shortfall", { amount })}</p>;
   }
   if (offer.blocked === "supplies_missing") return <p className="town-quiet">{t(locale, "valley.supplies")}</p>;
   return null;
