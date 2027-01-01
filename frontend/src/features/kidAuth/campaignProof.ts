@@ -157,9 +157,20 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
     return card;
   }
   async function capture(name: string, focus?: Locator) {
-    for (const [width, height] of [[390, 844], [1024, 800]]) {
+    const map = name === "restored-valley" || name === "finished-forest";
+    const phones = map ? [[320, 568], [360, 740], [430, 932]] : [];
+    for (const [width, height] of [...phones, [390, 844], [1024, 800]]) {
       await page.setViewportSize({ width, height });
       await page.mouse.move(0, 0);
+      if (map && width < 500) {
+        const controls = page.locator(".kingdom-scene button, .town-regions button, .town-navigation button");
+        await expect.poll(() => controls
+          .evaluateAll(buttons => buttons.filter(button => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            return !button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+          }).map(button => button.getAttribute("data-testid"))),
+        { message: `${width}px: every map control needs a tappable center` }).toEqual([]);
+      }
       if (name === "theatre-staging") {
         await expect(page.getByTestId("valley-campaign-theatre-collect")).toBeInViewport({ ratio: 1 });
       }

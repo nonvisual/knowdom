@@ -13,7 +13,7 @@ export function Garden(context: ValleyContext) {
   const firstBed = (action: "plant" | "harvest", target: string) =>
     offersFor(valley, action, target).find(({ command }) => !command.choice);
   const ready = Boolean(crop && crop.due_turn <= valley.turn);
-  return <section className="valley-station" data-station="garden">
+  return <section className="valley-station garden-planter" data-station="garden">
     <div className="valley-station-hero">
       <PlotArt stage={!crop ? "seed" : ready ? crop.target : "growing"} />
       <div>
@@ -21,7 +21,6 @@ export function Garden(context: ValleyContext) {
         {crop && <p>{ready ? t(locale, "valley.gardenReady") : turnLabel(locale, crop.due_turn - valley.turn)}</p>}
       </div>
     </div>
-    <Basket locale={locale} valley={valley} />
     {crop && !ready && <p className="town-quiet">{t(locale, "valley.parked")}</p>}
     {crop ? (ready && <OfferButton {...context} offer={firstBed("harvest", crop.target)} primary />)
       : <div className="valley-choices">
@@ -31,6 +30,7 @@ export function Garden(context: ValleyContext) {
           : <SiteLink locale={locale} site="lab" select={select}>{t(locale, "valley.study.luminous_plants")}</SiteLink>)}
       </div>}
     {valley.garden_light && <p className="valley-pill">{t(locale, "valley.light")}</p>}
+    <Basket locale={locale} valley={valley} />
   </section>;
 }
 

@@ -6,6 +6,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import { offerLabel, turnLabel } from "../../shared/i18n/valleyLabels";
 import { offersFor } from "../../shared/valleyPlan";
 import type { CampaignId, Offer, Valley } from "../../shared/valleySchema";
+import { SiteArt } from "./Buildings";
 import { CampaignArt } from "./CampaignArt";
 import { isFestival, journeys, places, Route, scenes, souvenirs } from "./CampaignRoutes";
 import { OfferBlock, OfferButton, SiteLink, type ValleyContext } from "./ValleyActions";
@@ -56,17 +57,28 @@ export function Blocked({ offer, ...context }: ValleyContext & { offer: Offer })
 
 type PlanOffer = Offer & { command: Extract<Offer["command"], { action: "campaign" }> };
 
-function Placement({ offers, id, saved, ...context }: Page & { offers: PlanOffer[]; saved?: string | null }) {
+function Placement({ offers, id, saved, ...context }: Page & { offers: PlanOffer[]; saved?: CampaignId | null }) {
   const { locale, valley } = context;
   const [picked, pick] = useState<string>();
   const selected = offers.find(o => o.command.choice === (picked ?? saved ?? valley.designs[id])) ?? offers[0];
+  const hanging = id === "picture" || isFestival(id);
+  const label = offers.every(isPlacement) ? bookText(locale, "place") : campaignLabel(locale, id);
   return <div className="valley-choice">
-    <label className="kd-field">{isFestival(id) ? bookText(locale, souvenirs[id]) : campaignLabel(locale, id)}
-      <select className="kd-text-input" value={selected.command.choice} onChange={event => pick(event.currentTarget.value)}>
-        {offers.map(o => <option key={o.command.choice} value={o.command.choice}>{actionTitle(locale, o)}</option>)}
-      </select>
-    </label>
-    <Available {...context} offer={selected} />
+    <details className="campaign-placement">
+      <summary>{label}{(!hanging || saved) && <>{t(locale, "valley.divider")}
+        {saved ? campaignLabel(locale, saved) : actionTitle(locale, selected)}</>}</summary>
+      <div className="campaign-tiles">{offers.map(o => {
+        const site = places.find(place => place === o.command.choice);
+        return <button type="button" className="town-small-button" key={o.command.choice}
+          aria-pressed={selected === o} data-testid={`campaign-placement-${id}-${o.command.choice}`}
+          onClick={() => pick(o.command.choice)}>
+          {site && <SiteArt item={site} owned />}
+          {actionTitle(locale, o)}
+        </button>;
+      })}</div>
+      {hanging && <Available {...context} offer={selected} />}
+    </details>
+    {!hanging && <Available {...context} offer={selected} />}
   </div>;
 }
 
@@ -75,14 +87,11 @@ export function isPlacement(offer: PlanOffer) {
 }
 
 export function Hang({ id, ...context }: Page) {
-  const { valley, locale } = context;
+  const { valley } = context;
   const offers = offersFor(valley, "campaign", id).filter(isPlacement);
   if (!offers.length) return null;
   const saved = isFestival(id) ? valley.souvenirs?.[id] : valley.pictures?.[Math.floor(valley.turn / 3)]?.site;
-  return <details>
-    <summary>{bookText(locale, "place")}{saved && <>{t(locale, "valley.divider")}{campaignLabel(locale, saved)}</>}</summary>
-    <Placement {...context} id={id} offers={offers} saved={saved} />
-  </details>;
+  return <Placement {...context} id={id} offers={offers} saved={saved} />;
 }
 
 export function Options({ id, offers, ...context }: Page & { offers: PlanOffer[] }) {
@@ -96,8 +105,8 @@ export function Options({ id, offers, ...context }: Page & { offers: PlanOffer[]
     <Blocked {...context} offer={blocked} />
   </> : null;
   if (available.length > 3) return <Placement {...context} id={id} offers={available} />;
-  return <div className="valley-choices">{available.map(o => <div key={o.command.choice}
-    className="campaign-option" data-current={current === o.command.choice}>
+  return <div className="valley-choices campaign-options">{available.map(o => <div key={o.command.choice}
+    className="campaign-option" data-collect={o.command.choice === "collect"} data-current={current === o.command.choice}>
     <Available {...context} offer={o} />
     {current === o.command.choice && <small>{bookText(locale, "saved")}</small>}
   </div>)}</div>;
@@ -122,9 +131,12 @@ export function Project({ id, ...context }: Page) {
   const [preview, show] = useState<"first" | "second">();
   return <article className="campaign-page" data-project={id} data-active={active}>
     <CampaignArt valley={valley} id={id} preview={completed ? undefined : preview} />
-    <strong>{campaignLabel(locale, id)}</strong>
+    <div className="campaign-heading">
+      <strong>{campaignLabel(locale, id)}</strong>
+      <Progress {...context} id={id} />
+      {completed && <span className="valley-pill">{souvenir ? bookText(locale, souvenir) : bookText(locale, "unlocked")}</span>}
+    </div>
     {!active && hint && <p>{hint}</p>}
-    {completed && <span className="valley-pill">{souvenir ? bookText(locale, souvenir) : bookText(locale, "unlocked")}</span>}
     {!active && saved && <p>{bookText(locale, "saved")}{t(locale, "valley.divider")}{choiceLabel(locale, id, saved)}</p>}
     {scenes.includes(id) && !completed && <div className="valley-choices">
       {offers[0]?.blocked === "item_locked" && <p>{bookText(locale, "useSite")}</p>}
@@ -134,7 +146,6 @@ export function Project({ id, ...context }: Page) {
       </button>)}
       <small>{bookText(locale, "freeChanges")}</small>
     </div>}
-    <Progress {...context} id={id} />
     <Options {...context} id={id} offers={offers} />
     {souvenir && <Hang {...context} id={id} />}
     <Pin {...context} id={id} />

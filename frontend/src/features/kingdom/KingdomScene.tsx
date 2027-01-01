@@ -9,7 +9,7 @@ import type { Pet } from "../../api/valley";
 import { SiteArt } from "./Buildings";
 import type { Light } from "./KingdomPanels";
 import { PetArt } from "./PetArt";
-import { EggArt, ExpeditionArt, PetProp, PlotArt, StudyArt } from "./ValleyIllustrations";
+import { EggArt, PetProp, PlotArt } from "./ValleyIllustrations";
 import "./scene.css";
 
 type Props = {
@@ -40,27 +40,30 @@ function projectMarkers(kingdom: Valley, item: ValleySite, locale: Locale): Mark
         art: <PlotArt stage={ready ? row.target : "growing"} />,
       };
       case "discovery": return {
-        key: row.kind, ready, label: t(locale, "valley.studying"), art: <StudyArt done={false} />,
+        key: row.kind, ready, label: t(locale, "valley.studying"), art: <Potion />,
       };
       default: return {
         key: row.kind, ready, label: ready ? t(locale, "valley.markerTrail") : t(locale, "valley.onTheWay"),
-        art: <ExpeditionArt ready={ready} />,
+        art: <img alt="" src={new URL("./art/cue-scroll.webp", import.meta.url).href} />,
       };
     }
   });
+}
+
+function Potion() {
+  return <img alt="" src={new URL("./art/cue-potion.webp", import.meta.url).href} />;
 }
 
 function siteMarkers(kingdom: Valley, item: ValleySite, locale: Locale): Marker[] {
   const rows = projectMarkers(kingdom, item, locale);
   const waiting = waitingAt(kingdom, item);
   if (waiting) rows.unshift({
-    key: "welcome", label: t(locale, "valley.meet"), ready: true, art: waiting === "dragon" ? <EggArt /> : undefined,
+    key: "welcome", label: t(locale, "valley.meet"), ready: true, art: waiting === "dragon" ? <EggArt />
+      : <img alt="" src={new URL("./art/tracks.webp", import.meta.url).href} />,
   });
   if (item === "lab" && !kingdom.study && Object.keys(kingdom.discoveries).length) {
-    rows.push({ key: "discovered", label: t(locale, "valley.discovery"), ready: true, art: <StudyArt done /> });
-  }
-  if (item === "garden" && kingdom.garden_light) {
-    rows.push({ key: "light", label: t(locale, "valley.light"), ready: false, art: <PlotArt stage="light" /> });
+    rows.push({ key: "discovered", label: t(locale, "valley.discovery"),
+      ready: Object.values(kingdom.discoveries).includes(kingdom.turn), art: <Potion /> });
   }
   return rows.sort((a, b) => Number(b.ready) - Number(a.ready));
 }
@@ -82,10 +85,6 @@ function PlaceDetails({ item, kingdom }: { item: ValleySite; kingdom: Valley }) 
     {(item === "garden" || item === "moss_bed") && <Planting item={item} kingdom={kingdom} />}
     {item === "pond" && !!completed.boat && <img className="scene-boat" alt="" data-sailing={expedition?.target === "island"}
       src={new URL("./art/boat.webp", import.meta.url).href} />}
-    {item === "hollow_oak" && <span className="scene-stalls" aria-hidden="true">
-      {!!completed.keeper && <img src={new URL("./art/bell.webp", import.meta.url).href} alt="" />}
-      {!!completed.carver && <img src={new URL("./art/fox-sleep.webp", import.meta.url).href} alt="" />}
-    </span>}
     {designs.model === item && <img className="scene-model" alt="" src={new URL("./art/model.webp", import.meta.url).href} />}
     {construction?.target === "crossing" && item === "crossing" && <progress
       max={3} value={3 - Math.max(0, construction.due_turn - kingdom.turn)} aria-hidden="true" />}
@@ -108,6 +107,9 @@ function SceneSite({ item, kingdom, onSelect, label, preview, markers }: {
       <span className="kingdom-site-illustration"><SiteArt item={item} owned={owned || preview}
         level={style?.level} finish={style?.finish} shape={kingdom.designs[item]} />
         {(owned || kingdom.construction?.target === item) && <PlaceDetails item={item} kingdom={kingdom} />}
+        {item === "garden" && kingdom.garden_light && <span className="valley-map-event garden-lantern" aria-hidden="true">
+          <span><img alt="" src={new URL("./art/cue-lantern.webp", import.meta.url).href} /></span>
+        </span>}
       </span>
       {owned && !alreadyBuilt && <span className="kingdom-sparks" aria-hidden="true">
         <i /><i /><i /><i /><i /><i />
@@ -123,11 +125,12 @@ function SceneSite({ item, kingdom, onSelect, label, preview, markers }: {
 
 function MapEvents({ item, markers }: { item: ValleySite; markers: Marker[] }) {
   if (!markers.length) return null;
-  return <div className="valley-map-anchor" data-item={item} aria-hidden="true">
+  const [marker] = markers;
+  return <div className="valley-map-anchor" data-item={item} aria-hidden="true" data-event={marker.key}>
     <div className="valley-map-events">
-      {markers.slice(0, 1).map((marker) => <div className="valley-map-event" key={marker.key} data-ready={marker.ready}>
-        {marker.art}<span>{marker.label}</span>
-      </div>)}
+      <div className="valley-map-event" data-ready={marker.ready}>
+        <span>{marker.art}</span>
+      </div>
     </div>
   </div>;
 }
@@ -175,7 +178,8 @@ export function KingdomScene(props: Props) {
       <div className="kingdom-bird" aria-hidden="true" />
       {places.map(({ item, markers }) => (
         <SceneSite key={item} item={item} kingdom={kingdom} preview={preview === item}
-          label={labels[item]} onSelect={onSelect} markers={markers} />
+          label={item === "garden" && kingdom.garden_light ? [labels[item], t(locale, "valley.light")].join(" — ") : labels[item]}
+          onSelect={onSelect} markers={markers} />
       ))}
       {!forest && <RoyalPennant />}
       <div className="kingdom-butterfly" aria-hidden="true" />

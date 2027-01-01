@@ -2,8 +2,10 @@ import { useId } from "react";
 
 import type { Forecast, Pet, ValleySite } from "../../api/valley";
 import { kingdomItems } from "../../shared/i18n/kingdomLabels";
+import { campaignLabel } from "../../shared/i18n/campaign";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { forestSites, homes, offersFor, restoration, visiblePets } from "../../shared/valleyPlan";
+import { forestSites, homes, offersFor, restoration, visiblePets, waitingAt } from "../../shared/valleyPlan";
+import { PetArt } from "./PetArt";
 import { SiteArt } from "./Buildings";
 import { CampaignPlace } from "./Campaign";
 import { Colors } from "./KingdomPanels";
@@ -95,15 +97,34 @@ function Unrestored({ site, ...context }: ValleyContext & { site: ValleySite }) 
   const caption = description(locale, site);
   const planter = site === "garden" && (valley.crop || offersFor(valley, "plant", "berries").some((o) => !o.blocked));
   return <>
-    <div className="town-preview-art">
+    {!forestSites.includes(site) && <div className="town-preview-art">
       <SiteArt item={site} owned shape={valley.designs[site]} />
       <span className="valley-art-caption">{t(locale, "valley.preview")}</span>
-    </div>
+    </div>}
     {caption && <p>{caption}</p>}
     {site === "nest" && <Habitat {...context} site={site} />}
     {planter && valley.crop && <Garden {...context} />}
     {forestSites.includes(site) ? <CampaignPlace {...context} site={site} /> : <Restore {...context} site={site} />}
     {planter && !valley.crop && <Garden {...context} />}
+  </>;
+}
+
+function OakFriends({ valley, visit, locale }: ValleyContext) {
+  const friends = visiblePets(valley).filter(pet => valley.beds[pet]?.hangout === "hollow_oak");
+  const residents = (["keeper", "carver"] as const).filter(id => valley.completed[id]);
+  return <>
+    {!!residents.length && <div className="oak-residents">
+      {residents.map(id => <figure key={id} data-resident={id}>
+        <img alt="" src={new URL(`./art/${id}.webp`, import.meta.url).href} />
+        <figcaption>{campaignLabel(locale, id)}</figcaption>
+      </figure>)}
+    </div>}
+    {!!friends.length && <div className="oak-friends">
+    {friends.map(pet => <button key={pet} type="button" onClick={() => visit?.(pet)}>
+      <PetArt pet={pet} growth={valley.beds[pet]?.growth ?? 0} />
+      <strong>{petLabel(locale, valley, pet)}</strong>
+    </button>)}
+    </div>}
   </>;
 }
 
@@ -114,7 +135,17 @@ function Place({ site, ...context }: ValleyContext & { site: ValleySite }) {
   const first = outcome && isCampaignOutcome(outcome);
   const habitat = <Habitat {...context} site={site} />;
   const meeting = outcome?.kind === "encounter";
+  if (waitingAt(valley, site)) return <>
+    <div className="valley-welcome-first">{habitat}</div>
+    <RestoredSite {...context} site={site} />
+    <details className="valley-style">
+      <summary>{kingdomItems(locale)[site]}</summary>
+      {campaign}
+      <SiteStyles {...context} site={site} />
+    </details>
+  </>;
   return <>
+    {site === "hollow_oak" && <OakFriends {...context} />}
     <p className="valley-pill" data-testid="valley-restored">{t(locale, "kingdom.restored")}</p>
     {first && campaign}
     {meeting && habitat}

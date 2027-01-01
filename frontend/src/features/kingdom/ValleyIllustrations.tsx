@@ -58,7 +58,10 @@ export function EggArt() {
 
 export function PetProp({ toy, bed }: { toy: Toy | null; bed: boolean }) {
   return <svg className="valley-pet-props" viewBox="0 0 100 70" aria-hidden="true">
-    {bed && <path d="M4 62v-9q12-10 32-4l14 7 8 3v5H4Z" fill="#d29c71" stroke="#583e32" strokeWidth="2" />}
+    {bed && <g fill="#ffda75" stroke="#935720" strokeWidth=".6" strokeLinejoin="round">
+      <path d="M11 45a8 8 0 1 0 9 10A9 9 0 0 1 11 45Z" />
+      <path d="m18 44 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z" />
+    </g>}
     <g className="valley-toy">
     {toy === "ball" && <g><circle cx="80" cy="57" r="10" fill="#b74e46" stroke="#814232" strokeWidth="2" />
       <path d="m74 50 12 13m-8-15 11 10" stroke="#f2bc7c" strokeWidth="2" /></g>}

@@ -8,6 +8,7 @@ import { homes, offersFor, visiblePets } from "../../shared/valleyPlan";
 import { PetArt } from "./PetArt";
 import { Basket, OfferButton, petLabel, SiteLink, type ValleyContext } from "./ValleyActions";
 import { EggArt, NameCrest, PetProp } from "./ValleyIllustrations";
+import "./care.css";
 
 const pets = Object.keys(homes) as Pet[];
 
@@ -92,12 +93,12 @@ function Snacks({ pet, ...context }: ValleyContext & { pet: Pet }) {
     });
   }
   return <>
-    <Basket locale={locale} valley={valley} />
-    <div className="valley-choices">
+    <div className="valley-choices care-snacks">
       {ripe && <button className="town-small-button" type="button" onClick={pickAndFeed} disabled={busy}
         data-testid={`valley-pick-feed-${pet}`}>{t(locale, "valley.pickFeed")}</button>}
       {snacks.map((offer) => <OfferButton key={offer.command.choice} {...context} offer={offer} />)}
     </div>
+    <Basket locale={locale} valley={valley} />
     {!snacks.length && !ripe && <><p>{t(locale, "valley.foodNext")}</p><div className="valley-choices">
       <SiteLink locale={locale} site="garden" select={select} /><SiteLink locale={locale} site="mill" select={select} />
     </div></>}
@@ -138,7 +139,8 @@ function Toys({ pet, ...context }: ValleyContext & { pet: Pet }) {
   if (!friend) return null;
   const options = [...offersFor(valley, "choose_toy", pet), ...offersFor(valley, "buy_toy", pet)]
     .filter(({ command, blocked }) => command.choice !== friend.toy && (!blocked || blocked === "insufficient_embers"));
-  return <>
+  return <div className="valley-choice care-toys">
+    {friend.toy && <strong>{t(locale, "valley.activeToy", { what: toyLabels(locale)[friend.toy] })}</strong>}
     <div className="valley-choices">
       {options.map((offer) => <OfferButton {...context} key={offer.command.choice} offer={offer} />)}
     </div>
@@ -147,7 +149,7 @@ function Toys({ pet, ...context }: ValleyContext & { pet: Pet }) {
     <div className="valley-choices">
       <SiteLink locale={locale} site="market" select={select} /><SiteLink locale={locale} site="workshop" select={select} />
     </div>
-  </>;
+  </div>;
 }
 
 function Care({ pet, ...context }: ValleyContext & { pet: Pet }) {
@@ -162,24 +164,27 @@ function Care({ pet, ...context }: ValleyContext & { pet: Pet }) {
   return <section className="valley-care" data-testid={`valley-care-${pet}`}>
     <div className="valley-friend-portrait" data-reaction={reaction} data-pose={friend.pose} data-species={pet}
       data-toy={friend.toy} data-grown={friend.growth >= 25}>
+      {pet === "bat" ? <img key={friend.care_cycle} className="bat-scene" alt=""
+        src={friend.pose === "second" ? new URL("./art/bat-hang.webp", import.meta.url).href
+          : new URL("./art/bat-flying.webp", import.meta.url).href} /> : <>
       <div className="valley-pet-expression" key={friend.care_cycle}>
         <PetArt pet={pet} growth={friend.growth} reaction={reaction} sleeping={friend.bed} />
       </div>
       <PetProp key={`prop-${friend.care_cycle}`} toy={friend.toy} bed={friend.bed} />
       {reaction === "fed" && <img className="valley-bite" alt="" src={new URL("./art/bite.webp", import.meta.url).href} />}
       {friend.growth >= 25 && friend.name && <span className="valley-crest"><NameCrest name={friend.name} /></span>}
+      </>}
     </div>
-    <div className="valley-choice">
-      <div className="valley-title-line">
+    <div className="valley-choice care-actions">
+      <div className="valley-title-line care-stats">
         <h3>{petLabel(locale, valley, pet)}</h3>
         {active && <span className="valley-pill">{t(locale, "kingdom.favoriteActive")}</span>}
+        <p data-testid="valley-growth">{t(locale, "valley.growth", { now: friend.growth, max: 25 })}</p>
       </div>
-      <p data-testid="valley-growth">{t(locale, "valley.growth", { now: friend.growth, max: 25 })}</p>
-      {pet === "dragon" && <DragonStage locale={locale} growth={friend.growth} />}
       <progress className="valley-growth" max={25} value={friend.growth} aria-label={kingdomPets(locale)[pet]} />
+      {pet === "dragon" && <DragonStage locale={locale} growth={friend.growth} />}
       {next !== undefined && <p className="town-quiet">{t(locale, "valley.growthStage", { count: next })}</p>}
       <p role="status" className="valley-reaction">{reaction && <span key={friend.care_cycle}>{reactions[reaction]}</span>}</p>
-      {friend.toy && <p>{t(locale, "valley.activeToy", { what: toyLabels(locale)[friend.toy] })}</p>}
       <OfferButton {...context} offer={offersFor(valley, "play", pet)[0]} primary
         label={friend.toy ? t(locale, "valley.playToy", { what: toyLabels(locale)[friend.toy] }) : undefined} />
       <Snacks {...context} pet={pet} />

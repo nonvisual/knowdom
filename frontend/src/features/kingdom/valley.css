@@ -54,26 +54,41 @@
   justify-items: center;
   color: #233928;
 }
-.valley-map-event :is(svg, img) {
-  height: clamp(24px, 5cqh, 58px);
-  filter: drop-shadow(0 1px 2px #21322395) drop-shadow(0 0 3px #fff0bc7f);
+.valley-map-event span {
+  display:grid;
+  place-items:center;
+  width:clamp(25px,4.7cqh,44px);
+  aspect-ratio:1;
+  filter:drop-shadow(0 2px 2px #422b16aa);
 }
-.valley-map-event > span {
-  padding: .12rem .45rem;
-  border: 1px solid #e6d5aa;
-  border-radius: 1rem;
-  background: #e9edd6;
-  box-shadow: 0 2px 4px #1c2a22a1;
-  font-size: clamp(.62rem, 1.65cqw, .83rem);
-  font-weight: 800;
+.valley-map-event :is(svg,img) { width:100%; height:100%; object-fit:contain; }
+.valley-map-event[data-ready="true"] span {
+  background:#fff8df;
+  box-shadow:0 0 0 2px #efb84c, 0 0 12px 4px #ffef98;
+  border-radius:50%;
+  padding:3px;
 }
-.valley-map-event[data-ready="true"] > span {
-  background: #ffebaf;
-  border-color: #9c6833;
+.valley-map-event[data-ready="true"] span::after {
+  content:"";
+  position:absolute;
+  bottom:-5px;
+  border:6px solid transparent;
+  border-bottom:0;
+  border-top-color:#efb84c;
 }
-.valley-map-anchor[data-item="garden"] .valley-map-events { left: 54%; top: -12%; }
-.valley-map-anchor[data-item="lab"] .valley-map-events { top: -13%; }
-.valley-map-anchor[data-item="nest"] .valley-map-events { top: -15%; left: 39%; }
+.garden-lantern {
+  position:absolute;
+  right:4%;
+  bottom:4%;
+  filter:drop-shadow(0 0 5px #ffe576) drop-shadow(0 0 9px #fff6aa);
+}
+.valley-map-anchor[data-event="discovered"]:has([data-ready="false"]) .valley-map-events {
+  inset: auto auto 3% 82%;
+  filter:drop-shadow(0 0 5px #ffe576) drop-shadow(0 0 9px #fff6aa);
+}
+.garden-lantern span,
+.valley-map-anchor[data-event="discovered"] [data-ready="false"] span { width:clamp(19px,3.8cqh,35px); }
+.valley-map-anchor:has([data-ready="true"]) .valley-map-events { top:-18%; }
 
 .town-preview {
   display: grid;
@@ -211,7 +226,6 @@
 }
 .valley-crest { position: absolute; width: 2.7rem; top: .25rem; left: .5rem; }
 .valley-friend-portrait[data-pose="second"] .valley-pet-expression { transform: scaleX(-1); }
-.valley-friend-portrait[data-species="bat"][data-pose="second"] .valley-pet-expression { transform: rotate(180deg); }
 .kingdom-scene-pet .valley-pet-props { position: absolute; left: -20%; bottom: -7%; width: 140%; }
 .kingdom-scene-pet > :is(img, svg) { pointer-events: none; }
 .kingdom-scene-pet[data-pet="dragon"] { left: 38%; bottom: 30%; width: 9%; height: 10%; }
