@@ -7,6 +7,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import { forestSites, homes, waitingAt } from "../../shared/valleyPlan";
 import type { Pet } from "../../api/valley";
 import { SiteArt } from "./Buildings";
+import { SiteDecorations } from "./SiteDecorations";
 import type { Light } from "./KingdomPanels";
 import { PetArt } from "./PetArt";
 import { EggArt, PetProp, PlotArt } from "./ValleyIllustrations";
@@ -107,6 +108,7 @@ function SceneSite({ item, kingdom, onSelect, label, preview, markers }: {
       <span className="kingdom-site-illustration"><SiteArt item={item} owned={owned || preview}
         level={style?.level} finish={style?.finish} shape={kingdom.designs[item]} />
         {(owned || kingdom.construction?.target === item) && <PlaceDetails item={item} kingdom={kingdom} />}
+        <SiteDecorations site={item} valley={kingdom} />
         {item === "garden" && kingdom.garden_light && <span className="valley-map-event garden-lantern" aria-hidden="true">
           <span><img alt="" src={new URL("./art/cue-lantern.webp", import.meta.url).href} /></span>
         </span>}

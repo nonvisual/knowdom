@@ -7,6 +7,7 @@ import { t, type Locale } from "../../shared/i18n/messages";
 import { forestSites, homes, offersFor, restoration, visiblePets, waitingAt } from "../../shared/valleyPlan";
 import { PetArt } from "./PetArt";
 import { SiteArt } from "./Buildings";
+import { SiteDecorations } from "./SiteDecorations";
 import { CampaignPlace } from "./Campaign";
 import { Colors } from "./KingdomPanels";
 import { LoadIssue, OfferBlock, OfferButton, petLabel, SaveIssue, SiteLink, type ValleyContext } from "./ValleyActions";
@@ -111,7 +112,9 @@ function Unrestored({ site, ...context }: ValleyContext & { site: ValleySite }) 
 
 function OakFriends({ valley, visit, locale }: ValleyContext) {
   const friends = visiblePets(valley).filter(pet => valley.beds[pet]?.hangout === "hollow_oak");
-  const residents = (["keeper", "carver"] as const).filter(id => valley.completed[id]);
+  const balcony = (valley.styles.hollow_oak?.level ?? 1) >= 2;
+  const residents = (["keeper", "carver"] as const).filter(id =>
+    valley.completed[id] && (balcony || valley.designs.keeper === id));
   return <>
     {!!residents.length && <div className="oak-residents">
       {residents.map(id => <figure key={id} data-resident={id}>
@@ -189,6 +192,7 @@ export function SitePreview({ site, pet, outcome, saving, saveError, retrySave, 
         {retryLoad && <LoadIssue locale={locale} retry={retryLoad} />}
         <SaveIssue locale={locale} busy={saving} saveError={saveError} retrySave={retrySave} />
         {saving && <p role="status">{t(locale, "kingdom.saving")}</p>}
+        {!pet && <SiteDecorations site={site} valley={valley} locale={locale} />}
         {pet ? <>
           <HabitatFriend {...context} pet={pet} />
           <HabitatTrail {...context} pet={pet} />

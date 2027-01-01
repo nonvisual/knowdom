@@ -90,6 +90,7 @@ async function crossing(c: Campaign, layout: "railway" | "wildlife") {
     await c.open();
     await c.id("region-forest").click();
     await c.site("crossing");
+    await expect(c.id("kingdom-preview").locator('[data-decoration="ticket_booth"]')).toBeVisible();
     await c.capture("unfinished-crossing");
   }
   await c.advance(2);
@@ -215,8 +216,13 @@ async function residents(c: Campaign) {
   await c.plan("carver");
   await c.plan("figure");
   expect(c.offer("campaign", "keeper").price).toBe(0);
+  await checkOak(c, "carver");
+  const balance = c.state.balance;
   await c.plan("keeper");
+  expect(c.state.balance).toBe(balance);
+  await checkOak(c, "keeper");
   await c.act("upgrade", "hollow_oak");
+  expect(c.state.balance).toBe(balance - 6);
   await study(c, "invention", 1);
   await study(c, "clockwork", 2);
   await c.plan("cart");
@@ -251,10 +257,22 @@ async function residents(c: Campaign) {
   await c.act("buy_finish", "hollow_oak", "striped");
   await c.act("hangout", "bat", "hollow_oak");
   await c.open();
+  await expect(c.id("kingdom-map-garden").locator('[data-decoration="chime"]')).toBeVisible();
   await c.id("region-forest").click();
+  await expect(c.id("kingdom-map-echo_post").locator('[data-decoration="path_light"]')).toBeVisible();
   await c.site("hollow_oak");
   await expect(c.id("kingdom-preview").locator("[data-resident]")).toHaveCount(2);
   await c.capture("two-residents");
+}
+
+async function checkOak(c: Campaign, active: string) {
+  await c.open();
+  await c.id("region-forest").click();
+  await c.site("hollow_oak");
+  const resident = c.id("kingdom-preview").locator("[data-resident]");
+  await expect(resident).toHaveCount(1);
+  await expect(resident).toHaveAttribute("data-resident", active);
+  await c.capture(`oak-${active}`);
 }
 
 async function valley(c: Campaign) {
@@ -385,8 +403,18 @@ async function finale(c: Campaign) {
   expect(c.offer("campaign", "crossing", "railway").price).toBe(0);
   await c.plan("crossing", "railway");
   await c.travel("backdrop", 1);
+  const beforeTunnel = c.state.balance;
   await c.plan("tunnel", "garden");
+  await c.open();
+  const gardenTunnel = c.id("kingdom-map-garden").locator('[data-decoration="tunnel"]');
+  await expect(gardenTunnel).toBeVisible();
   await c.plan("tunnel", "hollow_oak");
+  expect(c.state.balance).toBe(beforeTunnel - 5);
+  await c.open();
+  await expect(gardenTunnel).toHaveCount(0);
+  await c.id("region-forest").click();
+  await expect(c.id("kingdom-map-hollow_oak").locator('[data-decoration="tunnel"]')).toBeVisible();
+  await expect(c.id("kingdom-map-crossing").locator('[data-decoration="ticket_booth"]')).toBeVisible();
   for (const project of ["sign", "wheel", "lookout", "seat", "gallery", "balcony", "shadow_figures", "cabinet"]) {
     await c.plan(project);
   }

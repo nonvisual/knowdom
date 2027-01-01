@@ -248,7 +248,7 @@
 .kingdom-scene[data-clearing="true"] .kingdom-site[data-item="garden"] .kingdom-site-illustration {
   scale:1.26; filter: drop-shadow(0 2px 6px #fff3af);
 }
-.scene-plot,.scene-tracks,.scene-boat,.scene-stalls,.scene-model {
+.scene-plot,.scene-tracks,.scene-boat,.scene-model {
   position:absolute; pointer-events:none; width:55%; bottom:-10%; left:-4%;
   filter:drop-shadow(0 2px 2px #30220d75);
 }
@@ -256,8 +256,27 @@
 .scene-boat { left:45%; bottom:4%; width:32%; }
 .scene-boat[data-sailing="true"] { left:80%; bottom:17%; }
 .scene-model { left:61%; width:45%; }
-.scene-stalls { display:flex; justify-content:space-between; width:100%; bottom:0; left:0; }
-.scene-stalls img { width:32%; object-fit:contain; }
+.scene-collection {
+  position:absolute;
+  display:flex;
+  align-items:end;
+  inset:auto 0 0;
+  pointer-events:none;
+}
+.scene-collection > span { width:33%; min-width:0; }
+.scene-collection img { display:block; width:100%; max-height:6cqh; object-fit:contain; }
+.scene-collection [data-decoration="chime"] { position:absolute; right:0; bottom:4cqh; }
+.site-collection { display:flex; flex-wrap:wrap; gap:.6rem; }
+.site-collection > span {
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+  padding:.4rem .8rem;
+  border-radius:1rem;
+  background:#e9efd7;
+  font-weight:700;
+}
+.site-collection img { width:2.7rem; height:3rem; object-fit:contain; }
 .kingdom-site progress { position:absolute; width:90%; bottom:0; left:5%; accent-color:#ffca47; }
 button.kingdom-scene-pet {
   background:transparent; padding:0; border:0; cursor:pointer; pointer-events:auto;
