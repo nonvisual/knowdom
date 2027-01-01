@@ -5,6 +5,39 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** PendingOnboarding */
+        PendingOnboarding: {
+            /**
+             * Status
+             * @default pending
+             * @constant
+             */
+            status: "pending";
+        };
+        /** PendingResult */
+        PendingResult: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "pending";
+        };
+        Pet: components["schemas"]["Companion"] | components["schemas"]["ForestPet"];
+        /**
+         * PetName
+         * @enum {string}
+         */
+        PetName: "pip" | "moss" | "clover" | "spark";
+        /** Picture */
+        Picture: {
+            site?: components["schemas"]["Site"] | null;
+            color?: components["schemas"]["Color"] | null;
+        };
+        /** PinRequest */
+        PinRequest: {
+            /** Pin */
+            pin: string;
+        };
         /** PlanEvidence */
         PlanEvidence: {
             /** Unfinished */
@@ -439,48 +472,5 @@ export interface Schemas4 {
             right: string;
             /** Total */
             total: string;
-        };
-        /** SplitRetry */
-        SplitRetry: {
-            /** Left */
-            left: string;
-            /** Right */
-            right: string;
-            /** Total */
-            total: string;
-            /**
-             * Wrong
-             * @enum {string}
-             */
-            wrong: "left" | "right" | "total";
-        };
-        /** StartMain */
-        StartMain: {
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-        };
-        /** StartMission */
-        StartMission: {
-            /** Mission Type */
-            mission_type: ("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra");
-            /** After Mission Id */
-            after_mission_id?: string | null;
-            /** Practice Date */
-            practice_date?: string | null;
-        };
-        /** StartSide */
-        StartSide: {
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-            /** Latest Side Mission Id */
-            latest_side_mission_id: string | null;
-            /** Selection */
-            selection: components["schemas"]["GeneratedSide"] | components["schemas"]["TopicSide"] | components["schemas"]["WorksheetSide"];
         };
 }

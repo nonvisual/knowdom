@@ -5,6 +5,49 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas5 {
+        /** SplitRetry */
+        SplitRetry: {
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /** Total */
+            total: string;
+            /**
+             * Wrong
+             * @enum {string}
+             */
+            wrong: "left" | "right" | "total";
+        };
+        /** StartMain */
+        StartMain: {
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+        };
+        /** StartMission */
+        StartMission: {
+            /** Mission Type */
+            mission_type: ("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra");
+            /** After Mission Id */
+            after_mission_id?: string | null;
+            /** Practice Date */
+            practice_date?: string | null;
+        };
+        /** StartSide */
+        StartSide: {
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Latest Side Mission Id */
+            latest_side_mission_id: string | null;
+            /** Selection */
+            selection: components["schemas"]["GeneratedSide"] | components["schemas"]["TopicSide"] | components["schemas"]["WorksheetSide"];
+        };
         /** SubmitAnswer */
         SubmitAnswer: {
             /** Answer */
@@ -415,61 +458,5 @@ export interface Schemas5 {
             next_practice_date: string;
             /** Confirmed Items */
             confirmed_items: (components["schemas"]["ConfirmedItem"] | components["schemas"]["ConfirmedComparison"] | components["schemas"]["ConfirmedNeighbour"] | components["schemas"]["ConfirmedSplitDivision"])[];
-        };
-        /** WorksheetResponse */
-        WorksheetResponse: {
-            /**
-             * Document Id
-             * Format: uuid
-             */
-            document_id: string;
-            /**
-             * Kid Id
-             * Format: uuid
-             */
-            kid_id: string;
-            /** Status */
-            status: string;
-            /** Photo Status */
-            photo_status: string;
-            /** Elapsed Seconds */
-            elapsed_seconds: number;
-            /** Estimated Seconds */
-            estimated_seconds: number;
-            /** Draft Revision */
-            draft_revision: number | null;
-            draft: components["schemas"]["VisionExtraction"] | null;
-            /** Coverage Allows Confirmation */
-            coverage_allows_confirmation: boolean;
-            /** Usable */
-            usable: number[];
-            /** Conflicts */
-            conflicts: number[];
-            /** Topics */
-            topics: ("multiplication" | "division" | "comparison" | "hundreds" | "thousands" | "addition" | "subtraction" | "tens")[];
-            /**
-             * Arithmetic Checks
-             * @default []
-             */
-            arithmetic_checks: components["schemas"]["ArithmeticCheck"][];
-            receipt: components["schemas"]["WorksheetReceipt"] | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
-        /** WorksheetSide */
-        WorksheetSide: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            mode: "worksheet";
-            /**
-             * Mission Type
-             * @enum {string}
-             */
-            mission_type: "fresh" | "reinforcement";
         };
 }

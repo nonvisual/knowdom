@@ -72,6 +72,15 @@ export async function routeKingdomJourney(page: Page, pricedSite: ValleySite, am
       case "introduce": state.introduced = true; break;
       case "color": state.color = command.target; break;
       case "goal": state.goal = command.target || null; break;
+      case "research": {
+        const offer = state.offers.find(({ command: cmd }) => cmd.action === "research" && cmd.target === command.target);
+        if (!offer || offer.blocked) throw new Error("Research is unavailable");
+        state.study = { target: command.target, due_turn: state.turn + offer.turns };
+        state.balance -= offer.price;
+        state.forecast = [{ ...state.study, kind: "discovery", site: "lab" }];
+        offer.blocked = "project_busy";
+        break;
+      }
       case "restore": {
         expect(command.target).toBe(pricedSite);
         purchaseKeys.push(key);

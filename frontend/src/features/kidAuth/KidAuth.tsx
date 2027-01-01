@@ -4,7 +4,7 @@ import "../../shared/ui/theme.css";
 import "../../shared/ui/forms.css";
 import "./KidAuth.css";
 import { KidHome, type KingdomExperience, type MissionRunner } from "./KidHome";
-import { restoreKidSession, useKidAuth } from "./useKidAuth";
+import { kidScope, restoreKidSession, useKidAuth } from "./useKidAuth";
 
 export { restoreKidSession };
 
@@ -23,7 +23,7 @@ export function KidAuth({ locale: initialLocale, initial, Runner, Town }: {
   if (screen.status === "unlocked") {
     return <main className="kd-theme kid-space" ref={watchExpiry}>
       <div className="kid-space-layout">
-        <KidHome key={`${screen.kid_id}:${screen.expires_at}`} scope={`${screen.kid_id}:${screen.expires_at}`}
+        <KidHome key={kidScope(screen)} scope={kidScope(screen)}
           locale={locale} Runner={Runner} Town={Town}
           onUnauthorized={onUnauthorized} />
         {message && <p className="kd-form-error" role="alert">{messages[message]}</p>}

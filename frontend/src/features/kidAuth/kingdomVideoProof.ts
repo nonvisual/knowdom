@@ -238,8 +238,11 @@ async function thirdLesson(kid: Page, { id, action, newWork, site, restore, back
     }
     await kid.getByRole("button", { name: "English", exact: true }).click();
     await newWork.getByRole("button", { name: /Glow plants/ }).click();
+    const lab = id("preview").locator('[data-station="lab"]');
+    await expect(lab.getByRole("status")).toContainText("You discovered: Glow plants");
     await expect(id("preview")).toContainText("Unlocks glow seeds");
     await action("research-invention").click();
+    await expect(lab.getByRole("status")).toContainText("Finish 1 more lesson");
     await back();
     await site("garden");
     await action("plant-luminous").click();
@@ -265,6 +268,10 @@ async function fifthLesson(kid: Page, proof: Week) {
     await expect(newWork).toContainText("Inventions");
     await expect(newWork).toContainText("golden leaf");
     await open();
+    await site("lab");
+    await expect(id("preview").locator('[data-station="lab"]').getByRole("status")).toContainText("Both ideas are ready");
+    await expect(id("preview").getByRole("button", { name: /Start research/ })).toHaveCount(0);
+    await back();
     await restore("workshop");
     await action("buy_toy-fox-enchanted").click();
     await expect(action("buy_toy-fox-enchanted")).toHaveCount(0);

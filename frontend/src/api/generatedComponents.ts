@@ -8,9 +8,10 @@ import type { Schemas2 } from "./generatedSchemas2";
 import type { Schemas3 } from "./generatedSchemas3";
 import type { Schemas4 } from "./generatedSchemas4";
 import type { Schemas5 } from "./generatedSchemas5";
+import type { Schemas6 } from "./generatedSchemas6";
 
 export interface components {
-    schemas: Schemas1 & Schemas2 & Schemas3 & Schemas4 & Schemas5;
+    schemas: Schemas1 & Schemas2 & Schemas3 & Schemas4 & Schemas5 & Schemas6;
     responses: never;
     parameters: never;
     requestBodies: never;
