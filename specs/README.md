@@ -13,15 +13,19 @@ uv run --locked knowdom tlc --negative compensation
 uv run --locked knowdom tlc --daily safety
 uv run --locked knowdom tlc --daily liveness
 sh specs/check-daily-traces.sh
+sh specs/check-kingdom-trace.sh
 ```
 
-The default command checks all three specs, including both daily checks.
+The default command checks all four specs, including both daily checks.
+The [kingdom model](../docs/verification/kingdom-model.md) checks mission
+timing, spending, unlocks and recovery. Its separate local trace check
+requires a stale ranger order to violate `FreshOrders`.
 Each `--negative` run should exit 12
 and print a trace: the artifact mutation allows an older ticket to commit after
 repair starts (`CurrentDraftTicket`); the ledger mutation allows a duplicate
 reward to append (`UniqueCauses`), and the compensation mutation debits the
 full request even when it exceeds the balance (`CompensationCapped`). CI
-archives all six mutation results in `tlc-<head SHA>`. The three daily
+archives the six artifact, ledger and daily mutation results in `tlc-<head SHA>`. The three daily
 practice counterexamples appear together in `daily-draft-traces.log`.
 
 ## Daily practice (F-011 through F-015)

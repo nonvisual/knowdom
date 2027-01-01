@@ -118,14 +118,14 @@ def main() -> int:
         "--split-division", action="store_true", help="run the split attempt and dispute proof on native Postgres",
     )
     commands.add_parser("test-summary-ollama", help="verify live local summary ordering on isolated synthetic practice")
-    model = commands.add_parser("tlc", help="model-check artifacts, daily practice and the ledger")
+    model = commands.add_parser("tlc", help="model-check artifacts, daily practice, ledger and kingdom")
     checks = model.add_mutually_exclusive_group()
     checks.add_argument(
         "--daily", choices=["safety", "liveness"], help="run one daily practice check",
     )
     checks.add_argument(
         "--negative", nargs="?", const="artifact",
-        choices=["artifact", "ledger", "compensation", "exercise", "assessment", "reward"],
+        choices=["artifact", "ledger", "compensation", "exercise", "assessment", "reward", "kingdom"],
         help="run one deliberate counterexample (default: artifact)",
     )
     args, unknown = parser.parse_known_args()

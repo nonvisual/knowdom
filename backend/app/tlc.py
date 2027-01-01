@@ -21,6 +21,8 @@ def tlc(negative: str | None, daily: str | None = None) -> None:
             models = [("EconomyLedger", "EconomyLedgerDuplicate")]
         case "compensation":
             models = [("EconomyLedger", "EconomyLedgerUncapped")]
+        case "kingdom":
+            models = [("KingdomCampaign", "KingdomCampaignStale")]
         case "exercise" | "assessment" | "reward":
             models = [("DailyPractice", f"DailyPractice{negative.title()}")]
         case None if daily == "safety":
@@ -30,7 +32,7 @@ def tlc(negative: str | None, daily: str | None = None) -> None:
         case _:
             models = [
                 ("ArtifactPipeline", "ArtifactPipeline"), ("EconomyLedger", "EconomyLedger"),
-                safety, liveness,
+                safety, liveness, ("KingdomCampaign", "KingdomCampaign"),
             ]
 
     for spec, config in models:
