@@ -87,7 +87,8 @@ export function Hang({ id, ...context }: Page) {
 
 export function Options({ id, offers, ...context }: Page & { offers: PlanOffer[] }) {
   const { valley, locale } = context;
-  const available = offers.filter(o => !o.blocked || o.blocked === "insufficient_embers");
+  const available = offers.filter(o => !o.blocked || o.blocked === "insufficient_embers")
+    .sort((a, b) => Number(b.command.choice === "collect") - Number(a.command.choice === "collect"));
   const blocked = offers.find(o => o.blocked && o.blocked !== "already_owned");
   const current = valley.construction?.target === id ? valley.staging : valley.designs[id];
   if (!available.length) return blocked ? <>
@@ -119,12 +120,12 @@ export function Project({ id, ...context }: Page) {
   const completed = valley.completed[id];
   const souvenir = isFestival(id) && souvenirs[id];
   const [preview, show] = useState<"first" | "second">();
-  return <article className="campaign-page" data-project={id}>
+  return <article className="campaign-page" data-project={id} data-active={active}>
     <CampaignArt valley={valley} id={id} preview={completed ? undefined : preview} />
     <strong>{campaignLabel(locale, id)}</strong>
-    {hint && <p>{hint}</p>}
+    {!active && hint && <p>{hint}</p>}
     {completed && <span className="valley-pill">{souvenir ? bookText(locale, souvenir) : bookText(locale, "unlocked")}</span>}
-    {saved && <p>{bookText(locale, "saved")}{t(locale, "valley.divider")}{choiceLabel(locale, id, saved)}</p>}
+    {!active && saved && <p>{bookText(locale, "saved")}{t(locale, "valley.divider")}{choiceLabel(locale, id, saved)}</p>}
     {scenes.includes(id) && !completed && <div className="valley-choices">
       {offers[0]?.blocked === "item_locked" && <p>{bookText(locale, "useSite")}</p>}
       {(["first", "second"] as const).map(choice => <button key={choice} type="button" className="town-small-button"
