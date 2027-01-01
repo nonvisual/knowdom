@@ -85,6 +85,13 @@ def verify_valley_migration(engine: Engine) -> None:
         fresh = TreasuryScope(fresh_family, onboarding.create(connection, fresh_family, "silver-grove", 1, NOW).kid_id)
         assert valley.load(connection, fresh)[0].encounters == ("dragon",)
         assert valley.load(connection, fresh)[0].beds == {}
+        valley_test_support.seed_prior_valley(connection, scope.kid_id)
+        prior_save = valley.load(connection, scope)
+        for revision in ("0035_campaign", REVISION, "0035_campaign"):
+            migrate = command.downgrade if revision == REVISION else command.upgrade
+            migrate(config, revision)
+            assert valley.load(connection, scope) == prior_save
+            assert economy_test_support.ledger_snapshot(connection, family) == before
         transaction.rollback()
     print("PASS: saved valley round trip preserves silent legacy companions, selected pet, sites, balances and keys")
 
@@ -270,12 +277,24 @@ def verify_valley_postgres(engine: Engine) -> None:
             assert returned.keepsakes[Companion.FOX].count == 2
             assert returned.crop is not None and returned.crop.due_turn == returned.turn + 1
 
+            # A real campaign debit uses the expanded purchase constraint. A lost
+            # response can be replayed, and a fresh key cannot buy the scene twice.
+            _send(first, Action.RESTORE, "bridge")
+            _send(first, Action.RESTORE, "mill")
+            used = _send(first, Action.MAKE_TREAT, "treat")
+            scene = _offer(first, Action.CAMPAIGN, "puppet_stage")
+            scene_key = _race(first, second, scene, same_key=True)
+            _blocked(_post(second, scene, uuid4()), "stale_cycle")
+            edited = _send(second, Action.CAMPAIGN, "puppet_stage", "second")
+            assert edited.balance == used.balance - 14 and edited.designs["puppet_stage"] == "second"
+            assert _post(first, scene, scene_key).json() == edited.model_dump(mode="json")
+
             config = migration_config()
             with raises(RuntimeError, match="Cannot downgrade after saved valley commands"), engine.begin() as connection:
                 lock_migrations(connection)
                 config.attributes["connection"] = connection
                 command.downgrade(config, PRIOR)
-            assert _read(second) == returned
+            assert _read(second) == edited
 
             own = bearer(login(parent, email, password).access_token)
             exported = parent.post(EXPORT, headers=own, json={"password": password})
@@ -288,6 +307,8 @@ def verify_valley_postgres(engine: Engine) -> None:
                 entry for entry in exported.json()["ledger_entries"] if entry["valley_action"] == "outing:fox:leaf"
             ]
             assert [entry["amount"] for entry in purchases] == [-2, -2]
+            assert [entry["amount"] for entry in exported.json()["ledger_entries"]
+                    if entry["valley_action"] == "campaign:puppet_stage"] == [-14]
             assert parent.post(ERASE, headers=own, json={"password": password}).status_code == 204
             _blocked(second.get(PATH), "unauthorized", 401)
             _blocked(_post(first, second_outing, uuid4()), "unauthorized", 401)

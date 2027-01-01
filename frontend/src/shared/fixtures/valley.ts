@@ -1,9 +1,9 @@
 import type { Command, Offer, Valley, ValleySite } from "../valleySchema";
 
-const prices: Record<ValleySite, number> = {
+const prices = {
   flowers: 2, banner: 2, bridge: 5, garden: 5, nest: 5, pond: 5, treehouse: 7, mill: 7, sanctuary: 8,
   tower: 8, market: 8, castle: 18, ranger_lodge: 5, lab: 5, workshop: 5,
-};
+} satisfies Partial<Record<ValleySite, number>>;
 const dependencies: Partial<Record<ValleySite, ValleySite>> = {
   treehouse: "bridge", mill: "bridge", sanctuary: "nest", castle: "tower",
 };
@@ -18,6 +18,8 @@ export function fixtureValley(balance: number, turn = 0): Valley {
     beds: {}, encounters: ["dragon"], styles: {}, crop: null, garden_cycle: 0, berries: 0,
     luminous: 0, treats: 0, kitchen_cycle: 0, garden_light: false, study: null, research_cycle: 0,
     discoveries: {}, trip: null, ranger_cycle: 0, keepsakes: {}, offers: [], forecast: [],
+    campaign_cycle: 0, used_sites: [], completed: {}, designs: {}, arrangements: {}, supplies: {}, harvested: [], rolls: 0,
+    plots: {}, expedition: null, construction: null, wish: null, next_step: null, staging: null,
   };
 }
 
@@ -25,7 +27,7 @@ export function fixtureValley(balance: number, turn = 0): Valley {
 // never a source of offers for the tablet.
 export function withFixtureOffers(state: Valley): Valley {
   const { owned, balance } = state;
-  const restore = (Object.keys(prices) as ValleySite[]).map((site) => {
+  const restore = (Object.keys(prices) as (keyof typeof prices)[]).map((site) => {
     const requires = dependencies[site];
     return fixtureOffer({ action: "restore", target: site, choice: "", expected_cycle: null }, {
       site, price: prices[site], requires_sites: requires ? [requires] : [],

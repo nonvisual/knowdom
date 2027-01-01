@@ -9,6 +9,9 @@ import { ExpeditionArt, PlotArt, StudyArt } from "./ValleyIllustrations";
 export function Garden(context: ValleyContext) {
   const { locale, valley, select } = context;
   const { crop } = valley;
+  if (crop && crop.target !== "berries" && crop.target !== "luminous") return null;
+  const firstBed = (action: "plant" | "harvest", target: string) =>
+    offersFor(valley, action, target).find(({ command }) => !command.choice);
   const ready = Boolean(crop && crop.due_turn <= valley.turn);
   return <section className="valley-station" data-station="garden">
     <div className="valley-station-hero">
@@ -20,12 +23,12 @@ export function Garden(context: ValleyContext) {
     </div>
     <Basket locale={locale} valley={valley} />
     {crop && !ready && <p className="town-quiet">{t(locale, "valley.parked")}</p>}
-    {crop ? (ready && <OfferButton {...context} offer={offersFor(valley, "harvest", crop.target)[0]} primary />)
+    {crop ? (ready && <OfferButton {...context} offer={firstBed("harvest", crop.target)} primary />)
       : <div className="valley-choices">
-        <OfferButton {...context} offer={offersFor(valley, "plant", "berries")[0]} primary />
-        {valley.discoveries.luminous_plants !== undefined
-          ? <OfferButton {...context} offer={offersFor(valley, "plant", "luminous")[0]} />
-          : <SiteLink locale={locale} site="lab" select={select}>{t(locale, "valley.study.luminous_plants")}</SiteLink>}
+        <OfferButton {...context} offer={firstBed("plant", "berries")} primary />
+        {valley.owned.includes("garden") && (valley.discoveries.luminous_plants !== undefined
+          ? <OfferButton {...context} offer={firstBed("plant", "luminous")} />
+          : <SiteLink locale={locale} site="lab" select={select}>{t(locale, "valley.study.luminous_plants")}</SiteLink>)}
       </div>}
     {valley.garden_light && <p className="valley-pill">{t(locale, "valley.light")}</p>}
   </section>;
@@ -35,6 +38,8 @@ export function Lab(context: ValleyContext) {
   const { locale, valley, select } = context;
   const { study, discoveries } = valley;
   const studies = ["luminous_plants", "invention"] as const;
+  const active = study?.target;
+  if (active && active !== "luminous_plants" && active !== "invention") return null;
   const found = studies.filter((project) => discoveries[project] !== undefined)
     .sort((a, b) => discoveries[b]! - discoveries[a]!);
   const labels = studyLabels(locale);
@@ -55,7 +60,7 @@ export function Lab(context: ValleyContext) {
           : t(locale, "valley.finishMany", { count: remaining })}</p>}
       </div>
     </div>
-    {study && <p>{unlocks[study.target]}</p>}
+    {active && <p>{unlocks[active]}</p>}
     {!study && studies.filter((project) => discoveries[project] === undefined).map((project) => {
       const offer = offersFor(valley, "research", project)[0];
       return <div className="valley-choice" key={project}>
@@ -100,7 +105,11 @@ function RangerTrip({ site, ...context }: ValleyContext & { site: ValleySite }) 
 export function HabitatTrail({ pet, ...context }: ValleyContext & { pet: Pet }) {
   const { locale, valley, select } = context;
   const search = offersFor(valley, "search", pet)[0];
-  if (!search || valley.beds[pet] || valley.encounters.includes(pet)) return null;
+  if (!search || valley.beds[pet] || valley.encounters.includes(pet) || search.blocked === "item_locked") return null;
+  if (valley.expedition) return <div className="valley-choice">
+    <p>{t(locale, "valley.tripBusy")}</p>
+    <SiteLink locale={locale} site="ranger_lodge" select={select} />
+  </div>;
   if (valley.trip) {
     if (!valley.trip.keepsake && valley.trip.target === pet) return <RangerTrip {...context} site={homes[pet]} />;
     const active = valley.trip.keepsake ? "ranger_lodge" : homes[valley.trip.target];
@@ -125,7 +134,7 @@ export function Ranger(context: ValleyContext) {
   const shown = accessible.length ? accessible : trips.filter(({ command }) => command.target === "fox");
   const keepsakes = Object.entries(valley.keepsakes);
   return <>
-    {valley.trip ? <RangerTrip {...context} site="ranger_lodge" /> : <section className="valley-station" data-station="ranger">
+    {valley.trip ? <RangerTrip {...context} site="ranger_lodge" /> : !valley.expedition && <section className="valley-station" data-station="ranger">
       <div className="valley-station-hero"><ExpeditionArt ready={false} /><p>{t(locale, "valley.projectFree")}</p></div>
       {shown.map((offer) => <div className="valley-choice" key={offer.command.target}>
         <strong>{t(locale, "valley.house", { where: kingdomItems(locale)[homes[offer.command.target]] })}</strong>

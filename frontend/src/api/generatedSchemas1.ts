@@ -9,7 +9,7 @@ export interface Schemas1 {
          * Action
          * @enum {string}
          */
-        Action: "restore" | "goal" | "color" | "introduce" | "plant" | "harvest" | "research" | "search" | "outing" | "collect" | "welcome" | "companion" | "upgrade" | "buy_finish" | "finish" | "light" | "make_treat" | "buy_bed" | "buy_toy" | "choose_toy" | "feed" | "play";
+        Action: "restore" | "goal" | "color" | "introduce" | "plant" | "harvest" | "research" | "search" | "outing" | "collect" | "welcome" | "companion" | "upgrade" | "buy_finish" | "finish" | "light" | "make_treat" | "buy_bed" | "buy_toy" | "choose_toy" | "feed" | "play" | "campaign" | "wish" | "shape" | "hangout" | "pose";
         /** Activity */
         Activity: {
             /**
@@ -93,6 +93,9 @@ export interface Schemas1 {
             care_cycle: components["schemas"]["Count"];
             /** Reaction */
             reaction?: ("fed" | "played") | null;
+            hangout?: components["schemas"]["Site"] | null;
+            /** Pose */
+            pose?: ("first" | "second") | null;
         };
         /** @enum {string} */
         Blocked: "item_locked" | "companion_locked" | "insufficient_embers" | "already_owned" | "project_busy" | "project_not_ready" | "research_required" | "supplies_missing";
@@ -413,7 +416,7 @@ export interface Schemas1 {
          * Crop
          * @enum {string}
          */
-        Crop: "berries" | "luminous";
+        Crop: "berries" | "luminous" | "petal" | "pumpkin" | "lily" | "pea" | "moth" | "bell" | "striped" | "nightbell";
         /** DailyResult */
         DailyResult: {
             /**
@@ -451,7 +454,7 @@ export interface Schemas1 {
          * Discovery
          * @enum {string}
          */
-        Discovery: "luminous_plants" | "invention";
+        Discovery: "luminous_plants" | "invention" | "soil" | "pigments" | "warmth" | "lenses" | "waterproofing" | "weaving" | "wind" | "aurora" | "tree_rings" | "grafting" | "clockwork" | "resonance" | "night_bloom" | "balance";
         /** DuplicatePhoto */
         DuplicatePhoto: {
             /**

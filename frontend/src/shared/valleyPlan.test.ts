@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
-import { fixtureOffer, fixtureValley } from "./fixtures/valley";
-import { nextTurn, resultOutcomes, suggestedOffer } from "./valleyPlan";
+import { fixtureOffer, fixtureValley, withFixtureOffers } from "./fixtures/valley";
+import { nextTurn, resultOutcomes, suggestedOffer, visiblePets } from "./valleyPlan";
 import { snapshot, type Valley } from "./valleySchema";
 
 test("a lesson at the cap can ripen a crop and finish a search while the study keeps working", () => {
@@ -33,6 +33,25 @@ test("a free renewable offer stays useful with no balance or unfinished building
   );
   expect(suggestedOffer({ ...fixtureValley(0, 40), offers: [outing, plant] })).toBe(plant);
   expect(suggestedOffer({ ...fixtureValley(0, 40), offers: [outing] })).toBeUndefined();
+});
+
+test("a shared habitat reveals a new friend on finding tracks and retains a saved friend", () => {
+  const valley: Valley = { ...fixtureValley(0), owned: ["pond", "treehouse"] };
+  expect(visiblePets(valley)).toEqual(["dragon", "turtle", "owl"]);
+  expect(visiblePets({ ...valley, completed: { island: 1 } })).toContain("otter");
+  expect(visiblePets({ ...valley, encounters: ["bat"] })).toContain("bat");
+});
+
+test("a new study appears in the lesson that earned it, with the wish ahead of other suggestions", () => {
+  const next_step = fixtureOffer({ action: "campaign", target: "roost", choice: "", expected_cycle: 4 }, { site: "echo_post" });
+  const state = { ...fixtureValley(13, 51), discoveries: { balance: 51, weaving: 32 }, next_step };
+  expect(resultOutcomes(state, 50).completed).toEqual([{ kind: "discovery", target: "balance", site: "lab", due_turn: 51 }]);
+  expect(suggestedOffer(state)).toBe(next_step);
+});
+
+test("a castle goal points to the affordable watchtower before the starter garden", () => {
+  const state = withFixtureOffers({ ...fixtureValley(8), goal: "castle" });
+  expect(suggestedOffer(state)?.command).toMatchObject({ action: "restore", target: "tower" });
 });
 
 test("validates the action-specific IDs and requires an exact cycle for timed actions", () => {

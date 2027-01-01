@@ -5,6 +5,15 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas4 {
+        /** PendingOnboarding */
+        PendingOnboarding: {
+            /**
+             * Status
+             * @default pending
+             * @constant
+             */
+            status: "pending";
+        };
         /** PendingResult */
         PendingResult: {
             /**
@@ -13,11 +22,17 @@ export interface Schemas4 {
              */
             status: "pending";
         };
+        Pet: components["schemas"]["Companion"] | components["schemas"]["ForestPet"];
         /**
          * PetName
          * @enum {string}
          */
         PetName: "pip" | "moss" | "clover" | "spark";
+        /** Picture */
+        Picture: {
+            site?: components["schemas"]["Site"] | null;
+            color?: components["schemas"]["Color"] | null;
+        };
         /** PinRequest */
         PinRequest: {
             /** Pin */
@@ -230,6 +245,12 @@ export interface Schemas4 {
             target: components["schemas"]["Discovery"];
             due_turn: components["schemas"]["Count"];
         };
+        /** Project[str] */
+        Project_str_: {
+            /** Target */
+            target: string;
+            due_turn: components["schemas"]["Count"];
+        };
         /** QueuedPhoto */
         QueuedPhoto: {
             /**
@@ -405,7 +426,7 @@ export interface Schemas4 {
              */
             default_minutes: 5 | 10;
         };
-        Site: components["schemas"]["Item"] | components["schemas"]["NewSite"];
+        Site: components["schemas"]["Item"] | components["schemas"]["NewSite"] | components["schemas"]["ForestSite"];
         /** SiteStyle */
         SiteStyle: {
             /**
@@ -413,7 +434,7 @@ export interface Schemas4 {
              * @default 1
              * @enum {integer}
              */
-            level: 1 | 2;
+            level: 1 | 2 | 3;
             /**
              * Finishes
              * @default [
@@ -451,36 +472,5 @@ export interface Schemas4 {
             right: string;
             /** Total */
             total: string;
-        };
-        /** SplitRetry */
-        SplitRetry: {
-            /** Left */
-            left: string;
-            /** Right */
-            right: string;
-            /** Total */
-            total: string;
-            /**
-             * Wrong
-             * @enum {string}
-             */
-            wrong: "left" | "right" | "total";
-        };
-        /** StartMain */
-        StartMain: {
-            /**
-             * Practice Date
-             * Format: date
-             */
-            practice_date: string;
-        };
-        /** StartMission */
-        StartMission: {
-            /** Mission Type */
-            mission_type: ("fresh" | "reinforcement") | ("daily" | "voluntary" | "extra");
-            /** After Mission Id */
-            after_mission_id?: string | null;
-            /** Practice Date */
-            practice_date?: string | null;
         };
 }

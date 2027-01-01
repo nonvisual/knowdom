@@ -1,22 +1,15 @@
 import type { PetName, Toy } from "../../api/valley";
+import type { Crop } from "../../shared/valleySchema";
 
-export function PlotArt({ stage }: { stage: "seed" | "growing" | "berries" | "luminous" | "light" }) {
+export function PlotArt({ stage }: { stage: "seed" | "growing" | Crop | "light" }) {
+  if (stage !== "light") {
+    const file = stage === "seed" ? "empty" : stage === "growing" ? "sprout" : stage === "berries" ? "ripe" : stage;
+    return <img className="valley-plot" src={new URL(`./art/${file}.webp`, import.meta.url).href} alt="" />;
+  }
   return <svg className="valley-plot" viewBox="0 0 100 72" aria-hidden="true">
     <ellipse cx="50" cy="61" rx="48" ry="10" fill="#524230" opacity=".28" />
-    {stage === "light" ? <>
-      <path d="M50 64V22m-8 43h16" stroke="#6a463c" strokeWidth="5" strokeLinecap="round" />
-      <path d="m50 6 7 11 11 6-11 5-7 12-6-12-12-5 12-6Z" fill="#ffd46a" stroke="#fff9ba" strokeWidth="3" />
-    </> : <>
-      <path d="m8 51 24-13 61 9-8 15-51 8Z" fill="#915938" stroke="#573823" strokeWidth="2" />
-      {stage === "seed" && <path d="m30 53 4 2m9-5 5 3m11-6 4 3" fill="none" stroke="#f1c782" strokeWidth="3" />}
-      {stage !== "seed" && <path d="M49 59V19m0 22C26 43 23 24 28 24c12 0 18 6 21 17Zm0-3c7-21 21-20 25-16-2 12-10 18-25 16Zm-9 20c-11 1-18-7-18-12 9-3 16 1 18 12Z"
-        fill="#7ea459" stroke="#466436" strokeWidth="2.5" />}
-      {stage === "berries" && <g fill="#b83554" stroke="#ffb5a3" strokeWidth="1.5">
-        <circle cx="34" cy="38" r="6" /><circle cx="42" cy="43" r="5" /><circle cx="65" cy="35" r="7" />
-        <circle cx="49" cy="17" r="7" />
-      </g>}
-      {stage === "luminous" && <path d="m49 4 4 10 11 4-11 4-4 12-4-12-11-4 11-4Z" fill="#fff3a1" stroke="#fff9e2" strokeWidth="2" />}
-    </>}
+    <path d="M50 64V22m-8 43h16" stroke="#6a463c" strokeWidth="5" strokeLinecap="round" />
+    <path d="m50 6 7 11 11 6-11 5-7 12-6-12-12-5 12-6Z" fill="#ffd46a" stroke="#fff9ba" strokeWidth="3" />
   </svg>;
 }
 
@@ -66,10 +59,18 @@ export function EggArt() {
 export function PetProp({ toy, bed }: { toy: Toy | null; bed: boolean }) {
   return <svg className="valley-pet-props" viewBox="0 0 100 70" aria-hidden="true">
     {bed && <path d="M4 62v-9q12-10 32-4l14 7 8 3v5H4Z" fill="#d29c71" stroke="#583e32" strokeWidth="2" />}
+    <g className="valley-toy">
     {toy === "ball" && <g><circle cx="80" cy="57" r="10" fill="#b74e46" stroke="#814232" strokeWidth="2" />
       <path d="m74 50 12 13m-8-15 11 10" stroke="#f2bc7c" strokeWidth="2" /></g>}
     {toy === "kite" && <g><path d="m84 28 13 13-13 14-13-14Z" fill="#548784" stroke="#366053" strokeWidth="2" />
       <path d="M84 28v27q0 6 12 10M72 41h24" fill="none" stroke="#ecad64" strokeWidth="2" /></g>}
     {toy === "enchanted" && <path d="m84 43 5 9 9 5-9 2-5 9-5-9-9-2 9-5Z" fill="#c4a8d7" stroke="#7f568e" strokeWidth="2" />}
+    {toy === "ribbon" && <path d="M70 62Q96 51 84 42C65 32 70 57 90 60" fill="none" stroke="#b53f5c" strokeWidth="5" />}
+    {toy === "mobile" && <g stroke="#916029" strokeWidth="1.6" fill="#f3c35f">
+      <path d="M82 3v9M68 26V12h27v19M82 12v10" fill="none" />
+      <path d="m68 20 2 4 5 2-5 2-2 5-2-5-5-2 5-2Z" />
+      <circle cx="82" cy="24" r="4" /><circle cx="95" cy="33" r="3" />
+    </g>}
+    </g>
   </svg>;
 }
