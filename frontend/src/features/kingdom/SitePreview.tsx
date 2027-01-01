@@ -107,7 +107,7 @@ export function SitePreview({ site, saving, saveError, retrySave, retryLoad, clo
       </div>
       <div className="town-preview-content">
         {owned && <p className="valley-pill" data-testid="valley-restored">{t(locale, "kingdom.restored")}</p>}
-        <p>{description(locale, site)}</p>
+        {(!owned || site !== "lab") && <p>{description(locale, site)}</p>}
         {retryLoad && <LoadIssue locale={locale} retry={retryLoad} />}
         <SaveIssue locale={locale} busy={saving} saveError={saveError} retrySave={retrySave} />
         {saving && <p role="status">{t(locale, "kingdom.saving")}</p>}
