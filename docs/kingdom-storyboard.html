@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Kingdom · Four moments in the valley</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f1e4;color:#193e34;font:15px/1.45 system-ui,sans-serif}
+main{max-width:970px;margin:auto;padding:16px}
+h1,h2,p{margin:0}
+h1,h2{font: bold 26px/1.13 Georgia,serif}
+header,.top,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin-bottom:13px}
+small,.kicker{font:bold 11px/1.35 system-ui,sans-serif;letter-spacing:1.35px;text-transform:uppercase}
+header small{color:#74664a}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;background:#e6decb;border-radius:14px;margin:12px 0}
+input{position:absolute;opacity:0;width:1px;height:1px}
+label{cursor:pointer;display:grid;place-items:center;min-height:44px;font-weight:650;font-size:13px;text-align:center;border-radius:10px;padding:6px}
+label:hover{background:#fffcf4}
+#a:checked~.tabs [for=a],#b:checked~.tabs [for=b],#c:checked~.tabs [for=c],#d:checked~.tabs [for=d]{background:#19483d;color:white}
+#a:focus-visible~.tabs [for=a],#b:focus-visible~.tabs [for=b],#c:focus-visible~.tabs [for=c],#d:focus-visible~.tabs [for=d]{outline:3px solid #bc570e}
+article{display:none}
+#a:checked~.a,#b:checked~.b,#c:checked~.c,#d:checked~.d{display:block}
+.screen{overflow:hidden;border-radius:20px;box-shadow:0 6px 16px #4739171f;border:1px solid #baad8a;background:#103e34}
+.world{position:relative;isolation:isolate;height:364px;background:linear-gradient(#12352d65,transparent 30%,transparent 80%,#16372e52),url("../frontend/src/features/kingdom/valley.webp") 45% 55% /cover}
+.top{position:absolute;z-index:3;inset:13px 14px auto;color:white;font-size:13px;font-weight:650}
+.top span{background:#113a32ed;padding:9px 13px;border:1px solid #ebc67985;border-radius:30px}
+.top b{color:#ffcb69}
+.art{position:absolute;object-fit:contain;filter:drop-shadow(0 6px 4px #19251352);pointer-events:none}
+.garden{width:37%;left:3%;bottom:16%}
+.castle{width:17%;left:24%;top:17%;opacity:.70}
+.fox{width:17%;left:24%;bottom:10%}
+.tower{width:18%;left:5%;top:18%}
+.pond{width:35%;left:5%;bottom:10%}
+.sheet{position:absolute;right:14px;top:69px;bottom:15px;width:51%;max-width:370px;background:#fff9e9;border:1px solid #ac925b;border-radius:17px;padding:17px;box-shadow:0 5px 25px #0f2a254a;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.kicker{color:#866126}
+.sheet p{font-size:15px}
+.button{background:#ffce6d;color:#402c0e;text-align:center;font-weight:750;border:1px solid #dba74a;box-shadow:0 2px 0 #b78133;border-radius:12px;padding:12px 8px;line-height:1.32}
+.sub{font-size:13px;text-align:center;color:#496055}
+.row span{flex:1;background:#f5ebd1;border:1px solid #d5c293;padding:10px 0;text-align:center;border-radius:10px;font-weight:650}
+.row .selected{outline:2px solid #2a6450;background:#e3efd9}
+.spot{position:absolute;left:20%;bottom:8%;transform:translateX(-50%);background:#fff7d9;border:1px solid #957535;font-weight:700;font-size:13px;padding:6px 11px;border-radius:20px;box-shadow:0 3px 6px #0002}
+footer{padding:14px 12%;color:#e6eddc;font-size:14px;font-weight:600;justify-content:space-around}
+footer b{color:#ffcf74}
+.note{margin:15px 3px 0;font-size:14px;max-width:71ch}
+.plan{background:#e8efd9;padding:9px 12px;border-radius:10px;font-size:14px}
+.plan strong{display:block}
+.footnote{font-size:12px;color:#68604e;margin-top:12px;border-top:1px solid #d8cdb5;padding:10px 2px 0}
+@media(max-width:620px){
+main{padding:10px}h1{font-size:22px}header small{font-size:9px}h2{font-size:22px}
+label{font-size:12px;padding:4px}
+.world{height:auto;min-height:450px;display:flex;align-items:flex-end;padding:190px 8px 8px;background-size:auto 330px;background-position:45% top;background-repeat:no-repeat}
+.top{inset:9px 8px auto;font-size:12px}.top span{padding:7px 10px}
+.garden,.pond{width:155px;left:calc(50% - 114px);top:78px;bottom:auto;height:108px}
+.fox{width:88px;left:calc(50% + 15px);top:105px;bottom:auto;height:80px}
+.castle,.tower{width:78px;left:calc(50% + 16px);top:45px;height:68px}
+.tower{left:calc(50% - 120px);top:44px}
+.sheet{position:relative;inset:auto;width:100%;margin:auto;min-height:237px;padding:14px;gap:9px;max-width:480px}
+.spot{display:none}footer{padding:11px 6%}
+}
+</style>
+</head>
+<body>
+<main>
+<header><h1>My Kingdom</h1><small>Design study · 01</small></header>
+<input type="radio" name="moment" id="a" checked>
+<input type="radio" name="moment" id="b">
+<input type="radio" name="moment" id="c">
+<input type="radio" name="moment" id="d">
+<div class="tabs">
+<label for="a">1 · First visit</label><label for="b">2 · A clue</label>
+<label for="c">3 · Welcome</label><label for="d">4 · Explore</label>
+</div>
+<article class="a">
+<div class="screen">
+<div class="world">
+<div class="top"><span>‹ Home</span><span><b>◆</b> 0 Embers</span></div>
+<img class="art castle" src="../frontend/src/features/kingdom/art/castle-before.webp" alt="">
+<img class="art garden" src="../frontend/src/features/kingdom/art/garden-after.webp" alt="The restored garden">
+<div class="spot">Your garden</div>
+<div class="sheet">
+<div class="kicker">The gardener</div>
+<h2>Your very first seeds</h2>
+<p>Let’s grow berries. I wonder who else likes them?</p>
+<div class="button">Plant berries · Free</div>
+<div class="sub">Ready after one mission</div>
+</div>
+</div>
+<footer><b>Map</b><span>My book</span></footer>
+</div>
+<p class="note"><strong>After spending the first five Embers.</strong> The garden stays in focus. Teach one idea: plant something now and see it change after practice. Keep the distant castle a mystery.</p>
+</article>
+<article class="b">
+<div class="screen">
+<div class="world">
+<div class="top"><span>‹ Lesson result</span><span><b>◆</b> 10 Embers</span></div>
+<img class="art garden" src="../frontend/src/features/kingdom/art/garden-after.webp" alt="A ripe garden">
+<div class="spot">Little tracks!</div>
+<div class="sheet">
+<div class="kicker">First harvest · Berry saved</div>
+<h2>Who took a bite?</h2>
+<p>The ranger spotted fox tracks. He can follow them for you.</p>
+<div class="button">Find the fox · 3 Embers</div>
+<div class="sub">Back after one mission · 7 left</div>
+<div class="sub"><strong>Look at the glowing seed instead →</strong></div>
+</div>
+</div>
+<footer><b>Map</b><span>My book</span></footer>
+</div>
+<p class="note"><strong>After the first mission.</strong> The first fork comes from a clue. The child sees one outcome and a price. The other route stays available in the book.</p>
+</article>
+<article class="c">
+<div class="screen">
+<div class="world">
+<div class="top"><span>‹ Lesson result</span><span><b>◆</b> 17 Embers</span></div>
+<img class="art garden" src="../frontend/src/features/kingdom/art/garden-after.webp" alt="">
+<img class="art fox" src="../frontend/src/features/kingdom/art/fox.webp" alt="The fox visiting the garden">
+<div class="sheet">
+<div class="kicker">The ranger is back</div>
+<h2>Someone followed me!</h2>
+<p>What shall we call this little fox?</p>
+<div class="row"><span>Pip</span><span class="selected">Clover</span><span>Moss</span></div>
+<div class="button">Welcome Clover</div>
+<div class="sub">Choose later</div>
+</div>
+</div>
+<footer><b>Map</b><span>My book</span></footer>
+</div>
+<p class="note"><strong>After the second mission.</strong> The result opens the encounter directly. Naming comes before ownership. A harvest waiting in the same garden never pushes the fox down the page.</p>
+</article>
+<article class="d">
+<div class="screen">
+<div class="world">
+<div class="top"><span>‹ Reed Island</span><span><b>◆</b> 12 Embers</span></div>
+<img class="art tower" src="../frontend/src/features/kingdom/art/tower-after.webp" alt="">
+<img class="art pond" src="../frontend/src/features/kingdom/art/pond-after.webp" alt="The restored pond">
+<div class="spot">Your pond</div>
+<div class="sheet">
+<div class="kicker">My plan · Reach Reed Island</div>
+<h2>Will it float?</h2>
+<p>The alchemist can make wood waterproof. Then we can build a boathouse.</p>
+<div class="plan"><strong>Next: waterproofing</strong>2 missions · 8 Embers left after funding</div>
+<div class="button">Start research · 4 Embers</div>
+<div class="sub">See the whole route →</div>
+</div>
+</div>
+<footer><span>Map</span><span>Friends</span><b>My book</b></footer>
+</div>
+<p class="note"><strong>Later, with a pond, lab and Invention.</strong> The child asks about an island. The book finds the first missing step and lets them start it here. Back returns to the island.</p>
+</article>
+<p class="footnote">Use the four tabs to compare moments. The controls inside each illustration are storyboard examples. Existing valley artwork; proposed layout and copy.</p>
+</main>
+</body>
+</html>
