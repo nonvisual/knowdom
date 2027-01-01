@@ -7,6 +7,7 @@ const sessionSchema = z.object({
   status: z.enum(["unpaired", "locked", "unlocked"]),
   kid_id: z.uuid().nullable(),
   expires_at: z.iso.datetime({ offset: true }).nullable(),
+  session_id: z.uuid().nullish(),
 });
 const pairingCodeSchema = z.object({ code: z.string(), expires_at: z.iso.datetime({ offset: true }) });
 const applied = z.object({ ok: z.literal(true) });
@@ -34,6 +35,14 @@ export async function issuePairing(token: string): Promise<string> {
 
 export async function readKidSession(): Promise<KidSession> {
   return sessionSchema.parse(await request("/api/v1/kid/session"));
+}
+
+export async function recordKidActivity(sessionId: string): Promise<KidSession> {
+  const body: paths["/api/v1/kid/activity"]["post"]["requestBody"]["content"]["application/json"] =
+    { session_id: sessionId };
+  return sessionSchema.parse(await request("/api/v1/kid/activity", {
+    method: "POST", headers: tabletHeaders, body: JSON.stringify(body),
+  }));
 }
 
 export async function pairTablet(pairing: Pairing): Promise<void> {

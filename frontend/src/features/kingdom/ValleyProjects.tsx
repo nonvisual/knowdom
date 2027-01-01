@@ -35,32 +35,45 @@ export function Lab(context: ValleyContext) {
   const { locale, valley, select } = context;
   const { study, discoveries } = valley;
   const studies = ["luminous_plants", "invention"] as const;
-  const done = studies.every((project) => discoveries[project] !== undefined);
-  const heading = study ? t(locale, "valley.studying") : done
-    ? t(locale, "valley.researchDone") : t(locale, "valley.researchChoice");
+  const found = studies.filter((project) => discoveries[project] !== undefined)
+    .sort((a, b) => discoveries[b]! - discoveries[a]!);
+  const labels = studyLabels(locale);
+  const remaining = study ? study.due_turn - valley.turn : 0;
+  const heading = study ? t(locale, "valley.researchActive", { what: labels[study.target] })
+    : found.length === studies.length ? t(locale, "valley.researchDone")
+    : found[0] ? t(locale, "valley.researchSuccess", { what: labels[found[0]] })
+    : t(locale, "valley.researchChoice");
   const unlocks = {
     luminous_plants: t(locale, "valley.unlock.luminous_plants"),
     invention: t(locale, "valley.unlock.invention"),
   };
   return <section className="valley-station" data-station="lab">
-    <div className="valley-station-hero">
-      <StudyArt done={studies.some((project) => discoveries[project] !== undefined)} />
+    <div className="valley-station-hero" role="status">
+      <StudyArt done={!study && found.length > 0} />
       <div><strong>{heading}</strong>
-        {study && <p>{studyLabels(locale)[study.target]}{t(locale, "valley.divider")}{turnLabel(locale, study.due_turn - valley.turn)}</p>}
+        {study && <p>{remaining === 1 ? t(locale, "valley.finishOne")
+          : t(locale, "valley.finishMany", { count: remaining })}</p>}
       </div>
     </div>
-    {studies.map((project) => {
-      const discovered = discoveries[project] !== undefined;
-      if (study && study.target !== project && !discovered) return null;
-      return <div className="valley-choice" key={project} data-discovered={discovered}>
-        {discovered && <strong>{t(locale, "valley.discovery")}{t(locale, "valley.divider")}{studyLabels(locale)[project]}</strong>}
+    {study && <p>{unlocks[study.target]}</p>}
+    {!study && studies.filter((project) => discoveries[project] === undefined).map((project) => {
+      const offer = offersFor(valley, "research", project)[0];
+      return <div className="valley-choice" key={project}>
+        <OfferButton {...context} offer={offer} primary label={offer?.blocked
+          ? found.length ? t(locale, "valley.nextStudy", { what: labels[project] }) : labels[project]
+          : t(locale, "valley.startStudy", { what: labels[project] })} />
+        {offer?.blocked === "insufficient_embers" && <p>{t(locale, "valley.earnResearch")}</p>}
         <p>{unlocks[project]}</p>
-        {discovered ? <div className="valley-choices">
-          {project === "luminous_plants" && <SiteLink locale={locale} site="garden" select={select} />}
-          <SiteLink locale={locale} site="workshop" select={select} />
-        </div> : !study && <OfferButton {...context} offer={offersFor(valley, "research", project)[0]} />}
       </div>;
     })}
+    {found.map((project) => <div className="valley-choice" key={project} data-discovered="true">
+      <strong>{t(locale, "valley.discovery")}{t(locale, "valley.divider")}{labels[project]}</strong>
+      <p>{unlocks[project]}</p>
+      <div className="valley-choices">
+        {project === "luminous_plants" && <SiteLink locale={locale} site="garden" select={select} />}
+        <SiteLink locale={locale} site="workshop" select={select} />
+      </div>
+    </div>)}
   </section>;
 }
 
