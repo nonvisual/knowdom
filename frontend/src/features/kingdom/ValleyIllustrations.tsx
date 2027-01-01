@@ -34,7 +34,7 @@ export function NameCrest({ name }: { name: PetName }) {
 }
 
 export function EggArt() {
-  return <img className="nest-egg" src={new URL("./art/nest-after.webp", import.meta.url).href} alt="" />;
+  return <img className="nest-egg" src={new URL("./art/egg-nest-after.webp", import.meta.url).href} alt="" />;
 }
 
 export function PetProp({ toy, bed }: { toy: Toy | null; bed: boolean }) {

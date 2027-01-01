@@ -1,6 +1,6 @@
 import { expect, test } from "../../shared/browserProof";
 import type { CampaignId, Discovery, Pet } from "../../shared/valleySchema";
-import { fundedCampaign, type Campaign } from "./campaignProof";
+import { fundedCampaign, previewLab, type Campaign } from "./campaignProof";
 
 async function study(c: Campaign, target: Discovery, turns: number) {
   await c.act("research", target);
@@ -362,8 +362,11 @@ async function personalize(c: Campaign) {
   for (const site of ["flowers", "banner", "nest", "pond", "bridge", "treehouse", "ranger_lodge", "lab", "workshop",
     "market", "sanctuary", "tower", "castle"] as const) {
     if (!c.state.styles[site]) await c.act("upgrade", site);
-    await c.act("upgrade", site, "third");
-    await c.act("shape", site, "second");
+    if (site === "lab") await previewLab(c);
+    else {
+      await c.act("upgrade", site, "third");
+      await c.act("shape", site, "second");
+    }
     expect(c.state.styles[site]?.level).toBe(3);
   }
   await c.act("buy_bed", "bat");
@@ -450,6 +453,7 @@ async function finale(c: Campaign) {
   }
   await c.open();
   await expect(c.id("kingdom-map-castle").locator(".scene-model")).toBeVisible();
+  await expect(c.id("kingdom-map-nest").locator("img").first()).toHaveAttribute("src", /\/point-nest-3/);
   await c.capture("restored-valley");
   await c.id("kingdom-dock-sites").click();
   await expect(c.id("kingdom-panel")).toBeVisible();

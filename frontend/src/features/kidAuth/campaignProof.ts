@@ -175,9 +175,9 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
         await expect.poll(() => controls
           .evaluateAll(buttons => buttons.filter(button => {
             const { x, y, width, height } = button.getBoundingClientRect();
-            return !button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+            return width < 48 || height < 48 || !button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
           }).map(button => button.getAttribute("data-testid"))),
-        { message: `${width}px: every map control needs a tappable center` }).toEqual([]);
+        { message: `${width}px: every map control needs a 48px target and a tappable center` }).toEqual([]);
       }
       if (name === "theatre-staging") {
         await expect(page.getByTestId("valley-campaign-theatre-collect")).toBeInViewport({ ratio: 1 });
@@ -239,3 +239,19 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
 }
 
 export type Campaign = Awaited<ReturnType<typeof fundedCampaign>>;
+export async function previewLab(c: Campaign) {
+  await c.open();
+  await c.site("lab");
+  const choices = c.id("kingdom-preview").locator("details:has(.campaign-upgrade)");
+  await choices.locator(":scope > summary").click();
+  await c.click(c.offer("shape", "lab", "second"), "valley-shape-lab-second");
+  const preview = choices.locator(".campaign-upgrade img").first();
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute("src", /point-lab-3/);
+  const painting = await preview.getAttribute("src");
+  await c.click(c.offer("upgrade", "lab", "third"), "valley-upgrade-lab-third");
+  const lab = c.id("kingdom-map-lab").locator(".kingdom-site-art").first();
+  await expect(lab).toHaveAttribute("src", painting!);
+  await c.open();
+  await expect(lab).toHaveAttribute("src", painting!);
+}

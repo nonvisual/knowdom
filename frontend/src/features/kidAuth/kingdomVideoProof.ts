@@ -116,12 +116,14 @@ async function arrival({ id, action, open, restore, site, back, close, show }: W
     await action("plant-berries").click();
     await expect(action("plant-berries")).toHaveCount(0);
     await back();
+    await expect(id("map-nest").locator("img")).toHaveAttribute("src", /egg-nest-after/);
     await site("nest");
     await expect(action("welcome")).toBeDisabled();
     await action("name-spark").click();
     await show("egg-welcome");
     await action("welcome").click();
     await expect(action("care-dragon")).toBeVisible();
+    await expect(id("map-nest").locator("img")).not.toHaveAttribute("src", /egg-nest/);
     await back();
     await close();
   });

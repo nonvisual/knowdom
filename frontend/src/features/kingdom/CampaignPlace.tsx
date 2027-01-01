@@ -70,7 +70,8 @@ function Shapes({ site, ...context }: Place) {
         {valley.designs[site] === o.command.choice && <small>{bookText(locale, "saved")}</small>}
       </div>)}</div>
       {third && <div className="valley-choice">
-        <span className="campaign-upgrade"><SiteArt item={site} owned level={3} finish={valley.styles[site]?.finish} /></span>
+        <span className="campaign-upgrade"><SiteArt item={site} owned level={3}
+          shape={valley.designs[site]} finish={valley.styles[site]?.finish} /></span>
         {third.blocked && third.blocked !== "insufficient_embers" ? <>
           <strong>{bookText(locale, "third")}</strong>
           <p>{upgradeHint(locale, site) ?? (study && campaignLabel(locale, study))}</p>

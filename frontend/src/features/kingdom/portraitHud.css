@@ -41,7 +41,7 @@
   }
 
   .town-regions button {
-    min-height: 2.75rem;
+    min-height: max(48px, 3rem);
     font-size: .94rem;
   }
 
@@ -72,6 +72,8 @@
   .town-navigation :is(.town-dock, .town-tools) { color: #173f35; }
   .town-navigation .town-tools { border-left-color: #d3b77b; }
   .town-navigation .town-dock-button {
+    min-width: 48px;
+    min-height: 48px;
     font-size: .82rem;
     gap: .22rem;
   }

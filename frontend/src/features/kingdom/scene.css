@@ -17,8 +17,8 @@
   transform: translateX(-50%);
   width: var(--w);
   height: var(--h);
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 48px;
+  min-height: 48px;
 }
 .kingdom-site {
   padding: 0;

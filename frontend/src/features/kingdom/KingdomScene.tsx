@@ -106,7 +106,7 @@ function SceneSite({ item, kingdom, onSelect, label, preview, markers }: {
         <path d="M50 2C70 13 7 15 21 32" />
       </svg>}
       <span className="kingdom-site-illustration" data-event={markers[0]?.key} data-ready={markers[0]?.ready}>
-        <SiteArt item={item} owned={owned || preview || (item === "nest" && markers[0]?.key === "welcome")}
+        <SiteArt item={item} owned={owned || preview} egg={item === "nest" && markers[0]?.key === "welcome"}
           level={style?.level} finish={style?.finish} shape={kingdom.designs[item]} />
         <PlaceDetails item={item} kingdom={kingdom} />
         <SiteDecorations site={item} valley={kingdom} />
