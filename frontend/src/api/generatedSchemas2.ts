@@ -5,6 +5,23 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas2 {
+        /** ExcludedRow */
+        ExcludedRow: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "excluded";
+            /** Ordinal */
+            ordinal: number;
+            /** Page */
+            page: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "unsupported_layout" | "unmapped_item";
+        };
         /** ExportedAttempt */
         ExportedAttempt: {
             /**
@@ -438,42 +455,6 @@ export interface Schemas2 {
             page: number;
             /** Topic Id */
             topic_id: "A9" | null;
-            /**
-             * Observed Mark
-             * @enum {string}
-             */
-            observed_mark: "correct" | "incorrect" | "unmarked" | "uncertain";
-        };
-        /** ExtractedSplitDivision */
-        ExtractedSplitDivision: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "a3_split_division_v1";
-            /** Dividend */
-            dividend: number;
-            /** Divisor */
-            divisor: number;
-            /** Left Part */
-            left_part: number;
-            /** Right Part */
-            right_part: number;
-            /** Observed Left */
-            observed_left: string | null;
-            /** Observed Right */
-            observed_right: string | null;
-            /** Observed Total */
-            observed_total: string | null;
-            /** Ordinal */
-            ordinal: number;
-            /** Page */
-            page: number;
-            /**
-             * Topic Id
-             * @constant
-             */
-            topic_id: "A3";
             /**
              * Observed Mark
              * @enum {string}

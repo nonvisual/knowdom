@@ -10,6 +10,14 @@ export interface Schemas1 {
          * @enum {string}
          */
         Action: "restore" | "goal" | "color" | "introduce" | "plant" | "harvest" | "research" | "search" | "outing" | "collect" | "welcome" | "companion" | "upgrade" | "buy_finish" | "finish" | "light" | "make_treat" | "buy_bed" | "buy_toy" | "choose_toy" | "feed" | "play";
+        /** Activity */
+        Activity: {
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+        };
         /** Applied */
         Applied: {
             /**
@@ -462,22 +470,5 @@ export interface Schemas1 {
              * Format: uuid
              */
             photo_id: string;
-        };
-        /** ExcludedRow */
-        ExcludedRow: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "excluded";
-            /** Ordinal */
-            ordinal: number;
-            /** Page */
-            page: number;
-            /**
-             * Reason
-             * @enum {string}
-             */
-            reason: "unsupported_layout" | "unmapped_item";
         };
 }
