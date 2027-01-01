@@ -65,12 +65,12 @@ function Shapes({ site, ...context }: Place) {
     <summary>{bookText(locale, "designs")}</summary>
     <div className="valley-choice">
       <div className="campaign-shapes">{shapes.map(o => <div data-shape={o.command.choice} key={o.command.choice}>
-        <SiteArt item={site} owned level={valley.styles[site]?.level} finish={valley.styles[site]?.finish} shape={o.command.choice} />
+        <SiteArt item={site} valley={valley} owned shape={o.command.choice} />
         <Available offer={o} {...context} />
         {valley.designs[site] === o.command.choice && <small>{bookText(locale, "saved")}</small>}
       </div>)}</div>
       {third && <div className="valley-choice">
-        <span className="campaign-upgrade"><SiteArt item={site} owned level={3} finish={valley.styles[site]?.finish} /></span>
+        <span className="campaign-upgrade"><SiteArt item={site} valley={valley} owned level={3} /></span>
         {third.blocked && third.blocked !== "insufficient_embers" ? <>
           <strong>{bookText(locale, "third")}</strong>
           <p>{upgradeHint(locale, site) ?? (study && campaignLabel(locale, study))}</p>

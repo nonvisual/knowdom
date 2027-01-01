@@ -1,0 +1,145 @@
+.town-preview :is(.valley-care, .valley-naming) {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.town-preview .valley-friend-portrait {
+  height: clamp(10rem, 24dvh, 14rem);
+  border-radius: 1.25rem;
+  background: #e6edbf;
+  isolation: isolate;
+}
+
+.valley-friend-portrait::before {
+  content: "";
+  position: absolute;
+  inset: -.5rem;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse, #fff5ccaf, transparent 70%),
+    url("./valley.webp") 50% 12% / cover;
+  filter: blur(2px);
+}
+
+.town-preview .valley-friend-portrait > :is(.valley-pet-expression, .kingdom-pet-art, svg:not(.valley-pet-props)) {
+  width: min(54%, 14rem);
+  height: 85%;
+  filter: drop-shadow(0 .3rem .25rem #49331145);
+}
+
+.valley-friend-portrait .kingdom-pet-art { object-position: center; }
+.town-preview .valley-friend-portrait[data-species="bat"] {
+  height:auto;
+  aspect-ratio:3/2;
+}
+.valley-friend-portrait > img.bat-scene { width:100%; height:100%; object-fit:cover; }
+@media (prefers-reduced-motion:no-preference) {
+  .valley-friend-portrait[data-reaction] .bat-scene { animation: pip-greeting .85s ease-in-out; }
+  @keyframes pip-greeting { 50% { scale:1.09; filter:brightness(1.16); } }
+}
+.town-preview .valley-naming .valley-friend-portrait { height:clamp(7rem,18dvh,10rem); }
+.oak-residents { display:flex; gap:.6rem; }
+.oak-residents figure { flex:1; position:relative; margin:0; }
+.oak-residents img {
+  display:block;
+  width:100%;
+  height:clamp(10rem,25dvh,15rem);
+  object-fit:cover;
+  object-position:50% 30%;
+  border-radius:1rem;
+}
+.oak-residents figcaption {
+  position:absolute;
+  inset:auto 0 0;
+  text-align:center;
+  padding:1.75rem .25rem .55rem;
+  background:linear-gradient(transparent,#291507ed);
+  border-radius:0 0 1rem 1rem;
+  color:#fff9dd;
+  font-weight:750;
+}
+.oak-friends {
+  display:flex;
+  justify-content:center;
+  align-items:end;
+  gap:.5rem;
+  background:url("./art/portrait-forest.webp") center / cover;
+  border-radius:1.25rem;
+  padding:1rem;
+}
+.oak-friends button {
+  background:transparent;
+  border:0;
+  color:#183e33;
+  font:inherit;
+  cursor:pointer;
+  min-width:0;
+}
+.oak-friends img { height:6rem; margin-bottom:.5rem; }
+.oak-friends strong { display:block; background:#fff8e6; border-radius:2rem; padding:.45rem; }
+.valley-care .valley-friend-portrait .valley-pet-props {
+  width: min(100%, 22rem);
+  filter: drop-shadow(0 1px 2px #fff3bb);
+}
+.valley-care .valley-toy { scale: .78; transform-origin: right bottom; }
+.valley-care [data-toy="mobile"] .valley-toy {
+  scale: .68;
+  translate: 5% 0;
+  transform-origin: 82% 4%;
+}
+.valley-care .valley-crest { top: .65rem; left: .65rem; width: 2.2rem; }
+
+.valley-care .care-actions { gap: .6rem; }
+.valley-care .care-stats p { margin-inline-start: auto; font-size: .88rem; font-weight: 650; }
+/* A direct visit already has the friend's name in the sheet header. */
+.town-preview-content > .valley-care .care-stats h3 { display: none; }
+.care-actions .valley-growth { height: .85rem; accent-color: #428051; }
+.care-actions .valley-reaction { text-align: center; }
+.care-actions .kd-button, .care-snacks button, .garden-planter .valley-action {
+  text-align: center;
+  border-radius: 1rem;
+}
+.care-snacks button { flex: 1 1 8rem; }
+.care-actions .valley-choices:empty { display: none; }
+.care-actions > :is(fieldset, .care-toys) {
+  border-block-start: 1px solid #d5bc8a;
+  padding-block-start: .75rem;
+  margin-block-start: .35rem;
+}
+
+.town-preview :is(.garden-planter, [data-bed]) {
+  border-radius: 1.15rem;
+  border-color: #b6bf88;
+  background: linear-gradient(120deg, #dcecb8, #fffbe6 70%);
+  gap: .35rem;
+  padding: .8rem;
+}
+.garden-planter .valley-station-hero { grid-template-columns: 35% 1fr; }
+.garden-planter .valley-station-hero .valley-plot { max-height: 7rem; object-fit: contain; }
+.garden-planter .valley-choices > button { flex: 1 1 9rem; }
+.town-preview .garden-planter .valley-basket { margin-block-start: .4rem; }
+
+/* Keep the plot, crop and harvest action together as one row per occupied bed. */
+.campaign-place [data-bed]:has(> .valley-station-hero) {
+  grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
+  align-content: center;
+  column-gap: .7rem;
+  background:
+    linear-gradient(95deg, #fff8cc36, #fbf8dc 43%, #fffbea),
+    url("./valley.webp") left 42% / cover;
+}
+.campaign-place [data-bed] > .valley-station-hero { display: contents; }
+.campaign-place [data-bed] .campaign-object {
+  grid-area: 1 / 1 / span 3;
+  width: 100%;
+  max-height: 8rem;
+  object-fit: contain;
+  align-self: center;
+  filter: drop-shadow(0 .25rem .22rem #43361444);
+}
+.campaign-place [data-bed] > strong, .garden-planter strong {
+  font: 700 1.2rem/1.15 var(--kd-font-display);
+}
+.campaign-place [data-bed] > .campaign-action button { padding-inline: .5rem; border-radius: 1rem; }
+.campaign-place:has(> [data-bed]) > .valley-choices > .campaign-action { flex: 1 1 auto; }

@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 
 import { fixtureOffer, fixtureValley } from "../../shared/fixtures/valley";
 import { campaignLabel } from "../../shared/i18n/campaign";
+import { campaignHint } from "../../shared/i18n/campaignHints";
 import { campaignIds, type Valley } from "../../shared/valleySchema";
 import { CampaignBook, CampaignNews, CampaignPlace } from "./Campaign";
 import type { ValleyContext } from "./ValleyActions";
@@ -18,6 +19,21 @@ test("the book has a child-facing name for every campaign id in both languages",
   }
 });
 
+test("the book opens on illustrated categories and keeps placement and picture choices out of dropdowns", () => {
+  const props = context({ offers: [
+    fixtureOffer({ action: "campaign", target: "picture", choice: "tower", expected_cycle: 2 }),
+  ] });
+  for (const locale of ["de", "en"] as const) {
+    const book = renderToStaticMarkup(<CampaignBook {...props} locale={locale} />);
+    expect(book).toContain("campaign-category-friends");
+    expect(book).toContain("campaign-category-festivals");
+    expect(book).toContain("campaign-category-scenes");
+    expect(book).toContain('data-id="diorama"');
+    expect(book).toContain("campaign-placement-picture-tower");
+    expect(book).not.toContain("<select");
+  }
+});
+
 test("the otter picture keeps the first missing study in focus, including the actual price and balance", () => {
   const step = fixtureOffer({ action: "research", target: "waterproofing", choice: "", expected_cycle: 3 },
     { site: "lab", price: 4, turns: 2 });
@@ -27,7 +43,13 @@ test("the otter picture keeps the first missing study in focus, including the ac
   expect(book).toContain("valley-research-waterproofing");
   expect(book).toContain("16 ");
   expect(book).not.toContain("valley-campaign-den");
-  expect(book).not.toContain("Build a dry den");
+  const welcome = fixtureOffer({ action: "welcome", target: "otter", choice: "pip", expected_cycle: 4 });
+  for (const locale of ["en", "de"] as const) {
+    const hint = campaignHint(locale, "otter");
+    expect(renderToStaticMarkup(<CampaignBook {...props} locale={locale} />)).not.toContain(hint);
+    const ready = context({ wish: "otter", next_step: welcome, offers: [welcome] });
+    expect(renderToStaticMarkup(<CampaignBook {...ready} locale={locale} />)).toContain(hint);
+  }
   expect(renderToStaticMarkup(<CampaignNews {...props} />)).toContain("Waterproofing");
 });
 

@@ -121,6 +121,11 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
       expect(updated.balance).toBe(reward.balance_after);
       if (reward.amount === 0) capped++;
       state = updated;
+      const lessonNumber = state.turn - baseline;
+      if (route === "maker" && (lessonNumber === 1 || lessonNumber === 25)) {
+        await open();
+        await capture(`lesson-${lessonNumber}`);
+      }
     }
   }
   async function travel(target: CampaignId, turns: number) {
@@ -157,9 +162,23 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
     return card;
   }
   async function capture(name: string, focus?: Locator) {
-    for (const [width, height] of [[390, 844], [1024, 800]]) {
+    const map = name === "restored-valley" || name === "finished-forest" || name.startsWith("lesson-");
+    const phones = map ? [[320, 568], [360, 740], [430, 932]] : [];
+    for (const [width, height] of [...phones, [390, 844], [1024, 800]]) {
       await page.setViewportSize({ width, height });
       await page.mouse.move(0, 0);
+      if (name === "bat-care" || name === "bat-flight") {
+        await expect(page.locator(".bat-scene")).toBeInViewport({ ratio: 1 });
+      }
+      if (map && width < 500) {
+        const controls = page.locator(".kingdom-scene button, .town-regions button, .town-navigation button");
+        await expect.poll(() => controls
+          .evaluateAll(buttons => buttons.filter(button => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            return width < 48 || height < 48 || !button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+          }).map(button => button.getAttribute("data-testid"))),
+        { message: `${width}px: every map control needs a 48px target and a tappable center` }).toEqual([]);
+      }
       if (name === "theatre-staging") {
         await expect(page.getByTestId("valley-campaign-theatre-collect")).toBeInViewport({ ratio: 1 });
       }
@@ -170,7 +189,7 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
         await expect(focus).toBeInViewport();
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      const path = info.outputPath(`${route}-${name}-${width}.png`);
+      const path = info.outputPath(`runner-${route}-${name}-${width}.png`);
       await page.screenshot({ path, animations: "disabled" });
       await info.attach(`${route} ${name} ${width}`, { path, contentType: "image/png" });
     }
@@ -220,3 +239,38 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
 }
 
 export type Campaign = Awaited<ReturnType<typeof fundedCampaign>>;
+export async function previewNest(c: Campaign) {
+  await c.open();
+  await c.site("nest");
+  await c.id("kingdom-preview").locator("details:has([data-testid=valley-style]) > summary").click();
+  await c.id("valley-style").locator("summary").click();
+  await c.id("valley-preview-upgrade").click();
+  const preview = c.id("valley-style-preview").locator("img");
+  await expect(preview).toHaveAttribute("src", /egg-nest-2/);
+  const painting = await preview.getAttribute("src");
+  await c.click(c.offer("upgrade", "nest"), "valley-upgrade-nest");
+  const nest = c.id("kingdom-map-nest").locator("img");
+  await expect(nest).toHaveAttribute("src", painting!);
+  await c.open();
+  await expect(nest).toHaveAttribute("src", painting!);
+  await c.act("welcome", "dragon", "spark");
+  await c.open();
+  await expect(nest).toHaveAttribute("src", /\/nest-2/);
+}
+
+export async function previewLab(c: Campaign) {
+  await c.open();
+  await c.site("lab");
+  const choices = c.id("kingdom-preview").locator("details:has(.campaign-upgrade)");
+  await choices.locator(":scope > summary").click();
+  await c.click(c.offer("shape", "lab", "second"), "valley-shape-lab-second");
+  const preview = choices.locator(".campaign-upgrade img").first();
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute("src", /point-lab-3/);
+  const painting = await preview.getAttribute("src");
+  await c.click(c.offer("upgrade", "lab", "third"), "valley-upgrade-lab-third");
+  const lab = c.id("kingdom-map-lab").locator(".kingdom-site-art").first();
+  await expect(lab).toHaveAttribute("src", painting!);
+  await c.open();
+  await expect(lab).toHaveAttribute("src", painting!);
+}

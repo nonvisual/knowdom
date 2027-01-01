@@ -158,7 +158,7 @@ class _Offers(Progress):
             yield self.make(
                 Action.RESEARCH, project, site=NewSite.LAB, cycle=self.save.research_cycle,
                 price=plan.price, turns=plan.turns, requires=tuple(SITES[n] for n in plan.needs if n in SITES),
-                discovery=next((Discovery(n) for n in plan.needs if n in Discovery), None), blocked=blocked,
+                discovery=self.missing_study(plan.needs), blocked=blocked,
             )
 
     def ranger(self, turn: int) -> Iterator[Offer]:

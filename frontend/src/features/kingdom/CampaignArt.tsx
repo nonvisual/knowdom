@@ -1,11 +1,13 @@
 import type { CampaignId, Command, Pet, Valley, ValleySite } from "../../shared/valleySchema";
 import { SiteArt } from "./Buildings";
-import { forestPlaces, location, pets, seeds, studies } from "./CampaignRoutes";
+import { forestPlaces, location, pets, places, seeds, studies } from "./CampaignRoutes";
 import { PetArt } from "./PetArt";
 import { StudyArt } from "./ValleyIllustrations";
 
 type Choice = Extract<Command, { action: "campaign" }>["choice"];
 type Scene = { site?: ValleySite; friend?: Pet; guest?: Pet; boat?: boolean; forest?: boolean };
+const objects: CampaignId[] = [...seeds, "glider", "model", "telescope"];
+const singleSubjects: CampaignId[] = [...pets, ...objects];
 const pictures: Scene[] = [
   { site: "garden", friend: "fox" }, { site: "pond", friend: "turtle", boat: true },
   { site: "tower", friend: "owl" }, { site: "treehouse", friend: "hare" },
@@ -23,6 +25,10 @@ function commission(id: CampaignId, choice?: Choice): Scene | undefined {
     case "reading_room": return { site: "hollow_oak", friend: "owl", forest: !second };
     case "organ": return { site: "echo_post", friend: "bat", forest: true };
     case "diorama": return { site: "crossing", forest: second, friend: second ? "hare" : undefined };
+    case "model": {
+      const site = places.find(place => place === choice) ?? "hollow_oak";
+      return { site, forest: forestPlaces.includes(site) };
+    }
   }
 }
 
@@ -52,10 +58,6 @@ function Ornament({ id, choice }: { id: CampaignId; choice?: Choice }) {
       {[6, 48, 90].map(x => <path key={x} transform={`translate(${x} 3)`} fill="#ffe89c" stroke="#674229" d={shape} />)}
     </svg>;
   }
-  if (id === "diorama") return <svg className="campaign-frieze" viewBox="0 0 120 50">
-    <path d="M5 45 37 9l8 14L67 2l18 25 8-6 22 24Z" fill="#709fb0" stroke="#34466b" strokeWidth="2" />
-    <path d="M24 25 37 9l8 14-9-3Zm27-7L67 2l12 18-12-5-5 5-2-5Z" fill="#fffdf2" />
-  </svg>;
   if (id === "organ") return <svg className="campaign-frieze" viewBox="0 0 120 40">
     {[14, 21, 33, 25, 16, 29, 34].map((height, i) => <rect key={i} x={i * 17} y={38 - height} width="12"
       height={height} rx="5" stroke="#fff4c4" fill={`hsl(${(choice === "second" ? 160 : 5) + i * 10} 75% 65%)`} />)}
@@ -65,10 +67,9 @@ function Ornament({ id, choice }: { id: CampaignId; choice?: Choice }) {
 
 function Subjects({ valley, scene, stage, choice }: { valley: Valley; scene: Scene; stage: number; choice?: Choice }) {
   const { site, friend, guest, boat } = scene;
-  const style = site && valley.styles[site];
   return <>
-    {stage >= 1 && site && <span className="campaign-house"><SiteArt item={site} owned level={style?.level}
-      shape={site === "crossing" ? choice : valley.designs[site]} finish={style?.finish} /></span>}
+    {stage >= 1 && site && <span className="campaign-house"><SiteArt item={site} valley={valley} owned
+      shape={site === "crossing" ? choice : undefined} /></span>}
     {stage >= 2 && boat && <img className="campaign-boat" alt="" src={new URL("./art/boat.webp", import.meta.url).href} />}
     {stage >= 2 && friend && <PetArt pet={friend} growth={valley.beds[friend]?.growth ?? 10} />}
     {guest && <span className="campaign-guest"><PetArt pet={guest} growth={10} /></span>}
@@ -82,16 +83,18 @@ export function CampaignArt({ valley, id, preview, turn = valley.turn }: {
   const scene = sceneFor(valley, id, turn, choice);
   const stage = id === "picture" ? (turn ? (turn - 1) % 3 + 1 : 0) : 3;
   const colour = id === "picture" && stage === 3 ? valley.pictures?.[turn / 3]?.color : undefined;
-  return <div className="campaign-art" aria-hidden="true" data-id={id} data-choice={choice}
-    data-picture-colour={colour} data-forest={!!scene.forest}>
+  return <span className="campaign-art" aria-hidden="true" data-id={id} data-choice={choice}
+    data-picture-colour={colour} data-forest={!!scene.forest} data-single={singleSubjects.includes(id)}>
+    {id === "diorama" && <CampaignObject id="model" />}
     <Subjects valley={valley} scene={scene} stage={stage} choice={choice} />
-    {id === "village" && <span className="campaign-village"><SiteArt item="garden" owned /><SiteArt item="mill" owned /></span>}
-    {studies.some(study => study === id) && <StudyArt done={id in valley.discoveries} />}
-    {(seeds.some(seed => seed === id) || ["glider", "model", "telescope"].includes(id)) &&
-      <CampaignObject id={id} />}
+    {id === "village" && <span className="campaign-village">
+      <SiteArt item="garden" valley={valley} owned /><SiteArt item="mill" valley={valley} owned />
+    </span>}
+    {studies.some(study => study === id) && !scene.site && <StudyArt done={id in valley.discoveries} />}
+    {objects.includes(id) && <CampaignObject id={id} />}
     {stage === 3 && <span className="campaign-sparkles" />}
     <Ornament id={id} choice={choice} />
-  </div>;
+  </span>;
 }
 
 export function CampaignObject({ id }: { id: CampaignId | "sprout" }) {

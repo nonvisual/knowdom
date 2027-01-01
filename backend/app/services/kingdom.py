@@ -20,7 +20,7 @@ from app.kingdom_schema import (
 )
 from app.repositories import kid_auth, kingdom, onboarding, valley
 from app.repositories.database import make_engine
-from app.services.campaign_catalogue import TRAVEL
+from app.services.campaign import campaign_cycle
 from app.services.parent_auth import Principal, Role
 from app.services.valley_rules import apply, offer_for, view
 from app.valley_schema import SITE_IDS, Action, ValleyCommand, ValleySnapshot
@@ -112,7 +112,7 @@ class Kingdom:
             offer = offer_for(state, command)
             if offer is None:
                 if command.action == Action.CAMPAIGN and command.expected_cycle is not None:
-                    cycle = state.ranger_cycle if command.target in TRAVEL else state.campaign_cycle
+                    cycle = campaign_cycle(state, state.turn, command.target)
                     if command.expected_cycle != cycle:
                         raise KingdomRejected("stale_cycle")
                 if command.action in (Action.COLLECT, Action.HARVEST):

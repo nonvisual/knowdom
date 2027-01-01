@@ -2,9 +2,12 @@ import { useId } from "react";
 
 import type { Forecast, Pet, ValleySite } from "../../api/valley";
 import { kingdomItems } from "../../shared/i18n/kingdomLabels";
+import { campaignLabel } from "../../shared/i18n/campaign";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { forestSites, homes, offersFor, restoration, visiblePets } from "../../shared/valleyPlan";
+import { forestSites, homes, offersFor, restoration, visiblePets, waitingAt } from "../../shared/valleyPlan";
+import { PetArt } from "./PetArt";
 import { SiteArt } from "./Buildings";
+import { SiteDecorations } from "./SiteDecorations";
 import { CampaignPlace } from "./Campaign";
 import { Colors } from "./KingdomPanels";
 import { LoadIssue, OfferBlock, OfferButton, petLabel, SaveIssue, SiteLink, type ValleyContext } from "./ValleyActions";
@@ -95,15 +98,36 @@ function Unrestored({ site, ...context }: ValleyContext & { site: ValleySite }) 
   const caption = description(locale, site);
   const planter = site === "garden" && (valley.crop || offersFor(valley, "plant", "berries").some((o) => !o.blocked));
   return <>
-    <div className="town-preview-art">
-      <SiteArt item={site} owned shape={valley.designs[site]} />
+    {!forestSites.includes(site) && <div className="town-preview-art">
+      <SiteArt item={site} valley={valley} owned />
       <span className="valley-art-caption">{t(locale, "valley.preview")}</span>
-    </div>
+    </div>}
     {caption && <p>{caption}</p>}
     {site === "nest" && <Habitat {...context} site={site} />}
     {planter && valley.crop && <Garden {...context} />}
     {forestSites.includes(site) ? <CampaignPlace {...context} site={site} /> : <Restore {...context} site={site} />}
     {planter && !valley.crop && <Garden {...context} />}
+  </>;
+}
+
+function OakFriends({ valley, visit, locale }: ValleyContext) {
+  const friends = visiblePets(valley).filter(pet => valley.beds[pet]?.hangout === "hollow_oak");
+  const balcony = (valley.styles.hollow_oak?.level ?? 1) >= 2;
+  const residents = (["keeper", "carver"] as const).filter(id =>
+    valley.completed[id] && (balcony || valley.designs.keeper === id));
+  return <>
+    {!!residents.length && <div className="oak-residents">
+      {residents.map(id => <figure key={id} data-resident={id}>
+        <img alt="" src={new URL(`./art/${id}.webp`, import.meta.url).href} />
+        <figcaption>{campaignLabel(locale, id)}</figcaption>
+      </figure>)}
+    </div>}
+    {!!friends.length && <div className="oak-friends">
+    {friends.map(pet => <button key={pet} type="button" onClick={() => visit?.(pet)}>
+      <PetArt pet={pet} growth={valley.beds[pet]?.growth ?? 0} />
+      <strong>{petLabel(locale, valley, pet)}</strong>
+    </button>)}
+    </div>}
   </>;
 }
 
@@ -114,7 +138,17 @@ function Place({ site, ...context }: ValleyContext & { site: ValleySite }) {
   const first = outcome && isCampaignOutcome(outcome);
   const habitat = <Habitat {...context} site={site} />;
   const meeting = outcome?.kind === "encounter";
+  if (waitingAt(valley, site)) return <>
+    <div className="valley-welcome-first">{habitat}</div>
+    <RestoredSite {...context} site={site} />
+    <details className="valley-style">
+      <summary>{kingdomItems(locale)[site]}</summary>
+      {campaign}
+      <SiteStyles {...context} site={site} />
+    </details>
+  </>;
   return <>
+    {site === "hollow_oak" && <OakFriends {...context} />}
     <p className="valley-pill" data-testid="valley-restored">{t(locale, "kingdom.restored")}</p>
     {first && campaign}
     {meeting && habitat}
@@ -140,14 +174,13 @@ export function SitePreview({ site, pet, outcome, saving, saveError, retrySave, 
 }) {
   const { locale, valley } = context;
   const heading = useId();
-  const style = valley.styles[site];
   const left = ["mill", "bridge", "tower", "banner", "market", "workshop"].includes(site);
   const title = pet ? petLabel(locale, valley, pet) : kingdomItems(locale)[site];
   return <section className="town-preview" aria-labelledby={heading} data-testid="kingdom-preview"
     data-left={left} data-site={site}>
     <header className="valley-preview-header">
       {!pet && valley.owned.includes(site) && <span className="valley-header-site">
-        <SiteArt item={site} owned level={style?.level} finish={style?.finish} shape={valley.designs[site]} />
+        <SiteArt item={site} valley={valley} owned />
       </span>}
       <h2 key={pet ?? site} ref={focusSite} tabIndex={-1} id={heading}>{title}</h2>
       <button className="valley-preview-close town-small-button" type="button" data-testid="kingdom-cancel"
@@ -158,6 +191,7 @@ export function SitePreview({ site, pet, outcome, saving, saveError, retrySave, 
         {retryLoad && <LoadIssue locale={locale} retry={retryLoad} />}
         <SaveIssue locale={locale} busy={saving} saveError={saveError} retrySave={retrySave} />
         {saving && <p role="status">{t(locale, "kingdom.saving")}</p>}
+        {!pet && <SiteDecorations site={site} valley={valley} locale={locale} />}
         {pet ? <>
           <HabitatFriend {...context} pet={pet} />
           <HabitatTrail {...context} pet={pet} />

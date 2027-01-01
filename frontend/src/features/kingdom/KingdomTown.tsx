@@ -17,6 +17,9 @@ import { Friends } from "./ValleyFriends";
 import { EggArt } from "./ValleyIllustrations";
 import "./KingdomTown.css";
 import "./valley.css";
+import "./portrait.css";
+import "./portraitHud.css";
+import "./landmarks.css";
 
 type Props = {
   locale: Locale;
@@ -133,8 +136,10 @@ function News({ forest, ...context }: ValleyContext & { forest: boolean }) {
     </button>;
   }
   const ready = valley.forecast.some((row) => row.due_turn <= valley.turn);
-  if (ready || valley.next_step) return <CampaignNews {...context} />;
-  const suggestion = suggestedOffer(valley);
+  if (ready || valley.next_step || forest) return <CampaignNews {...context} />;
+  const firstMeeting = !valley.goal && valley.encounters.includes("dragon")
+    ? offersFor(valley, "welcome", "dragon").find(offer => !offer.blocked) : undefined;
+  const suggestion = firstMeeting ?? suggestedOffer(valley);
   const site = suggestion?.site;
   if (!site || !suggestion) return <CampaignNews {...context} />;
   const pet = suggestion.command.action === "welcome" ? suggestion.command.target : undefined;

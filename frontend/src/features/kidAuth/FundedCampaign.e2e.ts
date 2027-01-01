@@ -1,6 +1,6 @@
 import { expect, test } from "../../shared/browserProof";
 import type { CampaignId, Discovery, Pet } from "../../shared/valleySchema";
-import { fundedCampaign, type Campaign } from "./campaignProof";
+import { fundedCampaign, previewLab, previewNest, type Campaign } from "./campaignProof";
 
 async function study(c: Campaign, target: Discovery, turns: number) {
   await c.act("research", target);
@@ -26,8 +26,8 @@ async function festival(c: Campaign, target: CampaignId, first: string, second: 
   if (target === "theatre") {
     await c.open();
     await c.id("kingdom-dock-sites").click();
-    await c.id("campaign-category").selectOption("festivals");
-    await c.id("campaign-goal").selectOption("theatre");
+    await c.id("campaign-category-festivals").click();
+    await c.id("campaign-goal-theatre").click();
     await c.click(c.offer("campaign", target, first), `valley-campaign-theatre-${first}`);
     await expect(c.id("valley-campaign-theatre-collect")).toBeEnabled();
     await c.capture("theatre-staging");
@@ -90,6 +90,7 @@ async function crossing(c: Campaign, layout: "railway" | "wildlife") {
     await c.open();
     await c.id("region-forest").click();
     await c.site("crossing");
+    await expect(c.id("kingdom-preview").locator('[data-decoration="ticket_booth"]')).toBeVisible();
     await c.capture("unfinished-crossing");
   }
   await c.advance(2);
@@ -124,6 +125,9 @@ test("funded explorer reaches the model without pets, lights or festivals @F-013
   await c.plan("figure");
   await c.travel("stump", 1);
   await study(c, "grafting", 3);
+  expect(c.offer("research", "balance")).toMatchObject({
+    blocked: "research_required", requires_discovery: "resonance",
+  });
   await study(c, "clockwork", 2);
   await c.plan("walking_toy");
   await c.plan("echo_post");
@@ -152,7 +156,10 @@ async function maker(c: Campaign) {
   await c.act("introduce", "");
   await c.open();
   await c.id("kingdom-dock-sites").click();
-  await c.id("campaign-goal").selectOption("otter");
+  await expect(c.id("campaign-book").getByRole("combobox")).toHaveCount(0);
+  await c.id("campaign-category-friends").click();
+  await expect(c.id("campaign-goal-otter").locator('[data-pet="otter"]')).toBeVisible();
+  await c.id("campaign-goal-otter").click();
   await c.click(c.offer("wish", "otter"), "valley-wish-otter");
   await expect(c.id("campaign-wish")).toBeVisible();
   await c.capture("otter-wish");
@@ -209,8 +216,13 @@ async function residents(c: Campaign) {
   await c.plan("carver");
   await c.plan("figure");
   expect(c.offer("campaign", "keeper").price).toBe(0);
+  await checkOak(c, "carver");
+  const balance = c.state.balance;
   await c.plan("keeper");
+  expect(c.state.balance).toBe(balance);
+  await checkOak(c, "keeper");
   await c.act("upgrade", "hollow_oak");
+  expect(c.state.balance).toBe(balance - 6);
   await study(c, "invention", 1);
   await study(c, "clockwork", 2);
   await c.plan("cart");
@@ -233,6 +245,8 @@ async function residents(c: Campaign) {
   await c.act("plant", "nightbell", "moss");
   await c.advance(2);
   await c.open();
+  await expect(c.id("kingdom-map-garden").locator(".scene-beds [data-ripe=true]")).toHaveCount(3);
+  await c.capture("ripe-garden");
   await c.site("garden");
   await c.capture("ripe-beds");
   await c.click(c.offer("campaign", "pick_all"), "valley-campaign-pick_all");
@@ -245,15 +259,28 @@ async function residents(c: Campaign) {
   await c.act("buy_finish", "hollow_oak", "striped");
   await c.act("hangout", "bat", "hollow_oak");
   await c.open();
+  await expect(c.id("kingdom-map-garden").locator('[data-decoration="chime"]')).toBeVisible();
+  await c.id("region-forest").click();
+  await expect(c.id("kingdom-map-echo_post").locator('[data-decoration="path_light"]')).toBeVisible();
+  await c.site("hollow_oak");
+  await expect(c.id("kingdom-preview").locator("[data-resident]")).toHaveCount(2);
+  await c.capture("two-residents");
+}
+
+async function checkOak(c: Campaign, active: string) {
+  await c.open();
   await c.id("region-forest").click();
   await c.site("hollow_oak");
-  await c.capture("two-residents");
+  const resident = c.id("kingdom-preview").locator("[data-resident]");
+  await expect(resident).toHaveCount(1);
+  await expect(resident).toHaveAttribute("data-resident", active);
+  await c.capture(`oak-${active}`);
 }
 
 async function valley(c: Campaign) {
   for (const site of ["pond", "tower", "castle", "bridge", "treehouse", "mill", "nest", "sanctuary", "flowers",
     "banner", "market"]) await c.act("restore", site);
-  await c.act("welcome", "dragon", "spark");
+  await previewNest(c);
   await meet(c, "fox", "clover");
   await meet(c, "turtle", "pip");
   await meet(c, "owl", "moss");
@@ -335,8 +362,11 @@ async function personalize(c: Campaign) {
   for (const site of ["flowers", "banner", "nest", "pond", "bridge", "treehouse", "ranger_lodge", "lab", "workshop",
     "market", "sanctuary", "tower", "castle"] as const) {
     if (!c.state.styles[site]) await c.act("upgrade", site);
-    await c.act("upgrade", site, "third");
-    await c.act("shape", site, "second");
+    if (site === "lab") await previewLab(c);
+    else {
+      await c.act("upgrade", site, "third");
+      await c.act("shape", site, "second");
+    }
     expect(c.state.styles[site]?.level).toBe(3);
   }
   await c.act("buy_bed", "bat");
@@ -363,7 +393,12 @@ async function personalize(c: Campaign) {
   await c.id("kingdom-pet-bat").click();
   await c.click(c.offer("play", "bat"), "valley-play-bat");
   expect(c.state.beds.bat).toMatchObject({ reaction: "played", growth: 25, pose: "second" });
+  await expect(c.id("valley-care-bat").locator(".bat-scene")).toHaveAttribute("src", /bat-hang/);
   await c.capture("bat-care");
+  await c.click(c.offer("pose", "bat", "first"), "valley-pose-bat-first");
+  await expect(c.id("valley-care-bat").locator(".bat-scene")).toHaveAttribute("src", /bat-flying/);
+  await c.capture("bat-flight");
+  await c.click(c.offer("pose", "bat", "second"), "valley-pose-bat-second");
 }
 
 async function finale(c: Campaign) {
@@ -373,8 +408,18 @@ async function finale(c: Campaign) {
   expect(c.offer("campaign", "crossing", "railway").price).toBe(0);
   await c.plan("crossing", "railway");
   await c.travel("backdrop", 1);
+  const beforeTunnel = c.state.balance;
   await c.plan("tunnel", "garden");
+  await c.open();
+  const gardenTunnel = c.id("kingdom-map-garden").locator('[data-decoration="tunnel"]');
+  await expect(gardenTunnel).toBeVisible();
   await c.plan("tunnel", "hollow_oak");
+  expect(c.state.balance).toBe(beforeTunnel - 5);
+  await c.open();
+  await expect(gardenTunnel).toHaveCount(0);
+  await c.id("region-forest").click();
+  await expect(c.id("kingdom-map-hollow_oak").locator('[data-decoration="tunnel"]')).toBeVisible();
+  await expect(c.id("kingdom-map-crossing").locator('[data-decoration="ticket_booth"]')).toBeVisible();
   for (const project of ["sign", "wheel", "lookout", "seat", "gallery", "balcony", "shadow_figures", "cabinet"]) {
     await c.plan(project);
   }
@@ -391,7 +436,9 @@ async function finale(c: Campaign) {
   await c.id("region-forest").click();
   await c.site("hollow_oak");
   const placement = await c.project("model");
-  await placement.locator("select").selectOption("hollow_oak");
+  await placement.locator(".campaign-placement > summary").click();
+  await placement.getByTestId("campaign-placement-model-hollow_oak").click();
+  await expect(placement.getByTestId("campaign-placement-model-hollow_oak")).toHaveAttribute("aria-pressed", "true");
   await c.click(c.offer("campaign", "model", "hollow_oak"), "valley-campaign-model-hollow_oak");
   expect(c.state.wish).toBeNull();
   await c.plan("model", "castle");
@@ -406,13 +453,22 @@ async function finale(c: Campaign) {
   }
   await c.open();
   await expect(c.id("kingdom-map-castle").locator(".scene-model")).toBeVisible();
+  await expect(c.id("kingdom-map-nest").locator("img").first()).toHaveAttribute("src", /\/point-nest-3/);
   await c.capture("restored-valley");
   await c.id("kingdom-dock-sites").click();
   await expect(c.id("kingdom-panel")).toBeVisible();
-  await c.id("campaign-category").selectOption("scenes");
-  await c.id("campaign-goal").selectOption("diorama");
-  await expect(c.id("campaign-book").locator('[data-id="diorama"]')).toBeVisible();
+  await c.capture("book-cover");
+  await c.id("campaign-category-scenes").click();
+  await c.id("campaign-goal-diorama").click();
+  const diorama = c.id("campaign-book").locator('[data-project="diorama"] [data-id="diorama"]');
+  await expect(diorama).toBeVisible();
+  await expect(diorama.locator('img[src*="model"]')).toBeVisible();
   await c.capture("book");
+  const back = c.id("campaign-book").locator(".campaign-heading > button");
+  await back.click();
+  await expect(c.id("campaign-goal-diorama")).toBeVisible();
+  await back.click();
+  await expect(c.id("campaign-category-scenes")).toBeVisible();
   await c.id("kingdom-panel-close").click();
   await c.site("castle");
   const model = await c.project("model");

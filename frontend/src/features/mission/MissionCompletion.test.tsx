@@ -12,9 +12,11 @@ const artwork: CompletionArtwork = {
   SiteArt: ({ item, owned }) => <span data-item={item} data-owned={owned} />,
 };
 
-function render(locale: Locale, reward: MissionProgress["reward"], slot: "main" | "side" = "main", kingdom?: Valley, beforeTurn?: number) {
+function render(locale: Locale, reward: MissionProgress["reward"], slot: "main" | "side" = "main", kingdom?: Valley,
+  beforeTurn?: number, wish: Valley["wish"] = null) {
   return renderToStaticMarkup(<MissionCompletion locale={locale} slot={slot} reward={reward} celebrate={false}
-    count={null} onHome={() => {}} onVisitKingdom={() => {}} kingdom={kingdom} artwork={artwork} beforeTurn={beforeTurn} />);
+    count={null} onHome={() => {}} onVisitKingdom={() => {}} kingdom={kingdom} artwork={artwork}
+    baseline={beforeTurn === undefined ? undefined : { turn: beforeTurn, wish }} />);
 }
 
 test.each(["de", "en"] as const)("shows the committed bonus and its reason on reload in %s", (locale) => {
@@ -61,6 +63,19 @@ test("shows lesson progress and the chosen goal even at the Ember cap", () => {
   expect(result).toContain("Saving for Castle: 18 of 18 Dragon Embers.");
   expect(result).toContain('data-item="castle" data-owned="true"');
   expect(result).not.toContain("numeric-reward");
+});
+
+test("the pre-lesson wish wins even after completion clears it; discoveries precede ordinary harvests", () => {
+  const valley = {
+    ...fixtureValley(8, 3), wish: null, discoveries: { invention: 3 },
+    forecast: [{ kind: "harvest", target: "berries", site: "garden", due_turn: 3 }],
+  } satisfies Valley;
+  expect(render("en", null, "main", valley, 2)).toMatch(/Inventions.*<details>.*Berries to pick/);
+  expect(render("en", null, "main", valley, 2, "berries")).toMatch(/Berries to pick.*<details>.*Inventions/);
+  const encounter: Valley = { ...valley, forecast: [
+    ...valley.forecast, { kind: "encounter", target: "fox", site: "garden", due_turn: 3 },
+  ] };
+  expect(render("en", null, "main", encounter, 2, "invention")).toMatch(/Inventions.*<details>.*Fox/);
 });
 
 test("a fresh result separates a new harvest from an older trip and a study due next", () => {

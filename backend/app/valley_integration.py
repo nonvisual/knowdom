@@ -38,7 +38,7 @@ from app.repositories import (
 from app.repositories.database import lock_migrations
 from app.services.parent_auth import provision_local_parent
 from app.test_api import bearer, login
-from app.valley_schema import Action, Discovery, ValleyCommand, ValleySnapshot
+from app.valley_schema import Action, Discovery, Picture, ValleyCommand, ValleySnapshot
 
 PATH = "/api/v1/kid/kingdom/valley"
 PRIOR = "0033_starter_budget"
@@ -193,6 +193,25 @@ def _after_return(first: TestClient, second: TestClient) -> None:
     _send(first, Action.RESTORE, "ranger_lodge")
 
 
+def _picture_boundary(first: TestClient, second: TestClient) -> None:
+    assert _read(first).turn == 5
+    key = uuid4()
+    original = _offer(first, Action.CAMPAIGN, "picture", "gold")
+    assert _post(first, original, key).status_code == 200
+    # Capture both offers after the last write. Only the lesson changes the page.
+    delayed = [_offer(second, Action.CAMPAIGN, "picture", choice) for choice in ("garden", "berry")]
+    mission = _start(first, _key(), 201, "daily")
+    _finish(first, mission, count=_prompt(first, mission).remaining)
+    current = _read(first)
+    assert current.turn == 6 and current.pictures == {1: Picture(color=Color.GOLD)}
+    for edit in delayed:
+        _blocked(_post(second, edit, uuid4()), "stale_cycle")
+    assert _post(second, original, key).json() == current.model_dump(mode="json")
+    _send(second, Action.CAMPAIGN, "picture", "garden")
+    edited = _send(first, Action.CAMPAIGN, "picture", "berry")
+    assert edited.pictures == {1: Picture(color=Color.GOLD), 2: Picture(site=Item.GARDEN, color=Color.BERRY)}
+
+
 def _failed_paid_outing(engine: Engine, first: TestClient, second: TestClient, payload: ValleyCommand) -> UUID:
     before = _read(first)
     key = uuid4()
@@ -254,6 +273,16 @@ def verify_valley_postgres(engine: Engine) -> None:
             _send(first, Action.RESTORE, "workshop")
             assert _send(first, Action.BUY_FINISH, "garden", "grove").styles[Item.GARDEN].level == 2
             assert _send(second, Action.FINISH, "garden", "original").styles[Item.GARDEN].finish == "original"
+
+            for _ in range(2):
+                now += timedelta(days=1)
+                assert _unlock(first, pin) == 200
+                mission = _start(first, _key(), 201, "daily")
+                _finish(first, mission, count=_prompt(first, mission).remaining)
+            now += timedelta(days=1)
+            for tablet in (first, second):
+                assert _unlock(tablet, pin) == 200
+            _picture_boundary(first, second)
 
             now += timedelta(days=1)
             for tablet in (first, second):

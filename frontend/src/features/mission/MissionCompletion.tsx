@@ -12,7 +12,7 @@ import "./MissionCompletion.css";
 
 export type CompletionArtwork = {
   PetArt: ComponentType<{ pet: Pet; growth: number }>;
-  SiteArt: ComponentType<{ item: ValleySite; owned: boolean }>;
+  SiteArt: ComponentType<{ item: ValleySite; valley: Valley; owned: boolean }>;
 };
 
 function bonusReason(locale: Locale, reward: MissionProgress["reward"] | undefined) {
@@ -55,12 +55,11 @@ function OutcomeGroup({ locale, rows, group, visit }: {
   </div>;
 }
 
-function Changes({ kingdom, beforeTurn, locale, visit }: {
-  kingdom: Valley; beforeTurn?: number; locale: Locale; visit: (site: ValleySite, outcome?: Forecast) => void;
+function Changes({ plan, wish, locale, visit }: {
+  plan: ReturnType<typeof resultOutcomes>; wish: Valley["wish"]; locale: Locale; visit: (site: ValleySite, outcome?: Forecast) => void;
 }) {
-  const plan = resultOutcomes(kingdom, beforeTurn);
   const groups = { new: plan.completed, waiting: plan.waiting, unlocked: plan.unlocked, forecast: plan.next };
-  const priority = (row: Forecast) => row.target === kingdom.wish ? 0 : row.kind === "encounter" ? 1 : 2;
+  const priority = (row: Forecast) => row.target === wish ? 0 : row.kind === "encounter" ? 1 : row.kind === "harvest" ? 3 : 2;
   const rows = (Object.keys(groups) as (keyof typeof groups)[]).flatMap(group => {
     const distinct = new Map(groups[group].map(row => [`${row.kind}:${row.site}:${row.target}`, row]));
     return [...distinct.values()].sort((a, b) => priority(a) - priority(b)).map(row => ({ group, row }));
@@ -73,13 +72,14 @@ function Changes({ kingdom, beforeTurn, locale, visit }: {
   </div>;
 }
 
-function LessonMilestones({ kingdom, beforeTurn, locale, artwork: { PetArt, SiteArt }, visit }: {
-  kingdom?: Valley; beforeTurn?: number; locale: Locale; artwork: CompletionArtwork;
+function LessonMilestones({ kingdom, baseline, locale, artwork: { PetArt, SiteArt }, visit }: {
+  kingdom?: Valley; baseline?: Pick<Valley, "turn" | "wish">; locale: Locale; artwork: CompletionArtwork;
   visit: (site: ValleySite, outcome?: Forecast) => void;
 }) {
   if (!kingdom) return null;
   const goal = kingdom.goal && restoration(kingdom, kingdom.goal);
-  const plan = resultOutcomes(kingdom, beforeTurn);
+  const plan = resultOutcomes(kingdom, baseline?.turn);
+  const wish = baseline && baseline.turn + 1 === kingdom.turn ? baseline.wish : kingdom.wish;
   const pet = plan.completed.find(row => row.kind === "encounter")?.target ?? kingdom.companion;
   const quiet = !Object.values(plan).some(group => group.length);
   const suggestion = quiet ? suggestedOffer(kingdom) : undefined;
@@ -94,7 +94,7 @@ function LessonMilestones({ kingdom, beforeTurn, locale, artwork: { PetArt, Site
         {quiet && <p>{t(locale, "valley.quietTurn")}</p>}
       </div>
     </div>
-    <Changes kingdom={kingdom} beforeTurn={beforeTurn} locale={locale} visit={visit} />
+    <Changes plan={plan} wish={wish} locale={locale} visit={visit} />
     {suggestion?.site && <div className="completion-outcomes">
       <h3>{t(locale, "valley.suggest")}</h3>
       <button type="button" className="completion-outcome" data-testid="valley-result-suggestion"
@@ -105,7 +105,7 @@ function LessonMilestones({ kingdom, beforeTurn, locale, artwork: { PetArt, Site
       </button>
     </div>}
     {goal && kingdom.goal && <div className="completion-milestone">
-      <div className="completion-site-art" aria-hidden="true"><SiteArt item={kingdom.goal} owned /></div>
+      <div className="completion-site-art" aria-hidden="true"><SiteArt item={kingdom.goal} valley={kingdom} owned /></div>
       <div><p data-testid="kingdom-result-goal">
         {t(locale, "kingdom.resultGoal").replace("{item}", kingdomItems(locale)[kingdom.goal])
           .replace("{saved}", format.format(Math.min(kingdom.balance, goal.price)))
@@ -118,7 +118,7 @@ function LessonMilestones({ kingdom, beforeTurn, locale, artwork: { PetArt, Site
 }
 
 export function MissionCompletion({
-  locale, slot, reward, celebrate, count, onHome, kingdom, beforeTurn, mainCompleted, onVisitKingdom, artwork,
+  locale, slot, reward, celebrate, count, onHome, kingdom, baseline, mainCompleted, onVisitKingdom, artwork,
 }: {
   slot: "main" | "side";
   locale: Locale;
@@ -127,7 +127,7 @@ export function MissionCompletion({
   count: ReactNode;
   onHome: () => void;
   kingdom?: Valley;
-  beforeTurn?: number;
+  baseline?: Pick<Valley, "turn" | "wish">;
   mainCompleted?: boolean;
   onVisitKingdom: (site?: ValleySite, outcome?: Forecast) => void;
   artwork: CompletionArtwork;
@@ -171,7 +171,7 @@ export function MissionCompletion({
           </svg>
         </button>
       </div>
-      <LessonMilestones kingdom={kingdom} beforeTurn={beforeTurn} locale={locale} artwork={artwork} visit={onVisitKingdom} />
+      <LessonMilestones kingdom={kingdom} baseline={baseline} locale={locale} artwork={artwork} visit={onVisitKingdom} />
     </div>
   </section>;
 }
