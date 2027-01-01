@@ -23,7 +23,7 @@ export type MissionRunner = ComponentType<{
   onComplete: () => void;
   onUnauthorized: () => void;
   kingdom?: Valley;
-  beforeTurn?: number;
+  baseline?: Pick<Valley, "turn" | "wish">;
   mainCompleted?: boolean;
   onVisitKingdom: (site?: ValleySite, outcome?: Forecast) => void;
 }>;
@@ -158,7 +158,7 @@ export function KidHome({ locale, scope, onUnauthorized, Runner, Town }: {
     {running && <Runner key={running.id} missionId={running.id} exerciseCount={running.count}
       slot={running.slot} curriculum={running.curriculum} locale={locale} onUnauthorized={onUnauthorized}
       onHome={returnHome} onComplete={onComplete} kingdom={home.showingResult ? town.kingdom : undefined}
-      beforeTurn={town.beforeTurn}
+      baseline={town.baseline}
       mainCompleted={home.view?.main.mission?.status === "completed"} onVisitKingdom={town.enter} />}
     {chooserOpen && <ChooseSide {...props} />}
     {!running && !chooserOpen && <PracticeHome {...props} />}

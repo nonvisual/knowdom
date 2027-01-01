@@ -195,7 +195,14 @@ async function secondLesson(kid: Page, { id, action, newWork, open, site, back, 
     await site("garden");
     await action("companion-fox").click();
     await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
+    await action("plant-berries").click();
+    await expect(action("plant-berries")).toHaveCount(0);
     await back();
+    await id("dock-sites").click();
+    await kid.getByTestId("campaign-category-studies").click();
+    await kid.getByTestId("campaign-goal-luminous_plants").click();
+    await action("wish-luminous_plants").click();
+    await expect(kid.getByTestId("campaign-wish")).toBeVisible();
     await close();
   });
 }
@@ -229,7 +236,10 @@ async function thirdLesson(kid: Page, { id, action, newWork, site, restore, back
   await test.step("Use the discovery, upgrade the garden, and send an outing", async () => {
     await day(2);
     await lesson(3);
-    await expect(newWork).toContainText("Glow plants");
+    await expect(newWork.getByRole("button", { name: /Glow plants/ })).toBeVisible();
+    await newWork.locator("summary").click();
+    await expect(newWork.getByRole("button", { name: /Berries/ })).toBeVisible();
+    await newWork.locator("summary").click();
     await kid.getByRole("button", { name: "Deutsch", exact: true }).click();
     await expect(newWork).toContainText("Leuchtpflanzen");
     for (const [width, height] of [[390, 844], [1024, 800]]) {
@@ -245,6 +255,7 @@ async function thirdLesson(kid: Page, { id, action, newWork, site, restore, back
     await expect(lab.getByRole("status")).toContainText("Finish 1 more lesson");
     await back();
     await site("garden");
+    await action("harvest-berries").click();
     await action("plant-luminous").click();
     await action("style").locator("summary").click();
     await action("preview-upgrade").click();

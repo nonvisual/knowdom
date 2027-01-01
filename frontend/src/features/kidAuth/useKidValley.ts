@@ -14,7 +14,7 @@ export function useKidValley(
   const key = useMemo(() => ["kid-valley", scope] as const, [scope]);
   const [visit, setVisit] = useState<{ site?: ValleySite; outcome?: Forecast }>();
   const [pending, setPending] = useState(() => readPendingValley(scope));
-  const [before, setBefore] = useState<{ mission?: string; turn?: number }>({});
+  const [before, setBefore] = useState<{ mission?: string; baseline?: Pick<Valley, "turn" | "wish"> }>({});
   const active = useRef<AbortController>(null);
   const submitting = useRef(false);
   const lessonRevision = useRef(0);
@@ -43,7 +43,10 @@ export function useKidValley(
 
   // Freeze the pre-lesson chapter when we enter the runner. If we didn't
   // have a valid snapshot then, only report readiness, not causal outcomes.
-  if (before.mission !== mission) setBefore({ mission, turn: mission && query.isSuccess ? query.data?.turn : undefined });
+  if (before.mission !== mission) {
+    const snapshot = mission && query.isSuccess ? query.data : undefined;
+    setBefore({ mission, baseline: snapshot && { turn: snapshot.turn, wish: snapshot.wish } });
+  }
   const change = useMutation({
     mutationFn: ({ attempt, signal }: { attempt: PendingAction; signal: AbortSignal }) => changeValley(attempt, signal),
   }, client);
@@ -93,7 +96,7 @@ export function useKidValley(
   }
 
   return {
-    open: Boolean(visit), site: visit?.site, outcome: visit?.outcome, kingdom: query.data, beforeTurn: before.turn,
+    open: Boolean(visit), site: visit?.site, outcome: visit?.outcome, kingdom: query.data, baseline: before.baseline,
     error: query.isError, checking: query.isFetching, saving: change.isPending, saveError: change.isError,
     retrySave: pending ? () => send(pending) : undefined,
     act, bindSession,
