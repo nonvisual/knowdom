@@ -65,6 +65,9 @@ def campaign_cycle(save: ValleySave, turn: int, key: str) -> int:
 
 
 class Progress:
+    def missing_study(self, needs: tuple[str, ...]) -> Discovery | None:
+        return next((Discovery(key) for key in needs if key in Discovery and key not in self.save.discoveries), None)
+
     def __init__(self, save: ValleySave, owned: tuple[Site, ...], turn: int, balance: int) -> None:
         self.save = save
         self.owned = owned
@@ -150,7 +153,7 @@ class Progress:
                                    expected_cycle=campaign_cycle(self.save, self.turn, key)),
             site=plan.site, price=plan.price, turns=plan.turns, blocked=blocked,
             requires_sites=tuple(SITES[key] for key in needs if key in SITES),
-            requires_discovery=next((Discovery(key) for key in needs if key in Discovery), None),
+            requires_discovery=self.missing_study(needs),
         )
 
     def _large(self, key: str, plan: Plan) -> Iterator[Offer]:

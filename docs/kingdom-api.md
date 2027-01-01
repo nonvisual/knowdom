@@ -59,17 +59,25 @@ Ember cap still advances one turn.
 | Action | Server rule |
 |---|---|
 | Restore | Existing sites keep their #309 prices and prerequisites. Lodge, lab, and workshop each cost 5. |
-| Plant | One bed; berries take one turn, luminous crops take two. Both seeds are free. The first study unlocks luminous seeds. Each harvest adds one to the basket. |
+| Plant | The first bed accepts berries even before restoration. Berries take one turn; luminous crops take two and require the luminous plants study. Planting is free. Harvesting adds one to the basket. |
 | Research | One project at a time: `luminous_plants` costs 2 and takes two turns; `invention` costs 3 and takes one. Invention unlocks starlight finishes and an enchanted toy at the workshop. Either line can go first. |
 | Search | The fox, turtle and owl routes cost 3 and take one turn. Restore the corresponding home first; no lodge needed. No duplicate companions. |
 | Outing | The ranger lodge and the destination's restored home are required. The preview names the guaranteed keepsake. Each trip costs 2 and takes one turn; search and outing share one ranger. |
 | Welcome, feed and play | The supplied names are fixed choices. A berry adds one point; a mill treat adds two. Make a treat from one berry. Growth caps at 25. Food and play still produce a reaction after that. |
 | Furnish | The ball costs 2 with no shop requirement. The market kite costs 2, the enchanted toy costs 3, and a sanctuary bed costs 3. Use or switch owned toys for free. |
-| Decorate | Upgrade any restored site for 3. Grove and starlight finishes cost 2 with workshop access, except the free grove pattern for flowers and crest for the banner. Reapply owned finishes for free. Use one luminous harvest at the workshop to light the garden. |
+| Upgrade | Valley level II costs 3. Level III costs 8 and requires level II and the site's prerequisites. Only the Hollow Oak and Echo Post offer a forest upgrade: level II for 6. |
+| Decorate | Grove and starlight finishes cost 2 with workshop access, except the free grove pattern for flowers and crest for the banner. Reapply owned finishes for free. Use one luminous harvest at the workshop to light the garden. |
 
 These are prototype prices. The first week in the design is possible
-using only ten base Embers per main lesson. The garden starts with one
-planting bed; the other destinations don't add beds or earn Embers.
+using only ten base Embers per main lesson. See the [campaign](kingdom-80-missions.md)
+for the remaining recipes, studies and projects.
+
+The garden starts with one bed. Soil and garden II unlock a second bed for 3;
+garden III unlocks a third for 5. After restoring the Hollow Oak, the moss bed
+costs 5 and accepts berries, bell, striped and nightbell seeds. All active
+beds grow together. The original bed uses `choice=""` and `garden_cycle`;
+`second`, `third` and `moss` each use their own entry in `plot_cycles`.
+Planting and harvesting advance only the affected bed's cycle.
 
 ## How should the client recover?
 

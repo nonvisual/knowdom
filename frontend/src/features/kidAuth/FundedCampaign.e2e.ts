@@ -124,6 +124,9 @@ test("funded explorer reaches the model without pets, lights or festivals @F-013
   await c.plan("figure");
   await c.travel("stump", 1);
   await study(c, "grafting", 3);
+  expect(c.offer("research", "balance")).toMatchObject({
+    blocked: "research_required", requires_discovery: "resonance",
+  });
   await study(c, "clockwork", 2);
   await c.plan("walking_toy");
   await c.plan("echo_post");

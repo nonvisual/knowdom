@@ -184,7 +184,7 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
         await expect(focus).toBeInViewport();
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      const path = info.outputPath(`${route}-${name}-${width}.png`);
+      const path = info.outputPath(`runner-${route}-${name}-${width}.png`);
       await page.screenshot({ path, animations: "disabled" });
       await info.attach(`${route} ${name} ${width}`, { path, contentType: "image/png" });
     }
