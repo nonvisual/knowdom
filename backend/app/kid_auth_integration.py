@@ -11,7 +11,6 @@ from sqlalchemy import Engine, column, select, table
 from app.api import create_app
 from app.kid_routes import KID_COOKIE, TABLET_COOKIE
 from app.onboarding_integration import PATH, PAYLOAD
-from app.services.kid_auth import KidAuth
 from app.services.parent_auth import provision_local_parent
 from app.test_api import bearer, family_path, login
 
@@ -27,11 +26,11 @@ def verify_kid_auth_postgres(engine: Engine) -> None:
         config.setenv("KNOWDOM_DATABASE_URL", url)
         config.setenv("KNOWDOM_PARENT_AUTH_KEY", key)
         config.setenv("KNOWDOM_SYNTHETIC_ONBOARDING", "1")
-        _verify_flow(engine, url, bytes.fromhex(key))
+        _verify_flow(engine, url)
     print("PASS: F-010 atomic pairing, PIN backoff, idle lock, next day, and role/family isolation")
 
 
-def _verify_flow(engine: Engine, url: str, signing_key: bytes) -> None:
+def _verify_flow(engine: Engine, url: str) -> None:
     first, second = "tablet-one@example.test", "tablet-two@example.test"
     password = token_urlsafe()
     family = provision_local_parent(url, first, password)
@@ -103,19 +102,25 @@ def _verify_flow(engine: Engine, url: str, signing_key: bytes) -> None:
         assert sibling.get(f"{ROOT}/kid/session").json()["status"] == "locked"
         assert parent.post(f"{ROOT}/auth/refresh", json={"refresh_token": kid_token}).status_code == 401
 
-        service = KidAuth(url, signing_key, clock)
-        try:
-            for _ in range(6):
-                now += timedelta(minutes=9)
-                assert service.status(tablet_digest, kid_token, activity=True).principal is not None
-            now += timedelta(minutes=6)
-            assert tablet.get(f"{ROOT}/kid/session").json()["status"] == "locked"
-        finally:
-            service.close()
+        activity = f"{ROOT}/kid/activity"
+        session = tablet.get(f"{ROOT}/kid/session").json()
+        payload = {"session_id": session["session_id"]}
+        assert tablet.post(activity, json=payload).status_code == 403
+        assert sibling.post(activity, headers=GUARD, json=payload).json()["status"] == "locked"
+        for _ in range(9):
+            now += timedelta(minutes=25)
+            active = tablet.post(activity, headers=GUARD, json=payload).json()
+            assert active["status"] == "unlocked" and active["session_id"] == session["session_id"]
+        now += timedelta(minutes=15)
+        assert tablet.post(activity, headers=GUARD, json=payload).json()["status"] == "locked"
+        assert tablet.get(f"{ROOT}/kid/session").json()["status"] == "locked"
 
         assert _unlock(tablet, wrong) == 401
         assert _unlock(tablet, pin) == 200
-        now += timedelta(minutes=15)
+        now += timedelta(minutes=29)
+        assert tablet.get(f"{ROOT}/kid/session").json()["status"] == "unlocked"
+        assert tablet.post(activity, headers=GUARD, json=payload).json()["status"] == "locked"
+        now += timedelta(minutes=1)
         assert tablet.get(f"{ROOT}/kid/session").json()["status"] == "locked"
         now += timedelta(days=1)
         assert _unlock(tablet, pin) == 200

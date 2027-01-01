@@ -5,6 +5,27 @@
 
 import type { components } from "./generatedComponents";
 export interface Schemas5 {
+        /** StartSide */
+        StartSide: {
+            /**
+             * Practice Date
+             * Format: date
+             */
+            practice_date: string;
+            /** Latest Side Mission Id */
+            latest_side_mission_id: string | null;
+            /** Selection */
+            selection: components["schemas"]["GeneratedSide"] | components["schemas"]["TopicSide"] | components["schemas"]["WorksheetSide"];
+        };
+        /** SubmitAnswer */
+        SubmitAnswer: {
+            /** Answer */
+            answer: string | components["schemas"]["SplitAnswer"];
+            /** Phase */
+            phase: number;
+            /** Active Ms */
+            active_ms?: number | null;
+        };
         /** TaskBand */
         TaskBand: {
             /**

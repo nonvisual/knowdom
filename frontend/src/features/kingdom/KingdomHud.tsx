@@ -65,7 +65,7 @@ export function TownHeader({ locale, balance, close }: { locale: Locale; balance
         <path d="M11 1c1 6 8 8 8 14a9 9 0 1 1-18 0c0-4 3-8 5-9 0 3 1 5 2 5 3-3 3-6 3-10Z" fill="#dc8045" />
         <path d="M11 12c0 3 4 4 4 7a5 5 0 0 1-10 0c0-2 2-4 3-5 0 2 1 2 2 2Z" fill="#ffda82" />
       </svg>
-      {t(locale, "kingdom.embers").replace("{amount}", number(locale, balance))}
+      {balance === 1 ? t(locale, "kingdom.oneEmber") : t(locale, "kingdom.embers").replace("{amount}", number(locale, balance))}
     </p>}
   </header>;
 }
