@@ -17,8 +17,8 @@ from app.services.parent_auth import Principal, Role
 
 PAIRING_TTL = timedelta(minutes=10)
 TABLET_TTL = timedelta(days=30)
-SESSION_TTL = timedelta(hours=1)
-IDLE_TTL = timedelta(minutes=15)
+SESSION_TTL = timedelta(hours=4)
+IDLE_TTL = timedelta(minutes=30)
 
 
 @dataclass(frozen=True)
@@ -115,20 +115,22 @@ class KidAuth:
             )
             return UnlockResult(True, session_token=token)
 
-    def status(self, tablet_token: str, session_token: str, *, activity: bool = False) -> TabletStatus:
+    def status(self, tablet_token: str, session_token: str, *, activity: UUID | None = None) -> TabletStatus:
         tablet_digest = refresh_digest(tablet_token)
         session_digest = refresh_digest(session_token)
         if tablet_digest is None:
             return TabletStatus(False)
         with self._engine.begin() as connection:
-            tablet = kid_auth.find_tablet(connection, tablet_digest, lock=activity)
+            tablet = kid_auth.find_tablet(connection, tablet_digest, lock=activity is not None)
             now = self._clock()
             if tablet is None or tablet.tablet_expires <= now:
                 return TabletStatus(False)
             if session_digest is None:
                 return TabletStatus(True)
             status = _session_status(tablet, session_digest, now)
-            if activity and status.principal is not None and tablet.session_expires is not None:
+            if activity is not None and status.principal is not None and tablet.session_expires is not None:
+                if activity != status.principal.session_id:
+                    return TabletStatus(True)
                 idle_expires = min(tablet.session_expires, now + IDLE_TTL)
                 kid_auth.touch_session(connection, tablet.id, idle_expires)
                 return TabletStatus(True, status.principal, idle_expires)

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth_errors import AuthError
-from app.services.kid_auth import SESSION_TTL, TABLET_TTL, KidAuth
+from app.services.kid_auth import SESSION_TTL, TABLET_TTL, KidAuth, TabletStatus
 from app.services.parent_auth import Principal
 
 TABLET_COOKIE = "__Host-knowdom-tablet"
@@ -37,6 +37,21 @@ class KidSession(BaseModel):
     status: Literal["unpaired", "locked", "unlocked"]
     kid_id: UUID | None = None
     expires_at: datetime | None = None
+    session_id: UUID | None = None
+
+
+class Activity(BaseModel):
+    session_id: UUID
+
+
+def _session_response(status: TabletStatus, response: Response) -> KidSession:
+    response.headers["Cache-Control"] = "no-store"
+    if status.principal is None:
+        return KidSession(status="locked" if status.paired else "unpaired")
+    return KidSession(
+        status="unlocked", kid_id=status.principal.id, expires_at=status.expires,
+        session_id=status.principal.session_id,
+    )
 
 
 def _browser_write(request: Request) -> None:
@@ -126,11 +141,14 @@ def kid_router(kid_auth: KidAuth | None, parent_principal: Callable[..., Princip
     def session(
         service: Annotated[KidAuth, Depends(enabled)], request: Request, response: Response,
     ) -> KidSession:
-        status = service.status(_tablet(request), _session(request))
-        response.headers["Cache-Control"] = "no-store"
-        if status.principal is not None:
-            return KidSession(status="unlocked", kid_id=status.principal.id, expires_at=status.expires)
-        return KidSession(status="locked" if status.paired else "unpaired")
+        return _session_response(service.status(_tablet(request), _session(request)), response)
+
+    @router.post("/kid/activity", dependencies=[Depends(_browser_write)])
+    def activity(
+        service: Annotated[KidAuth, Depends(enabled)], request: Request, response: Response, payload: Activity,
+    ) -> KidSession:
+        status = service.status(_tablet(request), _session(request), activity=payload.session_id)
+        return _session_response(status, response)
 
     @router.post("/kid/lock", status_code=204, dependencies=[Depends(_browser_write)])
     def lock(

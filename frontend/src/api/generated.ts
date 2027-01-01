@@ -231,6 +231,23 @@ export interface paths extends More {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kid/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activity */
+        post: operations["activity_api_v1_kid_activity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kid/lock": {
         parameters: {
             query?: never;
@@ -448,23 +465,6 @@ export interface paths extends More {
         get: operations["read_api_v1_documents__document_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/documents/{document_id}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Confirm */
-        post: operations["confirm_api_v1_documents__document_id__confirm_post"];
         delete?: never;
         options?: never;
         head?: never;
