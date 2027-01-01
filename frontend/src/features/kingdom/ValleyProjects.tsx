@@ -38,7 +38,8 @@ export function Lab(context: ValleyContext) {
   const { locale, valley, select } = context;
   const { study, discoveries } = valley;
   const studies = ["luminous_plants", "invention"] as const;
-  if (study && study.target !== "luminous_plants" && study.target !== "invention") return null;
+  const active = study?.target;
+  if (active && active !== "luminous_plants" && active !== "invention") return null;
   const found = studies.filter((project) => discoveries[project] !== undefined)
     .sort((a, b) => discoveries[b]! - discoveries[a]!);
   const labels = studyLabels(locale);
@@ -59,7 +60,7 @@ export function Lab(context: ValleyContext) {
           : t(locale, "valley.finishMany", { count: remaining })}</p>}
       </div>
     </div>
-    {study && <p>{unlocks[study.target]}</p>}
+    {active && <p>{unlocks[active]}</p>}
     {!study && studies.filter((project) => discoveries[project] === undefined).map((project) => {
       const offer = offersFor(valley, "research", project)[0];
       return <div className="valley-choice" key={project}>
