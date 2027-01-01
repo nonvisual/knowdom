@@ -1,0 +1,180 @@
+.valley-legacy-art[data-finish="grove"] { filter:hue-rotate(43deg) saturate(.88); }
+.valley-legacy-art[data-finish="starlight"] { filter:hue-rotate(198deg) saturate(.73) brightness(1.13); }
+.valley-legacy-art[data-finish="blue"] { filter:hue-rotate(175deg); }
+.valley-legacy-art[data-finish="coral"] { filter:hue-rotate(-25deg) saturate(1.06); }
+.valley-legacy-art[data-finish="night"] { filter:hue-rotate(218deg) brightness(.78); }
+.valley-legacy-art .roof-stripes {
+  position:absolute;
+  inset:0;
+  mask-image:repeating-linear-gradient(118deg,black 0 5%,transparent 5% 10%);
+  filter:sepia(.75) brightness(1.45) saturate(1.55);
+}
+.kingdom-scene .kingdom-site::before {
+  inset:auto -10% -9%;
+  height:30%;
+  background:radial-gradient(ellipse,#342609a6 15%,#69462066 36%,transparent 68%),
+    var(--ground,url("./art/meadow.webp")) center / 100% 100% no-repeat;
+  mask-image:radial-gradient(ellipse closest-side,black 56%,transparent);
+}
+.kingdom-site:nth-of-type(3n) { --ground:url("./art/glade.webp"); }
+.kingdom-site:nth-of-type(3n+1) { --ground:url("./art/bank.webp"); }
+.kingdom-scene .kingdom-site:is([data-item="bridge"],[data-item="crossing"])::before { background:none; }
+.kingdom-site[data-owned="false"]::before { opacity:.63; }
+.kingdom-scene button.kingdom-scene-pet::before {
+  inset:86% 9% -3%;
+  background:radial-gradient(ellipse,#30200ca6,transparent 70%);
+}
+.kingdom-scene button.kingdom-scene-pet img {
+  transform-origin:50% 100%;
+  object-position:center bottom;
+  filter:drop-shadow(1px 2px 1px #4523124d);
+}
+.kingdom-site .kingdom-site-illustration { transform-origin:center bottom; }
+.kingdom-site[data-owned="true"][data-level="1"] .kingdom-site-illustration { transform:scale(.91); }
+.kingdom-site[data-owned="true"][data-level="3"] .kingdom-site-illustration { transform:scale(1.04); }
+.kingdom-site[data-owned="false"]:not([data-preview="true"],[data-goal="true"]) .kingdom-site-illustration {
+  transform:scale(.82);
+}
+.kingdom-scene[data-clearing="true"] .kingdom-site[data-owned="false"][data-goal="false"]:not(
+  [data-item="garden"],[data-item="nest"],[data-item="castle"],:hover,:focus-visible,[data-preview="true"]
+) .kingdom-site-illustration { opacity:.86; scale:.76; filter:saturate(.6); }
+.kingdom-scene[data-clearing="true"] .kingdom-site[data-item="garden"] .kingdom-site-illustration {
+  scale:1.08;
+}
+.town-map .kingdom-site[data-item="bridge"] .kingdom-site-art { object-fit:contain; }
+.kingdom-scene .scene-collection [data-decoration="chime"] { width:20%; bottom:2.5cqh; right:8%; }
+.kingdom-scene .scene-collection [data-decoration="path_light"] {
+  position:absolute;
+  width:14%;
+  bottom:1cqh;
+  left:24%;
+  filter:drop-shadow(0 0 4px #ffcf65);
+}
+.kingdom-scene .kingdom-scene-pet[data-pet="bat"]::before { opacity:.45; }
+.kingdom-scene button.kingdom-scene-pet img { width:84%; margin:auto; }
+.kingdom-scene button.kingdom-scene-pet[data-favorite="true"] { scale:1; }
+.kingdom-scene button.kingdom-scene-pet[data-favorite="true"] img { width:94%; }
+.kingdom-scene .kingdom-site-illustration:has(.scene-scaffold) { transform:none; }
+.kingdom-site[data-item="crossing"] .kingdom-site-illustration { transform:none; }
+.kingdom-site[data-item="crossing"]:has(.scene-scaffold) .valley-legacy-art { display:none; }
+.kingdom-site .scene-scaffold { width:100%; height:100%; object-fit:contain; object-position:bottom; }
+.kingdom-site[data-goal="true"]::before {
+  inset:58% -16% -12%;
+  background:radial-gradient(ellipse,#fff5bc 0%,#ffcf60ad 32%,transparent 70%);
+}
+.wish-path {
+  position:absolute;
+  pointer-events:none;
+  left:0;
+  top:93%;
+  height:min(45%,5cqh);
+  width:100%;
+  fill:none;
+  stroke:#fff5bd;
+  stroke-width:5;
+  stroke-linecap:round;
+  stroke-dasharray:3 10;
+  filter:drop-shadow(0 0 3px #f7a10d);
+  mask-image:linear-gradient(black 40%,transparent);
+}
+.scene-beds {
+  display:flex;
+  align-items:end;
+  position:absolute;
+  justify-content:center;
+  inset:47% 16% 9%;
+}
+.scene-beds img {
+  width:54%;
+  min-width:0;
+  max-height:100%;
+  object-fit:contain;
+  object-position:bottom;
+}
+.scene-beds img[data-ripe="true"] { width:78%; filter:brightness(1.15) saturate(1.28); }
+.garden-lamps { position:absolute; inset:58% 7% 15%; }
+.garden-lamps::before, .garden-lamps::after {
+  content:"";
+  position:absolute;
+  inset:0 auto 0 0;
+  width:20%;
+  background:url("./art/cue-lantern.webp") center bottom / contain no-repeat;
+  filter:drop-shadow(0 0 2px #fff3a2) drop-shadow(0 0 5px #f89b1a);
+}
+.garden-lamps::after { left:auto; right:0; }
+.scene-activity { position:absolute; inset:0; pointer-events:none; }
+[data-event="discovery"] .scene-activity::before,
+[data-event="discovered"][data-ready="true"] .scene-activity::before {
+  content:"";
+  position:absolute;
+  inset:-21% 9% 87% 68%;
+  background:radial-gradient(ellipse at 63% 70%,#fffde6c9,transparent 40%),
+    radial-gradient(ellipse at 36% 38%,#e0ffefbc,transparent 55%);
+}
+[data-event="discovered"][data-ready="true"] .scene-activity,
+[data-event="welcome"] .scene-activity {
+  background:radial-gradient(circle at 50% 62%,#ffe48ca6,transparent 32%);
+  mix-blend-mode:screen;
+}
+[data-event="harvest"][data-ready="true"] .scene-activity::before {
+  content:"";
+  position:absolute;
+  inset:24% 13% 48% 65%;
+  background:url("./art/butterfly.webp") center / contain no-repeat;
+}
+:is([data-event="expedition"],[data-event="keepsake"],[data-event="encounter"]) .scene-activity::before {
+  content:"";
+  position:absolute;
+  inset:82% 55% -17% 12%;
+  background:url("./art/tracks.webp") center / contain no-repeat;
+  rotate:23deg;
+}
+:is([data-event="expedition"],[data-event="keepsake"])[data-ready="true"] .scene-activity::before {
+  inset:62% 6% 0 59%;
+  rotate:none;
+  background-image:url("./art/chest.webp");
+}
+@media (prefers-reduced-motion:no-preference) {
+  [data-event="discovery"] .scene-activity::before,
+  [data-event="discovered"] .scene-activity::before { animation:vapour 3s ease-out infinite; }
+  [data-event="harvest"] .scene-activity::before { animation:pollinate 3s ease-in-out infinite alternate; }
+  .wish-path { animation:trail 3s ease-in-out 2; }
+}
+@keyframes vapour { from { opacity:0; translate:0 40%; } 40% { opacity:1; } to { opacity:0; translate:47% -50%; } }
+@keyframes pollinate { to { translate:-145% 37%; rotate:-18deg; } }
+@keyframes trail { to { stroke-dashoffset:26; } }
+@media (orientation:portrait) and (max-width:760px) {
+  .town-map .kingdom-scene > [data-item="castle"] { --y:24%; --h:21%; }
+  .town-map .kingdom-scene > [data-item="banner"] { --x:46%; --y:39%; --h:10%; }
+  .town-map .kingdom-scene > [data-item="mill"] { --x:77%; --y:39%; --w:22%; }
+  .town-map .kingdom-scene > [data-item="garden"] { --x:17%; --y:61%; --w:28%; }
+  .town-map .kingdom-scene > [data-item="lab"] { --x:76%; --y:56%; --w:22%; }
+  .town-map .kingdom-scene > [data-item="bridge"] { --x:87%; --y:66%; --h:9%; }
+  .town-map .kingdom-scene > [data-item="workshop"] { --x:54%; --y:72%; --w:22%; }
+  .town-map .kingdom-scene > [data-item="flowers"] { --x:18%; --y:74%; --w:20%; }
+  .town-map .kingdom-scene > [data-item="ranger_lodge"] { --x:48%; --y:94%; --w:22%; }
+  .town-map .kingdom-scene > [data-item="echo_post"] { --x:83%; --y:28%; --h:20%; }
+  .town-map .kingdom-scene > [data-item="hollow_oak"] { --x:30%; --y:38%; --h:29%; }
+  .town-map .kingdom-scene > [data-item="nursery"] { --x:48%; --y:89%; --h:21%; }
+  .town-map .kingdom-scene button.kingdom-scene-pet img { width:77%; }
+  .town-map .kingdom-scene button.kingdom-scene-pet[data-favorite="true"] img { width:94%; }
+  .town-map .kingdom-scene button[data-pet="fox"]:not([data-item]) { left:25%; bottom:33%; }
+  .town-map .kingdom-scene button[data-pet="dragon"]:not([data-item]) { left:49%; bottom:46%; }
+  .town-map .kingdom-scene button[data-pet="owl"]:not([data-item]) { left:1%; bottom:65%; }
+  .town-map .kingdom-scene button[data-pet="hare"]:not([data-item]) { left:23%; bottom:69%; }
+  .town-map .kingdom-scene > [data-item="crossing"] { --x:70%; --y:57%; --w:50%; --h:21%; }
+  .town-map .kingdom-scene > [data-item="pond"] { --x:18%; }
+  .town-map .kingdom-scene > [data-item="treehouse"] { --x:15%; --y:25%; --w:23%; }
+  .campaign-browse .campaign-tiles { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .campaign-browse .campaign-tiles button { font-size:clamp(.77rem,3.55vw,.93rem); padding-inline:.12rem; }
+}
+@media (max-width:365px) {
+  .campaign-browse .campaign-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.nest-egg { display:block; object-fit:contain; max-width:100%; max-height:100%; }
+.campaign-news .nest-egg { width:2.15rem; flex:none; }
+.kingdom-scene .scene-tracks { width:34%; left:57%; bottom:-10%; opacity:.73; }
+.kingdom-scene .kingdom-site[data-item="nest"]:has([data-event="welcome"]) .kingdom-site-illustration {
+  transform:none;
+  filter:drop-shadow(0 2px 3px #66341255);
+}

@@ -205,5 +205,5 @@ export function CampaignNews(context: ValleyContext) {
   const label = latest ? outcomeLabel(locale, latest) : next ? stepLabel(locale, next) : outcomeLabel(locale, due);
   const when = latest ? bookText(locale, "ready") : next ? bookText(locale, "next") : turnLabel(locale, due.due_turn - valley.turn);
   return <button type="button" className="campaign-news town-small-button" onClick={() => select(site)}
-    data-testid="campaign-news">{when}{t(locale, "valley.divider")}{label}{t(locale, "valley.go")}</button>;
+    data-testid="campaign-news">{when}{t(locale, "valley.divider")}{t(locale, "valley.openSite", { where: label })}</button>;
 }

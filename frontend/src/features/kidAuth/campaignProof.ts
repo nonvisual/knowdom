@@ -121,6 +121,11 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
       expect(updated.balance).toBe(reward.balance_after);
       if (reward.amount === 0) capped++;
       state = updated;
+      const lessonNumber = state.turn - baseline;
+      if (route === "maker" && (lessonNumber === 1 || lessonNumber === 25)) {
+        await open();
+        await capture(`lesson-${lessonNumber}`);
+      }
     }
   }
   async function travel(target: CampaignId, turns: number) {
@@ -157,7 +162,7 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
     return card;
   }
   async function capture(name: string, focus?: Locator) {
-    const map = name === "restored-valley" || name === "finished-forest";
+    const map = name === "restored-valley" || name === "finished-forest" || name.startsWith("lesson-");
     const phones = map ? [[320, 568], [360, 740], [430, 932]] : [];
     for (const [width, height] of [...phones, [390, 844], [1024, 800]]) {
       await page.setViewportSize({ width, height });

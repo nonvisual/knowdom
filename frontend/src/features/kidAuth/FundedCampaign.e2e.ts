@@ -245,6 +245,8 @@ async function residents(c: Campaign) {
   await c.act("plant", "nightbell", "moss");
   await c.advance(2);
   await c.open();
+  await expect(c.id("kingdom-map-garden").locator(".scene-beds [data-ripe=true]")).toHaveCount(3);
+  await c.capture("ripe-garden");
   await c.site("garden");
   await c.capture("ripe-beds");
   await c.click(c.offer("campaign", "pick_all"), "valley-campaign-pick_all");

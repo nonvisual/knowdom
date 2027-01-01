@@ -18,6 +18,8 @@ import { EggArt } from "./ValleyIllustrations";
 import "./KingdomTown.css";
 import "./valley.css";
 import "./portrait.css";
+import "./portraitHud.css";
+import "./landmarks.css";
 
 type Props = {
   locale: Locale;

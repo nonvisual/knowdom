@@ -89,7 +89,7 @@ export function CampaignArt({ valley, id, preview, turn = valley.turn }: {
     {id === "diorama" && <CampaignObject id="model" />}
     <Subjects valley={valley} scene={scene} stage={stage} choice={choice} />
     {id === "village" && <span className="campaign-village"><SiteArt item="garden" owned /><SiteArt item="mill" owned /></span>}
-    {studies.some(study => study === id) && <StudyArt done={id in valley.discoveries} />}
+    {studies.some(study => study === id) && !scene.site && <StudyArt done={id in valley.discoveries} />}
     {objects.includes(id) && <CampaignObject id={id} />}
     {stage === 3 && <span className="campaign-sparkles" />}
     <Ornament id={id} choice={choice} />

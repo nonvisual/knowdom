@@ -56,7 +56,7 @@
   }
   .kingdom-scene::after { inset:calc(-1 * var(--map-top)) 0 calc(-1 * var(--map-base)); }
   .kingdom-royal-pennant, .kingdom-stream { display:none; }
-  .town-map .kingdom-scene > :is(.kingdom-site, .valley-map-anchor) {
+  .town-map .kingdom-scene > .kingdom-site {
     width:var(--w);
     height:min(var(--h, 15%), 29cqw);
   }
@@ -86,11 +86,9 @@
   .town-map [data-pet="turtle"] { left:24%; bottom:3%; }
   .town-map [data-pet="otter"] { left:1%; bottom:1%; }
   .town-map button[data-pet="hare"] { left:24%; bottom:70%; }
-  .town-map .kingdom-scene-pet .valley-pet-props { display:none; }
   .town-map .kingdom-site-illustration { filter:drop-shadow(0 3px 2px #4c341b59); }
   .town-map button.kingdom-scene-pet img { scale:.78; }
   .town-map .scene-model { width:31%; left:74%; bottom:0; }
-  .town-map .kingdom-star { bottom:90%; }
   .town-map .kingdom-scene button[data-pet="owl"]:not([data-item]) { left:1%; bottom:63%; }
   .town-map .kingdom-scene button[data-pet="dragon"]:not([data-item]) { left:50%; bottom:42%; }
   .town-map .kingdom-scene button[data-item="hollow_oak"].kingdom-scene-pet { left:38%; bottom:55%; }

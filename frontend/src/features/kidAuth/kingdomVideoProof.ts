@@ -333,7 +333,7 @@ async function fifthLesson(kid: Page, proof: Week) {
     await open();
     for (const [width, height] of [[390, 844], [1024, 800]]) {
       await kid.setViewportSize({ width, height });
-      await expectMapLabelsClear(kid);
+      await expectMapDetailsClear(kid);
       await kid.mouse.move(0, 0);
       await show(`de-map-${width}`);
     }
@@ -347,14 +347,20 @@ async function fifthLesson(kid: Page, proof: Week) {
   });
 }
 
-async function expectMapLabelsClear(kid: Page) {
-  const labels = await kid.locator(".valley-map-event > span").all();
+async function expectMapDetailsClear(kid: Page) {
+  const map = kid.getByTestId("kingdom-map");
+  await expect(map.locator(".garden-lamps")).toBeVisible();
+  await expect(map.locator(".scene-beds [data-ripe=false]")).toBeVisible();
+  await expect(map.locator('[data-event="keepsake"]')).toBeVisible();
+  const labels = await map.locator(".kingdom-site:has([data-event]), .garden-lamps").all();
   expect(labels.length).toBeGreaterThan(2);
   const header = await kid.locator(".town-header").boundingBox();
   const dock = await kid.locator(".town-dock").boundingBox();
   for (const label of labels) {
     await expect(label).toBeInViewport({ ratio: 1 });
     const box = await label.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(kid.viewportSize()!.width);
     expect(box!.y).toBeGreaterThan(header!.y + header!.height);
     expect(box!.y + box!.height).toBeLessThan(dock!.y);
   }
