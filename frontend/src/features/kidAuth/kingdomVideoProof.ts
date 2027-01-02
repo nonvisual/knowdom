@@ -202,7 +202,7 @@ async function secondLesson(kid: Page, { id, action, newWork, open, site, back, 
 async function dragonVisit({ id, action, open, site, restore, back, close, finish, day, lesson, show }: Week) {
   await test.step("Repair the nest, wait a lesson for the ranger and hatch the egg", async () => {
     await close();
-    await day(6);
+    await day(5);
     await lesson(6);
     await open();
     await site("ranger_lodge");
@@ -217,7 +217,7 @@ async function dragonVisit({ id, action, open, site, restore, back, close, finis
     await show("ranger-away");
     await close();
     await finish();
-    await day(7);
+    await day(6);
     await lesson(7);
     await open();
     await site("nest");
@@ -230,12 +230,15 @@ async function dragonVisit({ id, action, open, site, restore, back, close, finis
     await action("welcome").click();
     await expect(action("care-dragon")).toBeVisible();
     await expect(nest).toHaveAttribute("src", /\/nest-after/);
-    await action("companion-dragon").click();
     await expect(id("map-pet-dragon")).toHaveAttribute("data-favorite", "true");
     await back();
     await site("garden");
     await action("companion-fox").click();
     await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
+    await back();
+    await site("nest");
+    await action("companion-dragon").click();
+    await expect(id("map-pet-dragon")).toHaveAttribute("data-favorite", "true");
     await close();
     await finish();
   });
@@ -324,7 +327,7 @@ async function fifthLesson(kid: Page, proof: Week) {
     await close();
     await finish();
 
-    await day(5);
+    await day(4);
     await lesson(5);
     await expect(newWork).toContainText("Glow plants to pick");
     await expect(newWork).not.toContainText("golden leaf");
