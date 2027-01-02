@@ -14,6 +14,7 @@ function firstWeek(kid: Page, pin: string, info: TestInfo, cache: string) {
   const result = kid.locator(".mission-completion");
   const newWork = kid.getByTestId("valley.new");
   const show = async (stage: string) => {
+    await kid.mouse.move(0, 0);
     await kid.locator("img:visible").evaluateAll((images) =>
       Promise.all(images.map((image) => (image as HTMLImageElement).decode())));
     expect(await kid.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -103,6 +104,7 @@ type Week = ReturnType<typeof firstWeek>;
 
 async function arrival({ id, action, open, restore, site, back, close, show }: Week) {
   await test.step("Inherit a garden and inspect an empty nest", async () => {
+    await id("open").page().setViewportSize({ width: 390, height: 844 });
     await open();
     await expect(id("story")).toContainText("A valley in the mist");
     await id("story-next").click();
@@ -111,7 +113,19 @@ async function arrival({ id, action, open, restore, site, back, close, show }: W
     await id("story-next").click();
     await expect(id("story")).toContainText("5 Dragon Embers");
     await id("story-next").click();
+    await expect(id("map-nest").locator("img")).toHaveAttribute("src", /nest-before/);
+    await show("untouched");
+    await site("garden");
+    await expect(id("preview").locator(".town-preview-art img")).toHaveAttribute("src", /garden-before/);
+    await show("inspect-garden");
+    await id("town").page().keyboard.press("Escape");
+    await expect(id("preview")).toHaveCount(0);
+    await expect(id("balance")).toHaveText("5 Dragon Embers");
     await restore("garden");
+    await expect(id("map-garden").locator("img").first()).toHaveAttribute("src", /garden-after/);
+    await expect(id("preview")).not.toContainText("Choose a finish");
+    await expect(id("preview")).not.toContainText("Festival");
+    await show("repaired-garden");
     await expect(id("balance")).toHaveText("0 Dragon Embers");
     await expect(id("map-pet-fox")).toHaveCount(0);
     await action("plant-berries").click();
@@ -218,10 +232,12 @@ async function dragonVisit({ id, action, open, site, restore, back, close, finis
     await site("ranger_lodge");
     await action("collect-fox").click();
     await back();
-    await restore("nest");
     await id("town").page().setViewportSize({ width: 390, height: 844 });
+    await restore("nest");
     const nest = id("map-nest").locator("img");
     await expect(nest).toHaveAttribute("src", /\/nest-after/);
+    await expect(action("search-dragon")).toBeVisible();
+    await show("nest-repaired");
     await action("search-dragon").click();
     await expect(action("search-dragon")).toHaveCount(0);
     await expect(id("preview")).toContainText("The ranger is on the trail.");
@@ -241,6 +257,7 @@ async function dragonVisit({ id, action, open, site, restore, back, close, finis
     await action("collect-dragon").click();
     await expect(nest).toHaveAttribute("src", /egg-nest-after/);
     await back();
+    await show("egg-arrived");
     await replayStory(id);
     await site("nest");
     await expect(action("welcome")).toBeDisabled();

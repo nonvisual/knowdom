@@ -27,9 +27,15 @@ permissions:
   - action: read
     resource: "docs/05-verification-charter.md"
     effect: allow
+  - action: read
+    resource: "docs/verification/game-ui.md"
+    effect: allow
 ---
 
 Follow [product acceptance](../../docs/05-verification-charter.md#product-acceptance).
+For games, follow the [game UI review](../../docs/verification/game-ui.md).
+Record a prediction before each action and capture consecutive states.
+Test a fresh save separately from a rich save and a returning player.
 Use only the supplied local synthetic environment and a dedicated test tab.
 Use browser tools if available or, for an explicitly requested T3 browser test,
 snapshot and interact with the supplied test tab. If neither is available,

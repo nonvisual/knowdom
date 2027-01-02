@@ -278,6 +278,10 @@ tablet layout where relevant. Report each scenario as passed, failed or blocked;
 include expected vs observed results, reproducible steps and sanitized evidence.
 Separate real app/provider observations, fixtures, mocks and untested behavior.
 
+For games, have the [game UI reviewer](../.opencode/agents/game-ui-reviewer.md)
+independently assess the [sequence of screens](verification/game-ui.md).
+Include predictions, mismatches and evidence gaps with the acceptance results.
+
 Changes affecting model behavior also require a baseline and candidate comparison
 on the same representative inputs, scoring method, settings and model except for
 the variable under test. Record revisions, dataset version and split, model and

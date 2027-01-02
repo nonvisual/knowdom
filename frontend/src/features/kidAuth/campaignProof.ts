@@ -233,6 +233,25 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
     await expect(id("kingdom-map-garden")).toHaveAttribute("data-owned", "true");
     expect(await read()).toEqual(state);
   }
+  async function panorama() {
+    await plan("panorama", "first");
+    await open();
+    await capture("sunlit-valley");
+    const sky = async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.mouse.move(0, 0);
+      return page.screenshot({ animations: "disabled", clip: { x: 5, y: 62, width: 380, height: 46 } });
+    };
+    const sunlight = await sky();
+    await site("castle");
+    await project("panorama");
+    await click(offer("campaign", "panorama", "second"), "valley-campaign-panorama-second");
+    await expect(id("kingdom-preview").locator(".town-preview-art [data-panorama=second]")).toBeAttached();
+    await open();
+    await expect(id("kingdom-map-castle").locator("[data-panorama=second]")).toBeVisible();
+    expect((await sky()).equals(sunlight), "The sky above the castle must change after reload").toBe(false);
+    await capture("moonlit-valley");
+  }
   async function finish() {
     expect(await read()).toEqual(state);
     if (route === "maker") expect(capped).toBeGreaterThan(0);
@@ -241,7 +260,7 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
       contentType: "text/plain",
     });
   }
-  return { get state() { return state; }, offer, act, plan, rejected, advance, travel, id, open,
+  return { get state() { return state; }, offer, act, plan, rejected, advance, travel, id, open, panorama,
     site, project, capture, click, retryGarden, finish };
 }
 
