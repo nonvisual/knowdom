@@ -95,7 +95,8 @@ function focusSite(heading: HTMLHeadingElement | null) {
 
 function Unrestored({ site, ...context }: ValleyContext & { site: ValleySite }) {
   const { locale, valley } = context;
-  const caption = description(locale, site);
+  const hasDragon = valley.encounters.includes("dragon") || valley.beds.dragon;
+  const caption = site === "nest" && hasDragon ? null : description(locale, site);
   const planter = site === "garden" && (valley.crop || offersFor(valley, "plant", "berries").some((o) => !o.blocked));
   return <>
     <div className="town-preview-art" data-forest={forestSites.includes(site)}>
@@ -131,10 +132,13 @@ function OakFriends({ valley, visit, locale }: ValleyContext) {
 
 function Place({ site, ...context }: ValleyContext & { site: ValleySite }) {
   const { locale, valley, outcome } = context;
-  if (site === "nest" && !valley.owned.includes(site) && valley.encounters.includes("dragon")) {
+  if (site === "nest" && !valley.owned.includes(site) && (valley.encounters.includes("dragon") || valley.beds.dragon)) {
     return <>
       <HabitatFriend {...context} pet="dragon" />
-      <Unrestored site={site} {...context} />
+      <details className="valley-style">
+        <summary>{kingdomItems(locale)[site]}</summary>
+        <Unrestored site={site} {...context} />
+      </details>
     </>;
   }
   if (!valley.owned.includes(site)) return <Unrestored site={site} {...context} />;
