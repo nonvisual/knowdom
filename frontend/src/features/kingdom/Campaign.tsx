@@ -40,7 +40,7 @@ function Wish({ id, ...context }: Page) {
   const hint = campaignHint(locale, id, showFestivals(valley));
   return <section className="campaign-page campaign-wish" data-testid="campaign-wish">
     <h3>{bookText(locale, "wish")}{t(locale, "valley.divider")}{campaignLabel(locale, id)}</h3>
-    <Route key={`${id}-${step?.command.target}`} id={id} wish {...context} />
+    <Route key={`${id}-${step?.command.target}`} id={id} wish offer={step} {...context} />
     <FestivalNote id={id} {...context} />
     {id !== "dragon" && step?.command.target === id && hint && <p>{hint}</p>}
     <div aria-live="polite" className="valley-choice">
@@ -53,13 +53,26 @@ function Wish({ id, ...context }: Page) {
   </section>;
 }
 
-function DragonStep(context: ValleyContext) {
-  const { valley } = context;
-  const offer = valley.offers.find(({ command, site, blocked }) =>
-    site === "nest" && (!blocked || blocked === "insufficient_embers") &&
-    ((command.action === "restore" && command.target === "nest") ||
-      (command.target === "dragon" && (command.action === "search" || command.action === "collect"))));
-  return offer ? <Available {...context} offer={offer} /> : null;
+function dragonOffer(valley: Valley) {
+  if (!valley.owned.includes("nest")) return offersFor(valley, "restore", "nest")[0];
+  if (valley.trip) return offersFor(valley, "collect", valley.trip.target)[0];
+  if (valley.expedition) return offersFor(valley, "campaign", valley.expedition.target)
+    .find(offer => offer.command.choice === "collect");
+  return offersFor(valley, "search", "dragon")[0];
+}
+
+function DragonDiscovery(context: ValleyContext) {
+  const { locale, valley, select } = context;
+  const offer = dragonOffer(valley);
+  return <div className="campaign-page">
+    <h3>{campaignLabel(locale, "dragon")}</h3>
+    <Route {...context} id="dragon" offer={offer} />
+    {!valley.owned.includes("nest") && <p>{campaignHint(locale, "dragon")}</p>}
+    {valley.wish !== "dragon" && offer && (offer.blocked === "project_not_ready"
+      ? <Blocked {...context} offer={offer} /> : <Available {...context} offer={offer} />)}
+    <Pin {...context} id="dragon" />
+    <SiteLink site={offer?.site ?? "nest"} select={select} locale={locale} />
+  </div>;
 }
 
 function Discovery({ id, ...context }: Page) {
@@ -72,16 +85,16 @@ function Discovery({ id, ...context }: Page) {
       <SiteLink site="nest" select={select} locale={locale}>{named ? undefined : bookText(locale, "welcomeDragon")}</SiteLink>
     </div>;
   }
+  if (id === "dragon") return <DragonDiscovery {...context} />;
   const site = location(valley, id);
   const hint = campaignHint(locale, id, showFestivals(valley));
   const direct = (isFestival(id) || scenes.includes(id)) && valley.wish !== id;
   return <>
     {direct ? <Project {...context} id={id} /> : <div className="campaign-page">
       <h3>{campaignLabel(locale, id)}</h3>
-      {id !== "dragon" && <CampaignArt valley={valley} id={id} />}
+      <CampaignArt valley={valley} id={id} />
       <Route {...context} id={id} />
-      {hint && (id !== "dragon" || !valley.owned.includes("nest")) && <p>{hint}</p>}
-      {id === "dragon" && valley.wish !== id && <DragonStep {...context} />}
+      {hint && <p>{hint}</p>}
       {valley.completed[id] && <span className="valley-pill">{bookText(locale, "unlocked")}</span>}
       <Pin {...context} id={id} />
     </div>}
