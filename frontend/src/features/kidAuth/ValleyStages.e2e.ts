@@ -3,7 +3,38 @@ import { proofMessage } from "../../shared/localeProof";
 import { fixtureOffer, withFixtureOffers } from "../../shared/fixtures/valley";
 import { routeKingdomJourney } from "./kingdomProof";
 
-for (const pinned of [true, false]) test(`saved egg before repair, pinned: ${pinned} @F-013`, async ({ page }) => {
+test("a dragon wish follows an occupied ranger across saved snapshots @F-013", async ({ page }, info) => {
+  const { state, writes } = await routeKingdomJourney(page, "garden", 0);
+  state.introduced = true;
+  state.owned = ["garden", "nest"];
+  state.wish = "dragon";
+  await page.setViewportSize({ width: 390, height: 844 });
+  const id = (key: string) => page.getByTestId(key);
+  for (const stage of ["away", "returned", "collected"]) {
+    const collected = stage === "collected";
+    state.turn = stage === "away" ? 2 : 3;
+    state.trip = collected ? null : { target: "fox", due_turn: 3, keepsake: null };
+    state.encounters = collected ? ["fox"] : [];
+    state.next_step = collected
+      ? fixtureOffer({ action: "search", target: "dragon", choice: "", expected_cycle: 2 }, { site: "nest", turns: 1 })
+      : fixtureOffer({ action: "collect", target: "fox", choice: "", expected_cycle: 1 },
+        { site: "garden", blocked: stage === "away" ? "project_not_ready" : null });
+    state.offers = [state.next_step];
+    await page.goto("/kid?lang=en");
+    await id("kingdom-open").click();
+    await id("kingdom-dock-sites").click();
+    const step = id("campaign-wish").locator('[aria-current="step"]');
+    await expect(step).toContainText(collected ? "Search for free" : "Fox");
+    await page.screenshot({ path: info.outputPath(`fox-${stage}.png`), animations: "disabled" });
+    if (!collected) {
+      await step.getByRole("button").click();
+      await expect(id("kingdom-preview")).toHaveAttribute("data-site", "garden");
+    }
+  }
+  expect(writes).toEqual([]);
+});
+
+for (const pinned of [true, false]) test(`saved egg before repair, pinned: ${pinned} @F-013`, async ({ page }, info) => {
   const { state, writes } = await routeKingdomJourney(page, "garden", 0);
   state.introduced = true;
   const balance = pinned ? 0 : 5;
@@ -36,6 +67,7 @@ for (const pinned of [true, false]) test(`saved egg before repair, pinned: ${pin
   await id("valley-link-nest").click();
   await expect(id("kingdom-preview")).not.toContainText("Mend the nest");
   await expect(id("kingdom-confirm")).not.toBeVisible();
+  await page.screenshot({ path: info.outputPath("legacy-egg.png"), animations: "disabled" });
   await id("valley-name-spark").click();
   await id("valley-welcome").click();
   await expect(id("kingdom-map-pet-dragon")).toBeVisible();
@@ -51,6 +83,7 @@ for (const pinned of [true, false]) test(`saved egg before repair, pinned: ${pin
   await id("valley-link-nest").click();
   await expect(id("kingdom-preview")).not.toContainText("Mend the nest");
   await expect(id("valley-naming")).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("legacy-return.png"), animations: "disabled" });
   expect(writes).toEqual(["welcome:dragon"]);
 });
 
