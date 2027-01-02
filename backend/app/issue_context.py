@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 
 from app.issue_context_markdown import navigation
-from app.issue_context_repo import REPO, WEB, Revision, repository_leads
+from app.issue_context_repo import REPO, WEB, Revision, design_ref, repository_leads
 
 FEATURE = re.compile(r"\bF-[0-9]{3}\b")
 LEVEL = re.compile(r"\bA[1-9][0-9]*\b")
@@ -91,7 +91,30 @@ def quote(text: str) -> str:
     return "\n".join(f"    {line}" for line in safe.split("\n"))
 
 
-def issue_context(number: int) -> int:
+ROLES = {
+    "planner": ("11-autonomous-development", "planning-an-issue",
+                "Map criteria to boundaries, sibling cases, tests and proof. Flag unresolved decisions."),
+    "implementer": ("11-autonomous-development", "implementing-an-issue",
+                    "Confirm approved scope. Return changed paths, regression cases, check results and blockers."),
+    "reviewer": ("10-pr-review-agent", "review-procedure",
+                 "Check intent, diff and evidence independently. Report the reviewed SHA, findings and proof gaps."),
+    "product-tester": ("05-verification-charter", "product-acceptance",
+                       "Try the journey independently with synthetic data. Report setup, expected and observed "
+                       "behavior, artifacts and untested variations."),
+}
+
+
+def role_brief(role: str, revision: Revision, gaps: list[str]) -> str:
+    document, section, task = ROLES[role]
+    path = f"docs/{document}.md"
+    link = design_ref(revision, path, section)
+    if not link:
+        gaps.append(f"Missing role instructions at HEAD: {path}#{section}.")
+    pointer = f"[Instructions]({link})" if link else "Role instructions unavailable."
+    return f"## {role} handoff\n\n{task} {pointer}"
+
+
+def issue_context(number: int, role: str | None = None) -> int:
     if number < 1:
         raise ValueError("--issue must be a positive issue number.")
     url = f"{WEB}/issues/{number}"
@@ -123,6 +146,8 @@ def issue_context(number: int) -> int:
         f"Full issue: <{url}> · updated {body.updated}",
         f"Repository HEAD: `{revision.oid}` · issue snapshot SHA-256: `{sha256(fingerprint.encode()).hexdigest()}`",
     ]
+    if role:
+        output.append(role_brief(role, revision, gaps))
     pointers = navigation(body.text)
     index = []
     for kind, label in (("criteria", "Acceptance criteria / checklist"), ("proof", "Requested verification / proof")):
@@ -160,8 +185,14 @@ def issue_context(number: int) -> int:
                 f"Possible curriculum discrepancy: title/body names {', '.join(sorted(levels))}; "
                 f"[comment]({source.url}) adds {', '.join(sorted(other - levels))}. Not reconciled."
             )
-    output.extend(repository_leads(revision, number, (explicit, *(source.text for source in discussion)),
-                                   features | comment_features, gaps))
+    leads = repository_leads(revision, number, (explicit, *(source.text for source in discussion)),
+                             features | comment_features, gaps)
+    if role:
+        output.append(f"Read repository paths at [this revision]({WEB}/tree/{revision.oid}).")
+        leads = [line.replace(f"{WEB}/blob/{revision.oid}/", "").replace("?plain=1#L", "#L") for line in leads]
+        if role in {"reviewer", "product-tester"}:
+            leads.sort(key=lambda line: 0 if line.startswith("##") else 1 if " tests:" in line else 2)
+    output.extend(leads)
     revision.require_current()
     output.append("## Gaps and freshness\n\n" + "\n".join(f"- {gap}" for gap in sorted(set(gaps)))
                   + "\n- Refresh after an issue/comment or HEAD change.")

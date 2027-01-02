@@ -116,6 +116,11 @@ def request(raw: str) -> Request:
 
 def command(args: list[str], cwd: Path, env: dict[str, str], limit: int,
             *, timeout: int = 20, prompt: str = "") -> str:
+    return command_bytes(args, cwd, env, limit, timeout=timeout, prompt=prompt).decode()
+
+
+def command_bytes(args: list[str], cwd: Path, env: dict[str, str], limit: int,
+                  *, timeout: int = 20, prompt: str = "") -> bytes:
     with tempfile.TemporaryFile(dir=cwd) as stdin:
         stdin.write(prompt.encode())
         stdin.seek(0)
@@ -141,7 +146,7 @@ def command(args: list[str], cwd: Path, env: dict[str, str], limit: int,
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGKILL)
-            return output.decode()
+            return bytes(output)
 
 
 def patch_counts(patch: str) -> tuple[int, int]:
