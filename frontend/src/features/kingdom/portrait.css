@@ -1,0 +1,163 @@
+.town-compact-price { display: none; }
+
+@media (orientation: portrait) and (max-width: 760px) {
+  .town-dialog {
+    --town-shadow: 0 3px 0 #49351f40, 0 5px 12px #163c3733;
+    --town-hud-fill: #fffaf0;
+    --town-hud-gold: #204638;
+    --town-hud-border: #fffcf0;
+    --town-dock-height: 4.5rem;
+    --map-top: calc(var(--town-top) + 3.65rem);
+    --map-base: calc(var(--town-bottom) + var(--town-dock-height) + 4.4rem);
+    --town-parchment: #fffaf0;
+    background: #245347;
+  }
+  .town-close:hover, .town-hud-close:hover { background:#ffedc5; }
+  .town-balance { padding-inline:.55rem; gap:.2rem; font-size:1rem; }
+  .town-full-price, .town-map-title small {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+  .town-compact-price { display:inline; }
+  .town-compact-price::after { content:attr(data-amount); }
+  .town-contents .town-map-title,
+  .town-contents:has(.campaign-news) .town-map-title:not(:has(.town-regions)) {
+    inset: var(--town-top) auto auto 45%;
+    translate:-50% 0;
+    clip-path:none;
+    background:#164c44;
+    border:1px solid #fff3cc;
+    color:white;
+    border-radius:2rem;
+    padding:.25rem;
+    font:750 .95rem/1.1 system-ui;
+  }
+  .town-contents .town-map-title:not(:has(.town-regions)) {
+    padding:.85rem 1rem;
+    font-size:1rem;
+  }
+  .town-regions button {
+    min-width:clamp(3.35rem,17vw,5rem);
+    min-height:2.65rem;
+    border-radius:2rem;
+    font:700 .88rem/1.1 system-ui;
+  }
+  .town-map { background:url("./art/portrait-valley.webp") center / 100% 100%; }
+  .town-map:has([data-forest="true"]) { background-image:url("./art/portrait-forest.webp"); }
+  .town-map[inert] { filter:brightness(.67) blur(4px); }
+  .town-map[inert] .town-map-title { visibility:hidden; }
+  .town-map .kingdom-scene {
+    inset:var(--map-top) 0 var(--map-base);
+    background:transparent;
+    overflow:visible;
+  }
+  .kingdom-scene::after { inset:calc(-1 * var(--map-top)) 0 calc(-1 * var(--map-base)); }
+  .kingdom-royal-pennant, .kingdom-stream { display:none; }
+  .town-map .kingdom-scene > .kingdom-site {
+    width:var(--w);
+    height:min(var(--h, 15%), 29cqw);
+  }
+  .town-map .kingdom-scene > [data-item="castle"] { --x:49%; --y:23%; --w:36%; --h:22%; }
+  .town-map .kingdom-scene > [data-item="treehouse"] { --x:15%; --y:27%; --w:27%; --h:18%; }
+  .town-map .kingdom-scene > [data-item="tower"] { --x:82%; --y:21%; --w:19%; --h:17%; }
+  .town-map .kingdom-scene > [data-item="sanctuary"] { --x:22%; --y:44%; --w:21%; --h:14%; }
+  .town-map .kingdom-scene > [data-item="banner"] { --x:49%; --y:38%; --w:15%; --h:13%; }
+  .town-map .kingdom-scene > [data-item="mill"] { --x:74%; --y:40%; --w:24%; --h:16%; }
+  .town-map .kingdom-scene > [data-item="garden"] { --x:18%; --y:64%; --w:27%; --h:16%; }
+  .town-map .kingdom-scene > [data-item="nest"] { --x:45%; --y:55%; --w:17%; --h:11%; }
+  .town-map .kingdom-scene > [data-item="lab"] { --x:72%; --y:58%; --w:24%; --h:14%; }
+  .town-map .kingdom-scene > [data-item="bridge"] { --x:85%; --y:74%; --w:25%; --h:11%; }
+  .town-map .kingdom-scene > [data-item="flowers"] { --x:22%; --y:80%; --w:18%; --h:10%; }
+  .town-map .kingdom-scene > [data-item="workshop"] { --x:52%; --y:74%; --w:23%; --h:14%; }
+  .town-map .kingdom-scene > [data-item="ranger_lodge"] { --x:46%; --y:95%; --w:24%; --h:15%; }
+  .town-map .kingdom-scene > [data-item="pond"] { --x:16%; --y:96%; --w:27%; --h:13%; }
+  .town-map .kingdom-scene > [data-item="market"] { --x:73%; --y:91%; --w:24%; --h:15%; }
+  .town-map .kingdom-scene > [data-item="hollow_oak"] { --x:27%; --y:40%; --w:46%; --h:30%; }
+  .town-map .kingdom-scene > [data-item="echo_post"] { --x:73%; --y:28%; --w:30%; }
+  .town-map .kingdom-scene > [data-item="crossing"] { --x:74%; --y:60%; --w:46%; }
+  .town-map .kingdom-scene > [data-item="moss_bed"] { --x:24%; --y:72%; --w:36%; }
+  .town-map .kingdom-scene > [data-item="nursery"] { --x:56%; --y:91%; --w:40%; }
+  .town-map button.kingdom-scene-pet { width:13%; height:9%; }
+  .town-map [data-pet="fox"] { left:25%; bottom:32%; }
+  .town-map [data-pet="owl"] { left:2%; bottom:66%; }
+  .town-map [data-pet="turtle"] { left:24%; bottom:3%; }
+  .town-map [data-pet="otter"] { left:1%; bottom:1%; }
+  .town-map button[data-pet="hare"] { left:24%; bottom:70%; }
+  .town-map .kingdom-site-illustration { filter:drop-shadow(0 3px 2px #4c341b59); }
+  .town-map button.kingdom-scene-pet img { scale:.78; }
+  .town-map .scene-model { width:31%; left:74%; bottom:0; }
+  .town-map .kingdom-scene button[data-pet="owl"]:not([data-item]) { left:1%; bottom:63%; }
+  .town-map .kingdom-scene button[data-pet="dragon"]:not([data-item]) { left:50%; bottom:42%; }
+  .town-map .kingdom-scene button[data-item="hollow_oak"].kingdom-scene-pet { left:38%; bottom:55%; }
+  .town-map .kingdom-scene > [data-item="bridge"] { --x:87%; --y:69%; }
+  .town-map .kingdom-scene > [data-item="nest"] { --x:41%; --y:54%; }
+  .town-map .kingdom-scene > [data-item="ranger_lodge"] { --x:49%; --y:94%; }
+  .town-map .kingdom-scene > [data-item="pond"] { --y:92%; }
+  .town-map .kingdom-scene > button[data-pet="otter"]:not([data-item]) { left:2%; bottom:1%; }
+  .town-map .kingdom-scene > button[data-pet="turtle"]:not([data-item]) { left:23%; bottom:1%; }
+  .town-navigation .town-dock-button:hover { color:#205746; }
+  .town-contents > .campaign-news,
+  .town-contents:has(.town-regions) > .campaign-news {
+    inset:auto var(--town-end) calc(var(--town-bottom) + var(--town-dock-height) + .75rem) var(--town-start);
+    margin:auto;
+    width:fit-content;
+    max-width:94vw;
+    border-radius:2rem;
+    padding:.65rem 1.2rem;
+    background:linear-gradient(#ffeb96,#ffc452);
+    color:#482e17;
+    border:2px solid #fff1b8;
+    box-shadow:0 3px #a36628,0 6px 12px #38260c55;
+    font-size:1rem;
+  }
+  .town-navigation {
+    background:#fffbef;
+    border-radius:1.55rem;
+    padding:.3rem;
+    gap:0;
+    box-shadow:var(--town-shadow);
+  }
+  .town-navigation :is(.town-dock,.town-tools) {
+    padding:0;
+    background:transparent;
+    box-shadow:none;
+    border:none;
+  }
+  .town-navigation .town-dock-button {
+    flex-direction:column;
+    font-size:.79rem;
+    gap:.16rem;
+    border-radius:1.2rem;
+  }
+  .town-navigation .town-dock-button svg { width:1.55rem; }
+  .town-navigation .town-dock-button:is([aria-expanded="true"], [aria-current="page"]) {
+    background:#236453; border-color:#174c3e; color:white; box-shadow:none;
+  }
+  .town-navigation .town-tools { border-left:1px solid #e8dfc7; border-radius:0; margin-left:.25rem; }
+  .town-dialog .town-contents :is(.town-hud-sheet,.town-preview) {
+    inset:var(--map-top) 0 calc(var(--town-bottom) + var(--town-dock-height) + .6rem);
+    width:100%;
+    max-height:none;
+    border:0;
+    border-radius:1.65rem;
+    background:#fffaf0;
+    box-shadow:0 5px 12px #112c2644;
+    overflow:hidden;
+  }
+  .town-contents :is(.town-panel-scroll,.valley-preview-body) { scrollbar-gutter:auto; }
+  .town-contents .valley-preview-header { padding:.65rem 1rem; background:#fffaf0; border-color:#ebdec6; }
+  .town-preview .valley-preview-header h2 { font-size:1.38rem; }
+  .town-contents .town-preview-content { padding:1rem; }
+  .town-contents .valley-preview-close, .town-contents .town-hud-close {
+    background:#e4efe4;
+    border:none;
+    border-radius:2rem;
+    box-shadow:none;
+    color:#205746;
+  }
+  .town-contents :is(.town-preview,.town-panel) :is(.town-small-button,.kd-button) { border-radius:1rem; }
+  .town-contents .town-small-button:active, .town-navigation button:active { scale:.97; }
+}

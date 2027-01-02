@@ -2,7 +2,7 @@ import { useId } from "react";
 
 import { kingdomItems } from "../../shared/i18n/kingdomLabels";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { offersFor, readyAt, restoration, waitingAt } from "../../shared/valleyPlan";
+import { forestSites, offersFor, readyAt, restoration, waitingAt } from "../../shared/valleyPlan";
 import { OfferButton, SiteLink, type ValleyContext } from "./ValleyActions";
 
 export type Light = "sun" | "sunset" | "winter";
@@ -86,6 +86,7 @@ export function Sites({ locale, valley, select }: ValleyContext) {
   const heading = useId();
   const items = kingdomItems(locale);
   const sites = offersFor(valley, "restore").flatMap(({ site }) => site ? [site] : []);
+  if (valley.completed.survey) sites.push(...forestSites);
   const ranked = sites.sort((a, b) => Number(Boolean(readyAt(valley, b) || waitingAt(valley, b)))
     - Number(Boolean(readyAt(valley, a) || waitingAt(valley, a))));
   return <section className="town-panel" aria-labelledby={heading}>

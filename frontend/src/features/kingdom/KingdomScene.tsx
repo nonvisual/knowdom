@@ -1,13 +1,15 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import type { Valley, ValleySite } from "../../api/valley";
 import { kingdomItems } from "../../shared/i18n/kingdomLabels";
+import { petLabel } from "./ValleyActions";
 import { t, type Locale } from "../../shared/i18n/messages";
-import { homes, waitingAt } from "../../shared/valleyPlan";
+import { forestSites, homes, waitingAt } from "../../shared/valleyPlan";
+import type { Pet } from "../../api/valley";
 import { SiteArt } from "./Buildings";
+import { SiteDecorations } from "./SiteDecorations";
 import type { Light } from "./KingdomPanels";
 import { PetArt } from "./PetArt";
-import { EggArt, ExpeditionArt, PetProp, PlotArt, StudyArt } from "./ValleyIllustrations";
 import "./scene.css";
 
 type Props = {
@@ -16,6 +18,8 @@ type Props = {
   onSelect: (item: ValleySite) => void;
   preview?: ValleySite;
   light: Light;
+  forest?: boolean;
+  onPet?: (pet: Pet) => void;
 };
 
 const sites = [
@@ -23,9 +27,9 @@ const sites = [
   "nest", "garden", "workshop", "bridge", "market", "ranger_lodge", "pond", "flowers", "banner",
 ] as const satisfies readonly ValleySite[];
 
-const pets = ["dragon", "fox", "owl", "turtle"] as const;
+const pets = Object.keys(homes) as Pet[];
 
-type Marker = { key: string; label: string; ready: boolean; art?: ReactNode };
+type Marker = { key: string; label: string; ready: boolean };
 
 function projectMarkers(kingdom: Valley, item: ValleySite, locale: Locale): Marker[] {
   return kingdom.forecast.filter(({ site }) => site === item).map((row) => {
@@ -33,14 +37,12 @@ function projectMarkers(kingdom: Valley, item: ValleySite, locale: Locale): Mark
     switch (row.kind) {
       case "harvest": return {
         key: row.kind, ready, label: ready ? t(locale, "valley.markerHarvest") : t(locale, "valley.growing"),
-        art: <PlotArt stage={ready ? row.target : "growing"} />,
       };
       case "discovery": return {
-        key: row.kind, ready, label: t(locale, "valley.studying"), art: <StudyArt done={false} />,
+        key: row.kind, ready, label: t(locale, "valley.studying"),
       };
       default: return {
         key: row.kind, ready, label: ready ? t(locale, "valley.markerTrail") : t(locale, "valley.onTheWay"),
-        art: <ExpeditionArt ready={ready} />,
       };
     }
   });
@@ -49,23 +51,49 @@ function projectMarkers(kingdom: Valley, item: ValleySite, locale: Locale): Mark
 function siteMarkers(kingdom: Valley, item: ValleySite, locale: Locale): Marker[] {
   const rows = projectMarkers(kingdom, item, locale);
   const waiting = waitingAt(kingdom, item);
-  if (waiting) rows.push({
-    key: "welcome", label: t(locale, "valley.meet"), ready: true, art: waiting === "dragon" ? <EggArt /> : undefined,
+  if (waiting) rows.unshift({
+    key: "welcome", label: t(locale, "valley.meet"), ready: true,
   });
   if (item === "lab" && !kingdom.study && Object.keys(kingdom.discoveries).length) {
-    rows.push({ key: "discovered", label: t(locale, "valley.discovery"), ready: true, art: <StudyArt done /> });
-  }
-  if (item === "garden" && kingdom.garden_light) {
-    rows.push({ key: "light", label: t(locale, "valley.light"), ready: false, art: <PlotArt stage="light" /> });
+    rows.push({ key: "discovered", label: t(locale, "valley.discovery"),
+      ready: Object.values(kingdom.discoveries).includes(kingdom.turn) });
   }
   return rows.sort((a, b) => Number(b.ready) - Number(a.ready));
+}
+
+function Planting({ item, kingdom }: { item: ValleySite; kingdom: Valley }) {
+  const beds = item === "moss_bed" ? [kingdom.plots.moss] : [kingdom.crop, kingdom.plots.second, kingdom.plots.third];
+  const tracks = item === "garden" && !kingdom.beds.fox && !kingdom.trip && kingdom.harvested.includes("berries");
+  return <>
+    <span className="scene-beds">{beds.map((plot, index) => {
+      if (!plot) return null;
+      const ripe = plot.due_turn <= kingdom.turn;
+      const stage = ripe ? (plot.target === "berries" ? "ripe" : plot.target) : "sprout";
+      return <img key={index} data-ripe={ripe} alt="" src={new URL(`./art/${stage}.webp`, import.meta.url).href} />;
+    })}</span>
+    {item === "garden" && kingdom.garden_light && <span className="garden-lamps" aria-hidden="true" />}
+    {tracks && <img className="scene-tracks" alt="" src={new URL("./art/tracks.webp", import.meta.url).href} />}
+  </>;
+}
+
+function PlaceDetails({ item, kingdom }: { item: ValleySite; kingdom: Valley }) {
+  const { completed, designs, expedition, construction } = kingdom;
+  if (!kingdom.owned.includes(item) && construction?.target !== item && !(item === "garden" && kingdom.crop)) return null;
+  return <>
+    {(item === "garden" || item === "moss_bed") && <Planting item={item} kingdom={kingdom} />}
+    {item === "pond" && !!completed.boat && <img className="scene-boat" alt="" data-sailing={expedition?.target === "island"}
+      src={new URL("./art/boat.webp", import.meta.url).href} />}
+    {designs.model === item && <img className="scene-model" alt="" src={new URL("./art/model.webp", import.meta.url).href} />}
+    {construction?.target === "crossing" && item === "crossing" && <img className="scene-scaffold"
+      alt="" src={new URL(`./art/scaffold-${Math.min(3, 4 + kingdom.turn - construction.due_turn)}.webp`, import.meta.url).href} />}
+  </>;
 }
 
 function SceneSite({ item, kingdom, onSelect, label, preview, markers }: {
   item: ValleySite; kingdom: Valley; onSelect: (item: ValleySite) => void; label: string; preview: boolean; markers: Marker[];
 }) {
   const owned = kingdom.owned.includes(item);
-  const goal = kingdom.goal === item;
+  const goal = (kingdom.next_step?.site ?? kingdom.goal) === item;
   const [alreadyBuilt] = useState(owned);
   const style = kingdom.styles[item];
   const ariaLabel = [label, ...markers.map((marker) => marker.label)].join(" — ");
@@ -74,29 +102,18 @@ function SceneSite({ item, kingdom, onSelect, label, preview, markers }: {
       data-preview={preview} data-built={owned && !alreadyBuilt} aria-label={ariaLabel}
       data-level={style?.level ?? 1} data-finish={style?.finish ?? "original"}
       type="button" onClick={() => onSelect(item)} data-testid={`kingdom-map-${item}`}>
-      <span className="kingdom-site-illustration"><SiteArt item={item} owned={owned || preview}
-        level={style?.level} finish={style?.finish} /></span>
-      {owned && !alreadyBuilt && <span className="kingdom-sparks" aria-hidden="true">
-        <i /><i /><i /><i /><i /><i />
-      </span>}
-      {goal && <span className="kingdom-star" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 20 20"><path fill="currentColor"
-          d="m10 0 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z" /></svg>
-      </span>}
+      {goal && <svg className="wish-path" aria-hidden="true" viewBox="0 0 100 32" preserveAspectRatio="none">
+        <path d="M50 2C70 13 7 15 21 32" />
+      </svg>}
+      <span className="kingdom-site-illustration" data-event={markers[0]?.key} data-ready={markers[0]?.ready}>
+        <SiteArt item={item} valley={kingdom} owned={owned || preview} />
+        <PlaceDetails item={item} kingdom={kingdom} />
+        <SiteDecorations site={item} valley={kingdom} />
+        {markers.length > 0 && <span className="scene-activity" aria-hidden="true" />}
+      </span>
       <span className="kingdom-site-label" aria-hidden="true">{label}</span>
     </button>
   );
-}
-
-function MapEvents({ item, markers }: { item: ValleySite; markers: Marker[] }) {
-  if (!markers.length) return null;
-  return <div className="valley-map-anchor" data-item={item} aria-hidden="true">
-    <div className="valley-map-events">
-      {markers.map((marker) => <div className="valley-map-event" key={marker.key} data-ready={marker.ready}>
-        {marker.art}<span>{marker.label}</span>
-      </div>)}
-    </div>
-  </div>;
 }
 
 function RoyalPennant() {
@@ -113,31 +130,38 @@ function RoyalPennant() {
   );
 }
 
-export function KingdomScene({ kingdom, locale, onSelect, preview, light }: Props) {
+function MapFriends({ kingdom, locale, onSelect, onPet, forest = false }: Props) {
+  return pets.map((pet) => {
+    const friend = kingdom.beds[pet];
+    const place = friend?.hangout ?? homes[pet];
+    if (forestSites.includes(place) !== forest || (!friend && (pet === "dragon" || !kingdom.encounters.includes(pet)))) return null;
+    return <button type="button" key={pet} className="kingdom-scene-pet" data-pet={pet} data-item={friend?.hangout}
+      data-pose={friend?.pose}
+      data-favorite={kingdom.companion === pet} data-testid={`kingdom-map-pet-${pet}`}
+      aria-label={petLabel(locale, kingdom, pet)} onClick={() => onPet ? onPet(pet) : onSelect(place)}>
+      <PetArt pet={pet} growth={friend?.growth ?? 0} reaction={friend?.reaction} />
+    </button>;
+  });
+}
+
+export function KingdomScene(props: Props) {
+  const { kingdom, locale, onSelect, preview, light, forest = false } = props;
   const labels = kingdomItems(locale);
-  const places = sites.map((item) => ({ item, markers: siteMarkers(kingdom, item, locale) }));
+  const places = (forest ? forestSites : sites).map((item) => ({ item, markers: siteMarkers(kingdom, item, locale) }));
   return (
     <div className="kingdom-scene" data-color={kingdom.color} data-light={light} data-testid="kingdom-map"
+      data-forest={forest} data-clearing={!forest && kingdom.owned.length < 3}
       role="group" aria-label={t(locale, "kingdom.mapLabel")}>
-      <div className="kingdom-stream" aria-hidden="true" />
+      {!forest && <div className="kingdom-stream" aria-hidden="true" />}
       <div className="kingdom-bird" aria-hidden="true" />
       {places.map(({ item, markers }) => (
         <SceneSite key={item} item={item} kingdom={kingdom} preview={preview === item}
-          label={labels[item]} onSelect={onSelect} markers={markers} />
+          label={item === "garden" && kingdom.garden_light ? [labels[item], t(locale, "valley.light")].join(" — ") : labels[item]}
+          onSelect={onSelect} markers={markers} />
       ))}
-      <RoyalPennant />
+      {!forest && <RoyalPennant />}
       <div className="kingdom-butterfly" aria-hidden="true" />
-      {pets.map((pet) => {
-        const friend = kingdom.beds[pet];
-        const encounter = pet !== "dragon" && waitingAt(kingdom, homes[pet]);
-        if (!friend && !encounter) return null;
-        return <div key={pet} className="kingdom-scene-pet" data-pet={pet} data-favorite={kingdom.companion === pet}
-          data-testid={`kingdom-map-pet-${pet}`} aria-hidden="true">
-          <PetArt pet={pet} growth={friend?.growth ?? 0} />
-          {friend && (friend.bed || friend.toy) && <PetProp toy={friend.toy} bed={friend.bed} />}
-        </div>;
-      })}
-      {places.map(({ item, markers }) => <MapEvents key={item} item={item} markers={markers} />)}
+      <MapFriends {...props} />
     </div>
   );
 }

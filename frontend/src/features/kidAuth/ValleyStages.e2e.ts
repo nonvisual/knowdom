@@ -36,16 +36,11 @@ test("illustrated valley at three stages with simulated ownership @F-013", async
     await expect(town.locator('[data-owned="true"]')).toHaveCount(state.owned.length);
     await town.locator("img").evaluateAll((images) =>
       Promise.all(images.map((image) => (image as HTMLImageElement).decode())));
-    await town.locator(".valley-building image").evaluateAll(async (layers) => {
-      const urls = new Set(layers.map((layer) => (layer as SVGImageElement).href.baseVal));
-      await Promise.all([...urls].map(async (url) => {
-        const bitmap = new Image();
-        bitmap.src = url;
-        await bitmap.decode();
-      }));
-    });
+    await expect(town.locator(".kingdom-star, .valley-map-event, .valley-finish-seal, .valley-annex")).toHaveCount(0);
+    await expect(town.locator("img.kingdom-site-art")).toHaveCount(15);
     for (const site of ["ranger_lodge", "lab", "workshop"]) {
-      const art = page.getByTestId(`kingdom-map-${site}`).locator(".valley-building");
+      const art = page.getByTestId(`kingdom-map-${site}`).locator("img.kingdom-site-art");
+      await expect(art).toHaveAttribute("src", new RegExp(`${site}-${stage === "restored" ? "2" : "before"}`));
       await expect(art).toHaveAttribute("data-stage", stage === "restored" ? "2" : "ruin");
     }
     for (const [width, height] of [[1024, 800], [390, 844]]) {

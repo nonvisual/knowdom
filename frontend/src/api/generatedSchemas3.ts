@@ -73,19 +73,29 @@ export interface Schemas3 {
          * Finish
          * @enum {string}
          */
-        Finish: "original" | "grove" | "starlight";
+        Finish: "original" | "grove" | "starlight" | "blue" | "coral" | "striped" | "night";
         /** Forecast */
         Forecast: {
             /**
              * Kind
              * @enum {string}
              */
-            kind: "harvest" | "discovery" | "encounter" | "keepsake";
+            kind: "harvest" | "discovery" | "encounter" | "keepsake" | "expedition" | "construction";
             /** Target */
-            target: components["schemas"]["Crop"] | components["schemas"]["Discovery"] | components["schemas"]["Companion"] | components["schemas"]["Keepsake"];
+            target: components["schemas"]["Crop"] | components["schemas"]["Discovery"] | components["schemas"]["Pet"] | components["schemas"]["Keepsake"] | string;
             site: components["schemas"]["Site"];
             due_turn: components["schemas"]["Count"];
         };
+        /**
+         * ForestPet
+         * @enum {string}
+         */
+        ForestPet: "otter" | "hare" | "bat";
+        /**
+         * ForestSite
+         * @enum {string}
+         */
+        ForestSite: "hollow_oak" | "moss_bed" | "nursery" | "echo_post" | "crossing";
         /** GeneratedSide */
         GeneratedSide: {
             /**
@@ -469,14 +479,5 @@ export interface Schemas3 {
             correct_exercise_count: number;
             committed_reward_summary: components["schemas"]["CommittedRewardSummary"];
             split_division?: components["schemas"]["PracticeExercise"] | null;
-        };
-        /** PendingOnboarding */
-        PendingOnboarding: {
-            /**
-             * Status
-             * @default pending
-             * @constant
-             */
-            status: "pending";
         };
 }

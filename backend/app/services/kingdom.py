@@ -20,6 +20,7 @@ from app.kingdom_schema import (
 )
 from app.repositories import kid_auth, kingdom, onboarding, valley
 from app.repositories.database import make_engine
+from app.services.campaign import campaign_cycle
 from app.services.parent_auth import Principal, Role
 from app.services.valley_rules import apply, offer_for, view
 from app.valley_schema import SITE_IDS, Action, ValleyCommand, ValleySnapshot
@@ -110,7 +111,11 @@ class Kingdom:
                 return state
             offer = offer_for(state, command)
             if offer is None:
-                if command.action == Action.COLLECT:
+                if command.action == Action.CAMPAIGN and command.expected_cycle is not None:
+                    cycle = campaign_cycle(state, state.turn, command.target)
+                    if command.expected_cycle != cycle:
+                        raise KingdomRejected("stale_cycle")
+                if command.action in (Action.COLLECT, Action.HARVEST):
                     raise KingdomRejected("stale_cycle")
                 if command.action in (Action.WELCOME, Action.BUY_TOY, Action.BUY_FINISH):
                     raise KingdomRejected("already_owned")
@@ -197,17 +202,21 @@ def _replay(connection: Connection, scope: TreasuryScope, command: ValleyCommand
 
 
 def _save_profile(connection: Connection, scope: TreasuryScope, command: ValleyCommand) -> None:
-    if command.action not in (Action.RESTORE, Action.COLOR, Action.INTRODUCE, Action.GOAL,
+    if command.action not in (Action.RESTORE, Action.COLOR, Action.INTRODUCE, Action.GOAL, Action.WISH,
                               Action.COMPANION, Action.WELCOME):
         return
     base = kingdom.snapshot(connection, scope)
     match command.action:
+        case Action.WISH:
+            if base.goal:
+                kingdom.save_choices(connection, scope, base.model_copy(update={"goal": None}))
         case Action.RESTORE:
             if base.goal == command.target:
                 kingdom.save_choices(connection, scope, base.model_copy(update={"goal": None}))
         case Action.COMPANION | Action.WELCOME:
             # The saved offer validated the actual pet or encounter, not a habitat flag.
-            kingdom.save_choices(connection, scope, base.model_copy(update={"companion": Companion(command.target)}))
+            if command.target in Companion:
+                kingdom.save_choices(connection, scope, base.model_copy(update={"companion": Companion(command.target)}))
         case Action.COLOR:
             kingdom.save_choices(connection, scope, base.model_copy(update={"color": Color(command.target)}))
         case Action.GOAL:

@@ -194,6 +194,10 @@
   margin: 0;
 }
 .completion-outcomes { display: grid; gap: .35rem; min-width: 0; }
+.completion-changes { grid-column:1 / -1; }
+.completion-changes summary { padding-block:.8rem; cursor:pointer; font-weight:650; color:#ffe6ad; }
+.completion-changes .completion-outcomes + .completion-outcomes { margin-top:.75rem; }
+.completion-changes .completion-outcomes + .completion-outcomes .completion-outcome { background:transparent; }
 .completion-outcomes ul {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));

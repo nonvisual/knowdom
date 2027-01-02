@@ -1,0 +1,93 @@
+@media (orientation: portrait) and (max-width: 760px) {
+  .town-dialog {
+    --hud-ivory: linear-gradient(#fffdf3, #fff5da 78%, #f5e5bb);
+    --hud-forest: linear-gradient(#23594c, #103d35);
+    --hud-brass: linear-gradient(#ffedb2, #f8d581 55%, #e8b960);
+    --hud-edge: 0 0 0 1px #715025, 0 2px 0 #805a2b,
+      0 4px 9px #162b2266;
+  }
+
+  .town-header :is(.town-close, .town-balance),
+  .town-navigation {
+    background: var(--hud-ivory);
+    color: #173f35;
+    border-color: #fff5cf;
+    box-shadow: inset 0 0 0 1px #cfad69, inset 0 0 0 3px #fff9e6,
+      var(--hud-edge);
+  }
+
+  .town-close svg { width: 1.45rem; }
+  .town-header .town-close:hover { background: #ffe6aa; }
+  .town-balance svg { filter: drop-shadow(0 1px 0 #9e5026); }
+  .town-balance { gap: .32rem; }
+
+  /* Keep the same plaque when the invitation appears below the map. */
+  .town-dialog .town-contents .town-map .town-map-title {
+    background: var(--hud-forest);
+    border-color: #f9dc91;
+    color: #fff7dd;
+    box-shadow: inset 0 1px #ffffff38, var(--hud-edge);
+    text-shadow: 0 1px 1px #092b24;
+    font: 700 clamp(.96rem, 4.65vw, 1.2rem)/1.12 var(--kd-font-display);
+  }
+
+  .town-dialog .town-contents .town-map .town-map-title:not(:has(.town-regions)) {
+    display: grid;
+    align-items: center;
+    min-height: 3rem;
+    max-width: calc(90vw - 8.5rem);
+    padding: .18rem clamp(.5rem, 3.5vw, 1.1rem);
+    text-wrap: balance;
+  }
+
+  .town-regions button {
+    min-height: max(48px, 3rem);
+    font-size: .94rem;
+  }
+
+  .town-regions button[aria-pressed="true"] {
+    background: var(--hud-brass);
+    border-color: #ffeab3;
+    color: #213b2d;
+    box-shadow: inset 0 0 0 1px #c59b4e, 0 1px 3px #041e18aa;
+  }
+
+  .town-dialog .town-contents > .campaign-news {
+    justify-content: center;
+    border-color: #ffedb8;
+    background: var(--hud-brass);
+    color: #402911;
+    box-shadow: inset 0 0 0 1px #c08b3b, inset 0 2px 1px #fff5cc,
+      var(--hud-edge);
+    text-shadow: 0 1px #fff0bd;
+    line-height: 1.3;
+    word-spacing: .06em;
+  }
+
+  .town-dialog .town-contents > .campaign-news:hover {
+    background: linear-gradient(#fff2c4, #ffdb86);
+    border-color: #fff3cc;
+  }
+
+  .town-navigation :is(.town-dock, .town-tools) { color: #173f35; }
+  .town-navigation .town-tools { border-left-color: #d3b77b; }
+  .town-navigation .town-dock-button {
+    min-width: 48px;
+    min-height: 48px;
+    font-size: .82rem;
+    gap: .22rem;
+  }
+
+  .town-navigation .town-dock-button svg path { fill: #d6aa523b; }
+  .town-navigation .town-dock-button:is([aria-expanded="true"], [aria-current="page"]) {
+    color: #fff9e8;
+    background: var(--hud-forest);
+    border-color: #10392f;
+    box-shadow: inset 0 0 0 1px #ffecad54, 0 1px 2px #654f2833;
+  }
+
+  .town-navigation .town-dock-button:is([aria-expanded="true"], [aria-current="page"]) svg {
+    color: #ffdf91;
+  }
+
+}

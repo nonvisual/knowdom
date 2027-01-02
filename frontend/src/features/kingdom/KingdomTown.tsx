@@ -1,25 +1,32 @@
-import { useCallback, useId, useRef, useState } from "react";
+import { Activity, useCallback, useId, useRef, useState } from "react";
 
-import type { Valley, ValleySite } from "../../api/valley";
+import type { Forecast, Pet, Valley, ValleySite } from "../../api/valley";
+import { kingdomItems, kingdomPets } from "../../shared/i18n/kingdomLabels";
 import { t, type Locale } from "../../shared/i18n/messages";
+import { offerLabel } from "../../shared/i18n/valleyLabels";
 import { focusScreen } from "../../shared/ui/focusScreen";
-import { offersFor } from "../../shared/valleyPlan";
+import { forestSites, homes, offersFor, suggestedOffer, visiblePets } from "../../shared/valleyPlan";
+import { CampaignBook, CampaignNews } from "./Campaign";
 import { panelLabels, TownDock, TownHeader, TownPanelClose, type TownPanel } from "./KingdomHud";
 import { KingdomScene } from "./KingdomScene";
 import type { Light } from "./KingdomPanels";
 import { Colors, GoalPanel, number, Personalize, Sites } from "./KingdomPanels";
 import { SitePreview } from "./SitePreview";
-import { LoadIssue, SaveIssue, type Act } from "./ValleyActions";
+import { LoadIssue, SaveIssue, type Act, type ValleyContext } from "./ValleyActions";
 import { Friends } from "./ValleyFriends";
 import { EggArt } from "./ValleyIllustrations";
 import "./KingdomTown.css";
 import "./valley.css";
+import "./portrait.css";
+import "./portraitHud.css";
+import "./landmarks.css";
 
 type Props = {
   locale: Locale;
   open: boolean;
   kingdom?: Valley;
   site?: ValleySite;
+  outcome?: Forecast;
   error: boolean;
   checking: boolean;
   saving: boolean;
@@ -71,43 +78,137 @@ function Story({ locale, kingdom, step, busy, saving, saveError, retrySave, onNe
   </section>;
 }
 
-function TownContents({ locale, kingdom, busy, saving, saveError, retrySave, act, picked, select,
-  replay, panel, toggle, closePanel, dismissPanel }: {
+type Page = { panel?: TownPanel; source?: TownPanel; site?: ValleySite; pet?: Pet; outcome?: Forecast };
+type Previous = { page: Page; scroll: number; focus?: string };
+
+function useNavigation(site?: ValleySite, outcome?: Forecast) {
+  const [page, setPage] = useState<Page>({ site: outcome?.site ?? site, outcome });
+  const history = useRef<Previous[]>([]);
+  const previous = useRef<Previous | null>(null);
+
+  function map() {
+    history.current = [];
+    previous.current = null;
+    setPage({});
+  }
+
+  function back() {
+    const last = history.current.pop();
+    if (!last) return map();
+    previous.current = last;
+    setPage(last.page);
+  }
+
+  function open(next: Page) {
+    const active = document.activeElement;
+    const body = active?.closest(".town-panel-scroll, .valley-preview-body");
+    if (page.panel || page.site) {
+      history.current.push({ page, scroll: body?.scrollTop ?? 0, focus: active?.getAttribute("data-testid") ?? undefined });
+    } else if (active instanceof HTMLButtonElement) {
+      history.current.push({ page: {}, scroll: 0, focus: active.dataset.testid });
+    }
+    setPage({ ...next, source: page.panel ?? page.source });
+  }
+
+  function restore(element: HTMLElement | null) {
+    if (!element || !previous.current) return;
+    const { focus, scroll } = previous.current;
+    previous.current = null;
+    const body = element.querySelector(page.site ? ".valley-preview-body" : ".town-panel-scroll");
+    if (body) body.scrollTop = scroll;
+    const target = page.site ? body : element;
+    if (focus) target?.querySelector<HTMLElement>(`[data-testid="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function toggle(panel: TownPanel, button: HTMLButtonElement) {
+    if (page.panel === panel) return map();
+    history.current = [{ page: {}, scroll: 0, focus: button.dataset.testid }];
+    setPage({ panel });
+  }
+  return { page, open, toggle, back, map, restore };
+}
+
+function News({ forest, ...context }: ValleyContext & { forest: boolean }) {
+  const { locale, valley, select, visit } = context;
+  if (forest && !valley.completed.hollow_oak) {
+    return <button className="campaign-news town-small-button" type="button" onClick={() => select("hollow_oak")}>
+      {t(locale, "valley.openSite", { where: kingdomItems(locale).hollow_oak })}
+    </button>;
+  }
+  const ready = valley.forecast.some((row) => row.due_turn <= valley.turn);
+  if (ready || valley.next_step || forest) return <CampaignNews {...context} />;
+  const firstMeeting = !valley.goal && valley.encounters.includes("dragon")
+    ? offersFor(valley, "welcome", "dragon").find(offer => !offer.blocked) : undefined;
+  const suggestion = firstMeeting ?? suggestedOffer(valley);
+  const site = suggestion?.site;
+  if (!site || !suggestion) return <CampaignNews {...context} />;
+  const pet = suggestion.command.action === "welcome" ? suggestion.command.target : undefined;
+  if (!pet && valley.forecast.length) return <CampaignNews {...context} />;
+  const where = pet ? t(locale, "valley.petOpen", { what: kingdomPets(locale)[pet] }) : offerLabel(locale, suggestion);
+  return <button className="campaign-news town-small-button" type="button" onClick={() => pet && visit ? visit(pet) : select(site)}
+    data-testid="kingdom-invitation">
+    {pet === "dragon" && <EggArt />}
+    {t(locale, "valley.openSite", { where })}
+  </button>;
+}
+
+function Sheet({ panel, light, setLight, replay, ...context }: ValleyContext & {
+  panel: TownPanel; light: Light; setLight: (value: Light) => void; replay: () => void;
+}) {
+  switch (panel) {
+    case "sites": return <><CampaignBook {...context} /><Sites {...context} /></>;
+    case "companions": return <Friends {...context} />;
+    case "colors": return <Personalize {...context} replay={replay} light={light} setLight={setLight} />;
+    case "goal": return <GoalPanel {...context} />;
+  }
+}
+
+function TownContents({ locale, kingdom, busy, saving, saveError, retrySave, act, navigation, replay, retryLoad }: {
   locale: Locale; kingdom: Valley; busy: boolean; saving: boolean; saveError: boolean; retrySave?: () => void;
-  act: Act; picked?: ValleySite; select: (item: ValleySite) => void; replay: () => void; panel?: TownPanel;
-  toggle: (panel: TownPanel, trigger: HTMLButtonElement) => void; closePanel: () => void; dismissPanel: () => void;
+  act: Act; navigation: ReturnType<typeof useNavigation>; replay: () => void; retryLoad?: () => void;
 }) {
   const panelId = useId();
+  const { page: { panel, source, site, pet, outcome }, open, toggle, back, map, restore } = navigation;
+  const sheet = panel ?? source;
+  const [region, setRegion] = useState(Boolean(site && forestSites.includes(site)));
+  const forest = Boolean(kingdom.completed.survey && (site && !pet ? forestSites.includes(site) : region));
   const [light, setLight] = useState<Light>("sun");
-  const context = { locale, valley: kingdom, busy, act, select };
-  return <>
+  const select = (item: ValleySite) => open({ site: item });
+  const visit = (friend: Pet) => open({ site: homes[friend], pet: friend });
+  const context = { locale, valley: kingdom, busy, act, select, visit };
+  const detail = Boolean(site);
+  return <div className="town-contents" ref={restore}>
     <section className="town-map" aria-labelledby="town-map-title" aria-describedby="town-map-help"
-      onFocus={panel ? dismissPanel : undefined}>
+      inert={detail || Boolean(panel)}>
       <h2 className="town-map-title" id="town-map-title" tabIndex={-1} ref={focusScreen}>
-        {t(locale, "kingdom.valley")}
+        {kingdom.completed.survey ? <span className="town-regions">
+          <button type="button" className="town-dock-button" data-testid="region-valley" aria-pressed={!forest}
+            onClick={() => setRegion(false)}>{t(locale, "kingdom.region.valley")}</button>
+          <button type="button" className="town-dock-button" data-testid="region-forest" aria-pressed={forest}
+            onClick={() => setRegion(true)}>{t(locale, "kingdom.region.forest")}</button>
+        </span> : t(locale, "kingdom.valley")}
         <small>{t(locale, "valley.chapter", { count: kingdom.turn })}</small>
       </h2>
       <p className="town-visually-hidden" id="town-map-help">{t(locale, "kingdom.mapHelp")}</p>
-      <KingdomScene kingdom={kingdom} locale={locale} light={light} preview={picked} onSelect={(item) => {
-        dismissPanel();
-        select(item);
-      }} />
+      <KingdomScene kingdom={kingdom} locale={locale} light={light} preview={site} onSelect={select}
+        onPet={visit} forest={forest} />
     </section>
-    <TownDock locale={locale} panel={panel} controls={panelId} toggle={toggle} />
-    {panel && (
-      <section key={panel} id={panelId} className="town-hud-sheet" aria-label={panelLabels(locale)[panel]}
-        tabIndex={-1} ref={focusScreen} data-panel={panel} data-testid="kingdom-panel">
-        <TownPanelClose locale={locale} close={closePanel} />
+    {!panel && !detail && <News {...context} forest={forest} />}
+    <TownDock locale={locale} panel={panel} controls={panelId} toggle={toggle} map={map} detail={detail}
+      goal={Boolean(kingdom.goal)} friends={visiblePets(kingdom).length > 0} />
+    {sheet && <Activity mode={panel ? "visible" : "hidden"}>
+      <section key={sheet} id={panelId} className="town-hud-sheet" aria-label={panelLabels(locale)[sheet]}
+        tabIndex={-1} ref={focusScreen} data-panel={sheet} data-testid="kingdom-panel">
+        <TownPanelClose locale={locale} close={back} />
         <div className="town-panel-scroll">
-          {panel === "sites" && <Sites {...context} />}
-          {panel === "companions" && <Friends {...context} />}
-          {panel === "colors" && <Personalize {...context} replay={replay} light={light} setLight={setLight} />}
-          {panel === "goal" && <GoalPanel {...context} />}
-          {!picked && <SaveIssue locale={locale} busy={saving} saveError={saveError} retrySave={retrySave} />}
+          {panel && <SaveIssue locale={locale} busy={saving} saveError={saveError} retrySave={retrySave} />}
+          <Sheet {...context} panel={sheet} replay={replay} light={light} setLight={setLight} />
         </div>
       </section>
-    )}
-  </>;
+    </Activity>}
+    {site && <SitePreview {...context} site={site} pet={pet} outcome={outcome} saving={saving}
+      retryLoad={retryLoad} saveError={saveError} retrySave={retrySave} close={back} />}
+  </div>;
 }
 
 function useDialog() {
@@ -115,12 +216,8 @@ function useDialog() {
   const attach = useCallback((element: HTMLDialogElement | null) => {
     ref.current = element;
     if (!element || element.open) return;
-    // A result shortcut mounts both dialogs together. Child refs attach
-    // first, but the valley must enter the top layer before its detail.
-    const parent = element.parentElement?.closest<HTMLDialogElement>(".town-dialog");
-    if (parent && !parent.open) parent.showModal();
     element.showModal();
-    if (parent) element.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    element.querySelector<HTMLElement>(".valley-preview-header h2, .town-story h2")?.focus({ preventScroll: true });
   }, []);
   return { ref, attach };
 }
@@ -140,41 +237,22 @@ function TownNotice({ locale, kingdom, error, retry, saving, saveError, retrySav
   return null;
 }
 
-function OpenTown({ locale, kingdom, site, error, checking, saving, saveError, retrySave, act, leave, retry, clearSaveError }: Omit<Props, "open">) {
+function blocked({ saving, checking, error, retrySave }: Pick<Props, "saving" | "checking" | "error" | "retrySave">) {
+  return saving || checking || error || Boolean(retrySave);
+}
+
+function OpenTown({ locale, kingdom, site, outcome, error, checking, saving, saveError, retrySave, act, leave, retry, clearSaveError }: Omit<Props, "open">) {
   const town = useDialog();
-  const preview = useDialog();
-  const [picked, setPicked] = useState<ValleySite | undefined>(site);
-  const [panel, setPanel] = useState<TownPanel>();
-  const panelTrigger = useRef<HTMLButtonElement>(null);
+  const navigation = useNavigation(site, outcome);
+  const detail = Boolean(navigation.page.site || navigation.page.panel);
   const [step, setStep] = useState(0);
   const [replay, setReplay] = useState(false);
   const story = kingdom && (!kingdom.introduced || replay);
-  const busy = saving || checking || error || Boolean(retrySave);
-
-  function closePreview() {
-    preview.ref.current?.close();
-    setPicked(undefined);
-  }
+  const busy = blocked({ saving, checking, error, retrySave });
 
   function closeTown() {
     town.ref.current?.close();
     leave();
-  }
-
-  function closePanel() {
-    setPanel(undefined);
-    panelTrigger.current?.focus();
-  }
-
-  function togglePanel(next: TownPanel, trigger: HTMLButtonElement) {
-    panelTrigger.current = trigger;
-    if (next === panel) closePanel();
-    else setPanel(next);
-  }
-
-  function select(item: ValleySite) {
-    clearSaveError();
-    setPicked(item);
   }
 
   function finishStory() {
@@ -189,22 +267,19 @@ function OpenTown({ locale, kingdom, site, error, checking, saving, saveError, r
   return <dialog className="town-dialog" ref={town.attach} data-testid="kingdom-town" data-color={kingdom?.color}
     lang={locale} aria-labelledby="town-title" onCancel={(event) => {
       event.preventDefault();
-      if (panel) closePanel();
+      if (detail && !story) navigation.back();
       else closeTown();
     }}>
     <TownHeader locale={locale} balance={kingdom?.balance} close={closeTown} />
-    <TownNotice locale={locale} kingdom={kingdom} error={error} retry={retry} saving={saving} saveError={saveError}
-      retrySave={retrySave} showSave={!picked && !story && !panel} />
+    <TownNotice locale={locale} kingdom={kingdom} error={error && !(kingdom && navigation.page.site)} retry={retry} saving={saving} saveError={saveError}
+      retrySave={retrySave} showSave={!detail && !story} />
     {kingdom && (story
       ? <Story locale={locale} kingdom={kingdom} step={step} onSkip={finishStory} busy={busy} saving={saving}
         act={act} saveError={saveError} retrySave={retrySave}
         onNext={() => step + 1 === storyPages.length ? finishStory() : setStep(step + 1)} />
-      : <TownContents locale={locale} kingdom={kingdom} saving={saving} busy={busy} act={act} picked={picked} select={select}
-        panel={panel} toggle={togglePanel} closePanel={closePanel} dismissPanel={() => setPanel(undefined)}
+      : <TownContents locale={locale} kingdom={kingdom} saving={saving} busy={busy} act={act}
+        navigation={navigation} retryLoad={error ? retry : undefined}
         saveError={saveError} retrySave={retrySave}
-        replay={() => { clearSaveError(); setPanel(undefined); setStep(0); setReplay(true); }} />)}
-    {!story && kingdom && picked && <SitePreview locale={locale} valley={kingdom} site={picked} busy={busy} saving={saving}
-      retryLoad={error ? retry : undefined} saveError={saveError} retrySave={retrySave} act={act}
-      close={closePreview} attach={preview.attach} select={select} />}
+        replay={() => { clearSaveError(); navigation.map(); setStep(0); setReplay(true); }} />)}
   </dialog>;
 }

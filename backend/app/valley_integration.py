@@ -38,7 +38,7 @@ from app.repositories import (
 from app.repositories.database import lock_migrations
 from app.services.parent_auth import provision_local_parent
 from app.test_api import bearer, login
-from app.valley_schema import Action, Discovery, ValleyCommand, ValleySnapshot
+from app.valley_schema import Action, Discovery, Picture, ValleyCommand, ValleySnapshot
 
 PATH = "/api/v1/kid/kingdom/valley"
 PRIOR = "0033_starter_budget"
@@ -85,6 +85,13 @@ def verify_valley_migration(engine: Engine) -> None:
         fresh = TreasuryScope(fresh_family, onboarding.create(connection, fresh_family, "silver-grove", 1, NOW).kid_id)
         assert valley.load(connection, fresh)[0].encounters == ("dragon",)
         assert valley.load(connection, fresh)[0].beds == {}
+        valley_test_support.seed_prior_valley(connection, scope.kid_id)
+        prior_save = valley.load(connection, scope)
+        for revision in ("0035_campaign", REVISION, "0035_campaign"):
+            migrate = command.downgrade if revision == REVISION else command.upgrade
+            migrate(config, revision)
+            assert valley.load(connection, scope) == prior_save
+            assert economy_test_support.ledger_snapshot(connection, family) == before
         transaction.rollback()
     print("PASS: saved valley round trip preserves silent legacy companions, selected pet, sites, balances and keys")
 
@@ -186,6 +193,25 @@ def _after_return(first: TestClient, second: TestClient) -> None:
     _send(first, Action.RESTORE, "ranger_lodge")
 
 
+def _picture_boundary(first: TestClient, second: TestClient) -> None:
+    assert _read(first).turn == 5
+    key = uuid4()
+    original = _offer(first, Action.CAMPAIGN, "picture", "gold")
+    assert _post(first, original, key).status_code == 200
+    # Capture both offers after the last write. Only the lesson changes the page.
+    delayed = [_offer(second, Action.CAMPAIGN, "picture", choice) for choice in ("garden", "berry")]
+    mission = _start(first, _key(), 201, "daily")
+    _finish(first, mission, count=_prompt(first, mission).remaining)
+    current = _read(first)
+    assert current.turn == 6 and current.pictures == {1: Picture(color=Color.GOLD)}
+    for edit in delayed:
+        _blocked(_post(second, edit, uuid4()), "stale_cycle")
+    assert _post(second, original, key).json() == current.model_dump(mode="json")
+    _send(second, Action.CAMPAIGN, "picture", "garden")
+    edited = _send(first, Action.CAMPAIGN, "picture", "berry")
+    assert edited.pictures == {1: Picture(color=Color.GOLD), 2: Picture(site=Item.GARDEN, color=Color.BERRY)}
+
+
 def _failed_paid_outing(engine: Engine, first: TestClient, second: TestClient, payload: ValleyCommand) -> UUID:
     before = _read(first)
     key = uuid4()
@@ -248,6 +274,16 @@ def verify_valley_postgres(engine: Engine) -> None:
             assert _send(first, Action.BUY_FINISH, "garden", "grove").styles[Item.GARDEN].level == 2
             assert _send(second, Action.FINISH, "garden", "original").styles[Item.GARDEN].finish == "original"
 
+            for _ in range(2):
+                now += timedelta(days=1)
+                assert _unlock(first, pin) == 200
+                mission = _start(first, _key(), 201, "daily")
+                _finish(first, mission, count=_prompt(first, mission).remaining)
+            now += timedelta(days=1)
+            for tablet in (first, second):
+                assert _unlock(tablet, pin) == 200
+            _picture_boundary(first, second)
+
             now += timedelta(days=1)
             for tablet in (first, second):
                 assert _unlock(tablet, pin) == 200
@@ -270,12 +306,24 @@ def verify_valley_postgres(engine: Engine) -> None:
             assert returned.keepsakes[Companion.FOX].count == 2
             assert returned.crop is not None and returned.crop.due_turn == returned.turn + 1
 
+            # A real campaign debit uses the expanded purchase constraint. A lost
+            # response can be replayed, and a fresh key cannot buy the scene twice.
+            _send(first, Action.RESTORE, "bridge")
+            _send(first, Action.RESTORE, "mill")
+            used = _send(first, Action.MAKE_TREAT, "treat")
+            scene = _offer(first, Action.CAMPAIGN, "puppet_stage")
+            scene_key = _race(first, second, scene, same_key=True)
+            _blocked(_post(second, scene, uuid4()), "stale_cycle")
+            edited = _send(second, Action.CAMPAIGN, "puppet_stage", "second")
+            assert edited.balance == used.balance - 14 and edited.designs["puppet_stage"] == "second"
+            assert _post(first, scene, scene_key).json() == edited.model_dump(mode="json")
+
             config = migration_config()
             with raises(RuntimeError, match="Cannot downgrade after saved valley commands"), engine.begin() as connection:
                 lock_migrations(connection)
                 config.attributes["connection"] = connection
                 command.downgrade(config, PRIOR)
-            assert _read(second) == returned
+            assert _read(second) == edited
 
             own = bearer(login(parent, email, password).access_token)
             exported = parent.post(EXPORT, headers=own, json={"password": password})
@@ -288,6 +336,8 @@ def verify_valley_postgres(engine: Engine) -> None:
                 entry for entry in exported.json()["ledger_entries"] if entry["valley_action"] == "outing:fox:leaf"
             ]
             assert [entry["amount"] for entry in purchases] == [-2, -2]
+            assert [entry["amount"] for entry in exported.json()["ledger_entries"]
+                    if entry["valley_action"] == "campaign:puppet_stage"] == [-14]
             assert parent.post(ERASE, headers=own, json={"password": password}).status_code == 204
             _blocked(second.get(PATH), "unauthorized", 401)
             _blocked(_post(first, second_outing, uuid4()), "unauthorized", 401)

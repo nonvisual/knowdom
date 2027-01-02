@@ -18,7 +18,8 @@ export function SiteStyles({ site, ...context }: ValleyContext & { site: ValleyS
   const [picked, choose] = useState<Finish>();
   const [previewUpgrade, setPreviewUpgrade] = useState(false);
   const finish = picked ?? current;
-  const upgrades = offersFor(valley, "upgrade", site);
+  const upgrade = offersFor(valley, "upgrade", site).find(({ command }) => command.choice === "");
+  const previewLevel = level === 1 && previewUpgrade ? 2 : level;
   const finishes = [...offersFor(valley, "finish", site), ...offersFor(valley, "buy_finish", site)]
     .filter(({ blocked }) => blocked !== "item_locked");
   const selected = finishes.find(({ command }) => command.choice === finish);
@@ -26,16 +27,16 @@ export function SiteStyles({ site, ...context }: ValleyContext & { site: ValleyS
     <summary>{t(locale, "valley.level", { count: level })}{t(locale, "valley.divider")}{finishLabels(locale)[current]}</summary>
     <div className="valley-choice">
       <p>{t(locale, "valley.styleHint")}</p>
-      <div className="valley-style-preview" data-testid="valley-style-preview" data-level={previewUpgrade ? 2 : level}
+      <div className="valley-style-preview" data-testid="valley-style-preview" data-level={previewLevel}
         data-finish={finish}>
-        <SiteArt item={site} owned level={previewUpgrade ? 2 : level} finish={finish} />
+        <SiteArt item={site} valley={valley} owned level={previewLevel} finish={finish} />
       </div>
-      {level === 1 && <div className="valley-choices">
+      {level === 1 && upgrade && <div className="valley-choices">
         <button type="button" className="town-small-button" disabled={busy} aria-pressed={previewUpgrade}
           data-testid="valley-preview-upgrade" onClick={() => setPreviewUpgrade(!previewUpgrade)}>
           {t(locale, "valley.preview")}
         </button>
-        {previewUpgrade && <OfferButton {...context} offer={upgrades[0]} />}
+        {previewUpgrade && <OfferButton {...context} offer={upgrade} />}
       </div>}
       <fieldset className="kd-fieldset">
         <legend>{t(locale, "valley.finishes")}</legend>

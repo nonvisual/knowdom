@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { RequestError } from "../../api/onboarding";
 import {
   changeValley, definitiveValleyError, readPendingValley, readValley,
-  type Offer, type PendingAction, type Valley, type ValleySite,
+  type Forecast, type Offer, type PendingAction, type Valley, type ValleySite,
 } from "../../api/valley";
 
 export function useKidValley(
@@ -12,9 +12,9 @@ export function useKidValley(
   onUnauthorized: () => void, updateBalance: (balance: number) => void,
 ) {
   const key = useMemo(() => ["kid-valley", scope] as const, [scope]);
-  const [visit, setVisit] = useState<{ site?: ValleySite }>();
+  const [visit, setVisit] = useState<{ site?: ValleySite; outcome?: Forecast }>();
   const [pending, setPending] = useState(() => readPendingValley(scope));
-  const [before, setBefore] = useState<{ mission?: string; turn?: number }>({});
+  const [before, setBefore] = useState<{ mission?: string; baseline?: Pick<Valley, "turn" | "wish"> }>({});
   const active = useRef<AbortController>(null);
   const submitting = useRef(false);
   const lessonRevision = useRef(0);
@@ -43,7 +43,10 @@ export function useKidValley(
 
   // Freeze the pre-lesson chapter when we enter the runner. If we didn't
   // have a valid snapshot then, only report readiness, not causal outcomes.
-  if (before.mission !== mission) setBefore({ mission, turn: mission && query.isSuccess ? query.data?.turn : undefined });
+  if (before.mission !== mission) {
+    const snapshot = mission && query.isSuccess ? query.data : undefined;
+    setBefore({ mission, baseline: snapshot && { turn: snapshot.turn, wish: snapshot.wish } });
+  }
   const change = useMutation({
     mutationFn: ({ attempt, signal }: { attempt: PendingAction; signal: AbortSignal }) => changeValley(attempt, signal),
   }, client);
@@ -52,7 +55,7 @@ export function useKidValley(
     void client.resetQueries({ queryKey: key });
   }, [client, key]);
 
-  function send(attempt: PendingAction, afterSave?: () => void) {
+  function send(attempt: PendingAction, afterSave?: (updated: Valley) => void) {
     const signal = active.current?.signal;
     if (!signal || signal.aborted || submitting.current) return;
     submitting.current = true;
@@ -69,7 +72,6 @@ export function useKidValley(
           void client.invalidateQueries({ queryKey: key });
         }
         setPending(undefined);
-        afterSave?.();
       },
       onError: (error) => {
         if (signal.aborted) return;
@@ -81,22 +83,25 @@ export function useKidValley(
           setPending(attempt);
         }
       },
-      onSettled: () => { submitting.current = false; },
+      onSettled: (updated) => {
+        submitting.current = false;
+        if (updated && !signal.aborted && revision === lessonRevision.current) afterSave?.(updated);
+      },
     });
   }
 
-  function act(offer: Offer, afterSave?: () => void) {
+  function act(offer: Offer, afterSave?: (updated: Valley) => void) {
     if (pending || offer.blocked || query.isFetching || query.isError) return;
     send({ scope, key: crypto.randomUUID(), command: offer.command }, afterSave);
   }
 
   return {
-    open: Boolean(visit), site: visit?.site, kingdom: query.data, beforeTurn: before.turn,
+    open: Boolean(visit), site: visit?.site, outcome: visit?.outcome, kingdom: query.data, baseline: before.baseline,
     error: query.isError, checking: query.isFetching, saving: change.isPending, saveError: change.isError,
     retrySave: pending ? () => send(pending) : undefined,
     act, bindSession,
-    enter: (site?: ValleySite) => {
-      setVisit({ site });
+    enter: (site?: ValleySite, outcome?: Forecast) => {
+      setVisit({ site, outcome });
       void query.refetch();
     },
     leave: () => {

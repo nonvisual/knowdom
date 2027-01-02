@@ -65,7 +65,14 @@ def onboarding_browser(
             proof_module = "app.progress_browser_proof"
             env.update(KNOWDOM_E2E_CACHE=str(proof_cache), KNOWDOM_TEST_FIRST_PRACTICE=first_practice())
             if valley_cache is not None:
+                from datetime import datetime
+
+                from app.campaign_browser_proof import campaign_tablets
+
                 env["KNOWDOM_TEST_VALLEY_CLOCK"] = "1"
+                history_env["KNOWDOM_TEST_CAMPAIGN"] = campaign_tablets(
+                    url, datetime.fromisoformat(env["KNOWDOM_TEST_FIRST_PRACTICE"]),
+                )
         ready = f"http://127.0.0.1:{env['KNOWDOM_API_PORT']}/ready"
         api_events: list[Event] = []
         worker_events: list[Event] = []

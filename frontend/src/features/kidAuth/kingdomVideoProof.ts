@@ -116,12 +116,14 @@ async function arrival({ id, action, open, restore, site, back, close, show }: W
     await action("plant-berries").click();
     await expect(action("plant-berries")).toHaveCount(0);
     await back();
+    await expect(id("map-nest").locator("img")).toHaveAttribute("src", /egg-nest-after/);
     await site("nest");
     await expect(action("welcome")).toBeDisabled();
     await action("name-spark").click();
     await show("egg-welcome");
     await action("welcome").click();
     await expect(action("care-dragon")).toBeVisible();
+    await expect(id("map-nest").locator("img")).not.toHaveAttribute("src", /egg-nest/);
     await back();
     await close();
   });
@@ -195,7 +197,14 @@ async function secondLesson(kid: Page, { id, action, newWork, open, site, back, 
     await site("garden");
     await action("companion-fox").click();
     await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
+    await action("plant-berries").click();
+    await expect(action("plant-berries")).toHaveCount(0);
     await back();
+    await id("dock-sites").click();
+    await kid.getByTestId("campaign-category-studies").click();
+    await kid.getByTestId("campaign-goal-luminous_plants").click();
+    await action("wish-luminous_plants").click();
+    await expect(kid.getByTestId("campaign-wish")).toBeVisible();
     await close();
   });
 }
@@ -229,7 +238,10 @@ async function thirdLesson(kid: Page, { id, action, newWork, site, restore, back
   await test.step("Use the discovery, upgrade the garden, and send an outing", async () => {
     await day(2);
     await lesson(3);
-    await expect(newWork).toContainText("Glow plants");
+    await expect(newWork.getByRole("button", { name: /Glow plants/ })).toBeVisible();
+    await newWork.locator("summary").click();
+    await expect(newWork.getByRole("button", { name: /Berries/ })).toBeVisible();
+    await newWork.locator("summary").click();
     await kid.getByRole("button", { name: "Deutsch", exact: true }).click();
     await expect(newWork).toContainText("Leuchtpflanzen");
     for (const [width, height] of [[390, 844], [1024, 800]]) {
@@ -245,6 +257,7 @@ async function thirdLesson(kid: Page, { id, action, newWork, site, restore, back
     await expect(lab.getByRole("status")).toContainText("Finish 1 more lesson");
     await back();
     await site("garden");
+    await action("harvest-berries").click();
     await action("plant-luminous").click();
     await action("style").locator("summary").click();
     await action("preview-upgrade").click();
@@ -322,7 +335,7 @@ async function fifthLesson(kid: Page, proof: Week) {
     await open();
     for (const [width, height] of [[390, 844], [1024, 800]]) {
       await kid.setViewportSize({ width, height });
-      await expectMapLabelsClear(kid);
+      await expectMapDetailsClear(kid);
       await kid.mouse.move(0, 0);
       await show(`de-map-${width}`);
     }
@@ -336,14 +349,20 @@ async function fifthLesson(kid: Page, proof: Week) {
   });
 }
 
-async function expectMapLabelsClear(kid: Page) {
-  const labels = await kid.locator(".valley-map-event > span").all();
+async function expectMapDetailsClear(kid: Page) {
+  const map = kid.getByTestId("kingdom-map");
+  await expect(map.locator(".garden-lamps")).toBeVisible();
+  await expect(map.locator(".scene-beds [data-ripe=false]")).toBeVisible();
+  await expect(map.locator('[data-event="keepsake"]')).toBeVisible();
+  const labels = await map.locator(".kingdom-site:has([data-event]), .garden-lamps").all();
   expect(labels.length).toBeGreaterThan(2);
   const header = await kid.locator(".town-header").boundingBox();
   const dock = await kid.locator(".town-dock").boundingBox();
   for (const label of labels) {
     await expect(label).toBeInViewport({ ratio: 1 });
     const box = await label.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(kid.viewportSize()!.width);
     expect(box!.y).toBeGreaterThan(header!.y + header!.height);
     expect(box!.y + box!.height).toBeLessThan(dock!.y);
   }
