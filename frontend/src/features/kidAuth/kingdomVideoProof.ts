@@ -123,6 +123,7 @@ async function arrival({ id, action, open, restore, site, back, close, show }: W
     await expect(action("search-dragon")).toHaveCount(0);
     await show("empty-nest");
     await back();
+    await replayStory(id);
     await close();
   });
 }
@@ -199,6 +200,15 @@ async function secondLesson(kid: Page, { id, action, newWork, open, site, back, 
   });
 }
 
+async function replayStory(id: Week["id"]) {
+  await id("dock-colors").click();
+  await id("story-replay").click();
+  await id("story-next").click();
+  await id("story-next").click();
+  await expect(id("story")).toContainText("The old treasury holds your Embers");
+  await id("story-next").click();
+}
+
 async function dragonVisit({ id, action, open, site, restore, back, close, finish, day, lesson, show }: Week) {
   await test.step("Repair the nest, wait a lesson for the ranger and hatch the egg", async () => {
     await close();
@@ -209,9 +219,13 @@ async function dragonVisit({ id, action, open, site, restore, back, close, finis
     await action("collect-fox").click();
     await back();
     await restore("nest");
+    await id("town").page().setViewportSize({ width: 390, height: 844 });
     const nest = id("map-nest").locator("img");
     await expect(nest).toHaveAttribute("src", /\/nest-after/);
     await action("search-dragon").click();
+    await expect(action("search-dragon")).toHaveCount(0);
+    await expect(id("preview")).toContainText("The ranger is on the trail.");
+    await expect(id("preview")).toContainText("after 1 lesson");
     await expect(action("welcome")).toHaveCount(0);
     await expect(nest).toHaveAttribute("src", /\/nest-after/);
     await show("ranger-away");
@@ -222,8 +236,13 @@ async function dragonVisit({ id, action, open, site, restore, back, close, finis
     await open();
     await site("nest");
     await expect(nest).toHaveAttribute("src", /\/nest-after/);
+    await expect(action("collect-dragon")).toBeVisible();
+    await show("ranger-ready");
     await action("collect-dragon").click();
     await expect(nest).toHaveAttribute("src", /egg-nest-after/);
+    await back();
+    await replayStory(id);
+    await site("nest");
     await expect(action("welcome")).toBeDisabled();
     await action("name-spark").click();
     await show("egg-welcome");
@@ -232,6 +251,7 @@ async function dragonVisit({ id, action, open, site, restore, back, close, finis
     await expect(nest).toHaveAttribute("src", /\/nest-after/);
     await expect(id("map-pet-dragon")).toHaveAttribute("data-favorite", "true");
     await back();
+    await show("hatched");
     await site("garden");
     await action("companion-fox").click();
     await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
