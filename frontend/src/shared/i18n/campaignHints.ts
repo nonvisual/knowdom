@@ -14,7 +14,7 @@ const stories = [
 const hints: Partial<Record<CampaignId, Hint>> = {
   fox: ["Wer hat die Beeren angeknabbert? Suche im Garten.", "Who nibbled the berries? Search the garden."],
   turtle: ["Am Teich wackelt ein Panzer.", "A shell rocks beside the pond."],
-  dragon: ["Im Nest wartet ein Ei auf einen Namen.", "An egg in the nest is waiting for a name."],
+  dragon: ["Erst das Nest reparieren, dann die Waldwache nach einem Ei schicken.", "Mend the nest, then send the ranger for an egg."],
   owl: ["Folge der Feder zum Baumhaus.", "Follow the feather to the treehouse."],
   otter: ["Otter schwimmen gern. Vom Teich aus kannst du zur Schilfinsel fahren.", "Otters love water. You can sail from the pond to Reed Island."],
   hare: ["Zwei Ohren im Gras! Nach dem Flug zur Hochwiese braucht der Hase einen Bau.", "Two ears in the grass! After the flight to High Meadow, build a burrow."],

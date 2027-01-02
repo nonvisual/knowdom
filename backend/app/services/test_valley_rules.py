@@ -39,11 +39,44 @@ class Valley:
         return self.state()
 
 
+def test_dragon_wish_requires_repair_search_and_collection_before_welcome() -> None:
+    valley = Valley()
+    initial = valley.state()
+    assert initial.companion is None and not initial.encounters and not initial.beds
+    assert not any(o.command.action == Action.WELCOME for o in initial.offers)
+    assert valley.offer(Action.SEARCH, "dragon").blocked == "item_locked"
+    assert valley.do(Action.WISH, "dragon").next_step == valley.offer(Action.RESTORE, "nest")
+    repaired = valley.do(Action.RESTORE, "nest")
+    search = valley.offer(Action.SEARCH, "dragon")
+    assert repaired.next_step == search and not repaired.encounters
+    assert (search.price, search.turns, search.requires_sites) == (0, 1, (Item.NEST,))
+    away = valley.do(Action.SEARCH, "dragon")
+    assert away.balance == 0 and away.next_step == valley.offer(Action.COLLECT, "dragon")
+    assert valley.offer(Action.COLLECT, "dragon").blocked == "project_not_ready"
+    assert valley.offer(Action.SEARCH, "dragon").blocked == "project_busy"
+    ready = valley.lesson(0)
+    assert not ready.encounters and not any(o.command.action == Action.WELCOME for o in ready.offers)
+    found = valley.do(Action.COLLECT, "dragon")
+    assert found.encounters == ("dragon",) and not found.beds
+    assert found.next_step and found.next_step.command.action == Action.WELCOME
+    assert valley.offer(Action.SEARCH, "dragon").blocked == "already_owned"
+    welcomed = valley.do(Action.WELCOME, "dragon", "spark")
+    assert welcomed.wish is None and not welcomed.encounters and welcomed.companion == Companion.DRAGON
+    assert valley.offer(Action.SEARCH, "dragon").blocked == "already_owned"
+
+
+def test_saved_dragon_encounter_can_still_be_welcomed_before_repair() -> None:
+    valley = Valley()
+    valley.save = ValleySave.model_validate({"encounters": ["dragon"], "wish": "dragon"})
+    step = valley.state().next_step
+    assert step and step.command.action == Action.WELCOME
+    assert valley.do(Action.WELCOME, "dragon", "spark").balance == 5
+    valley.do(Action.RESTORE, "nest")
+    assert valley.offer(Action.SEARCH, "dragon").blocked == "already_owned"
+
+
 def test_first_week_on_base_rewards() -> None:
     valley = Valley()
-    assert valley.state().companion is None
-    assert tuple(valley.state().encounters) == ("dragon",)
-    assert valley.do(Action.WELCOME, "dragon", "spark").balance == 5
     assert valley.do(Action.RESTORE, "garden").balance == 0
     assert "fox" not in valley.state().beds
     assert valley.offer(Action.RESTORE, "workshop").blocked == "insufficient_embers"
@@ -125,6 +158,9 @@ def test_saver_and_renewable_play_after_permanent_restorations(pace: int) -> Non
         state = valley.do(Action.COLLECT, "turtle")
         assert state.keepsakes[Companion.TURTLE].count == n and state.berries == n
     assert valley.state().forecast == ()
+    valley.do(Action.SEARCH, "dragon")
+    valley.lesson(0)
+    valley.do(Action.COLLECT, "dragon")
     valley.do(Action.WELCOME, "dragon", "spark")
     valley.do(Action.MAKE_TREAT, "treat")
     assert valley.do(Action.FEED, "dragon", "treat").beds[Companion.DRAGON].growth == 2
@@ -136,9 +172,12 @@ def test_invention_can_go_first_and_older_pets_never_stop_reacting() -> None:
     valley.do(Action.RESTORE, "lab")
     valley.lesson()
     valley.do(Action.RESEARCH, "invention")
+    valley.do(Action.RESTORE, "nest")
+    valley.do(Action.SEARCH, "dragon")
     valley.lesson(0)
     assert valley.state().discoveries == {"invention": 2}
     assert valley.offer(Action.RESEARCH, "luminous_plants").blocked is None
+    valley.do(Action.COLLECT, "dragon")
     valley.do(Action.WELCOME, "dragon", "pip")
     dragon = valley.save.beds[Companion.DRAGON].model_copy(update={"growth": 25})
     valley.save = valley.save.model_copy(update={"berries": 1, "beds": {Companion.DRAGON: dragon}})

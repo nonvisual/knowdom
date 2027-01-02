@@ -93,6 +93,7 @@ export async function showKingdomAndLesson(kid: Page, pin: string, info: TestInf
     await secondLesson(kid, proof);
     await thirdLesson(kid, proof);
     await fifthLesson(kid, proof);
+    await dragonVisit(proof);
   } finally {
     await rm(join(cache, "valley-practice-day"), { force: true });
   }
@@ -101,7 +102,7 @@ export async function showKingdomAndLesson(kid: Page, pin: string, info: TestInf
 type Week = ReturnType<typeof firstWeek>;
 
 async function arrival({ id, action, open, restore, site, back, close, show }: Week) {
-  await test.step("Inherit a garden and explicitly welcome the starter", async () => {
+  await test.step("Inherit a garden and inspect an empty nest", async () => {
     await open();
     await expect(id("story")).toContainText("A valley in the mist");
     await id("story-next").click();
@@ -116,14 +117,11 @@ async function arrival({ id, action, open, restore, site, back, close, show }: W
     await action("plant-berries").click();
     await expect(action("plant-berries")).toHaveCount(0);
     await back();
-    await expect(id("map-nest").locator("img")).toHaveAttribute("src", /egg-nest-after/);
+    await expect(id("map-nest").locator("img")).toHaveAttribute("src", /nest-before/);
     await site("nest");
-    await expect(action("welcome")).toBeDisabled();
-    await action("name-spark").click();
-    await show("egg-welcome");
-    await action("welcome").click();
-    await expect(action("care-dragon")).toBeVisible();
-    await expect(id("map-nest").locator("img")).not.toHaveAttribute("src", /egg-nest/);
+    await expect(action("welcome")).toHaveCount(0);
+    await expect(action("search-dragon")).toHaveCount(0);
+    await show("empty-nest");
     await back();
     await close();
   });
@@ -189,14 +187,6 @@ async function secondLesson(kid: Page, { id, action, newWork, open, site, back, 
     await action("play-fox").click();
     await expect(action("care-fox").getByRole("status")).toHaveText("That was fun!");
     await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
-    await back();
-    await site("nest");
-    await action("companion-dragon").click();
-    await expect(id("map-pet-dragon")).toHaveAttribute("data-favorite", "true");
-    await back();
-    await site("garden");
-    await action("companion-fox").click();
-    await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
     await action("plant-berries").click();
     await expect(action("plant-berries")).toHaveCount(0);
     await back();
@@ -206,6 +196,48 @@ async function secondLesson(kid: Page, { id, action, newWork, open, site, back, 
     await action("wish-luminous_plants").click();
     await expect(kid.getByTestId("campaign-wish")).toBeVisible();
     await close();
+  });
+}
+
+async function dragonVisit({ id, action, open, site, restore, back, close, finish, day, lesson, show }: Week) {
+  await test.step("Repair the nest, wait a lesson for the ranger and hatch the egg", async () => {
+    await close();
+    await day(6);
+    await lesson(6);
+    await open();
+    await site("ranger_lodge");
+    await action("collect-fox").click();
+    await back();
+    await restore("nest");
+    const nest = id("map-nest").locator("img");
+    await expect(nest).toHaveAttribute("src", /\/nest-after/);
+    await action("search-dragon").click();
+    await expect(action("welcome")).toHaveCount(0);
+    await expect(nest).toHaveAttribute("src", /\/nest-after/);
+    await show("ranger-away");
+    await close();
+    await finish();
+    await day(7);
+    await lesson(7);
+    await open();
+    await site("nest");
+    await expect(nest).toHaveAttribute("src", /\/nest-after/);
+    await action("collect-dragon").click();
+    await expect(nest).toHaveAttribute("src", /egg-nest-after/);
+    await expect(action("welcome")).toBeDisabled();
+    await action("name-spark").click();
+    await show("egg-welcome");
+    await action("welcome").click();
+    await expect(action("care-dragon")).toBeVisible();
+    await expect(nest).toHaveAttribute("src", /\/nest-after/);
+    await action("companion-dragon").click();
+    await expect(id("map-pet-dragon")).toHaveAttribute("data-favorite", "true");
+    await back();
+    await site("garden");
+    await action("companion-fox").click();
+    await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
+    await close();
+    await finish();
   });
 }
 

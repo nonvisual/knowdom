@@ -1,22 +1,6 @@
 import { expect, test } from "../../shared/browserProof";
-import type { CampaignId, Discovery, Pet } from "../../shared/valleySchema";
-import { fundedCampaign, previewLab, previewNest, type Campaign } from "./campaignProof";
-
-async function study(c: Campaign, target: Discovery, turns: number) {
-  await c.act("research", target);
-  expect(c.state.study).toEqual({ target, due_turn: c.state.turn + turns });
-  await c.advance(turns);
-  expect(c.state.discoveries[target]).toBe(c.state.turn);
-}
-
-async function meet(c: Campaign, pet: Pet, name: string) {
-  await c.act("search", pet);
-  await c.advance();
-  await c.act("collect", pet);
-  expect(c.state.encounters).toContain(pet);
-  await c.act("welcome", pet, name);
-  expect(c.state.beds[pet]?.name).toBe(name);
-}
+import type { CampaignId } from "../../shared/valleySchema";
+import { fundedCampaign, meet, previewLab, previewNest, study, type Campaign } from "./campaignProof";
 
 async function festival(c: Campaign, target: CampaignId, first: string, second: string, turns = 2) {
   await c.plan(target);
@@ -181,7 +165,10 @@ async function maker(c: Campaign) {
   await c.advance();
   await c.act("plant", "luminous");
   await c.act("research", "soil");
+  await c.act("restore", "nest");
+  await c.act("search", "dragon");
   await c.advance();
+  await c.act("collect", "dragon");
   await c.act("upgrade", "garden");
   await c.plan("bed_two");
   await c.act("plant", "berries", "second");
@@ -278,7 +265,7 @@ async function checkOak(c: Campaign, active: string) {
 }
 
 async function valley(c: Campaign) {
-  for (const site of ["pond", "tower", "castle", "bridge", "treehouse", "mill", "nest", "sanctuary", "flowers",
+  for (const site of ["pond", "tower", "castle", "bridge", "treehouse", "mill", "sanctuary", "flowers",
     "banner", "market"]) await c.act("restore", site);
   await previewNest(c);
   await meet(c, "fox", "clover");

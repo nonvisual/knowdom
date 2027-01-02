@@ -204,7 +204,7 @@ class Picture(BaseModel):
 class ValleySave(BaseModel):
     # The persisted state needs no clock. Cycles are independent across activities.
     beds: dict[Pet, Bedroom] = Field(default_factory=dict)
-    encounters: tuple[Pet, ...] = (Companion.DRAGON,)
+    encounters: tuple[Pet, ...] = ()
     styles: dict[Site, SiteStyle] = Field(default_factory=dict)
     crop: Project[Crop] | None = None
     garden_cycle: Count = 0

@@ -93,7 +93,8 @@ function RangerTrip({ site, ...context }: ValleyContext & { site: ValleySite }) 
       <ExpeditionArt ready={ready} />
       <div>
         <strong>{ready ? t(locale, "valley.rangerReady") : t(locale, "valley.rangerWaiting")}</strong>
-        <p>{kingdomPets(locale)[trip.target]}{trip.keepsake && <>{t(locale, "valley.divider")}{keepsakeLabels(locale)[trip.keepsake]}</>}</p>
+        <p>{trip.target === "dragon" && !trip.keepsake ? t(locale, "valley.eggReturn") : kingdomPets(locale)[trip.target]}
+          {trip.keepsake && <>{t(locale, "valley.divider")}{keepsakeLabels(locale)[trip.keepsake]}</>}</p>
         {!ready && <p>{turnLabel(locale, trip.due_turn - valley.turn)}</p>}
       </div>
     </div>
@@ -121,7 +122,7 @@ export function HabitatTrail({ pet, ...context }: ValleyContext & { pet: Pet }) 
   return <section className="valley-station" data-station="ranger">
     <div className="valley-station-hero">
       <ExpeditionArt ready={false} />
-      <p>{t(locale, "valley.tracks")}</p>
+      <p>{pet === "dragon" ? t(locale, "valley.eggTrip") : t(locale, "valley.tracks")}</p>
     </div>
     <OfferButton {...context} offer={search} primary />
   </section>;

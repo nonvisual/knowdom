@@ -4,7 +4,7 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import type { KidPracticeHome } from "../../api/firstMission";
 import type { MissionProgress, NumericAnswer, NumericPrompt, NumericVerdict } from "../../api/numericMission";
 import { expect } from "../../shared/browserProof";
-import { snapshot, type CampaignId, type Command, type Offer, type Valley, type ValleySite } from "../../shared/valleySchema";
+import { snapshot, type CampaignId, type Command, type Discovery, type Offer, type Pet, type Valley, type ValleySite } from "../../shared/valleySchema";
 
 const root = "/api/v1/kid";
 const valley = "/kingdom/valley";
@@ -239,6 +239,22 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
 }
 
 export type Campaign = Awaited<ReturnType<typeof fundedCampaign>>;
+export async function study(c: Campaign, target: Discovery, turns: number) {
+  await c.act("research", target);
+  expect(c.state.study).toEqual({ target, due_turn: c.state.turn + turns });
+  await c.advance(turns);
+  expect(c.state.discoveries[target]).toBe(c.state.turn);
+}
+
+export async function meet(c: Campaign, pet: Pet, name: string) {
+  await c.act("search", pet);
+  await c.advance();
+  await c.act("collect", pet);
+  expect(c.state.encounters).toContain(pet);
+  await c.act("welcome", pet, name);
+  expect(c.state.beds[pet]?.name).toBe(name);
+}
+
 export async function previewNest(c: Campaign) {
   await c.open();
   await c.site("nest");

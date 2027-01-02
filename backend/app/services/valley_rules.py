@@ -166,12 +166,11 @@ class _Offers(Progress):
         busy: Blocked | None = "project_busy" if save.trip or save.expedition else None
         for companion, site in HOMES.items():
             found = companion in save.beds or companion in save.encounters
-            if companion != Companion.DRAGON:
-                yield self.make(
-                    Action.SEARCH, companion, site=site, cycle=save.ranger_cycle, turns=1,
-                    price=3, requires=(site,), blocked="already_owned" if found else
-                    busy or self.missing((SHELTERS.get(companion, site),)),
-                )
+            yield self.make(
+                Action.SEARCH, companion, site=site, cycle=save.ranger_cycle, turns=1,
+                price=0 if companion == Companion.DRAGON else 3, requires=(site,),
+                blocked="already_owned" if found else busy or self.missing((SHELTERS.get(companion, site),)),
+            )
             if not isinstance(companion, Companion):
                 continue
             yield self.make(

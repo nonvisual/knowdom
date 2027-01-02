@@ -122,9 +122,9 @@ decision is prompted. A project started on return 8 for two turns is
 ready on return 10. Collecting and starting the next project on the
 same visit is allowed. All costs are Dragon Embers.
 
-**Arrival — 5 Embers.** Show the garden, an egg and a distant castle.
-Restore the garden for 5 and plant free berries. The egg waits for the
-child to choose a name. The opening can be skipped. If the child spends
+**Arrival — 5 Embers.** Show the garden, an empty nest and a distant castle.
+Restore the garden for 5 and plant free berries. A child who starts with
+the nest can send the ranger for an egg. The opening can be skipped. If the child spends
 on another site, the gardener offers a free single planter until the
 garden is restored. Existing players keep everything they already own.
 
@@ -161,8 +161,8 @@ friend; a child who prefers gardening can follow the water lily instead.
 | 16 | A tiny flag marks the halfway point. A rolled-up sketch shows a dry den. Start a study of warm ovens. | Warmth 5 + mill II 3 |
 | 17 | The boat brings lily seeds and otter tracks. Plant a lily. Choose the shape of the reed den. | Den 4 + search 3 |
 | 18 | Meet the otter. The oven is warm. Open a seed house, plant a pumpkin and choose a name. | Seed house 5 + ball 2 |
-| 19 | Float a moon lily. The pond mirrors the banner. Give the dragon a perch and welcome it if still waiting. | Nest 5 + nest II 3 |
-| 20 | Bake the first pumpkin roll. The otter juggles crumbs. Choose cushions for a new gathering place. | Sanctuary 8 |
+| 19 | Float a moon lily. Repair the empty nest and send the ranger to find an egg. | Nest 5 + nest II 3 |
+| 20 | Put the egg in the nest and name the hatchling. Bake the first pumpkin roll. The otter juggles crumbs. | Sanctuary 8 |
 
 ### 21–30 · Who lives above the trees?
 

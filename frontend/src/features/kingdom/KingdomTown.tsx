@@ -55,8 +55,9 @@ function Story({ locale, kingdom, step, busy, saving, saveError, retrySave, onNe
   };
   return <section className="town-story" data-page={page} aria-labelledby="town-story-heading" data-testid="kingdom-story">
     <div className="town-story-art" aria-hidden="true">
-      <div className="town-guide">{last ? <img src={new URL("./art/chest.webp", import.meta.url).href} alt="" />
-        : <EggArt />}</div>
+      <div className="town-guide"><img alt="" src={last ? new URL("./art/chest.webp", import.meta.url).href
+        : page === "dragon" ? new URL("./art/nest-before.webp", import.meta.url).href
+        : new URL("./art/castle-before.webp", import.meta.url).href} /></div>
     </div>
     <div className="town-story-sheet">
       <div key={page} className="town-story-copy">
