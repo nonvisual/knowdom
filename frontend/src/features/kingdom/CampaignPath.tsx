@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { bookText, campaignLabel } from "../../shared/i18n/campaign";
 import { t } from "../../shared/i18n/messages";
-import type { CampaignId, Valley } from "../../shared/valleySchema";
+import { campaignIds, type CampaignId, type Valley } from "../../shared/valleySchema";
 import { CampaignArt } from "./CampaignArt";
 import { location, routeSteps } from "./CampaignRoutes";
 import type { ValleyContext } from "./ValleyActions";
@@ -15,6 +15,7 @@ function reached(valley: Valley, id: CampaignId) {
 
 function DragonPath({ valley, locale }: ValleyContext) {
   const found = valley.encounters.includes("dragon") || !!valley.beds.dragon;
+  if (found && !valley.owned.includes("nest")) return <strong>{bookText(locale, "welcomeDragon")}</strong>;
   const done = [valley.owned.includes("nest"), found || (valley.trip?.target === "dragon" && !valley.trip.keepsake),
     found, !!valley.beds.dragon?.name];
   return <ol className="wish-trail dragon-trail" aria-label={bookText(locale, "route")}>
@@ -35,9 +36,12 @@ export function Route({ id, wish, ...context }: ValleyContext & { id: CampaignId
   const [offset, setOffset] = useState<number>();
   if (id === "dragon") return <DragonPath {...context} />;
   const steps = routeSteps(valley, id);
-  if (!steps.length) return wish ? <CampaignArt id={id} valley={valley} /> : null;
+  const offer = wish ? valley.next_step : undefined;
+  const next = offer?.command.action === "light" ? "garden_light" :
+    campaignIds.find(key => key === offer?.command.target);
   if (wish) steps.push(id);
-  const next = wish ? valley.next_step?.command.target : undefined;
+  if (next && !steps.includes(next)) steps.unshift(next);
+  if (!steps.length) return null;
   const active = steps.findIndex(step => next ? step === next : !reached(valley, step));
   const last = Math.max(0, steps.length - 3);
   const start = Math.min(last, offset ?? Math.max(0, active - 1));
@@ -51,8 +55,8 @@ export function Route({ id, wish, ...context }: ValleyContext & { id: CampaignId
     </div>}
     <ol className="wish-trail" aria-label={bookText(locale, "route")} start={start + 1}>
       {steps.slice(start, start + 3).map((step, index) => {
-        const site = location(valley, step);
-        const done = reached(valley, step);
+        const site = step === next ? offer?.site : location(valley, step);
+        const done = step !== next && reached(valley, step);
         const content = <>
           <CampaignArt valley={valley} id={step} />
           {campaignLabel(locale, step)}

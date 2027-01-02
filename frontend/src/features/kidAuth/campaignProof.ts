@@ -265,6 +265,40 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
 }
 
 export type Campaign = Awaited<ReturnType<typeof fundedCampaign>>;
+export async function studyWishes(c: Campaign) {
+  await checkWish(c, "luminous", "lab");
+  await c.act("restore", "lab");
+  await c.act("research", "luminous_plants");
+  await checkWish(c, "castle", "tower");
+  await checkWish(c, "bat", "ranger_lodge");
+  await checkWish(c, "luminous", "lab");
+  expect(c.state.study?.target).toBe("luminous_plants");
+  await c.rejected(c.offer("research", "invention"), "project_busy");
+}
+
+export async function checkWish(c: Campaign, wish: CampaignId, site: ValleySite) {
+  const { study, crop } = c.state;
+  if (wish === "castle") {
+    await c.open();
+    await c.id("kingdom-dock-sites").click();
+    await c.id("campaign-category-places").click();
+    await c.id("campaign-plan-place").click();
+    await c.id("campaign-goal-castle").click();
+    await c.click(c.offer("wish", wish), "valley-wish-castle");
+  } else if (wish !== c.state.wish) await c.act("wish", wish);
+  expect(c.state.study).toEqual(study);
+  expect(c.state.crop).toEqual(crop);
+  expect(c.state.next_step?.site).toBe(site);
+  await c.open();
+  await c.id("kingdom-dock-sites").click();
+  const active = c.id("campaign-wish").locator('[aria-current="step"] button');
+  await active.click();
+  await expect(c.id("kingdom-preview")).toHaveAttribute("data-site", site);
+  await c.id("kingdom-cancel").click();
+  await expect(c.id("campaign-wish")).toBeVisible();
+  if (wish !== "otter") await c.act("wish", "clear");
+}
+
 export async function study(c: Campaign, target: Discovery, turns: number) {
   await c.act("research", target);
   expect(c.state.study).toEqual({ target, due_turn: c.state.turn + turns });

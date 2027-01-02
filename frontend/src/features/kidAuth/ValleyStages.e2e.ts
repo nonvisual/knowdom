@@ -1,7 +1,38 @@
 import { expect, test } from "../../shared/browserProof";
 import { proofMessage } from "../../shared/localeProof";
-import { withFixtureOffers } from "../../shared/fixtures/valley";
+import { fixtureOffer, withFixtureOffers } from "../../shared/fixtures/valley";
 import { routeKingdomJourney } from "./kingdomProof";
+
+test("a saved egg still opens from news and book before repair, even with no funds @F-013", async ({ page }) => {
+  const { state, writes } = await routeKingdomJourney(page, "garden", 0);
+  state.introduced = true;
+  state.balance = 0;
+  state.encounters = ["dragon"];
+  state.owned = ["garden"];
+  state.crop = { target: "berries", due_turn: state.turn };
+  state.forecast = [{ kind: "harvest", site: "garden", ...state.crop }];
+  state.wish = "dragon";
+  state.next_step = fixtureOffer({ action: "welcome", target: "dragon", choice: "spark", expected_cycle: null }, { site: "nest" });
+  state.offers = [state.next_step];
+  const id = (key: string) => page.getByTestId(key);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/kid?lang=en");
+  await id("kingdom-open").click();
+  await id("campaign-news").click();
+  await expect(id("valley-naming")).toBeVisible();
+  await id("kingdom-cancel").click();
+  await id("kingdom-dock-sites").click();
+  await expect(id("campaign-wish")).not.toContainText("Fix nest");
+  await id("valley-link-nest").click();
+  await id("valley-name-spark").click();
+  await id("valley-welcome").click();
+  await expect(id("kingdom-map-pet-dragon")).toBeVisible();
+  await page.reload();
+  await id("kingdom-open").click();
+  await expect(id("kingdom-map-pet-dragon")).toBeVisible();
+  await expect(id("kingdom-balance")).toContainText("0 Dragon Embers");
+  expect(writes).toEqual(["welcome:dragon"]);
+});
 
 test("illustrated valley at three stages with simulated ownership @F-013", async ({ page }, info) => {
   const { state, writes } = await routeKingdomJourney(page, "garden", 13);

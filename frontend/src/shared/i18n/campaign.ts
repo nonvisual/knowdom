@@ -115,6 +115,7 @@ export function choiceLabel(locale: Locale, id: CampaignId, choice: Choice) {
 
 const ui = {
   wish: ["Mein Wunsch", "My wish"], pin: ["Das wünsche ich mir", "Make this my wish"],
+  planPlace: ["Wunsch wählen", "Choose a wish"],
   safe: ["Wünschen ist kostenlos. Deine Pläne laufen weiter.", "Wishes are free. Your projects keep going."],
   next: ["Nächster Schritt", "Next step"], route: ["Dein Weg", "Your path"],
   previous: ["Zurück", "Back"], following: ["Weiter", "Next"], done: ["Erledigt", "Done"],
