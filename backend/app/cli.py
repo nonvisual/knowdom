@@ -38,6 +38,9 @@ def compose_command() -> list[str]:
 
 
 def main() -> int:
+    if sys.argv[1:2] in (["evidence"], ["usage"]):
+        module = f"tools.agent_{sys.argv[1]}"
+        return subprocess.run([sys.executable, "-m", module, *sys.argv[2:]]).returncode
     # These private commands use their own non-echoing argument parser.
     if sys.argv[1:2] == ["worksheet-corpus"]:
         from app.benchmarks.worksheet.runner import main as corpus
@@ -64,6 +67,9 @@ def main() -> int:
     commands.add_parser("frontend", help="run Vite in the foreground")
     context = commands.add_parser("context", help="brief an issue against local HEAD (read-only)")
     context.add_argument("--issue", required=True, type=int)
+    context.add_argument("--role", choices=("planner", "implementer", "reviewer", "product-tester"))
+    commands.add_parser("evidence", help="collect or validate advisory PR evidence")
+    commands.add_parser("usage", help="report local OpenCode v2 project session counters")
     fast = commands.add_parser("check", help="run the timed fast verification gate")
     suites = commands.add_parser("test", help="run the Python and frontend test suites")
     exercises = commands.add_parser("verify-exercise", help="verify exercise templates and keys")
@@ -233,7 +239,7 @@ def main() -> int:
             case "context":
                 from app.issue_context import issue_context
 
-                return issue_context(args.issue)
+                return issue_context(args.issue, args.role)
             case "test":
                 test(args.seed)
             case "verify-exercise":

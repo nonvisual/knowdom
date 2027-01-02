@@ -190,6 +190,9 @@ class Discovery:
     def snapshot(self, pull: Pull) -> Evidence:
         return self.inspect(pull)[0]
 
+    def expected_artifacts(self, pull: Pull, attempt: int, names: set[str]) -> set[str]:
+        return {f"{name}-{pull.head}" for name in ARTIFACTS}
+
     def inspect(
         self, pull: Pull,
     ) -> tuple[Evidence, list[dict[str, object]], list[dict[str, object]]]:
@@ -211,9 +214,10 @@ class Discovery:
         require(len(job_ids) == len(jobs), "duplicate Verification job IDs")
         end = max(instant(job.get("completed_at")) for job in jobs)
         artifacts = listing(self.get(f"/actions/runs/{run}/artifacts?per_page=100"), "artifacts")
-        expected = {f"{name}-{pull.head}" for name in ARTIFACTS}
+        names = {text(item.get("name")) for item in artifacts}
+        expected = self.expected_artifacts(pull, attempt, names)
         require(
-            len(artifacts) == len(expected) and {text(item.get("name")) for item in artifacts} == expected,
+            len(artifacts) == len(expected) and names == expected,
             "Verification artifact set is incomplete or ambiguous",
         )
         now = datetime.now(UTC)

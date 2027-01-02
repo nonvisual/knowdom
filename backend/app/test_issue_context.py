@@ -67,9 +67,10 @@ def git(cwd: Path, *args: str) -> str:
     return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
 
 
-def invoke(gh: Path, issue: int, cwd: Path = ROOT, mode: str = "") -> subprocess.CompletedProcess[str]:
+def invoke(gh: Path, issue: int, cwd: Path = ROOT, mode: str = "", role: str = "") -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(Path(sys.executable).with_name("knowdom")), "context", "--issue", str(issue)], cwd=cwd,
+        [str(Path(sys.executable).with_name("knowdom")), "context", "--issue", str(issue),
+         *(["--role", role] if role else [])], cwd=cwd,
         env={**os.environ, "PATH": f"{gh}{os.pathsep}{os.environ['PATH']}", "ISSUE_FIXTURE_MODE": mode},
         capture_output=True, text=True, timeout=15,
     )
@@ -77,6 +78,21 @@ def invoke(gh: Path, issue: int, cwd: Path = ROOT, mode: str = "") -> subprocess
 
 def snapshot(output: str) -> str:
     return output.split("issue snapshot SHA-256: ")[1].splitlines()[0]
+
+
+def test_role_briefs_keep_the_snapshot_and_point_to_role_instructions(gh_fixture: Path) -> None:
+    full = invoke(gh_fixture, COMPARISON).stdout
+    for role in ("planner", "implementer", "reviewer", "product-tester"):
+        result = invoke(gh_fixture, COMPARISON, role=role)
+        assert result.returncode == 0, result.stderr
+        brief = result.stdout
+        assert f"## {role} handoff" in brief and "[Instructions](" in brief
+        assert snapshot(brief) == snapshot(full)
+        assert brief.split("## Explicit issue text")[1].split("Read repository paths")[0].strip() == (
+            full.split("## Explicit issue text")[1].split("## Repository leads")[0].strip()
+        )
+        assert len(brief) < len(full)
+    assert invoke(gh_fixture, COMPARISON, role="reviewer", mode="comments-denied").returncode == 1
 
 
 def references(output: str, cwd: Path) -> set[str]:

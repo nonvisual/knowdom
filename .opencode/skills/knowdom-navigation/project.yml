@@ -1,0 +1,6 @@
+project_name: knowdom
+language_servers: [python, typescript]
+read_only: true
+ignore_all_files_in_gitignore: true
+ignored_paths: ["backend/fixtures/", "frontend/test-results/", "frontend/playwright-report/"]
+fixed_tools: [initial_instructions, find_symbol, find_referencing_symbols, get_symbols_overview]

@@ -180,6 +180,9 @@ findings, merge readiness); coalesce repeated watch events for the same state.
 
 ### Reuse the issue briefing
 
+For a shorter handoff, [choose a role](agent-tools.md#brief-a-worker) when
+generating the shared briefing. Keep the same snapshot for planning and implementation.
+
 Under [DEC-I158-briefing-handoff](decisions/DEC-I158-briefing-handoff.md), the
 primary must run `uv run --locked knowdom context --issue 152` (substitute the
 current issue number) once before planning. Pass the same output inline or by
@@ -340,6 +343,9 @@ checkpoint with the live PR before acting on a report, notification or resume.
 
 ### Review handoff
 
+Use [the evidence commands](agent-tools.md#prepare-a-manual-review) to collect
+the current review package and check named tests or screenshot sizes before handoff.
+
 The primary owns the transition from CI to review. A PR watch delivers a
 notification; it does not start a reviewer. After a push, record the new
 head and check its current state once. If checks are pending, keep the PR
@@ -359,6 +365,8 @@ without a report, surface the failure and resume the missing review rather
 than reporting it as running. Link the posted verdict in the handoff.
 
 ### Feedback-loop measurement
+
+For local OpenCode counters, see [measure a run](agent-tools.md#measure-a-run).
 
 For the first ten applicable PRs after #177 lands, append one row per PR to #177
 at closure: PR, intent corrections (target ≤1), reports (mean ≤1.5), repeated

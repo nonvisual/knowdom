@@ -185,6 +185,19 @@ class ReviewPackageTest(unittest.TestCase):
             "changed_paths": ["frontend/new\nname.ts", "frontend/old.ts", "tools/removed.py"],
         })
 
+    def test_manual_export_checks_timing_merge_and_attempt(self) -> None:
+        merge = "d" * 64
+        obj(self.routes["/pulls/17"])["merge_commit_sha"] = merge
+        fixture = Fixture()
+        timing = fixture.artifacts[0] | {"id": 900, "name": f"fast-check-timing-{merge}-{REQUEST['attempt']}"}
+        self.routes[ARTIFACTS] = {"total_count": 12, "artifacts": [*fixture.artifacts, timing]}
+        result = self.cli("--pr", "17")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)["artifacts"]), 12)
+        for name in (f"fast-check-timing-{HEAD}-{REQUEST['attempt']}", f"fast-check-timing-{merge}-99", "extra"):
+            timing["name"] = name
+            self.assertNotEqual(self.cli("--pr", "17").returncode, 0)
+
     def test_summary_is_bounded_and_full_mode_preserves_the_existing_json_export(self) -> None:
         issue = self.routes["/issues/123"]
         jobs, runs = self.routes[JOBS], self.routes[RUNS]
