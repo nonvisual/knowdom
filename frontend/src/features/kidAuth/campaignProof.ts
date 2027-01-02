@@ -151,12 +151,7 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
   async function project(target: CampaignId) {
     const preview = id("kingdom-preview");
     const card = preview.locator(`[data-project="${target}"]`);
-    const group = preview.locator("details.valley-style").filter({
-      has: page.locator(`option[value="${target}"], [data-project="${target}"]`),
-    });
-    const summary = group.locator(":scope > summary");
-    if (await summary.count() && !await group.evaluate(element => element.hasAttribute("open"))) await summary.click();
-    if (!await card.count()) await group.locator(":scope > .valley-choice > select").selectOption(target);
+    if (!await card.count()) await id(`campaign-project-${target}`).click();
     await expect(card).toBeVisible();
     await card.scrollIntoViewIfNeeded();
     return card;

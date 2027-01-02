@@ -9,6 +9,9 @@
   overflow-wrap: anywhere;
 }
 .campaign:empty, .campaign-place:not(:has(> *)) { display: none; }
+.campaign-book .campaign-tiles[data-opening="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.campaign-book .town-sites .valley-legacy-art { height: 4rem; }
+.campaign-book .town-sites .kingdom-site-art { width: 100%; height: 100%; object-fit: contain; }
 .campaign-book {
   padding: .85rem;
   color: #233d35;
@@ -19,12 +22,13 @@
 .campaign-wish > h3 { padding-inline-end: 3.25rem; }
 .campaign-wish > h3 { grid-row: 1; min-height: 3rem; align-content: center; }
 .wish-trail {
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:.9rem;
-  list-style:none;
-  margin:0;
-  padding:0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: .8rem;
+  list-style: none;
+  margin: 0;
+  padding: .3rem 0;
 }
 .wish-trail li {
   position:relative;
@@ -35,7 +39,7 @@
 .wish-trail li + li::before {
   content:"";
   position:absolute;
-  left:-.8rem;
+  left:-.74rem;
   top:1.2rem;
   width:.5rem;
   height:.5rem;
@@ -43,8 +47,52 @@
   border-width:2px 2px 0 0;
   transform:rotate(45deg);
 }
-.wish-trail img { display:block; height:3rem; width:100%; object-fit:contain; }
-.wish-trail span { display:block; font-size:.72rem; color:#2f6940; }
+.wish-trail button {
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  color: #204f45;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.campaign .wish-trail :is(.campaign-art, li > svg) {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  height: 3.2rem;
+  margin-bottom: .35rem;
+  border-radius: .85rem;
+}
+.wish-trail [aria-current] :is(.campaign-art, li > svg) {
+  outline: 3px solid #ae6915;
+  outline-offset: 1px;
+}
+.wish-trail small { display: block; font-size: .75rem; color: #2f6940; }
+.dragon-trail li { hyphens: auto; font-size: .8rem; }
+.campaign-reward { padding: .55rem .7rem; background: #fff3cc; border-inline-start: .22rem solid #b87d2c; }
+.campaign-projects {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .4rem;
+  padding-block: .5rem;
+  border-block-start: 1px solid #c0aa77;
+}
+.campaign-projects .campaign-heading > strong { margin-inline-end: auto; }
+.campaign-strip {
+  display: flex;
+  gap: .45rem;
+  overflow-x: auto;
+  min-width: 0;
+  padding: .3rem;
+  scroll-snap-type: x proximity;
+}
+.campaign-strip > * { flex: 0 0 auto; max-width: 75%; scroll-snap-align: start; }
+.campaign-strip > button { padding-inline: .75rem; }
+.campaign-strip > button[aria-pressed="true"] { background: #e0efd8; color: #20452e; }
+.campaign-projects .campaign-page > .campaign-art { min-height: 5rem; height: clamp(5rem, 14dvh, 8rem); }
 .campaign-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem; }
 .campaign-browse > .campaign-heading { min-height: 3rem; }
 .campaign-tiles {
@@ -79,16 +127,7 @@
   font: 700 1.4rem/1.1 var(--kd-font-display);
   color: #254c3c;
 }
-.campaign :is(select, summary, button) { min-height: 3rem; max-width: 100%; }
-.campaign select {
-  width: 100%;
-  min-width: 0;
-  color: #233d35;
-  border: 1px solid #ac925d;
-  background-color: #fffaf0;
-  font-size: 1rem;
-  font-weight: 650;
-}
+.campaign :is(summary, button) { min-height: 3rem; max-width: 100%; }
 .campaign summary {
   padding-block: .8rem;
   color: #294733;
@@ -119,16 +158,7 @@
 .campaign-page[data-active="true"] .campaign-option[data-current="true"] button { background:#e2efd9; }
 .campaign-page[data-active="true"] .campaign-option[data-collect="true"] { flex:1 0 100%; }
 .campaign-page[data-active="true"] .campaign-option[data-collect="true"] button { width:100%; }
-.campaign-route ol {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .4rem;
-  padding: 0;
-  list-style-position: inside;
-  margin: .25rem 0;
-}
-.campaign-route li::marker { font-weight: bold; color: #6d4c22; }
+.campaign-route .campaign-heading { justify-content: space-between; margin-block-end: .3rem; }
 .campaign-art {
   display: block;
   position: relative;

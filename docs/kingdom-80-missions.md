@@ -363,6 +363,12 @@ No pet produces resources or needs maintenance.
 
 ## What is a festival?
 
+Introduce festivals in the book and at their sites after five completed
+lessons and harvests of two different crops. Explain the optional project
+and show the keepsake before the player spends anything. A saved festival,
+wish or souvenir remains available even if it predates this introduction.
+These are presentation rules. Existing prices and prerequisites still apply.
+
 A child can turn a personal interest into a short, shared scene in the
 kingdom. Choose a theme, make **one meaningful staging choice**, then
 watch the chosen residents and decorations come together after practice.

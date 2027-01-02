@@ -8,7 +8,8 @@ import { offersFor } from "../../shared/valleyPlan";
 import type { CampaignId, Offer, Valley } from "../../shared/valleySchema";
 import { SiteArt } from "./Buildings";
 import { CampaignArt } from "./CampaignArt";
-import { isFestival, journeys, places, Route, scenes, souvenirs } from "./CampaignRoutes";
+import { Route } from "./CampaignPath";
+import { isFestival, journeys, places, scenes, showFestivals, souvenirs } from "./CampaignRoutes";
 import { OfferBlock, OfferButton, SiteLink, type ValleyContext } from "./ValleyActions";
 
 export type Page = ValleyContext & { id: CampaignId };
@@ -120,12 +121,17 @@ function Progress({ id, valley, locale }: Page) {
     valley.construction === project && !valley.staging ? bookText(locale, "choose") : bookText(locale, "ready")}</strong>;
 }
 
+export function FestivalNote({ id, locale }: Page) {
+  if (!isFestival(id)) return null;
+  return <p className="campaign-reward">{bookText(locale, "celebrate")} <strong>{bookText(locale, souvenirs[id])}</strong></p>;
+}
+
 export function Project({ id, ...context }: Page) {
   const { valley, locale } = context;
   const offers = offersFor(valley, "campaign", id).filter(o => !isFestival(id) || !isPlacement(o));
   const active = valley.construction?.target === id;
   const saved = active ? valley.staging : valley.designs[id];
-  const hint = campaignHint(locale, id);
+  const hint = campaignHint(locale, id, showFestivals(valley));
   const completed = valley.completed[id];
   const souvenir = isFestival(id) && souvenirs[id];
   const [preview, show] = useState<"first" | "second">();
@@ -134,8 +140,9 @@ export function Project({ id, ...context }: Page) {
     <div className="campaign-heading">
       <strong>{campaignLabel(locale, id)}</strong>
       <Progress {...context} id={id} />
-      {completed && <span className="valley-pill">{souvenir ? bookText(locale, souvenir) : bookText(locale, "unlocked")}</span>}
+      {completed && <span className="valley-pill">{bookText(locale, "unlocked")}</span>}
     </div>
+    <FestivalNote {...context} id={id} />
     {!active && hint && <p>{hint}</p>}
     {!active && saved && <p>{bookText(locale, "saved")}{t(locale, "valley.divider")}{choiceLabel(locale, id, saved)}</p>}
     {scenes.includes(id) && !completed && <div className="valley-choices">

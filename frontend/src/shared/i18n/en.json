@@ -539,6 +539,7 @@
   "kingdom.detail.bridge": "Repair the crossing to unlock the treehouse and watermill.",
   "kingdom.detail.nest": "Mend the nest. Then you can send the ranger to find a dragon egg.",
   "valley.findEgg": "Send the ranger for an egg",
+  "valley.pathRange": "{from}–{to} of {total}",
   "valley.eggTrip": "The nest is ready. The ranger can bring an egg after one lesson.",
   "valley.eggReturn": "Dragon egg from the ranger",
   "valley.placeEgg": "Put the egg in the nest",

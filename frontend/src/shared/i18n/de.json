@@ -539,6 +539,7 @@
   "kingdom.detail.bridge": "Mit der Brücke kannst du das Baumhaus und die Wassermühle bauen.",
   "kingdom.detail.nest": "Repariere das Nest. Dann kannst du die Waldwache nach einem Drachenei suchen lassen.",
   "valley.findEgg": "Waldwache zum Ei schicken",
+  "valley.pathRange": "{from}–{to} von {total}",
   "valley.eggTrip": "Das Nest ist bereit. Nach einer Übung kann die Waldwache ein Ei mitbringen.",
   "valley.eggReturn": "Drachenei von der Waldwache",
   "valley.placeEgg": "Ei ins Nest legen",

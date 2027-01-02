@@ -141,12 +141,18 @@ async function maker(c: Campaign) {
   await c.open();
   await c.id("kingdom-dock-sites").click();
   await expect(c.id("campaign-book").getByRole("combobox")).toHaveCount(0);
+  await expect(c.id("campaign-category-festivals")).toHaveCount(0);
+  await c.capture("first-book");
   await c.id("campaign-category-friends").click();
   await expect(c.id("campaign-goal-otter").locator('[data-pet="otter"]')).toBeVisible();
   await c.id("campaign-goal-otter").click();
   await c.click(c.offer("wish", "otter"), "valley-wish-otter");
   await expect(c.id("campaign-wish")).toBeVisible();
   await c.capture("otter-wish");
+  await c.id("campaign-wish").locator('[aria-current="step"] button').click();
+  await expect(c.id("kingdom-preview")).toHaveAttribute("data-site", c.state.next_step!.site!);
+  await c.id("kingdom-cancel").click();
+  await expect(c.id("campaign-wish")).toBeVisible();
   expect(c.state.next_step?.blocked).toBeNull();
   await c.rejected(c.offer("campaign", "den"), "item_locked");
   await c.open();

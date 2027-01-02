@@ -7,9 +7,11 @@ import { outcomeLabel, turnLabel } from "../../shared/i18n/valleyLabels";
 import { focusScreen } from "../../shared/ui/focusScreen";
 import { offersFor } from "../../shared/valleyPlan";
 import type { CampaignId, Offer, Valley } from "../../shared/valleySchema";
-import { actionTitle, Available, Blocked, Hang, isPlacement, Pin, Project, type Page } from "./CampaignActions";
+import { actionTitle, Available, Blocked, FestivalNote, Hang, isPlacement, Pin, Project, type Page } from "./CampaignActions";
 import { CampaignArt } from "./CampaignArt";
-import { isFestival, groups, location, Route, scenes } from "./CampaignRoutes";
+import { Route } from "./CampaignPath";
+import { Sites } from "./KingdomPanels";
+import { isFestival, groups, location, scenes, showFestivals, visibleGoal } from "./CampaignRoutes";
 import { OfferButton, SiteLink, type ValleyContext } from "./ValleyActions";
 import "./campaign.css";
 
@@ -24,26 +26,6 @@ function stepLabel(locale: ValleyContext["locale"], offer: Offer) {
   return actionTitle(locale, offer);
 }
 
-const trails = {
-  otter: ["pond", "boat", "otter"],
-  hare: ["treehouse", "glider", "hare"],
-  bat: ["hollow_oak", "echo_post", "bat"],
-} as const;
-
-function FriendTrail({ id, valley, locale }: Page) {
-  if (id !== "otter" && id !== "hare" && id !== "bat") return null;
-  return <ol className="wish-trail">{trails[id].map(step => {
-    const done = step === "otter" || step === "hare" || step === "bat" ? valley.beds[step]
-      : step === "boat" || step === "glider" ? valley.completed[step] : valley.owned.includes(step);
-    const art = step === "pond" || step === "treehouse" ? `${step}-after` : step;
-    return <li key={step} data-done={!!done}>
-      <img alt="" src={new URL(`./art/${art}.webp`, import.meta.url).href} />
-      {done && <span>{bookText(locale, "unlocked")}</span>}
-      {campaignLabel(locale, step)}
-    </li>;
-  })}</ol>;
-}
-
 function needsChoice(step: Offer | null | undefined) {
   const command = step?.command;
   return command?.action === "welcome" || command?.action === "finish" ||
@@ -55,35 +37,45 @@ function Wish({ id, ...context }: Page) {
   const step = valley.next_step;
   const site = step?.site ?? location(valley, id);
   const choice = needsChoice(step);
+  const hint = campaignHint(locale, id, showFestivals(valley));
   return <section className="campaign-page campaign-wish" data-testid="campaign-wish">
-    <CampaignArt id={id} valley={valley} />
     <h3>{bookText(locale, "wish")}{t(locale, "valley.divider")}{campaignLabel(locale, id)}</h3>
-    <FriendTrail id={id} {...context} />
-    {step?.command.target === id && campaignHint(locale, id) && <p>{campaignHint(locale, id)}</p>}
+    <Route key={`${id}-${step?.command.target}`} id={id} wish {...context} />
+    <FestivalNote id={id} {...context} />
+    {id !== "dragon" && step?.command.target === id && hint && <p>{hint}</p>}
     <div aria-live="polite" className="valley-choice">
       {step && (choice || step.blocked) && <strong>{bookText(locale, "next")}{t(locale, "valley.divider")}{stepLabel(locale, step)}</strong>}
       {step && !choice && (step.blocked && step.blocked !== "insufficient_embers"
         ? <Blocked {...context} offer={step} /> : <Available {...context} offer={step} />)}
       {site && <SiteLink site={site} select={select} locale={locale} />}
     </div>
-    <Route id={id} {...context} />
     <OfferButton {...context} offer={offersFor(valley, "wish", "clear")[0]} label={campaignLabel(locale, "clear")} />
   </section>;
+}
+
+function DragonStep(context: ValleyContext) {
+  const { valley } = context;
+  const offer = valley.offers.find(({ command, site, blocked }) =>
+    site === "nest" && (!blocked || blocked === "insufficient_embers") &&
+    ((command.action === "restore" && command.target === "nest") ||
+      (command.target === "dragon" && (command.action === "search" || command.action === "collect"))));
+  return offer ? <Available {...context} offer={offer} /> : null;
 }
 
 function Discovery({ id, ...context }: Page) {
   const { locale, valley, select } = context;
   const site = location(valley, id);
-  const hint = campaignHint(locale, id);
+  const hint = campaignHint(locale, id, showFestivals(valley));
   const direct = (isFestival(id) || scenes.includes(id)) && valley.wish !== id;
   return <>
     {direct ? <Project {...context} id={id} /> : <div className="campaign-page">
       <h3>{campaignLabel(locale, id)}</h3>
-      <CampaignArt valley={valley} id={id} />
-      {hint && <p>{hint}</p>}
+      {id !== "dragon" && <CampaignArt valley={valley} id={id} />}
+      <Route {...context} id={id} />
+      {hint && (id !== "dragon" || !valley.owned.includes("nest")) && <p>{hint}</p>}
+      {id === "dragon" && valley.wish !== id && <DragonStep {...context} />}
       {valley.completed[id] && <span className="valley-pill">{bookText(locale, "unlocked")}</span>}
       <Pin {...context} id={id} />
-      <Route {...context} id={id} />
     </div>}
     {site && <SiteLink site={site} select={select} locale={locale} />}
   </>;
@@ -91,16 +83,22 @@ function Discovery({ id, ...context }: Page) {
 
 const covers: Partial<Record<CampaignKey, CampaignId>> = {
   friends: "fox", journeys: "island", stories: "star_chart", growing: "pumpkin", studies: "soil",
-  plans: "glider", festivals: "theatre", scenes: "diorama", places: "castle",
+  plans: "glider", scenes: "diorama", places: "castle",
 };
 
 function Browse(context: ValleyContext) {
   const { locale, valley } = context;
   const [page, navigate] = useState<{ category?: CampaignKey; goal?: CampaignId }>({});
+  const [expanded, expand] = useState(false);
   const header = useRef<HTMLDivElement>(null);
   const other = offersFor(valley, "wish").map(o => o.command.target)
     .filter(id => id !== "clear" && !groups.some(group => group.ids.includes(id)));
-  const categories = other.length ? [...groups, { title: "more" as const, ids: other }] : groups;
+  const categories = groups.map(group => ({ ...group, ids: group.ids.filter(id => visibleGoal(valley, id)) }))
+    .filter(group => group.ids.length);
+  if (other.length) categories.push({ title: "more", ids: other });
+  const firstVisit = !expanded && !valley.harvested.length && !valley.completed.survey && !showFestivals(valley);
+  const visible = firstVisit ? categories.filter(({ title }) =>
+    ["friends", "places", "studies", "growing"].includes(title)) : categories;
   const group = categories.find(item => item.title === page.category);
   const current = group?.ids.find(id => id === page.goal);
   function open(category?: CampaignKey, goal?: CampaignId) {
@@ -115,21 +113,25 @@ function Browse(context: ValleyContext) {
       </button>}
       <h3>{bookText(locale, group?.title ?? "browse")}</h3>
     </div>
-    {current ? <Discovery key={current} {...context} id={current} /> :
-      <div className="campaign-tiles">
+    {group?.title === "places" ? <Sites {...context} /> :
+      current ? <Discovery key={current} {...context} id={current} /> :
+      <div className="campaign-tiles" data-opening={firstVisit && !group}>
         {group ? group.ids.map(id =>
           <button key={id} type="button" className="town-small-button" data-testid={`campaign-goal-${id}`}
             onClick={() => open(group.title, id)}>
             <CampaignArt id={id} valley={valley} />
             {campaignLabel(locale, id)}
-          </button>) : categories.map(({ title, ids }) =>
+          </button>) : visible.map(({ title, ids }) =>
           <button key={title} type="button" className="town-small-button" data-testid={`campaign-category-${title}`}
             onClick={() => open(title)}>
             <CampaignArt id={covers[title] ?? ids[0]} valley={valley} />
             {bookText(locale, title)}
           </button>)}
       </div>}
-    <small>{bookText(locale, "safe")}</small>
+    {!group && firstVisit && <button className="town-small-button" type="button" onClick={() => expand(true)}>
+      {bookText(locale, "more")}
+    </button>}
+    {current && <small>{bookText(locale, "safe")}</small>}
   </div>;
 }
 
@@ -185,7 +187,7 @@ export function CampaignBook(context: ValleyContext) {
       <Wish {...context} id={valley.wish} />
       <details className="valley-style"><summary>{bookText(locale, "more")}</summary><Browse {...context} /></details>
     </> : <Browse {...context} />}
-    <Chronicle {...context} />
+    {valley.turn > 0 && <Chronicle {...context} />}
   </div>;
 }
 

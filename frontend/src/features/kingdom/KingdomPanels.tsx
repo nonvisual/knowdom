@@ -4,6 +4,7 @@ import { kingdomItems } from "../../shared/i18n/kingdomLabels";
 import { t, type Locale } from "../../shared/i18n/messages";
 import { forestSites, offersFor, readyAt, restoration, waitingAt } from "../../shared/valleyPlan";
 import { OfferButton, SiteLink, type ValleyContext } from "./ValleyActions";
+import { SiteArt } from "./Buildings";
 
 export type Light = "sun" | "sunset" | "winter";
 export const number = (locale: Locale, amount: number) => new Intl.NumberFormat(locale).format(amount);
@@ -99,6 +100,7 @@ export function Sites({ locale, valley, select }: ValleyContext) {
             : offer && t(locale, "kingdom.embers", { amount: offer.price });
         return <li key={item}><button className="town-small-button" type="button"
           data-testid={`kingdom-item-${item}`} onClick={() => select(item)}>
+          <SiteArt item={item} valley={valley} />
           <strong>{items[item]}</strong><span>{tag}</span>
         </button></li>;
       })}

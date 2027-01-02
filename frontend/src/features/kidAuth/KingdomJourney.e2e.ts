@@ -44,6 +44,7 @@ for (const flow of [
     await id("story-next").click();
 
     await id("dock-sites").click();
+    await page.getByTestId("campaign-category-places").click();
     await id("item-flowers").click();
     await expect(preview.getByRole("definition")).toHaveText([money(2), money(3)]);
     await id("cancel").click();

@@ -10,7 +10,7 @@ import { CampaignBook, CampaignNews } from "./Campaign";
 import { panelLabels, TownDock, TownHeader, TownPanelClose, type TownPanel } from "./KingdomHud";
 import { KingdomScene } from "./KingdomScene";
 import type { Light } from "./KingdomPanels";
-import { Colors, GoalPanel, number, Personalize, Sites } from "./KingdomPanels";
+import { Colors, GoalPanel, number, Personalize } from "./KingdomPanels";
 import { SitePreview } from "./SitePreview";
 import { LoadIssue, SaveIssue, type Act, type ValleyContext } from "./ValleyActions";
 import { Friends } from "./ValleyFriends";
@@ -157,7 +157,7 @@ function Sheet({ panel, light, setLight, replay, ...context }: ValleyContext & {
   panel: TownPanel; light: Light; setLight: (value: Light) => void; replay: () => void;
 }) {
   switch (panel) {
-    case "sites": return <><CampaignBook {...context} /><Sites {...context} /></>;
+    case "sites": return <CampaignBook {...context} />;
     case "companions": return <Friends {...context} />;
     case "colors": return <Personalize {...context} replay={replay} light={light} setLight={setLight} />;
     case "goal": return <GoalPanel {...context} />;

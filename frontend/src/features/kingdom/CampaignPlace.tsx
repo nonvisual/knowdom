@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { bookText, campaignLabel, type CampaignKey } from "../../shared/i18n/campaign";
 import { campaignHint, upgradeHint } from "../../shared/i18n/campaignHints";
@@ -9,7 +9,8 @@ import type { CampaignId, Discovery, ValleySite } from "../../shared/valleySchem
 import { SiteArt } from "./Buildings";
 import { Available, Blocked, Pin, priority, Project } from "./CampaignActions";
 import { CampaignArt, CampaignObject } from "./CampaignArt";
-import { festivals, journeys, plans, Route, scenes, souvenirs, stories, studies } from "./CampaignRoutes";
+import { Route } from "./CampaignPath";
+import { festivals, journeys, plans, scenes, showFestivals, souvenirs, stories, studies, visibleGoal } from "./CampaignRoutes";
 import { Basket, type ValleyContext } from "./ValleyActions";
 
 type Place = ValleyContext & { site: ValleySite };
@@ -32,10 +33,9 @@ function Bed({ bed, ...context }: ValleyContext & { bed: "" | "second" | "third"
         {growing.due_turn > valley.turn ? turnLabel(locale, growing.due_turn - valley.turn) : bookText(locale, "ready")}</p>
     </div>}
     {harvest && !harvest.blocked && <Available {...context} offer={harvest} />}
-    {plant.length > 0 && <details open={plant.length <= 3 || plant.some(o => o.command.target === valley.wish)}>
-      <summary>{bookText(locale, "growing")}</summary>
-      <div className="valley-choices">{plant.map(o => <Available key={o.command.target} {...context} offer={o} />)}</div>
-    </details>}
+    {plant.length > 0 && <div className="campaign-strip" role="group" aria-label={bookText(locale, "growing")}>
+      {plant.map(o => <Available key={o.command.target} {...context} offer={o} />)}
+    </div>}
   </section>;
 }
 
@@ -73,7 +73,7 @@ function Shapes({ site, ...context }: Place) {
         <span className="campaign-upgrade"><SiteArt item={site} valley={valley} owned level={3} /></span>
         {third.blocked && third.blocked !== "insufficient_embers" ? <>
           <strong>{bookText(locale, "third")}</strong>
-          <p>{upgradeHint(locale, site) ?? (study && campaignLabel(locale, study))}</p>
+          <p>{upgradeHint(locale, site, showFestivals(valley)) ?? (study && campaignLabel(locale, study))}</p>
           {study && <Pin {...context} id={study} />}
         </> : <Available {...context} offer={third} />}
       </div>}
@@ -85,8 +85,9 @@ function Research({ id, ...context }: ValleyContext & { id: CampaignId }) {
   const { locale, valley } = context;
   const offer = offersFor(valley, "research", id)[0];
   if (!offer) return null;
-  return <div className="valley-choice">
-    <p>{campaignHint(locale, id)}</p>
+  return <div className="valley-choice" data-project={id}>
+    <strong>{campaignLabel(locale, id)}</strong>
+    <p>{campaignHint(locale, id, showFestivals(valley))}</p>
     {offer.blocked === "already_owned" ? <span className="valley-pill">{bookText(locale, "unlocked")}</span> : <>
       {offer.blocked && offer.blocked !== "insufficient_embers" ? <Blocked {...context} offer={offer} />
         : <Available {...context} offer={offer} />}
@@ -96,27 +97,47 @@ function Research({ id, ...context }: ValleyContext & { id: CampaignId }) {
   </div>;
 }
 
-function Section({ ids, category, ...context }: ValleyContext & { ids: CampaignId[]; category: CampaignKey }) {
+function Projects({ ids, ...context }: ValleyContext & { ids: CampaignId[] }) {
   const { locale, valley } = context;
   const [picked, pick] = useState<CampaignId>();
+  const [expanded, expand] = useState(false);
+  const strip = useRef<HTMLDivElement>(null);
   const outcome = ids.find(id => id === context.outcome?.target);
   const study = ids.find(id => id === valley.study?.target);
-  const current = picked && ids.includes(picked) ? picked : outcome ?? study ?? priority(valley, ids);
+  const suggested = outcome ?? study ?? priority(valley, ids);
+  const current = picked && ids.includes(picked) ? picked : suggested;
   if (!current) return null;
-  const active = [outcome, study, valley.next_step?.command.target, valley.construction?.target, valley.expedition?.target].includes(current);
-  return <details className="valley-style" open={active || (category === "journeys" && ids.length === 1 && !!valley.completed[current])}>
-    <summary>{bookText(locale, category)}{t(locale, "valley.divider")}{campaignLabel(locale, current)}</summary>
-    <div className="valley-choice">
-      {ids.length > 1 && <select className="kd-text-input" aria-label={bookText(locale, category)} value={current}
-        onChange={event => pick(ids.find(id => id === event.currentTarget.value))}>
-        {ids.map(id => <option key={id} value={id}>{campaignLabel(locale, id)}</option>)}
-      </select>}
-      {category === "studies" ? <Research {...context} id={current} /> : <Project key={current} {...context} id={current} />}
+  const guided = outcome || study || ids.some(id => valley.completed[id] || valley.designs[id] ||
+    id === valley.next_step?.command.target || id === valley.construction?.target || id === valley.expedition?.target);
+  if (!guided && !expanded && !valley.harvested.length && !valley.completed.survey && !showFestivals(valley)) {
+    return <button className="town-small-button" type="button" onClick={() => expand(true)}>
+      {bookText(locale, "more")}
+    </button>;
+  }
+  const category = sections.find(([, members]) => members.includes(current))?.[0] ?? "extras";
+  function move(direction: number) {
+    const row = strip.current;
+    if (row) row.scrollBy({ left: direction * row.clientWidth * .8 });
+  }
+  return <section className="campaign-projects">
+    <div className="campaign-heading">
+      <strong>{bookText(locale, category)}</strong>
+      {ids.length > 2 && <>
+        <button type="button" className="town-small-button" onClick={() => move(-1)}>{bookText(locale, "previous")}</button>
+        <button type="button" className="town-small-button" onClick={() => move(1)}>{bookText(locale, "following")}</button>
+      </>}
     </div>
-  </details>;
+    {ids.length > 1 && <div className="campaign-strip" ref={strip}>
+      {[suggested, ...ids.filter(id => id !== suggested)].map(id =>
+        <button type="button" key={id} className="town-small-button" aria-pressed={id === current}
+          data-testid={`campaign-project-${id}`} onClick={() => pick(id)}>{campaignLabel(locale, id)}</button>)}
+    </div>}
+    {category === "studies" ? <Research key={current} {...context} id={current} /> : <Project key={current} {...context} id={current} />}
+  </section>;
 }
 
 const sections: [CampaignKey, CampaignId[]][] = [
+  ["studies", studies],
   ["journeys", journeys], ["plans", plans], ["stories", stories], ["food", ["roll", "double_treat", "shared_picnic", "bouquet"]],
   ["festivals", festivals], ["scenes", scenes],
 ];
@@ -126,8 +147,8 @@ export function CampaignPlace({ site, ...context }: Place) {
   const owned = valley.owned.includes(site);
   const local = offersFor(valley, "campaign").filter(o => o.site === site);
   const ids = [...new Set(local.map(o => o.command.target))].filter(id =>
-    id !== site && !["picture", "replant", "pick_all"].includes(id));
-  const extras = ids.filter(id => !sections.some(([, members]) => members.includes(id)));
+    id !== site && !["picture", "replant", "pick_all"].includes(id) && visibleGoal(valley, id));
+  if (site === "lab") ids.unshift(...studies.slice(2));
   return <div className="campaign campaign-place">
     {(!owned || site === "crossing") && <Project {...context} id={site} />}
     {site === "garden" && <>
@@ -136,9 +157,7 @@ export function CampaignPlace({ site, ...context }: Place) {
     </>}
     {site === "moss_bed" && owned && <><Harvest {...context} site={site} /><Bed {...context} bed="moss" /></>}
     {site === "lab" && <LabStudies {...context} />}
-    {sections.map(([title, members]) => <Section key={title} {...context} category={title}
-      ids={members.filter(id => ids.includes(id))} />)}
-    <Section {...context} category="extras" ids={extras} />
+    <Projects key={site} {...context} ids={ids} />
     {owned && <Shapes site={site} {...context} />}
     {owned && <Gallery {...context} site={site} />}
   </div>;
@@ -154,12 +173,12 @@ function Gallery({ valley, site, locale }: Place) {
     <summary>{campaignLabel(locale, "gallery")}</summary>
     <div className="valley-choice">
       {page && <>
-        <select className="kd-text-input" aria-label={bookText(locale, "picture")} value={page}
-          onChange={event => pick(event.currentTarget.value)}>
-          {pages.map(([index]) => <option value={index} key={index}>
+        <div className="campaign-strip">
+          {pages.map(([index]) => <button type="button" className="town-small-button" key={index}
+            aria-pressed={page === index} onClick={() => pick(index)}>
             {bookText(locale, "picture")}{t(locale, "valley.divider")}{index}
-          </option>)}
-        </select>
+          </button>)}
+        </div>
         <CampaignArt id="picture" valley={valley} turn={Number(page) * 3} />
       </>}
       {gifts.map(id => <figure key={id}>
@@ -176,6 +195,5 @@ function LabStudies(context: ValleyContext) {
   return <>
     {study && studies.slice(2).includes(study.target) && <p role="status">{campaignLabel(locale, study.target)}
       {t(locale, "valley.divider")}{turnLabel(locale, study.due_turn - valley.turn)}</p>}
-    <Section {...context} category="studies" ids={studies.slice(2)} />
   </>;
 }
