@@ -25,6 +25,8 @@ test("a dragon wish follows an occupied ranger across saved snapshots @F-013", a
     await id("kingdom-dock-sites").click();
     const step = id("campaign-wish").locator('[aria-current="step"]');
     await expect(step).toContainText(collected ? "Search for free" : "Fox");
+    await id("campaign-wish").locator("img:visible").evaluateAll(images =>
+      Promise.all(images.map(image => (image as HTMLImageElement).decode())));
     await page.screenshot({ path: info.outputPath(`fox-${stage}.png`), animations: "disabled" });
     if (!collected) {
       await step.getByRole("button").click();

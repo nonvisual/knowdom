@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { bookText, campaignLabel } from "../../shared/i18n/campaign";
 import { t } from "../../shared/i18n/messages";
-import { campaignIds, type CampaignId, type Valley } from "../../shared/valleySchema";
+import { campaignIds, type CampaignId, type Offer, type Valley } from "../../shared/valleySchema";
 import { CampaignArt } from "./CampaignArt";
 import { location, routeSteps } from "./CampaignRoutes";
 import type { ValleyContext } from "./ValleyActions";
@@ -31,17 +31,21 @@ function DragonPath({ valley, locale }: ValleyContext) {
   </ol>;
 }
 
-export function Route({ id, wish, ...context }: ValleyContext & { id: CampaignId; wish?: boolean }) {
+function nextLandmark(offer?: Offer | null) {
+  if (offer?.command.action === "light") return "garden_light";
+  if (offer?.command.action === "collect" && offer.site === "ranger_lodge") return "ranger_lodge";
+  return campaignIds.find(key => key === offer?.command.target);
+}
+
+export function Route({ id, wish, offer, ...context }: ValleyContext & {
+  id: CampaignId; wish?: boolean; offer?: Offer | null;
+}) {
   const { valley, locale, select } = context;
   const [offset, setOffset] = useState<number>();
-  const offer = wish ? valley.next_step : undefined;
-  const otherTrip = offer?.command.action === "campaign" || (offer?.command.action === "collect" &&
-    offer.command.target !== "dragon");
-  if (id === "dragon" && !otherTrip) return <DragonPath {...context} />;
+  const next = nextLandmark(offer);
+  if (id === "dragon" && (!next || next === "nest" || next === "dragon")) return <DragonPath {...context} />;
   const steps = routeSteps(valley, id);
-  const next = offer?.command.action === "light" ? "garden_light" :
-    campaignIds.find(key => key === offer?.command.target);
-  if (wish) steps.push(id);
+  if (wish || id === "dragon") steps.push(id);
   if (next && !steps.includes(next)) steps.unshift(next);
   if (!steps.length) return null;
   const active = steps.findIndex(step => next ? step === next : !reached(valley, step));

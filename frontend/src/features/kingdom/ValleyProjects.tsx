@@ -107,10 +107,14 @@ export function HabitatTrail({ pet, ...context }: ValleyContext & { pet: Pet }) 
   const { locale, valley, select } = context;
   const search = offersFor(valley, "search", pet)[0];
   if (!search || valley.beds[pet] || valley.encounters.includes(pet) || search.blocked === "item_locked") return null;
-  if (valley.expedition) return <div className="valley-choice">
-    <p>{t(locale, "valley.tripBusy")}</p>
-    <SiteLink locale={locale} site="ranger_lodge" select={select} />
-  </div>;
+  if (valley.expedition) {
+    const destination = offersFor(valley, "campaign", valley.expedition.target)
+      .find(offer => offer.command.choice === "collect")?.site;
+    return <div className="valley-choice">
+      <p>{t(locale, "valley.tripBusy")}</p>
+      {destination && destination !== homes[pet] && <SiteLink locale={locale} site={destination} select={select} />}
+    </div>;
+  }
   if (valley.trip) {
     if (!valley.trip.keepsake && valley.trip.target === pet) return <RangerTrip {...context} site={homes[pet]} />;
     const active = valley.trip.keepsake ? "ranger_lodge" : homes[valley.trip.target];
