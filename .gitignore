@@ -41,6 +41,8 @@ states/
 /docs/decision-index.md
 
 # IDE / OS
+/.serena/
+/.opencode/opencode.jsonc
 .idea/
 .vscode/
 .DS_Store

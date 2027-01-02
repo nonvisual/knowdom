@@ -1,0 +1,4 @@
+description: Read-only symbol navigation for one Knowdom checkout
+prompt: Use the active Knowdom checkout for read-only symbol navigation.
+single_project: true
+fixed_tools: [initial_instructions, find_symbol, find_referencing_symbols, get_symbols_overview]

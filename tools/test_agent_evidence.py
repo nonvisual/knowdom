@@ -32,6 +32,8 @@ class EvidenceTests(unittest.TestCase):
                  "SUBPASSED(a=1) [100%]", case + " SUBPASSED(a=2) [100%]",
                  "=== 1 passed, 2 subtests passed in 0.4s ==="]
         self.assertEqual(pytest_rows(evidence.parent_test_rows(lines)), {case: "PASSED"})
+        lines[-1] = "=== 1 passed, 2 subtests passed in 68.16s (0:01:08) ==="
+        self.assertEqual(pytest_rows(evidence.parent_test_rows(lines)), {case: "PASSED"})
         with self.assertRaisesRegex(ValueError, "totals"):
             evidence.parent_test_rows(lines[:5] + lines[6:])
         with self.assertRaises(ValueError):

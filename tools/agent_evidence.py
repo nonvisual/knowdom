@@ -69,7 +69,7 @@ def check_screens(gh: GitHub, package: dict[str, object], screens: list[str]) ->
 
 def parent_test_rows(lines: list[str]) -> list[str]:
     """Reconcile pytest 9's verbose subtest output before checking parent test outcomes."""
-    summary = re.compile(r"(=+ \d+ passed), (\d+) subtests? passed( in [\d.]+s =+)")
+    summary = re.compile(r"(=+ \d+ passed), (\d+) subtests? passed( in [\d.]+s)(?: \(\d+:\d\d:\d\d\))?( =+)")
     subtest = re.compile(r"(?:backend/\S+ )?SUBPASSED\(.*\) +\[\s*\d+%\]")
     count = sum(bool(subtest.fullmatch(line)) for line in lines)
     if not count:
@@ -80,7 +80,7 @@ def parent_test_rows(lines: list[str]) -> list[str]:
         if match := summary.fullmatch(line):
             require(int(match[2]) == count, "Pytest subtest totals differ from the log")
             matched += 1
-            line = match[1] + match[3]
+            line = match[1] + match[3] + match[4]
         if i + 1 < len(lines) and line.startswith("backend/") and line.endswith(" "):
             row = PYTEST_ROW.fullmatch(lines[i + 1])
             if row and row[1] == line.rstrip():

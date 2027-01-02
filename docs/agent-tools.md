@@ -107,7 +107,64 @@ return the head SHA, failing job names and links, then inspect the relevant
 job. Use a PR watch while waiting for changes. Preserve missing or truncated
 results as gaps.
 
-RTK can shorten shell output; Serena can locate definitions and references.
-Neither is required. Before enabling either, compare the same tasks with and
-without it, including fresh tokens, elapsed time and missed evidence. Keep
-verification commands and original logs intact.
+## Optional OpenCode navigation
+
+The [navigation skill](../.opencode/skills/knowdom-navigation/SKILL.md) works
+with native Git and file search by default. [Why these tools are optional](decisions/DEC-I347-navigation.md).
+
+### RTK for Git previews
+
+```sh
+python3 -m tools.agent_navigation install-rtk
+python3 -m tools.agent_navigation log
+python3 -m tools.agent_navigation status
+python3 -m tools.agent_navigation diff
+```
+
+The installer verifies the RTK OSS 1.4.0 release archive against its pinned
+SHA-256 on macOS and Linux (Arm64 and x86-64). It installs one binary under
+`~/.local/share/knowdom/rtk-1.4.0/`. There is no global hook or PATH change.
+Only the three preview commands use it. Treat the results as abbreviated.
+Delete that binary to restore native summaries.
+
+### Serena for Python and TypeScript
+
+Use a trusted checkout. Install `uv`, Node and npm first. The pinned Serena
+2.1.0 server runs locally over stdio. Its language servers may download their
+own dependencies, start child processes, and cache indexes and logs locally.
+Read-only tools limit editing; they do not sandbox a language server.
+
+```sh
+skill=.opencode/skills/knowdom-navigation
+mkdir -p .serena
+cp -n "$skill/project.yml" .serena/project.yml
+cp -n "$skill/opencode.example.jsonc" .opencode/opencode.jsonc
+opencode mcp list
+```
+
+These are ignored, checkout-local files. If either exists already, review it
+and merge the relevant settings yourself. Keep a single Serena connection.
+The example selects the legacy MCP handshake tested with OpenCode v2.6.7 and
+disables the web dashboard and GUI. Allow time for first-run downloads.
+Serena expands the project file with defaults on first use.
+
+Expect `serena connected`. Check the catalog for `initial_instructions`,
+`get_symbols_overview`, `find_symbol` and `find_referencing_symbols` only.
+Try `issue_context` in `backend/app/issue_context.py` and `CampaignPlace` in
+`frontend/src/features/kingdom/CampaignPlace.tsx`. Verify that references
+include `cli.py` and `Campaign.tsx`, respectively. Prefer native searches for
+literal text. If either language server fails, use the normal file tools.
+
+To roll back, remove the `serena` entry from the checkout-local OpenCode
+configuration, or delete that file if it contains only this example. Remove
+the generated `.serena/` data and `~/.local/share/knowdom/serena/` only if no
+other checkout needs them. Leave pre-existing settings and memories intact.
+
+### Compare like tasks
+
+Compare `git log -10` with the helper's `log`, and `git log --oneline -10`
+when subjects suffice. Compare a symbol overview with a targeted file search,
+checking callers and missing cases as well as output size. For whole sessions
+use `knowdom usage --session ID --json` on separate, comparable tasks with
+and without the tools. Report fresh input, tool characters and wall time
+separately. A shorter preview alone does not establish token savings.
