@@ -3,34 +3,54 @@ import { proofMessage } from "../../shared/localeProof";
 import { fixtureOffer, withFixtureOffers } from "../../shared/fixtures/valley";
 import { routeKingdomJourney } from "./kingdomProof";
 
-test("a saved egg still opens from news and book before repair, even with no funds @F-013", async ({ page }) => {
+for (const pinned of [true, false]) test(`saved egg before repair, pinned: ${pinned} @F-013`, async ({ page }) => {
   const { state, writes } = await routeKingdomJourney(page, "garden", 0);
   state.introduced = true;
-  state.balance = 0;
+  const balance = pinned ? 0 : 5;
+  state.balance = balance;
   state.encounters = ["dragon"];
   state.owned = ["garden"];
   state.crop = { target: "berries", due_turn: state.turn };
   state.forecast = [{ kind: "harvest", site: "garden", ...state.crop }];
-  state.wish = "dragon";
-  state.next_step = fixtureOffer({ action: "welcome", target: "dragon", choice: "spark", expected_cycle: null }, { site: "nest" });
-  state.offers = [state.next_step];
+  const welcome = fixtureOffer({ action: "welcome", target: "dragon", choice: "spark", expected_cycle: null }, { site: "nest" });
+  state.wish = pinned ? "dragon" : null;
+  state.next_step = pinned ? welcome : null;
+  state.offers = [welcome];
   const id = (key: string) => page.getByTestId(key);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/kid?lang=en");
   await id("kingdom-open").click();
-  await id("campaign-news").click();
-  await expect(id("valley-naming")).toBeVisible();
-  await id("kingdom-cancel").click();
+  if (pinned) {
+    await id("campaign-news").click();
+    await expect(id("valley-naming")).toBeVisible();
+    await id("kingdom-cancel").click();
+  }
   await id("kingdom-dock-sites").click();
-  await expect(id("campaign-wish")).not.toContainText("Fix nest");
+  if (!pinned) {
+    await id("campaign-category-friends").click();
+    await id("campaign-goal-dragon").click();
+    await expect(id("valley-link-nest")).toContainText("Give a name");
+  }
+  await expect(id("campaign-book")).not.toContainText(/Fix nest|Mend the nest|Search for free/);
+  await expect(id("valley-restore-nest")).toHaveCount(0);
   await id("valley-link-nest").click();
+  await expect(id("kingdom-preview")).not.toContainText("Mend the nest");
+  await expect(id("kingdom-confirm")).not.toBeVisible();
   await id("valley-name-spark").click();
   await id("valley-welcome").click();
   await expect(id("kingdom-map-pet-dragon")).toBeVisible();
   await page.reload();
   await id("kingdom-open").click();
   await expect(id("kingdom-map-pet-dragon")).toBeVisible();
-  await expect(id("kingdom-balance")).toContainText("0 Dragon Embers");
+  await expect(id("kingdom-balance")).toContainText(`${balance} Dragon Embers`);
+  await id("kingdom-dock-sites").click();
+  await id("campaign-category-friends").click();
+  await id("campaign-goal-dragon").click();
+  await expect(id("campaign-book")).toContainText("Spark");
+  await expect(id("campaign-book")).not.toContainText(/Give a name|Mend the nest|Search for free/);
+  await id("valley-link-nest").click();
+  await expect(id("kingdom-preview")).not.toContainText("Mend the nest");
+  await expect(id("valley-naming")).toHaveCount(0);
   expect(writes).toEqual(["welcome:dragon"]);
 });
 

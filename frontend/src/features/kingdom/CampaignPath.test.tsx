@@ -74,6 +74,24 @@ test("the dragon path follows the nest, the free search, collection and the chil
   }
 });
 
+test("the dragon wish points to the fox until the ranger returns and the fox is collected", () => {
+  for (const turn of [0, 1]) {
+    const next_step = fixtureOffer({ action: "collect", target: "fox", choice: "", expected_cycle: 1 },
+      { site: "garden", blocked: turn ? null : "project_not_ready" });
+    const props = context({ turn, owned: ["garden", "nest"], wish: "dragon", next_step,
+      trip: { target: "fox", due_turn: 1, keepsake: null } });
+    const book = renderToStaticMarkup(<CampaignBook {...props} />);
+    expect(book).toMatch(/aria-current="step"><button[^>]*>.*?Fox<\/button>/);
+    expect(book).toContain("valley-link-garden");
+    expect(book).not.toContain("Search for free");
+  }
+  const next_step = fixtureOffer({ action: "search", target: "dragon", choice: "", expected_cycle: 2 },
+    { site: "nest", turns: 1 });
+  const book = renderToStaticMarkup(<CampaignBook {...context({ wish: "dragon", owned: ["nest"], next_step })} />);
+  expect(book).toContain("Search for free");
+  expect(book).toContain("valley-search-dragon");
+});
+
 test("the current project gets one panel and the other projects stay reachable by name", () => {
   const props = context({ owned: ["castle"], offers: [
     fixtureOffer({ action: "campaign", target: "gallery", choice: "", expected_cycle: 1 }, { site: "castle" }),

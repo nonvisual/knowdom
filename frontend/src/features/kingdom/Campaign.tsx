@@ -12,7 +12,7 @@ import { CampaignArt } from "./CampaignArt";
 import { Route } from "./CampaignPath";
 import { Sites } from "./KingdomPanels";
 import { isFestival, groups, location, scenes, showFestivals, visibleGoal } from "./CampaignRoutes";
-import { OfferButton, SiteLink, type ValleyContext } from "./ValleyActions";
+import { OfferButton, petLabel, SiteLink, type ValleyContext } from "./ValleyActions";
 import "./campaign.css";
 
 export { CampaignPlace } from "./CampaignPlace";
@@ -64,6 +64,14 @@ function DragonStep(context: ValleyContext) {
 
 function Discovery({ id, ...context }: Page) {
   const { locale, valley, select } = context;
+  if (id === "dragon" && (valley.encounters.includes("dragon") || valley.beds.dragon)) {
+    const named = valley.beds.dragon?.name;
+    return <div className="campaign-page">
+      <h3>{petLabel(locale, valley, id)}</h3>
+      {valley.encounters.includes("dragon") && <p>{t(locale, "valley.egg")}</p>}
+      <SiteLink site="nest" select={select} locale={locale}>{named ? undefined : bookText(locale, "welcomeDragon")}</SiteLink>
+    </div>;
+  }
   const site = location(valley, id);
   const hint = campaignHint(locale, id, showFestivals(valley));
   const direct = (isFestival(id) || scenes.includes(id)) && valley.wish !== id;

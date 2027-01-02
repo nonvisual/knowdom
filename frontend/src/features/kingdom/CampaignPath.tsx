@@ -34,9 +34,11 @@ function DragonPath({ valley, locale }: ValleyContext) {
 export function Route({ id, wish, ...context }: ValleyContext & { id: CampaignId; wish?: boolean }) {
   const { valley, locale, select } = context;
   const [offset, setOffset] = useState<number>();
-  if (id === "dragon") return <DragonPath {...context} />;
-  const steps = routeSteps(valley, id);
   const offer = wish ? valley.next_step : undefined;
+  const otherTrip = offer?.command.action === "campaign" || (offer?.command.action === "collect" &&
+    offer.command.target !== "dragon");
+  if (id === "dragon" && !otherTrip) return <DragonPath {...context} />;
+  const steps = routeSteps(valley, id);
   const next = offer?.command.action === "light" ? "garden_light" :
     campaignIds.find(key => key === offer?.command.target);
   if (wish) steps.push(id);
