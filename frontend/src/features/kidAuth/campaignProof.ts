@@ -210,11 +210,14 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
     await expect(garden.locator("img").first()).toHaveAttribute("src", /garden-before/);
     await expect(id("kingdom-preview").locator(".town-preview-art img")).toHaveAttribute("src", /garden-before/);
     await capture("inspect-ruin");
-    await id("kingdom-landscape").click({ position: { x: 25, y: 80 } });
-    await expect(id("kingdom-preview")).toHaveCount(0);
-    await expect(garden).toHaveAttribute("data-owned", "false");
-    expect(await read()).toEqual(state);
-    await site("garden");
+    for (const [width, height] of [[1024, 800], [320, 568], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await page.mouse.click(25, 80);
+      await expect(id("kingdom-preview")).toHaveCount(0);
+      await expect(garden).toHaveAttribute("data-owned", "false");
+      expect(await read()).toEqual(state);
+      await site("garden");
+    }
     let key = "";
     await page.route(`**${root}${valley}`, async route => {
       const response = await route.fetch();
