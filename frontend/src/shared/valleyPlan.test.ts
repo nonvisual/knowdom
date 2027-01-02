@@ -37,7 +37,8 @@ test("a free renewable offer stays useful with no balance or unfinished building
 
 test("a shared habitat reveals a new friend on finding tracks and retains a saved friend", () => {
   const valley: Valley = { ...fixtureValley(0), owned: ["pond", "treehouse"] };
-  expect(visiblePets(valley)).toEqual(["dragon", "turtle", "owl"]);
+  expect(visiblePets(valley)).toEqual(["turtle", "owl"]);
+  expect(visiblePets({ ...valley, encounters: ["dragon"] })).toEqual(["dragon", "turtle", "owl"]);
   expect(visiblePets({ ...valley, completed: { island: 1 } })).toContain("otter");
   expect(visiblePets({ ...valley, encounters: ["bat"] })).toContain("bat");
 });

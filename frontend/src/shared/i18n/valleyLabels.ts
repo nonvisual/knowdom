@@ -62,7 +62,8 @@ export function outcomeLabel(locale: Locale, row: Forecast) {
     case "construction": return campaignLabel(locale, row.target);
     case "harvest": return t(locale, "valley.outcome.harvest", { what: cropLabels(locale)[row.target] });
     case "discovery": return studyLabels(locale)[row.target];
-    case "encounter": return t(locale, "valley.outcome.encounter", { what: kingdomPets(locale)[row.target] });
+    case "encounter": return row.target === "dragon" ? t(locale, "valley.eggReturn")
+      : t(locale, "valley.outcome.encounter", { what: kingdomPets(locale)[row.target] });
     case "keepsake": return t(locale, "valley.outcome.keepsake", { what: keepsakeLabels(locale)[row.target] });
   }
 }
@@ -81,7 +82,9 @@ function specialOfferLabel(locale: Locale, action: Offer["command"]["action"]) {
   }
 }
 
-export function offerLabel(locale: Locale, { command: cmd }: Offer) {
+export function offerLabel(locale: Locale, { command: cmd, site }: Offer) {
+  if (cmd.action === "search" && cmd.target === "dragon") return t(locale, "valley.findEgg");
+  if (cmd.action === "collect" && cmd.target === "dragon" && site === "nest") return t(locale, "valley.placeEgg");
   switch (cmd.action) {
     case "restore": return t(locale, "valley.action.restore", { what: kingdomItems(locale)[cmd.target] });
     case "plant": return t(locale, "valley.action.plant", { what: cropLabels(locale)[cmd.target] });

@@ -81,7 +81,7 @@ function RestoredSite({ site, ...context }: ValleyContext & { site: ValleySite }
     case "market": case "sanctuary": return <FriendShop key={site} {...context} shop={site} />;
     case "banner": return <Colors {...context} />;
     case "tower": return <SiteLink locale={locale} select={select} site="castle" />;
-    case "nest": return <SiteLink locale={locale} select={select} site="sanctuary" />;
+    case "nest": return context.valley.beds.dragon ? <SiteLink locale={locale} select={select} site="sanctuary" /> : null;
     case "bridge": return <div className="valley-choices">
       <SiteLink locale={locale} select={select} site="treehouse" /><SiteLink locale={locale} select={select} site="mill" />
     </div>;
@@ -95,15 +95,14 @@ function focusSite(heading: HTMLHeadingElement | null) {
 
 function Unrestored({ site, ...context }: ValleyContext & { site: ValleySite }) {
   const { locale, valley } = context;
-  const caption = description(locale, site);
+  const hasDragon = valley.encounters.includes("dragon") || valley.beds.dragon;
+  const caption = site === "nest" && hasDragon ? null : description(locale, site);
   const planter = site === "garden" && (valley.crop || offersFor(valley, "plant", "berries").some((o) => !o.blocked));
   return <>
-    {!forestSites.includes(site) && <div className="town-preview-art">
-      <SiteArt item={site} valley={valley} owned />
-      <span className="valley-art-caption">{t(locale, "valley.preview")}</span>
-    </div>}
+    <div className="town-preview-art" data-forest={forestSites.includes(site)}>
+      <SiteArt item={site} valley={valley} />
+    </div>
     {caption && <p>{caption}</p>}
-    {site === "nest" && <Habitat {...context} site={site} />}
     {planter && valley.crop && <Garden {...context} />}
     {forestSites.includes(site) ? <CampaignPlace {...context} site={site} /> : <Restore {...context} site={site} />}
     {planter && !valley.crop && <Garden {...context} />}
@@ -133,12 +132,21 @@ function OakFriends({ valley, visit, locale }: ValleyContext) {
 
 function Place({ site, ...context }: ValleyContext & { site: ValleySite }) {
   const { locale, valley, outcome } = context;
+  if (site === "nest" && !valley.owned.includes(site) && (valley.encounters.includes("dragon") || valley.beds.dragon)) {
+    return <>
+      <HabitatFriend {...context} pet="dragon" />
+      <details className="valley-style">
+        <summary>{kingdomItems(locale)[site]}</summary>
+        <Unrestored site={site} {...context} />
+      </details>
+    </>;
+  }
   if (!valley.owned.includes(site)) return <Unrestored site={site} {...context} />;
   const campaign = <CampaignPlace {...context} site={site} />;
   const first = outcome && isCampaignOutcome(outcome);
   const habitat = <Habitat {...context} site={site} />;
   const meeting = outcome?.kind === "encounter";
-  if (waitingAt(valley, site)) return <>
+  if (waitingAt(valley, site) || (site === "nest" && !valley.beds.dragon)) return <>
     <div className="valley-welcome-first">{habitat}</div>
     <RestoredSite {...context} site={site} />
     <details className="valley-style">
@@ -148,6 +156,9 @@ function Place({ site, ...context }: ValleyContext & { site: ValleySite }) {
     </details>
   </>;
   return <>
+    {site === "castle" && <div className="town-preview-art">
+      <SiteArt item={site} valley={valley} />
+    </div>}
     {site === "hollow_oak" && <OakFriends {...context} />}
     <p className="valley-pill" data-testid="valley-restored">{t(locale, "kingdom.restored")}</p>
     {first && campaign}
@@ -179,8 +190,8 @@ export function SitePreview({ site, pet, outcome, saving, saveError, retrySave, 
   return <section className="town-preview" aria-labelledby={heading} data-testid="kingdom-preview"
     data-left={left} data-site={site}>
     <header className="valley-preview-header">
-      {!pet && valley.owned.includes(site) && <span className="valley-header-site">
-        <SiteArt item={site} valley={valley} owned />
+      {!pet && site !== "castle" && valley.owned.includes(site) && <span className="valley-header-site">
+        <SiteArt item={site} valley={valley} />
       </span>}
       <h2 key={pet ?? site} ref={focusSite} tabIndex={-1} id={heading}>{title}</h2>
       <button className="valley-preview-close town-small-button" type="button" data-testid="kingdom-cancel"

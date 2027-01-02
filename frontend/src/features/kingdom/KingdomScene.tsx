@@ -77,15 +77,13 @@ function Planting({ item, kingdom }: { item: ValleySite; kingdom: Valley }) {
 }
 
 function PlaceDetails({ item, kingdom }: { item: ValleySite; kingdom: Valley }) {
-  const { completed, designs, expedition, construction } = kingdom;
-  if (!kingdom.owned.includes(item) && construction?.target !== item && !(item === "garden" && kingdom.crop)) return null;
+  const { completed, designs, expedition } = kingdom;
+  if (!kingdom.owned.includes(item) && !(item === "garden" && kingdom.crop)) return null;
   return <>
     {(item === "garden" || item === "moss_bed") && <Planting item={item} kingdom={kingdom} />}
     {item === "pond" && !!completed.boat && <img className="scene-boat" alt="" data-sailing={expedition?.target === "island"}
       src={new URL("./art/boat.webp", import.meta.url).href} />}
     {designs.model === item && <img className="scene-model" alt="" src={new URL("./art/model.webp", import.meta.url).href} />}
-    {construction?.target === "crossing" && item === "crossing" && <img className="scene-scaffold"
-      alt="" src={new URL(`./art/scaffold-${Math.min(3, 4 + kingdom.turn - construction.due_turn)}.webp`, import.meta.url).href} />}
   </>;
 }
 
@@ -106,27 +104,13 @@ function SceneSite({ item, kingdom, onSelect, label, preview, markers }: {
         <path d="M50 2C70 13 7 15 21 32" />
       </svg>}
       <span className="kingdom-site-illustration" data-event={markers[0]?.key} data-ready={markers[0]?.ready}>
-        <SiteArt item={item} valley={kingdom} owned={owned || preview} />
+        <SiteArt item={item} valley={kingdom} />
         <PlaceDetails item={item} kingdom={kingdom} />
         <SiteDecorations site={item} valley={kingdom} />
         {markers.length > 0 && <span className="scene-activity" aria-hidden="true" />}
       </span>
       <span className="kingdom-site-label" aria-hidden="true">{label}</span>
     </button>
-  );
-}
-
-function RoyalPennant() {
-  return (
-    <svg className="kingdom-royal-pennant" viewBox="0 0 54 74" aria-hidden="true" focusable="false">
-      <ellipse cx="9" cy="68" rx="8" ry="3" fill="#455538" opacity=".3" />
-      <path d="M9 67V10" fill="none" stroke="#75553a" strokeWidth="3" />
-      <path d="M9 65V11" fill="none" stroke="#d3aa69" strokeWidth="1.3" />
-      <circle cx="9" cy="9" r="3" fill="#f3cb7c" stroke="#927047" />
-      <path d="M10 15C24 7 37 22 51 15l-7 12 7 8c-17 8-27-7-41 0Z" fill="var(--kingdom-cloth)" stroke="var(--kingdom-roof-shade)" />
-      <path d="M12 17c13-6 24 6 36 2m-36 13c13-4 24 7 36 3" fill="none" stroke="#ffe0a2" strokeWidth="1.2" />
-      <path d="m22 22 4 2 3-4 3 6 4-2-2 7-10-2Z" fill="#ffedb9" stroke="#a27e4e" strokeWidth=".55" />
-    </svg>
   );
 }
 
@@ -159,7 +143,6 @@ export function KingdomScene(props: Props) {
           label={item === "garden" && kingdom.garden_light ? [labels[item], t(locale, "valley.light")].join(" — ") : labels[item]}
           onSelect={onSelect} markers={markers} />
       ))}
-      {!forest && <RoyalPennant />}
       <div className="kingdom-butterfly" aria-hidden="true" />
       <MapFriends {...props} />
     </div>

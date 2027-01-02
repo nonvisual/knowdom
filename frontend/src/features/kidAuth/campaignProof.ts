@@ -4,7 +4,7 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import type { KidPracticeHome } from "../../api/firstMission";
 import type { MissionProgress, NumericAnswer, NumericPrompt, NumericVerdict } from "../../api/numericMission";
 import { expect } from "../../shared/browserProof";
-import { snapshot, type CampaignId, type Command, type Offer, type Valley, type ValleySite } from "../../shared/valleySchema";
+import { snapshot, type CampaignId, type Command, type Discovery, type Offer, type Pet, type Valley, type ValleySite } from "../../shared/valleySchema";
 
 const root = "/api/v1/kid";
 const valley = "/kingdom/valley";
@@ -151,12 +151,7 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
   async function project(target: CampaignId) {
     const preview = id("kingdom-preview");
     const card = preview.locator(`[data-project="${target}"]`);
-    const group = preview.locator("details.valley-style").filter({
-      has: page.locator(`option[value="${target}"], [data-project="${target}"]`),
-    });
-    const summary = group.locator(":scope > summary");
-    if (await summary.count() && !await group.evaluate(element => element.hasAttribute("open"))) await summary.click();
-    if (!await card.count()) await group.locator(":scope > .valley-choice > select").selectOption(target);
+    if (!await card.count()) await id(`campaign-project-${target}`).click();
     await expect(card).toBeVisible();
     await card.scrollIntoViewIfNeeded();
     return card;
@@ -205,7 +200,19 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
   }
   async function retryGarden() {
     const item = offer("restore", "garden");
+    const garden = id("kingdom-map-garden");
     await site("garden");
+    await expect(garden.locator("img").first()).toHaveAttribute("src", /garden-before/);
+    await expect(id("kingdom-preview").locator(".town-preview-art img")).toHaveAttribute("src", /garden-before/);
+    await capture("inspect-ruin");
+    for (const [width, height] of [[1024, 800], [320, 568], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await page.mouse.click(25, 80);
+      await expect(id("kingdom-preview")).toHaveCount(0);
+      await expect(garden).toHaveAttribute("data-owned", "false");
+      expect(await read()).toEqual(state);
+      await site("garden");
+    }
     let key = "";
     await page.route(`**${root}${valley}`, async route => {
       const response = await route.fetch();
@@ -226,6 +233,25 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
     await expect(id("kingdom-map-garden")).toHaveAttribute("data-owned", "true");
     expect(await read()).toEqual(state);
   }
+  async function panorama() {
+    await plan("panorama", "first");
+    await open();
+    await capture("sunlit-valley");
+    const sky = async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.mouse.move(0, 0);
+      return page.screenshot({ animations: "disabled", clip: { x: 5, y: 62, width: 380, height: 46 } });
+    };
+    const sunlight = await sky();
+    await site("castle");
+    await project("panorama");
+    await click(offer("campaign", "panorama", "second"), "valley-campaign-panorama-second");
+    await expect(id("kingdom-preview").locator(".town-preview-art [data-panorama=second]")).toBeAttached();
+    await open();
+    await expect(id("kingdom-map-castle").locator("[data-panorama=second]")).toBeVisible();
+    expect((await sky()).equals(sunlight), "The sky above the castle must change after reload").toBe(false);
+    await capture("moonlit-valley");
+  }
   async function finish() {
     expect(await read()).toEqual(state);
     if (route === "maker") expect(capped).toBeGreaterThan(0);
@@ -234,11 +260,61 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
       contentType: "text/plain",
     });
   }
-  return { get state() { return state; }, offer, act, plan, rejected, advance, travel, id, open,
+  return { get state() { return state; }, offer, act, plan, rejected, advance, travel, id, open, panorama,
     site, project, capture, click, retryGarden, finish };
 }
 
 export type Campaign = Awaited<ReturnType<typeof fundedCampaign>>;
+export async function studyWishes(c: Campaign) {
+  await checkWish(c, "luminous", "lab");
+  await c.act("restore", "lab");
+  await c.act("research", "luminous_plants");
+  await checkWish(c, "castle", "tower");
+  await checkWish(c, "bat", "ranger_lodge");
+  await checkWish(c, "luminous", "lab");
+  expect(c.state.study?.target).toBe("luminous_plants");
+  await c.rejected(c.offer("research", "invention"), "project_busy");
+}
+
+export async function checkWish(c: Campaign, wish: CampaignId, site: ValleySite) {
+  const { study, crop } = c.state;
+  if (wish === "castle") {
+    await c.open();
+    await c.id("kingdom-dock-sites").click();
+    await c.id("campaign-category-places").click();
+    await c.id("campaign-plan-place").click();
+    await c.id("campaign-goal-castle").click();
+    await c.click(c.offer("wish", wish), "valley-wish-castle");
+  } else if (wish !== c.state.wish) await c.act("wish", wish);
+  expect(c.state.study).toEqual(study);
+  expect(c.state.crop).toEqual(crop);
+  expect(c.state.next_step?.site).toBe(site);
+  await c.open();
+  await c.id("kingdom-dock-sites").click();
+  const active = c.id("campaign-wish").locator('[aria-current="step"] button');
+  await active.click();
+  await expect(c.id("kingdom-preview")).toHaveAttribute("data-site", site);
+  await c.id("kingdom-cancel").click();
+  await expect(c.id("campaign-wish")).toBeVisible();
+  if (wish !== "otter") await c.act("wish", "clear");
+}
+
+export async function study(c: Campaign, target: Discovery, turns: number) {
+  await c.act("research", target);
+  expect(c.state.study).toEqual({ target, due_turn: c.state.turn + turns });
+  await c.advance(turns);
+  expect(c.state.discoveries[target]).toBe(c.state.turn);
+}
+
+export async function meet(c: Campaign, pet: Pet, name: string) {
+  await c.act("search", pet);
+  await c.advance();
+  await c.act("collect", pet);
+  expect(c.state.encounters).toContain(pet);
+  await c.act("welcome", pet, name);
+  expect(c.state.beds[pet]?.name).toBe(name);
+}
+
 export async function previewNest(c: Campaign) {
   await c.open();
   await c.site("nest");

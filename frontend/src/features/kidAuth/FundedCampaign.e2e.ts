@@ -1,22 +1,6 @@
 import { expect, test } from "../../shared/browserProof";
-import type { CampaignId, Discovery, Pet } from "../../shared/valleySchema";
-import { fundedCampaign, previewLab, previewNest, type Campaign } from "./campaignProof";
-
-async function study(c: Campaign, target: Discovery, turns: number) {
-  await c.act("research", target);
-  expect(c.state.study).toEqual({ target, due_turn: c.state.turn + turns });
-  await c.advance(turns);
-  expect(c.state.discoveries[target]).toBe(c.state.turn);
-}
-
-async function meet(c: Campaign, pet: Pet, name: string) {
-  await c.act("search", pet);
-  await c.advance();
-  await c.act("collect", pet);
-  expect(c.state.encounters).toContain(pet);
-  await c.act("welcome", pet, name);
-  expect(c.state.beds[pet]?.name).toBe(name);
-}
+import type { CampaignId } from "../../shared/valleySchema";
+import { checkWish, fundedCampaign, meet, previewLab, previewNest, study, studyWishes, type Campaign } from "./campaignProof";
 
 async function festival(c: Campaign, target: CampaignId, first: string, second: string, turns = 2) {
   await c.plan(target);
@@ -157,31 +141,35 @@ async function maker(c: Campaign) {
   await c.open();
   await c.id("kingdom-dock-sites").click();
   await expect(c.id("campaign-book").getByRole("combobox")).toHaveCount(0);
+  await expect(c.id("campaign-category-festivals")).toHaveCount(0);
+  await c.capture("first-book");
   await c.id("campaign-category-friends").click();
   await expect(c.id("campaign-goal-otter").locator('[data-pet="otter"]')).toBeVisible();
   await c.id("campaign-goal-otter").click();
   await c.click(c.offer("wish", "otter"), "valley-wish-otter");
   await expect(c.id("campaign-wish")).toBeVisible();
   await c.capture("otter-wish");
+  await checkWish(c, "otter", "pond");
   expect(c.state.next_step?.blocked).toBeNull();
   await c.rejected(c.offer("campaign", "den"), "item_locked");
   await c.open();
   await c.capture("arrival");
+  await checkWish(c, "luminous", "garden");
+  await c.open();
   await c.retryGarden();
   const seed = c.offer("plant", "berries");
   await c.act("plant", "berries");
   await c.rejected(seed, "stale_cycle");
-  await c.act("restore", "lab");
-  await c.act("research", "luminous_plants");
-  await c.act("wish", "clear");
-  expect(c.state.study?.target).toBe("luminous_plants");
-  await c.rejected(c.offer("research", "invention"), "project_busy");
+  await studyWishes(c);
   await c.advance();
   await c.act("harvest", "berries");
   await c.advance();
   await c.act("plant", "luminous");
   await c.act("research", "soil");
+  await c.act("restore", "nest");
+  await c.act("search", "dragon");
   await c.advance();
+  await c.act("collect", "dragon");
   await c.act("upgrade", "garden");
   await c.plan("bed_two");
   await c.act("plant", "berries", "second");
@@ -190,6 +178,7 @@ async function maker(c: Campaign) {
   expect(c.state.harvested).toEqual(expect.arrayContaining(["berries", "luminous"]));
   for (const site of ["workshop", "ranger_lodge"]) await c.act("restore", site);
   await c.act("upgrade", "ranger_lodge");
+  await checkWish(c, "garden_light", "workshop");
   await c.act("light", "garden");
   await c.rejected(c.offer("campaign", "survey"), "item_locked");
   await festival(c, "picnic", "meadow", "table");
@@ -278,7 +267,7 @@ async function checkOak(c: Campaign, active: string) {
 }
 
 async function valley(c: Campaign) {
-  for (const site of ["pond", "tower", "castle", "bridge", "treehouse", "mill", "nest", "sanctuary", "flowers",
+  for (const site of ["pond", "tower", "castle", "bridge", "treehouse", "mill", "sanctuary", "flowers",
     "banner", "market"]) await c.act("restore", site);
   await previewNest(c);
   await meet(c, "fox", "clover");
@@ -349,7 +338,7 @@ async function valley(c: Campaign) {
   await c.plan("vine");
   await c.plan("cloud_roof");
   await c.plan("palette", "northern");
-  await c.plan("panorama", "second");
+  await c.panorama();
   await c.plan("picture", "castle");
   await c.plan("picture", "ocean");
   expect(c.state.pictures?.[Math.floor(c.state.turn / 3)]).toEqual({ site: "castle", color: "ocean" });

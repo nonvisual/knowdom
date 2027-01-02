@@ -4,6 +4,7 @@ CONSTANT AcceptStale
 
 \* Each row is a saved game. A repeated report cannot satisfy the map gate.
 Saves == {
+    [route |-> "Dragon", lodge |-> FALSE, reports |-> {}, stories |-> {}],
     [route |-> "Explorer", lodge |-> TRUE, reports |-> {"Mill","Star"}, stories |-> {}],
     [route |-> "Maker", lodge |-> TRUE, reports |-> {}, stories |-> {"Lily","Vine"}],
     [route |-> "Repeat", lodge |-> TRUE, reports |-> {"Mill","Mill"}, stories |-> {"Lily"}],
@@ -21,22 +22,27 @@ Forest == {"Survey","Rings","Oak"}
 Ravine == {"Balance","Drawing","Crossing","FarBank"}
 Outings == {"First","Second"}
 Menu == CASE save.route = "Garden" -> Outings \cup {"Berry","Bell","Ball"}
+          [] save.route = "Dragon" -> {"Nest","Egg","Hatch","Fox"}
           [] save.route = "Valley" -> {"Fox","Turtle","Glow","Invention"}
           [] save.route = "Ravine" -> Ravine
           [] save.route = "Picnic" -> Ravine \cup {"Picnic"}
           [] OTHER -> Forest
 
-Price == [Survey |-> 4, Rings |-> 5, Oak |-> 10, Balance |-> 7, Drawing |-> 3,
+Price == [Nest |-> 5, Egg |-> 0, Hatch |-> 0,
+          Survey |-> 4, Rings |-> 5, Oak |-> 10, Balance |-> 7, Drawing |-> 3,
           Crossing |-> 18, FarBank |-> 4, Picnic |-> 4, First |-> 2, Second |-> 2,
           Berry |-> 0, Bell |-> 0, Ball |-> 2, Fox |-> 3, Turtle |-> 3, Glow |-> 2, Invention |-> 3]
-Length == [Survey |-> 2, Rings |-> 2, Oak |-> 0, Balance |-> 3, Drawing |-> 1,
+Length == [Nest |-> 0, Egg |-> 1, Hatch |-> 0,
+           Survey |-> 2, Rings |-> 2, Oak |-> 0, Balance |-> 3, Drawing |-> 1,
            Crossing |-> 3, FarBank |-> 2, Picnic |-> 2, First |-> 1, Second |-> 1,
            Berry |-> 1, Bell |-> 2, Ball |-> 0, Fox |-> 1, Turtle |-> 1, Glow |-> 2, Invention |-> 1]
-Ranger == {"Survey","Drawing","FarBank","Fox","Turtle"} \cup Outings
+Ranger == {"Survey","Drawing","FarBank","Fox","Turtle","Egg"} \cup Outings
 Lab == {"Rings","Balance","Glow","Invention"}
 Large == {"Crossing","Picnic"}
 Slots == {Ranger, Lab, Large, {"Berry"}, {"Bell"}}
 Needs(p) == CASE p = "Oak" -> {"Survey"}
+              [] p = "Egg" -> {"Nest"}
+              [] p = "Hatch" -> {"Egg"}
               [] p = "Crossing" -> {"Balance","Drawing"}
               [] p = "FarBank" -> {"Crossing"}
               [] p = "Second" -> {"First"}
@@ -45,6 +51,7 @@ Owned == {p \in Menu : start[p] >= 0}
 Busy == Owned \ done
 Due(p) == start[p] + Length[p]
 InitialFunds == CASE save.route = "Garden" -> 3
+                  [] save.route = "Dragon" -> 5
                   [] save.route = "Valley" -> 8
                   [] OTHER -> 100
 
@@ -115,6 +122,8 @@ ClockAndFunds ==
     /\ wallet >= 0 /\ wallet + Cost(Owned) = InitialFunds + paid - 37
 
 Projects ==
+    /\ "Egg" \in Owned => "Nest" \in done
+    /\ "Hatch" \in Owned => "Egg" \in done /\ turn > start["Egg"]
     /\ done \subseteq Owned
     /\ \A slot \in Slots : Cardinality(slot \cap Busy) <= 1
     /\ \A p \in done : Due(p) <= turn

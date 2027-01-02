@@ -10,11 +10,15 @@ const stories = [
   "Zwei Geschichten zählen: Gartenlicht, schwimmende Lilie, Sternkarte, Ranke oder dein erstes Fest.",
   "Finish two stories: the garden light, floating lily, star chart, vine or your first festival.",
 ] as const;
+const firstStories = [
+  "Erlebe zwei Geschichten, etwa das Gartenlicht und die schwimmende Lilie.",
+  "Finish two stories, like the garden light and the floating lily.",
+] as const;
 
 const hints: Partial<Record<CampaignId, Hint>> = {
   fox: ["Wer hat die Beeren angeknabbert? Suche im Garten.", "Who nibbled the berries? Search the garden."],
   turtle: ["Am Teich wackelt ein Panzer.", "A shell rocks beside the pond."],
-  dragon: ["Im Nest wartet ein Ei auf einen Namen.", "An egg in the nest is waiting for a name."],
+  dragon: ["Erst das Nest reparieren, dann die Waldwache nach einem Ei schicken.", "Mend the nest, then send the ranger for an egg."],
   owl: ["Folge der Feder zum Baumhaus.", "Follow the feather to the treehouse."],
   otter: ["Otter schwimmen gern. Vom Teich aus kannst du zur Schilfinsel fahren.", "Otters love water. You can sail from the pond to Reed Island."],
   hare: ["Zwei Ohren im Gras! Nach dem Flug zur Hochwiese braucht der Hase einen Bau.", "Two ears in the grass! After the flight to High Meadow, build a burrow."],
@@ -35,10 +39,10 @@ const hints: Partial<Record<CampaignId, Hint>> = {
   backdrop: ["Zeichne am anderen Ufer Zweige für das Schattenspiel ab.", "Trace branches on the far bank for a shadow show."],
   sample: ["Untersuche den Stein vom anderen Ufer. Im Kristall steckt ein kleines Gebirge!", "Inspect the stone from the far bank. Tiny mountains hide inside!"],
   inspect: ["Halte den Stein an der Eiche, am Turm oder auf der Burg ins Licht.", "Hold the stone up to the light at the oak, tower or castle."],
-  picnic: ["Ernte zwei verschiedene Pflanzen. Im Garten wartet eine Picknickdecke.", "Harvest two different crops to spread a picnic rug in the garden."],
-  lanterns: ["Bring einen Ort zum Leuchten und stelle die Fahne auf. Der Lichterbogen bleibt.", "Light a place and raise the banner. Keep the lantern arch."],
-  parade: ["Gib zwei Freunden Namen. Im Schutzgarten entsteht ein Doppelbild.", "Name two friends. Make a portrait pair at the sanctuary."],
-  theatre: ["Lade nach der Reise ans andere Ufer einen Nachbarn der Eiche ein. Die Kulisse bleibt.", "After the far bank trip, invite a neighbour from the oak. Keep the backdrop."],
+  picnic: ["Wähle für dein Picknick die Wiese oder den Tisch.", "Pick a spot for your picnic: the meadow or the table."],
+  lanterns: ["Bring einen Ort zum Leuchten und stelle die Fahne auf.", "Light a place and raise the banner."],
+  parade: ["Gib zwei Freunden Namen. Wer führt den Umzug an?", "Name two friends. Who will lead the parade?"],
+  theatre: ["Lade nach der Reise ans andere Ufer einen Nachbarn der Eiche ein.", "After the far bank trip, invite a neighbour from the oak."],
   hollow_oak: ["Hinter der kleinen Tür ist ein Zimmer frei. Wer zieht ein?", "There’s a room behind the tiny door. Who will move in?"],
   keeper: ["Die Samenhüterin bringt Glockensamen. Ab Stufe II wohnen beide hier.", "The keeper brings bell seeds. Two neighbours can live here at level II."],
   carver: ["Der Schnitzer macht Figuren. Ab Stufe II wohnen beide hier.", "The carver makes figures. Two neighbours can live here at level II."],
@@ -65,11 +69,12 @@ const hints: Partial<Record<CampaignId, Hint>> = {
   roost: ["Erkunde den Echopfad und baue den Posten auf Stufe II aus.", "Follow the echo trail and upgrade the post to level II."],
 };
 
-export function campaignHint(locale: Locale, id: CampaignId) {
+export function campaignHint(locale: Locale, id: CampaignId, showFestivals = true) {
+  if (id === "aurora" && !showFestivals) return firstStories[locale === "de" ? 0 : 1];
   return hints[id]?.[locale === "de" ? 0 : 1];
 }
 
-export function upgradeHint(locale: Locale, site: ValleySite) {
-  if (site === "castle") return stories[locale === "de" ? 0 : 1];
+export function upgradeHint(locale: Locale, site: ValleySite, showFestivals = true) {
+  if (site === "castle") return campaignHint(locale, "aurora", showFestivals);
   if (site === "garden") return locale === "de" ? "Gute Erde und ein Gartenlicht." : "Soil research and a garden light.";
 }

@@ -47,7 +47,7 @@
   }
   .town-map { background:url("./art/portrait-valley.webp") center / 100% 100%; }
   .town-map:has([data-forest="true"]) { background-image:url("./art/portrait-forest.webp"); }
-  .town-map[inert] { filter:brightness(.67) blur(4px); }
+  .town-map[inert] { filter:brightness(.83); }
   .town-map[inert] .town-map-title { visibility:hidden; }
   .town-map .kingdom-scene {
     inset:var(--map-top) 0 var(--map-base);
@@ -55,7 +55,7 @@
     overflow:visible;
   }
   .kingdom-scene::after { inset:calc(-1 * var(--map-top)) 0 calc(-1 * var(--map-base)); }
-  .kingdom-royal-pennant, .kingdom-stream { display:none; }
+  .kingdom-stream { display:none; }
   .town-map .kingdom-scene > .kingdom-site {
     width:var(--w);
     height:min(var(--h, 15%), 29cqw);
@@ -149,6 +149,9 @@
   }
   .town-contents :is(.town-panel-scroll,.valley-preview-body) { scrollbar-gutter:auto; }
   .town-contents .valley-preview-header { padding:.65rem 1rem; background:#fffaf0; border-color:#ebdec6; }
+  .town-dialog .town-contents .town-preview {
+    inset-block-start: calc(var(--map-top) + clamp(3rem, 10dvh, 6rem));
+  }
   .town-preview .valley-preview-header h2 { font-size:1.38rem; }
   .town-contents .town-preview-content { padding:1rem; }
   .town-contents .valley-preview-close, .town-contents .town-hud-close {

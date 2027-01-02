@@ -15,7 +15,7 @@ export function fixtureOffer(command: Command, fields: Partial<Omit<Offer, "comm
 export function fixtureValley(balance: number, turn = 0): Valley {
   return {
     balance, turn, color: "gold", introduced: false, goal: null, companion: null, owned: [],
-    beds: {}, encounters: ["dragon"], styles: {}, crop: null, garden_cycle: 0, berries: 0,
+    beds: {}, encounters: [], styles: {}, crop: null, garden_cycle: 0, berries: 0,
     luminous: 0, treats: 0, kitchen_cycle: 0, garden_light: false, study: null, research_cycle: 0,
     discoveries: {}, trip: null, ranger_cycle: 0, keepsakes: {}, offers: [], forecast: [],
     campaign_cycle: 0, used_sites: [], completed: {}, designs: {}, arrangements: {}, supplies: {}, harvested: [], rolls: 0,

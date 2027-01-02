@@ -85,3 +85,7 @@ Read [AGENTS.md](../../AGENTS.md). Follow the
 Use the contract's [verdicts](../../docs/10-pr-review-agent.md#verdicts-and-severities),
 [mandatory escalations](../../docs/10-pr-review-agent.md#mandatory-human-escalation)
 and [comment format](../../docs/10-pr-review-agent.md#pr-comment-format).
+For game changes, check the [game UI review](../../docs/verification/game-ui.md).
+Compare the same landmark before inspection, during play and after reload.
+Check the player's next action and the cost, wait and visible result of each
+choice. Report missing transitions and evidence that shows only the final state.

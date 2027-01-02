@@ -14,6 +14,7 @@ function firstWeek(kid: Page, pin: string, info: TestInfo, cache: string) {
   const result = kid.locator(".mission-completion");
   const newWork = kid.getByTestId("valley.new");
   const show = async (stage: string) => {
+    await kid.mouse.move(0, 0);
     await kid.locator("img:visible").evaluateAll((images) =>
       Promise.all(images.map((image) => (image as HTMLImageElement).decode())));
     expect(await kid.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -93,6 +94,7 @@ export async function showKingdomAndLesson(kid: Page, pin: string, info: TestInf
     await secondLesson(kid, proof);
     await thirdLesson(kid, proof);
     await fifthLesson(kid, proof);
+    await dragonVisit(proof);
   } finally {
     await rm(join(cache, "valley-practice-day"), { force: true });
   }
@@ -101,7 +103,8 @@ export async function showKingdomAndLesson(kid: Page, pin: string, info: TestInf
 type Week = ReturnType<typeof firstWeek>;
 
 async function arrival({ id, action, open, restore, site, back, close, show }: Week) {
-  await test.step("Inherit a garden and explicitly welcome the starter", async () => {
+  await test.step("Inherit a garden and inspect an empty nest", async () => {
+    await id("open").page().setViewportSize({ width: 390, height: 844 });
     await open();
     await expect(id("story")).toContainText("A valley in the mist");
     await id("story-next").click();
@@ -110,21 +113,31 @@ async function arrival({ id, action, open, restore, site, back, close, show }: W
     await id("story-next").click();
     await expect(id("story")).toContainText("5 Dragon Embers");
     await id("story-next").click();
+    await expect(id("map-nest").locator("img")).toHaveAttribute("src", /nest-before/);
+    await show("untouched");
+    await site("garden");
+    await expect(id("preview").locator(".town-preview-art img")).toHaveAttribute("src", /garden-before/);
+    await show("inspect-garden");
+    await id("town").page().keyboard.press("Escape");
+    await expect(id("preview")).toHaveCount(0);
+    await expect(id("balance")).toHaveText("5 Dragon Embers");
     await restore("garden");
+    await expect(id("map-garden").locator("img").first()).toHaveAttribute("src", /garden-after/);
+    await expect(id("preview")).not.toContainText("Choose a finish");
+    await expect(id("preview")).not.toContainText("Festival");
+    await show("repaired-garden");
     await expect(id("balance")).toHaveText("0 Dragon Embers");
     await expect(id("map-pet-fox")).toHaveCount(0);
     await action("plant-berries").click();
     await expect(action("plant-berries")).toHaveCount(0);
     await back();
-    await expect(id("map-nest").locator("img")).toHaveAttribute("src", /egg-nest-after/);
+    await expect(id("map-nest").locator("img")).toHaveAttribute("src", /nest-before/);
     await site("nest");
-    await expect(action("welcome")).toBeDisabled();
-    await action("name-spark").click();
-    await show("egg-welcome");
-    await action("welcome").click();
-    await expect(action("care-dragon")).toBeVisible();
-    await expect(id("map-nest").locator("img")).not.toHaveAttribute("src", /egg-nest/);
+    await expect(action("welcome")).toHaveCount(0);
+    await expect(action("search-dragon")).toHaveCount(0);
+    await show("empty-nest");
     await back();
+    await replayStory(id);
     await close();
   });
 }
@@ -189,14 +202,6 @@ async function secondLesson(kid: Page, { id, action, newWork, open, site, back, 
     await action("play-fox").click();
     await expect(action("care-fox").getByRole("status")).toHaveText("That was fun!");
     await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
-    await back();
-    await site("nest");
-    await action("companion-dragon").click();
-    await expect(id("map-pet-dragon")).toHaveAttribute("data-favorite", "true");
-    await back();
-    await site("garden");
-    await action("companion-fox").click();
-    await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
     await action("plant-berries").click();
     await expect(action("plant-berries")).toHaveCount(0);
     await back();
@@ -206,6 +211,73 @@ async function secondLesson(kid: Page, { id, action, newWork, open, site, back, 
     await action("wish-luminous_plants").click();
     await expect(kid.getByTestId("campaign-wish")).toBeVisible();
     await close();
+  });
+}
+
+async function replayStory(id: Week["id"]) {
+  await id("dock-colors").click();
+  await id("story-replay").click();
+  await id("story-next").click();
+  await id("story-next").click();
+  await expect(id("story")).toContainText("The old treasury holds your Embers");
+  await id("story-next").click();
+}
+
+async function dragonVisit({ id, action, open, site, restore, back, close, finish, day, lesson, show }: Week) {
+  await test.step("Repair the nest, wait a lesson for the ranger and hatch the egg", async () => {
+    await close();
+    await day(5);
+    await lesson(6);
+    await open();
+    await site("ranger_lodge");
+    await action("collect-fox").click();
+    await back();
+    await id("town").page().setViewportSize({ width: 390, height: 844 });
+    await restore("nest");
+    const nest = id("map-nest").locator("img");
+    await expect(nest).toHaveAttribute("src", /\/nest-after/);
+    await expect(action("search-dragon")).toBeVisible();
+    await show("nest-repaired");
+    await action("search-dragon").click();
+    await expect(action("search-dragon")).toHaveCount(0);
+    await expect(id("preview")).toContainText("The ranger is on the trail.");
+    await expect(id("preview")).toContainText("after 1 lesson");
+    await expect(action("welcome")).toHaveCount(0);
+    await expect(nest).toHaveAttribute("src", /\/nest-after/);
+    await show("ranger-away");
+    await close();
+    await finish();
+    await day(6);
+    await lesson(7);
+    await open();
+    await site("nest");
+    await expect(nest).toHaveAttribute("src", /\/nest-after/);
+    await expect(action("collect-dragon")).toBeVisible();
+    await show("ranger-ready");
+    await action("collect-dragon").click();
+    await expect(nest).toHaveAttribute("src", /egg-nest-after/);
+    await back();
+    await show("egg-arrived");
+    await replayStory(id);
+    await site("nest");
+    await expect(action("welcome")).toBeDisabled();
+    await action("name-spark").click();
+    await show("egg-welcome");
+    await action("welcome").click();
+    await expect(action("care-dragon")).toBeVisible();
+    await expect(nest).toHaveAttribute("src", /\/nest-after/);
+    await expect(id("map-pet-dragon")).toHaveAttribute("data-favorite", "true");
+    await back();
+    await show("hatched");
+    await site("garden");
+    await action("companion-fox").click();
+    await expect(id("map-pet-fox")).toHaveAttribute("data-favorite", "true");
+    await back();
+    await site("nest");
+    await action("companion-dragon").click();
+    await expect(id("map-pet-dragon")).toHaveAttribute("data-favorite", "true");
+    await close();
+    await finish();
   });
 }
 
@@ -292,7 +364,7 @@ async function fifthLesson(kid: Page, proof: Week) {
     await close();
     await finish();
 
-    await day(5);
+    await day(4);
     await lesson(5);
     await expect(newWork).toContainText("Glow plants to pick");
     await expect(newWork).not.toContainText("golden leaf");

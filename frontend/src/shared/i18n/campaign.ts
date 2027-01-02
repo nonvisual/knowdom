@@ -96,6 +96,7 @@ const choices = {
 } as const satisfies Record<Exclude<Choice, CampaignId | ""> | "table" | "meadow", Pair>;
 
 const layouts: Partial<Record<CampaignId, [Pair, Pair]>> = {
+  panorama: [["Sonne über dem Tal", "Sunlit valley"], ["Mond über den Bergen", "Moonlit mountains"]],
   puppet_stage: [["Fuchs und Eule", "Fox and owl"], ["Hase und Fledermaus", "Hare and bat"]],
   houseboat: [["Sonnendeck", "Sun deck"], ["Mondsegel", "Moon sail"]],
   sky_garden: [["Blütenbogen", "Flower arch"], ["Sternenspur", "Star trail"]],
@@ -114,8 +115,14 @@ export function choiceLabel(locale: Locale, id: CampaignId, choice: Choice) {
 
 const ui = {
   wish: ["Mein Wunsch", "My wish"], pin: ["Das wünsche ich mir", "Make this my wish"],
+  planPlace: ["Wunsch wählen", "Choose a wish"],
   safe: ["Wünschen ist kostenlos. Deine Pläne laufen weiter.", "Wishes are free. Your projects keep going."],
-  next: ["Nächster Schritt", "Next step"], route: ["Weg zeigen", "Show route"],
+  next: ["Nächster Schritt", "Next step"], route: ["Dein Weg", "Your path"],
+  previous: ["Zurück", "Back"], following: ["Weiter", "Next"], done: ["Erledigt", "Done"],
+  repairNest: ["Nest reparieren", "Fix nest"], freeSearch: ["Gratis suchen", "Search for free"],
+  collectEgg: ["Ei holen", "Collect egg"], welcomeDragon: ["Namen geben", "Give a name"],
+  celebrate: ["Wenn du magst, feiere mit deinen Freunden. Danach kannst du dein Tal damit schmücken:",
+    "Celebrate with your friends if you like. Keep this to decorate your valley:"],
   browse: ["Was möchtest du entdecken?", "What would you like to discover?"],
   friends: ["Freunde", "Friends"], places: ["Alle Orte", "All places"], journeys: ["Ausflüge", "Expeditions"],
   growing: ["Saatgut", "Seeds"], studies: ["Forschung", "Research"], plans: ["Pläne", "Plans"],

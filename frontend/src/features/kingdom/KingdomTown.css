@@ -147,6 +147,15 @@ body:has(.town-dialog[open]) {
   isolation: isolate;
 }
 
+.town-landscape {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
 .town-map-title {
   --kd-color-focus: #ffe6a4;
   position: absolute;
@@ -558,7 +567,7 @@ body:has(.town-dialog[open]) {
 @media (prefers-reduced-motion: reduce) {
   .town-dialog, .town-dialog *, .town-dialog::backdrop {
     animation-duration: .01ms;
-    transition-duration: .01ms;
+    transition-duration: 0s;
     scroll-behavior: auto;
   }
 }

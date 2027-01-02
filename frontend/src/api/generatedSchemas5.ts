@@ -184,9 +184,7 @@ export interface Schemas5 {
             };
             /**
              * Encounters
-             * @default [
-             *       "dragon"
-             *     ]
+             * @default []
              */
             encounters: components["schemas"]["Pet"][];
             /** Styles */
@@ -289,9 +287,7 @@ export interface Schemas5 {
             };
             /**
              * Encounters
-             * @default [
-             *       "dragon"
-             *     ]
+             * @default []
              */
             encounters: components["schemas"]["Pet"][];
             /** Styles */

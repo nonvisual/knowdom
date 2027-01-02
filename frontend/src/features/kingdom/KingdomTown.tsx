@@ -10,7 +10,7 @@ import { CampaignBook, CampaignNews } from "./Campaign";
 import { panelLabels, TownDock, TownHeader, TownPanelClose, type TownPanel } from "./KingdomHud";
 import { KingdomScene } from "./KingdomScene";
 import type { Light } from "./KingdomPanels";
-import { Colors, GoalPanel, number, Personalize, Sites } from "./KingdomPanels";
+import { Colors, GoalPanel, number, Personalize } from "./KingdomPanels";
 import { SitePreview } from "./SitePreview";
 import { LoadIssue, SaveIssue, type Act, type ValleyContext } from "./ValleyActions";
 import { Friends } from "./ValleyFriends";
@@ -55,8 +55,9 @@ function Story({ locale, kingdom, step, busy, saving, saveError, retrySave, onNe
   };
   return <section className="town-story" data-page={page} aria-labelledby="town-story-heading" data-testid="kingdom-story">
     <div className="town-story-art" aria-hidden="true">
-      <div className="town-guide">{last ? <img src={new URL("./art/chest.webp", import.meta.url).href} alt="" />
-        : <EggArt />}</div>
+      <div className="town-guide"><img alt="" src={last ? new URL("./art/chest.webp", import.meta.url).href
+        : page === "dragon" ? new URL("./art/nest-before.webp", import.meta.url).href
+        : new URL("./art/castle-before.webp", import.meta.url).href} /></div>
     </div>
     <div className="town-story-sheet">
       <div key={page} className="town-story-copy">
@@ -137,7 +138,7 @@ function News({ forest, ...context }: ValleyContext & { forest: boolean }) {
   }
   const ready = valley.forecast.some((row) => row.due_turn <= valley.turn);
   if (ready || valley.next_step || forest) return <CampaignNews {...context} />;
-  const firstMeeting = !valley.goal && valley.encounters.includes("dragon")
+  const firstMeeting = !valley.goal && valley.owned.includes("nest") && valley.encounters.includes("dragon")
     ? offersFor(valley, "welcome", "dragon").find(offer => !offer.blocked) : undefined;
   const suggestion = firstMeeting ?? suggestedOffer(valley);
   const site = suggestion?.site;
@@ -147,7 +148,7 @@ function News({ forest, ...context }: ValleyContext & { forest: boolean }) {
   const where = pet ? t(locale, "valley.petOpen", { what: kingdomPets(locale)[pet] }) : offerLabel(locale, suggestion);
   return <button className="campaign-news town-small-button" type="button" onClick={() => pet && visit ? visit(pet) : select(site)}
     data-testid="kingdom-invitation">
-    {pet === "dragon" && <EggArt />}
+    {pet === "dragon" && valley.owned.includes("nest") && <EggArt />}
     {t(locale, "valley.openSite", { where })}
   </button>;
 }
@@ -156,7 +157,7 @@ function Sheet({ panel, light, setLight, replay, ...context }: ValleyContext & {
   panel: TownPanel; light: Light; setLight: (value: Light) => void; replay: () => void;
 }) {
   switch (panel) {
-    case "sites": return <><CampaignBook {...context} /><Sites {...context} /></>;
+    case "sites": return <CampaignBook {...context} />;
     case "companions": return <Friends {...context} />;
     case "colors": return <Personalize {...context} replay={replay} light={light} setLight={setLight} />;
     case "goal": return <GoalPanel {...context} />;
@@ -193,6 +194,8 @@ function TownContents({ locale, kingdom, busy, saving, saveError, retrySave, act
       <KingdomScene kingdom={kingdom} locale={locale} light={light} preview={site} onSelect={select}
         onPet={visit} forest={forest} />
     </section>
+    {(panel || detail) && <button className="town-landscape" data-testid="kingdom-landscape" type="button"
+      tabIndex={-1} aria-label={t(locale, "kingdom.cancel")} onClick={map} />}
     {!panel && !detail && <News {...context} forest={forest} />}
     <TownDock locale={locale} panel={panel} controls={panelId} toggle={toggle} map={map} detail={detail}
       goal={Boolean(kingdom.goal)} friends={visiblePets(kingdom).length > 0} />

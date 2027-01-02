@@ -43,6 +43,9 @@ export async function proveReturnAfterWeek(page: Page, info: TestInfo) {
     const dock = id(`dock-${name}`);
     if (await dock.getAttribute("aria-expanded") !== "true") await dock.click();
     await expect(id("panel")).toHaveAttribute("data-panel", name);
+    if (name === "sites" && !await id("item-garden").isVisible()) {
+      await page.getByTestId("campaign-category-places").click();
+    }
   };
   const expectGoal = async (name: string, saved: number, price: number) => {
     await expect(goal.getByText(name, { exact: true })).toBeVisible();

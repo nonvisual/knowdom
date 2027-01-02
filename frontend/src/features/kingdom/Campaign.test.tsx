@@ -20,7 +20,7 @@ test("the book has a child-facing name for every campaign id in both languages",
 });
 
 test("the book opens on illustrated categories and keeps placement and picture choices out of dropdowns", () => {
-  const props = context({ offers: [
+  const props = context({ harvested: ["berries", "luminous"], offers: [
     fixtureOffer({ action: "campaign", target: "picture", choice: "tower", expected_cycle: 2 }),
   ] });
   for (const locale of ["de", "en"] as const) {
@@ -87,7 +87,7 @@ test("a finished study from the result opens its own lab page", () => {
   ] });
   const page = renderToStaticMarkup(<CampaignPlace {...props} site="lab"
     outcome={{ kind: "discovery", target: "balance", due_turn: 6, site: "lab" }} />);
-  expect(page).toContain("open=\"\"");
+  expect(page).toContain('data-project="balance"');
   expect(page).toContain("Combine grafting and resonance");
 });
 

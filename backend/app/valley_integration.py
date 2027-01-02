@@ -83,7 +83,7 @@ def verify_valley_migration(engine: Engine) -> None:
             assert economy_test_support.ledger_snapshot(connection, family) == before
         command.upgrade(config, REVISION)
         fresh = TreasuryScope(fresh_family, onboarding.create(connection, fresh_family, "silver-grove", 1, NOW).kid_id)
-        assert valley.load(connection, fresh)[0].encounters == ("dragon",)
+        assert valley.load(connection, fresh)[0].encounters == ()
         assert valley.load(connection, fresh)[0].beds == {}
         valley_test_support.seed_prior_valley(connection, scope.kid_id)
         prior_save = valley.load(connection, scope)
@@ -144,7 +144,10 @@ def _race(first: TestClient, second: TestClient, payload: ValleyCommand, *, same
 
 
 def _first_lesson(first: TestClient, second: TestClient) -> ValleySnapshot:
-    assert _read(first).encounters == ("dragon",)
+    assert _read(first).encounters == ()
+    _blocked(_post(first, _offer(first, Action.SEARCH, "dragon"), uuid4()), "item_locked")
+    welcome = ValleyCommand(action=Action.WELCOME, target="dragon", choice="spark")
+    _blocked(_post(first, welcome, uuid4()), "already_owned")
     key = uuid4()
     garden = _offer(first, Action.RESTORE, "garden")
     _blocked(first.post(PATH, headers={**GUARD, "Idempotency-Key": str(key)},
@@ -153,7 +156,6 @@ def _first_lesson(first: TestClient, second: TestClient) -> ValleySnapshot:
     assert first.post("/api/v1/kid/kingdom", headers={"Idempotency-Key": str(key)},
                       json={"action": "buy", "value": "garden"}).status_code == 200
     _blocked(first.post("/api/v1/kid/kingdom", json={"action": "buy", "value": "garden"}), "invalid_request", 422)
-    assert _send(first, Action.WELCOME, "dragon", "spark").balance == 0
     planted = _send(first, Action.PLANT, "berries")
     mission = _start(first, _key(), 201, "daily")
     _reveal(first, mission, _prompt(first, mission))
@@ -282,7 +284,17 @@ def verify_valley_postgres(engine: Engine) -> None:
             now += timedelta(days=1)
             for tablet in (first, second):
                 assert _unlock(tablet, pin) == 200
+            repaired = _send(first, Action.RESTORE, "nest")
+            searching = _send(first, Action.SEARCH, "dragon")
+            assert searching.balance == repaired.balance and searching.encounters == ()
+            collect = _offer(second, Action.COLLECT, "dragon")
+            _blocked(_post(second, collect, uuid4()), "project_not_ready")
             _picture_boundary(first, second)
+            assert _read(second).encounters == ()
+            _race(first, second, collect)
+            assert _read(first).encounters == ("dragon",)
+            welcomed = _send(second, Action.WELCOME, "dragon", "spark")
+            assert welcomed.encounters == () and _read(first).beds[Companion.DRAGON].name == "spark"
 
             now += timedelta(days=1)
             for tablet in (first, second):

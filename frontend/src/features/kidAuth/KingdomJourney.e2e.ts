@@ -35,8 +35,16 @@ for (const flow of [
     await id("story-next").click();
     await expect(id("map")).toHaveAttribute("data-color", color);
     await expect(id(`map-pet-${pet}`)).toHaveCount(0);
+    await id("dock-colors").click();
+    await id("story-replay").click();
+    await id("story-next").click();
+    await id("story-next").click();
+    await expect(id("story")).toContainText(copy("kingdom.storyReplayEnd"));
+    await expect(id("story")).not.toContainText(/dein Drache |your dragon /i);
+    await id("story-next").click();
 
     await id("dock-sites").click();
+    await page.getByTestId("campaign-category-places").click();
     await id("item-flowers").click();
     await expect(preview.getByRole("definition")).toHaveText([money(2), money(3)]);
     await id("cancel").click();

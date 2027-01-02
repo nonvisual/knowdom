@@ -1,6 +1,5 @@
-import { bookText, campaignLabel, type CampaignKey } from "../../shared/i18n/campaign";
+import type { CampaignKey } from "../../shared/i18n/campaign";
 import type { CampaignId, Crop, Discovery, Pet, Valley, ValleySite } from "../../shared/valleySchema";
-import { SiteLink, type ValleyContext } from "./ValleyActions";
 
 export const valleyPlaces: ValleySite[] = [
   "garden", "nest", "pond", "ranger_lodge", "lab", "workshop", "flowers", "banner",
@@ -20,6 +19,13 @@ export const journeys: CampaignId[] = [
 export type Festival = keyof NonNullable<Valley["souvenirs"]>;
 export const festivals: Festival[] = ["picnic", "lanterns", "parade", "theatre"];
 export const isFestival = (id: CampaignId): id is Festival => festivals.some(key => key === id);
+export function visibleGoal(valley: Valley, id: CampaignId) {
+  if (!isFestival(id)) return true;
+  return (valley.turn >= 5 && new Set(valley.harvested).size >= 2) ||
+    valley.wish === id || valley.next_step?.command.target === id || valley.construction?.target === id ||
+    !!valley.completed[id] || !!valley.designs[id] || !!valley.arrangements[id]?.length || !!valley.souvenirs?.[id];
+}
+export const showFestivals = (valley: Valley) => festivals.some(id => visibleGoal(valley, id));
 export const souvenirs = {
   picnic: "keepsakes", lanterns: "arch", parade: "portrait", theatre: "screen",
 } as const satisfies Record<Festival, CampaignKey>;
@@ -37,7 +43,7 @@ export const groups: { title: CampaignKey; ids: CampaignId[] }[] = [
 
 // Illustrated landmarks, not eligibility rules. The server chooses the actual next offer.
 const routes: Partial<Record<CampaignId, CampaignId[]>> = {
-  fox: ["garden"], dragon: ["nest"], turtle: ["pond"], owl: ["bridge", "treehouse"],
+  fox: ["garden"], turtle: ["pond"], owl: ["bridge", "treehouse"],
   otter: ["lab", "invention", "pond", "waterproofing", "boathouse", "ranger_lodge", "boat", "island", "den"],
   hare: ["lab", "invention", "lenses", "ranger_lodge", "wind", "treehouse", "sky_landing", "glider", "meadow", "burrow"],
   bat: ["survey", "hollow_oak", "tree_rings", "echo_post", "clockwork", "trail", "resonance", "echo", "roost"],
@@ -63,6 +69,7 @@ const routes: Partial<Record<CampaignId, CampaignId[]>> = {
 };
 
 const landmarks: Partial<Record<CampaignId, ValleySite>> = {
+  dragon: "nest",
   garden_light: "workshop", float_lily: "pond", star_chart: "tower", vine: "treehouse",
   bed_two: "garden", bed_three: "garden", seed_house: "garden", den: "pond", burrow: "treehouse", roost: "echo_post",
   boathouse: "pond", sky_landing: "treehouse", lantern: "ranger_lodge", telescope: "ranger_lodge",
@@ -79,19 +86,9 @@ export function location(valley: Valley, id: CampaignId) {
     ["campaign", "search", "welcome", "collect"].includes(command.action))?.site;
 }
 
-export function Route({ id, locale, valley, select }: ValleyContext & { id: CampaignId }) {
+export function routeSteps(valley: Valley, id: CampaignId) {
   const offer = valley.offers.find(({ command }) => command.target === id &&
     ["campaign", "restore", "research", "plant"].includes(command.action));
   const fallback = [...(offer?.requires_sites ?? []), ...(offer?.requires_discovery ? [offer.requires_discovery] : [])];
-  const steps = [...new Set(routes[id] ?? fallback)].filter(step => step !== id);
-  if (!steps.length) return null;
-  return <details className="campaign-route">
-    <summary>{bookText(locale, "route")}</summary>
-    <ol>{steps.map(step => {
-      const site = location(valley, step);
-      return <li key={step}>{site
-        ? <SiteLink locale={locale} site={site} select={select}>{campaignLabel(locale, step)}</SiteLink>
-        : campaignLabel(locale, step)}</li>;
-    })}</ol>
-  </details>;
+  return [...new Set(routes[id] ?? fallback)].filter(step => step !== id && visibleGoal(valley, step));
 }
