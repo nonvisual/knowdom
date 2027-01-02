@@ -86,22 +86,28 @@ const covers: Partial<Record<CampaignKey, CampaignId>> = {
   plans: "glider", scenes: "diorama", places: "castle",
 };
 
+function firstBook(valley: Valley) {
+  return !valley.harvested.length && !valley.completed.survey && !showFestivals(valley);
+}
+
 function Browse(context: ValleyContext) {
   const { locale, valley } = context;
   const [page, navigate] = useState<{ category?: CampaignKey; goal?: CampaignId }>({});
   const [expanded, expand] = useState(false);
+  const [planning, plan] = useState(false);
   const header = useRef<HTMLDivElement>(null);
   const other = offersFor(valley, "wish").map(o => o.command.target)
     .filter(id => id !== "clear" && !groups.some(group => group.ids.includes(id)));
   const categories = groups.map(group => ({ ...group, ids: group.ids.filter(id => visibleGoal(valley, id)) }))
     .filter(group => group.ids.length);
   if (other.length) categories.push({ title: "more", ids: other });
-  const firstVisit = !expanded && !valley.harvested.length && !valley.completed.survey && !showFestivals(valley);
+  const firstVisit = !expanded && firstBook(valley);
   const visible = firstVisit ? categories.filter(({ title }) =>
     ["friends", "places", "studies", "growing"].includes(title)) : categories;
   const group = categories.find(item => item.title === page.category);
   const current = group?.ids.find(id => id === page.goal);
   function open(category?: CampaignKey, goal?: CampaignId) {
+    if (!category) plan(false);
     navigate({ category, goal });
     focusScreen(header.current);
     header.current?.scrollIntoView({ block: "nearest" });
@@ -113,7 +119,13 @@ function Browse(context: ValleyContext) {
       </button>}
       <h3>{bookText(locale, group?.title ?? "browse")}</h3>
     </div>
-    {group?.title === "places" ? <Sites {...context} /> :
+    {group?.title === "places" && !current && <div className="valley-choices">
+      <button type="button" className="town-small-button" aria-pressed={!planning}
+        onClick={() => plan(false)}>{t(locale, "kingdom.seeSite")}</button>
+      <button type="button" className="town-small-button" aria-pressed={planning}
+        data-testid="campaign-plan-place" onClick={() => plan(true)}>{bookText(locale, "planPlace")}</button>
+    </div>}
+    {group?.title === "places" && !planning ? <Sites {...context} /> :
       current ? <Discovery key={current} {...context} id={current} /> :
       <div className="campaign-tiles" data-opening={firstVisit && !group}>
         {group ? group.ids.map(id =>
@@ -199,8 +211,8 @@ function spotlight(valley: Valley) {
 
 export function CampaignNews(context: ValleyContext) {
   const { valley, locale, select } = context;
-  const latest = spotlight(valley);
   const next = valley.next_step;
+  const latest = next?.command.action === "welcome" ? undefined : spotlight(valley);
   const due = [...valley.forecast].sort((a, b) => a.due_turn - b.due_turn)[0];
   const site = latest?.site ?? next?.site ?? due?.site;
   if (!site) return null;

@@ -131,6 +131,12 @@ function OakFriends({ valley, visit, locale }: ValleyContext) {
 
 function Place({ site, ...context }: ValleyContext & { site: ValleySite }) {
   const { locale, valley, outcome } = context;
+  if (site === "nest" && !valley.owned.includes(site) && valley.encounters.includes("dragon")) {
+    return <>
+      <HabitatFriend {...context} pet="dragon" />
+      <Unrestored site={site} {...context} />
+    </>;
+  }
   if (!valley.owned.includes(site)) return <Unrestored site={site} {...context} />;
   const campaign = <CampaignPlace {...context} site={site} />;
   const first = outcome && isCampaignOutcome(outcome);

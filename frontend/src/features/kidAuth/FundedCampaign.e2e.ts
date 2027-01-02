@@ -1,6 +1,6 @@
 import { expect, test } from "../../shared/browserProof";
 import type { CampaignId } from "../../shared/valleySchema";
-import { fundedCampaign, meet, previewLab, previewNest, study, type Campaign } from "./campaignProof";
+import { checkWish, fundedCampaign, meet, previewLab, previewNest, study, studyWishes, type Campaign } from "./campaignProof";
 
 async function festival(c: Campaign, target: CampaignId, first: string, second: string, turns = 2) {
   await c.plan(target);
@@ -149,23 +149,18 @@ async function maker(c: Campaign) {
   await c.click(c.offer("wish", "otter"), "valley-wish-otter");
   await expect(c.id("campaign-wish")).toBeVisible();
   await c.capture("otter-wish");
-  await c.id("campaign-wish").locator('[aria-current="step"] button').click();
-  await expect(c.id("kingdom-preview")).toHaveAttribute("data-site", c.state.next_step!.site!);
-  await c.id("kingdom-cancel").click();
-  await expect(c.id("campaign-wish")).toBeVisible();
+  await checkWish(c, "otter", "pond");
   expect(c.state.next_step?.blocked).toBeNull();
   await c.rejected(c.offer("campaign", "den"), "item_locked");
   await c.open();
   await c.capture("arrival");
+  await checkWish(c, "luminous", "garden");
+  await c.open();
   await c.retryGarden();
   const seed = c.offer("plant", "berries");
   await c.act("plant", "berries");
   await c.rejected(seed, "stale_cycle");
-  await c.act("restore", "lab");
-  await c.act("research", "luminous_plants");
-  await c.act("wish", "clear");
-  expect(c.state.study?.target).toBe("luminous_plants");
-  await c.rejected(c.offer("research", "invention"), "project_busy");
+  await studyWishes(c);
   await c.advance();
   await c.act("harvest", "berries");
   await c.advance();
@@ -183,6 +178,7 @@ async function maker(c: Campaign) {
   expect(c.state.harvested).toEqual(expect.arrayContaining(["berries", "luminous"]));
   for (const site of ["workshop", "ranger_lodge"]) await c.act("restore", site);
   await c.act("upgrade", "ranger_lodge");
+  await checkWish(c, "garden_light", "workshop");
   await c.act("light", "garden");
   await c.rejected(c.offer("campaign", "survey"), "item_locked");
   await festival(c, "picnic", "meadow", "table");

@@ -72,6 +72,17 @@ export async function routeKingdomJourney(page: Page, pricedSite: ValleySite, am
       case "introduce": state.introduced = true; break;
       case "color": state.color = command.target; break;
       case "goal": state.goal = command.target || null; break;
+      case "welcome": {
+        expect(state.encounters).toContain("dragon");
+        expect(command).toMatchObject({ target: "dragon", choice: "spark" });
+        state.encounters = [];
+        state.wish = state.next_step = null;
+        state.offers = [];
+        state.companion = "dragon";
+        state.beds.dragon = { name: "spark", growth: 0, bed: false, toys: [], toy: null,
+          care_cycle: 0, reaction: null, hangout: null, pose: null };
+        break;
+      }
       case "research": {
         const offer = state.offers.find(({ command: cmd }) => cmd.action === "research" && cmd.target === command.target);
         if (!offer || offer.blocked) throw new Error("Research is unavailable");
