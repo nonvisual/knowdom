@@ -225,10 +225,21 @@ def prior_review(gh: GitHub, pull: Pull, comment: int | None) -> dict[str, objec
     }
 
 
+class ManualDiscovery(Discovery):
+    def expected_artifacts(self, pull: Pull, attempt: int, names: set[str]) -> set[str]:
+        expected = super().expected_artifacts(pull, attempt, names)
+        if any(name.startswith("fast-check-timing-") for name in names):
+            current = obj(self.get(f"/pulls/{pull.number}"))
+            require(self.pull(current) == pull, "PR changed before timing artifact inspection")
+            merge = sha(current.get("merge_commit_sha"))
+            expected.add(f"fast-check-timing-{merge}-{attempt}")
+        return expected
+
+
 def load(
     gh: GitHub, pr: int, head: str | None, comment: int | None, *, expected_run: tuple[int, int] | None = None,
 ) -> tuple[dict[str, object], list[dict[str, object]]]:
-    discovery = Discovery(gh.get)
+    discovery = ManualDiscovery(gh.get)
     pull = discovery.pull(obj(gh.get(f"/pulls/{pr}")))
     require(pull.number == pr and (head is None or head == pull.head), "PR number or expected head does not match")
     evidence, jobs, artifacts = discovery.inspect(pull)

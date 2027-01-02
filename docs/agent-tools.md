@@ -39,6 +39,9 @@ commands. Draft stack layers remain outside this exporter's scope.
 `validate` reads live evidence even without `--package`. With it, any
 change to the package requires recollection. It checks the CI run, attempt,
 jobs, artifact manifest and any `Review-Test:` declarations in the PR body.
+The manual package includes the optional fast-check timing report only when
+its name matches the PR's current test merge commit and run attempt. The
+unattended controller keeps its separate artifact requirements.
 Add repeatable requirements for specific cases and exact archive paths:
 
 ```sh
