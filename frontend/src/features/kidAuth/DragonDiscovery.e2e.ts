@@ -46,6 +46,10 @@ for (const [place, label, pinned] of [
       }
       const book = id("campaign-book");
       const step = book.locator('[aria-current="step"]');
+      if (stage === "away") {
+        await expect(book).toContainText("The ranger is already following another trail.");
+        await expect(book).toContainText("after 1 lesson");
+      }
       await expect(step).toContainText(collected ? "Search for free" : label);
       await expect(id("valley-search-dragon")).toHaveCount(collected ? 1 : 0);
       await expect(id(`valley-link-${collected ? "nest" : place}`)).toBeVisible();

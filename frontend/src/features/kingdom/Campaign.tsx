@@ -32,6 +32,11 @@ function needsChoice(step: Offer | null | undefined) {
     (command?.action === "campaign" && command.choice && command.choice !== "collect");
 }
 
+function RangerWait({ locale, offer }: { locale: ValleyContext["locale"]; offer?: Offer | null }) {
+  if (offer?.blocked !== "project_not_ready" || offer.site === "nest") return null;
+  return <p>{t(locale, "valley.tripBusy")}</p>;
+}
+
 function Wish({ id, ...context }: Page) {
   const { locale, valley, select } = context;
   const step = valley.next_step;
@@ -41,6 +46,7 @@ function Wish({ id, ...context }: Page) {
   return <section className="campaign-page campaign-wish" data-testid="campaign-wish">
     <h3>{bookText(locale, "wish")}{t(locale, "valley.divider")}{campaignLabel(locale, id)}</h3>
     <Route key={`${id}-${step?.command.target}`} id={id} wish offer={step} {...context} />
+    {id === "dragon" && <RangerWait locale={locale} offer={step} />}
     <FestivalNote id={id} {...context} />
     {id !== "dragon" && step?.command.target === id && hint && <p>{hint}</p>}
     <div aria-live="polite" className="valley-choice">
@@ -67,6 +73,7 @@ function DragonDiscovery(context: ValleyContext) {
   return <div className="campaign-page">
     <h3>{campaignLabel(locale, "dragon")}</h3>
     <Route {...context} id="dragon" offer={offer} />
+    <RangerWait locale={locale} offer={offer} />
     {!valley.owned.includes("nest") && <p>{campaignHint(locale, "dragon")}</p>}
     {valley.wish !== "dragon" && offer && (offer.blocked === "project_not_ready"
       ? <Blocked {...context} offer={offer} /> : <Available {...context} offer={offer} />)}
