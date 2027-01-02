@@ -65,6 +65,27 @@ def test_dragon_wish_requires_repair_search_and_collection_before_welcome() -> N
     assert valley.offer(Action.SEARCH, "dragon").blocked == "already_owned"
 
 
+def test_scale_outing_returns_to_lodge_without_granting_a_dragon_egg() -> None:
+    valley = Valley()
+    valley.lesson()
+    valley.do(Action.RESTORE, "nest")
+    valley.do(Action.RESTORE, "ranger_lodge")
+    valley.do(Action.OUTING, "dragon", "scale")
+    away = valley.do(Action.WISH, "dragon")
+    assert away.next_step and away.next_step.site == NewSite.RANGER_LODGE
+    assert away.next_step.blocked == "project_not_ready"
+    assert valley.offer(Action.SEARCH, "dragon").blocked == "project_busy"
+    ready = valley.lesson(0)
+    assert ready.next_step == valley.offer(Action.COLLECT, "dragon")
+    collected = valley.do(Action.COLLECT, "dragon")
+    scale = collected.keepsakes[Companion.DRAGON]
+    assert scale.kind == "scale" and scale.count == 1
+    assert not collected.encounters and not collected.beds and collected.trip is None
+    assert not any(o.command.action == Action.WELCOME for o in collected.offers)
+    assert collected.next_step == valley.offer(Action.SEARCH, "dragon")
+    assert collected.next_step.site == Item.NEST and collected.next_step.price == 0
+
+
 def test_saved_dragon_encounter_can_still_be_welcomed_before_repair() -> None:
     valley = Valley()
     valley.save = ValleySave.model_validate({"encounters": ["dragon"], "wish": "dragon"})

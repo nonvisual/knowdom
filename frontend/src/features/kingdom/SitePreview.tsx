@@ -130,6 +130,10 @@ function OakFriends({ valley, visit, locale }: ValleyContext) {
   </>;
 }
 
+function searchingAt({ trip }: ValleyContext["valley"], site: ValleySite) {
+  return trip !== null && !trip.keepsake && homes[trip.target] === site;
+}
+
 function Place({ site, ...context }: ValleyContext & { site: ValleySite }) {
   const { locale, valley, outcome } = context;
   if (site === "nest" && !valley.owned.includes(site) && (valley.encounters.includes("dragon") || valley.beds.dragon)) {
@@ -145,7 +149,7 @@ function Place({ site, ...context }: ValleyContext & { site: ValleySite }) {
   const campaign = <CampaignPlace {...context} site={site} />;
   const first = outcome && isCampaignOutcome(outcome);
   const habitat = <Habitat {...context} site={site} />;
-  const meeting = outcome?.kind === "encounter";
+  const meeting = outcome?.kind === "encounter" || searchingAt(valley, site);
   if (waitingAt(valley, site) || (site === "nest" && !valley.beds.dragon)) return <>
     <div className="valley-welcome-first">{habitat}</div>
     <RestoredSite {...context} site={site} />

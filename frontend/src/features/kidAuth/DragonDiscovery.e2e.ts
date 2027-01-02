@@ -1,6 +1,17 @@
 import { expect, test } from "../../shared/browserProof";
 import { fixtureOffer } from "../../shared/fixtures/valley";
 import { routeKingdomJourney } from "./kingdomProof";
+import type { Locator } from "@playwright/test";
+
+async function checkTrip(preview: Locator, place: string, ready: boolean) {
+  await expect(preview).toHaveAttribute("data-site", place);
+  if (place === "pond") return;
+  const ranger = preview.locator('[data-station="ranger"]');
+  await expect(ranger).toContainText(place === "garden" ? "Fox" : "scale");
+  await expect(ranger).toContainText(ready ? "The ranger is back." : "The ranger is on the trail.");
+  await expect(ranger).toBeInViewport();
+  await expect(ranger.getByRole("button", { name: "Meet the returning ranger" })).toHaveCount(ready ? 1 : 0);
+}
 
 for (const [place, label, pinned] of [
   ["pond", "Reed Island", false], ["garden", "Fox", false],
@@ -30,7 +41,9 @@ for (const [place, label, pinned] of [
         ? { action: "campaign", target: "island", choice: "collect", expected_cycle: 1 }
         : { action: "collect", target: animal, choice: "", expected_cycle: 1 },
       { site: place, blocked: stage === "away" ? "project_not_ready" : null });
-      state.offers = collected ? [search] : [search, finish];
+      const fox = fixtureOffer({ action: "search", target: "fox", choice: "", expected_cycle: 1 },
+        { site: "garden", price: 3, turns: 1, blocked: "project_busy" });
+      state.offers = collected ? [search] : [search, finish, fox];
       state.next_step = pinned ? (collected ? search : finish) : null;
       await page.goto("/kid?lang=en");
       await id("kingdom-open").click();
@@ -58,7 +71,8 @@ for (const [place, label, pinned] of [
       await page.screenshot({ path: info.outputPath(`${place}-${stage}.png`), animations: "disabled" });
       if (!collected) {
         await step.getByRole("button").click();
-        await expect(id("kingdom-preview")).toHaveAttribute("data-site", place);
+        await checkTrip(id("kingdom-preview"), place, stage === "returned");
+        await page.screenshot({ path: info.outputPath(`${place}-${stage}-detail.png`), animations: "disabled" });
       }
     }
     expect(writes).toEqual([]);
