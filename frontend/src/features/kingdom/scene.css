@@ -6,8 +6,6 @@
   overflow: clip;
   background: linear-gradient(#112d362e, transparent 20%, transparent 76%, #0c262e85),
     url("./valley.webp") center / 100% 100% no-repeat;
-  --kingdom-cloth: var(--swatch);
-  --kingdom-roof-shade: #573b23;
 }
 
 .kingdom-site {
@@ -94,15 +92,15 @@
   display: block;
 }
 
-.kingdom-site[data-owned="false"][data-preview="false"] img { filter: saturate(.78); }
-.kingdom-site[data-item="castle"][data-owned="false"][data-preview="false"] img { transform: scaleX(1.15); }
+.kingdom-site[data-owned="false"] img { filter: saturate(.78); }
+.kingdom-site[data-item="castle"][data-owned="false"] img { transform: scaleX(1.15); }
 .kingdom-site[data-item="bridge"] img { object-fit: fill; }
-.kingdom-scene[data-color="gold"] { --dye: 178deg; }
-.kingdom-scene[data-color="berry"] { --dye: 116deg; }
-.kingdom-scene[data-color="violet"] { --dye: 61deg; }
-.kingdom-scene[data-color="forest"] { --dye: -96deg; }
-.kingdom-scene[data-color="sunset"] { --dye: 152deg; }
-.kingdom-site[data-item="banner"][data-owned="true"] img { filter: hue-rotate(var(--dye, 0deg)); }
+.valley-legacy-art[data-banner="gold"] { --dye: 178deg; }
+.valley-legacy-art[data-banner="berry"] { --dye: 116deg; }
+.valley-legacy-art[data-banner="violet"] { --dye: 61deg; }
+.valley-legacy-art[data-banner="forest"] { --dye: -96deg; }
+.valley-legacy-art[data-banner="sunset"] { --dye: 152deg; }
+.valley-legacy-art[data-banner] img:first-child { filter: hue-rotate(var(--dye, 0deg)); }
 .kingdom-site:is(:focus-visible,[data-preview="true"]) .kingdom-site-illustration {
   scale: 1.08;
   filter: drop-shadow(0 0 5px #fff3a7) drop-shadow(0 0 14px #ffca47);
@@ -131,11 +129,10 @@
   .kingdom-site:hover .kingdom-site-label { display: block; }
 }
 
-.kingdom-scene-pet, .kingdom-royal-pennant, .kingdom-stream, .kingdom-bird, .kingdom-butterfly {
+.kingdom-scene-pet, .kingdom-stream, .kingdom-bird, .kingdom-butterfly {
   position: absolute;
   pointer-events: none;
 }
-.kingdom-royal-pennant { width: 5%; left: 43%; bottom: 41%; }
 .kingdom-scene-pet { width: 7%; height: 11%; transform-origin: bottom; }
 .kingdom-scene-pet[data-favorite="true"] { scale: 1.14; }
 .kingdom-scene-pet[data-pet="dragon"] { left: 45%; bottom: 38%; width: 10%; height: 15%; }
@@ -206,7 +203,6 @@
 .kingdom-scene > [data-item="nursery"] { --x: 49%; --y: 82%; --w: 22%; --h: 26%; }
 .kingdom-scene > [data-item="echo_post"] { --x: 61%; --y: 40%; --w: 18%; --h: 23%; }
 .kingdom-scene > [data-item="crossing"] { --x: 81%; --y: 66%; --w: 31%; --h: 25%; }
-.valley-legacy-art[data-sketch="true"] { opacity: .63; filter: sepia(.7) saturate(.5); }
 .scene-tracks,.scene-boat,.scene-model {
   position:absolute; pointer-events:none; width:55%; bottom:-10%; left:-4%;
   filter:drop-shadow(0 2px 2px #30220d75);

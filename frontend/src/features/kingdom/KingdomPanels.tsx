@@ -22,11 +22,10 @@ export function Colors({ locale, valley, busy, act }: Omit<ValleyContext, "selec
         const option = offer.command.target;
         return <button key={option} data-color={option} data-testid={`kingdom-color-${option}`}
           className="town-swatch" type="button" aria-pressed={option === valley.color}
-          onClick={() => act(offer)}>
-          <svg aria-hidden="true" viewBox="0 0 30 33" width="27" height="30">
-            <path d="M5 31V2m1 1h21l-5 7 5 7H6" fill="var(--swatch)" stroke="#65492d"
-              strokeWidth="2" strokeLinejoin="round" />
-            <path d="m13 8 4 2-4 3Z" fill="#fff5ce" />
+          disabled={option === valley.color || !!offer.blocked} onClick={() => act(offer)}>
+          <svg aria-hidden="true" viewBox="0 0 30 30" width="27" height="27">
+            <circle cx="15" cy="15" r="13" fill="var(--swatch)" stroke="#65492d" strokeWidth="2" />
+            {option === valley.color && <path d="m8 15 5 5 9-11" fill="none" stroke="#142f2d" strokeWidth="3" />}
           </svg>
           {labels[option]}
         </button>;

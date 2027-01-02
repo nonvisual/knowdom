@@ -138,7 +138,7 @@ function News({ forest, ...context }: ValleyContext & { forest: boolean }) {
   }
   const ready = valley.forecast.some((row) => row.due_turn <= valley.turn);
   if (ready || valley.next_step || forest) return <CampaignNews {...context} />;
-  const firstMeeting = !valley.goal && valley.encounters.includes("dragon")
+  const firstMeeting = !valley.goal && valley.owned.includes("nest") && valley.encounters.includes("dragon")
     ? offersFor(valley, "welcome", "dragon").find(offer => !offer.blocked) : undefined;
   const suggestion = firstMeeting ?? suggestedOffer(valley);
   const site = suggestion?.site;
@@ -148,7 +148,7 @@ function News({ forest, ...context }: ValleyContext & { forest: boolean }) {
   const where = pet ? t(locale, "valley.petOpen", { what: kingdomPets(locale)[pet] }) : offerLabel(locale, suggestion);
   return <button className="campaign-news town-small-button" type="button" onClick={() => pet && visit ? visit(pet) : select(site)}
     data-testid="kingdom-invitation">
-    {pet === "dragon" && <EggArt />}
+    {pet === "dragon" && valley.owned.includes("nest") && <EggArt />}
     {t(locale, "valley.openSite", { where })}
   </button>;
 }
@@ -194,6 +194,8 @@ function TownContents({ locale, kingdom, busy, saving, saveError, retrySave, act
       <KingdomScene kingdom={kingdom} locale={locale} light={light} preview={site} onSelect={select}
         onPet={visit} forest={forest} />
     </section>
+    {(panel || detail) && <button className="town-landscape" data-testid="kingdom-landscape" type="button"
+      tabIndex={-1} aria-label={t(locale, "kingdom.cancel")} onClick={map} />}
     {!panel && !detail && <News {...context} forest={forest} />}
     <TownDock locale={locale} panel={panel} controls={panelId} toggle={toggle} map={map} detail={detail}
       goal={Boolean(kingdom.goal)} friends={visiblePets(kingdom).length > 0} />

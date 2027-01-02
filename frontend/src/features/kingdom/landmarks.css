@@ -1,8 +1,31 @@
-.valley-legacy-art[data-finish="grove"] { filter:hue-rotate(43deg) saturate(.88); }
-.valley-legacy-art[data-finish="starlight"] { filter:hue-rotate(198deg) saturate(.73) brightness(1.13); }
-.valley-legacy-art[data-finish="blue"] { filter:hue-rotate(175deg); }
-.valley-legacy-art[data-finish="coral"] { filter:hue-rotate(-25deg) saturate(1.06); }
-.valley-legacy-art[data-finish="night"] { filter:hue-rotate(218deg) brightness(.78); }
+.valley-legacy-art[data-finish="grove"] { filter:sepia(.78) hue-rotate(59deg) saturate(1.65); }
+.valley-legacy-art[data-finish="starlight"] { filter:sepia(.8) hue-rotate(222deg) saturate(1.8) brightness(1.15); }
+.valley-legacy-art[data-finish="blue"] { filter:sepia(.85) hue-rotate(158deg) saturate(2); }
+.valley-legacy-art[data-finish="coral"] { filter:sepia(.75) hue-rotate(-43deg) saturate(2.1); }
+.valley-legacy-art[data-finish="night"] { filter:sepia(.9) hue-rotate(186deg) saturate(2.4) brightness(.68); }
+/* Change the light over the painted mountain range behind the buildings. */
+:is(.kingdom-scene,.town-preview-art,.campaign-art):has([data-panorama="first"]) {
+  --sky: radial-gradient(circle at 27% var(--horizon), #fffee3 0 3%, #fff1a7aa 4%, transparent 22%),
+    linear-gradient(#ef915ab3, #ffd38675 42%, transparent);
+}
+:is(.kingdom-scene,.town-preview-art,.campaign-art):has([data-panorama="second"]) {
+  --sky: radial-gradient(circle at 68% var(--horizon), #fffeeb 0 3.5%, #c1eaff99 4%, transparent 14%),
+    linear-gradient(#101943f5, #284889b8 47%, #6391c85c 76%, transparent);
+}
+:is(.kingdom-scene,.town-preview-art,.campaign-art):has([data-panorama]) {
+  --horizon: 23%;
+}
+:is(.kingdom-scene,.town-preview-art,.campaign-art):has([data-panorama])::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: var(--sky);
+}
+.kingdom-scene:has([data-panorama])::before {
+  top: calc(-1 * var(--map-top, 0px));
+  height: 50%;
+}
 .valley-legacy-art .roof-stripes {
   position:absolute;
   inset:0;
@@ -54,10 +77,7 @@
 .kingdom-scene button.kingdom-scene-pet img { width:84%; margin:auto; }
 .kingdom-scene button.kingdom-scene-pet[data-favorite="true"] { scale:1; }
 .kingdom-scene button.kingdom-scene-pet[data-favorite="true"] img { width:94%; }
-.kingdom-scene .kingdom-site-illustration:has(.scene-scaffold) { transform:none; }
 .kingdom-site[data-item="crossing"] .kingdom-site-illustration { transform:none; }
-.kingdom-site[data-item="crossing"]:has(.scene-scaffold) .valley-legacy-art { display:none; }
-.kingdom-site .scene-scaffold { width:100%; height:100%; object-fit:contain; object-position:bottom; }
 .kingdom-site[data-goal="true"]::before {
   inset:58% -16% -12%;
   background:radial-gradient(ellipse,#fff5bc 0%,#ffcf60ad 32%,transparent 70%);

@@ -205,6 +205,15 @@ export async function fundedCampaign(page: Page, info: TestInfo, route: "maker" 
   }
   async function retryGarden() {
     const item = offer("restore", "garden");
+    const garden = id("kingdom-map-garden");
+    await site("garden");
+    await expect(garden.locator("img").first()).toHaveAttribute("src", /garden-before/);
+    await expect(id("kingdom-preview").locator(".town-preview-art img")).toHaveAttribute("src", /garden-before/);
+    await capture("inspect-ruin");
+    await id("kingdom-landscape").click({ position: { x: 25, y: 80 } });
+    await expect(id("kingdom-preview")).toHaveCount(0);
+    await expect(garden).toHaveAttribute("data-owned", "false");
+    expect(await read()).toEqual(state);
     await site("garden");
     let key = "";
     await page.route(`**${root}${valley}`, async route => {

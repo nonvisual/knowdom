@@ -15,41 +15,43 @@ export function SiteStyles({ site, ...context }: ValleyContext & { site: ValleyS
   const saved = valley.styles[site];
   const level = saved?.level ?? 1;
   const current = saved?.finish ?? "original";
-  const [picked, choose] = useState<Finish>();
-  const [previewUpgrade, setPreviewUpgrade] = useState(false);
-  const finish = picked ?? current;
+  const [preview, choose] = useState<Finish | "upgrade">();
   const upgrade = offersFor(valley, "upgrade", site).find(({ command }) => command.choice === "");
-  const previewLevel = level === 1 && previewUpgrade ? 2 : level;
+  const previewUpgrade = level === 1 && preview === "upgrade";
+  const previewLevel = previewUpgrade ? 2 : level;
   const finishes = [...offersFor(valley, "finish", site), ...offersFor(valley, "buy_finish", site)]
     .filter(({ blocked }) => blocked !== "item_locked");
-  const selected = finishes.find(({ command }) => command.choice === finish);
+  const selected = finishes.find(({ command }) => command.choice === preview);
+  const finish = selected?.command.choice ?? current;
+  const canChange = finishes.some(({ command }) => command.choice !== current);
   return <details className="valley-style" data-testid="valley-style">
     <summary>{t(locale, "valley.level", { count: level })}{t(locale, "valley.divider")}{finishLabels(locale)[current]}</summary>
     <div className="valley-choice">
-      <p>{t(locale, "valley.styleHint")}</p>
+      {canChange && <p>{t(locale, "valley.styleHint")}</p>}
       <div className="valley-style-preview" data-testid="valley-style-preview" data-level={previewLevel}
         data-finish={finish}>
-        <SiteArt item={site} valley={valley} owned level={previewLevel} finish={finish} />
+        <SiteArt item={site} valley={valley} level={previewLevel} finish={finish} />
       </div>
       {level === 1 && upgrade && <div className="valley-choices">
         <button type="button" className="town-small-button" disabled={busy} aria-pressed={previewUpgrade}
-          data-testid="valley-preview-upgrade" onClick={() => setPreviewUpgrade(!previewUpgrade)}>
+          data-testid="valley-preview-upgrade" onClick={() => choose(previewUpgrade ? undefined : "upgrade")}>
           {t(locale, "valley.preview")}
         </button>
         {previewUpgrade && <OfferButton {...context} offer={upgrade} />}
       </div>}
-      <fieldset className="kd-fieldset">
+      {canChange && <fieldset className="kd-fieldset">
         <legend>{t(locale, "valley.finishes")}</legend>
         <div className="valley-choices">
-          {finishes.map(({ command }) => {
+          {finishes.map(({ command, price }) => {
             return <button key={command.choice} type="button" className="town-small-button valley-finish-sample"
-              data-finish={command.choice} aria-pressed={finish === command.choice} disabled={busy}
+              data-finish={command.choice} aria-pressed={!previewUpgrade && finish === command.choice} disabled={busy}
               onClick={() => choose(command.choice)} data-testid={`valley-finish-preview-${command.choice}`}>
               {finishLabels(locale)[command.choice]}
+              {price > 0 && <small>{t(locale, "kingdom.embers", { amount: price })}</small>}
             </button>;
           })}
         </div>
-      </fieldset>
+      </fieldset>}
       {finish !== current && <OfferButton {...context} offer={selected}
         label={t(locale, "valley.applyFinish")} />}
       {!valley.owned.includes("workshop") && <SiteLink locale={locale} site="workshop" select={select} />}

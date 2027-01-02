@@ -336,7 +336,16 @@ async function valley(c: Campaign) {
   await c.plan("vine");
   await c.plan("cloud_roof");
   await c.plan("palette", "northern");
-  await c.plan("panorama", "second");
+  await c.plan("panorama", "first");
+  await c.open();
+  await c.capture("sunlit-valley");
+  await c.site("castle");
+  await c.project("panorama");
+  await c.click(c.offer("campaign", "panorama", "second"), "valley-campaign-panorama-second");
+  await expect(c.id("kingdom-preview").locator(".town-preview-art [data-panorama=second]")).toBeAttached();
+  await c.open();
+  await expect(c.id("kingdom-map-castle").locator("[data-panorama=second]")).toBeVisible();
+  await c.capture("moonlit-valley");
   await c.plan("picture", "castle");
   await c.plan("picture", "ocean");
   expect(c.state.pictures?.[Math.floor(c.state.turn / 3)]).toEqual({ site: "castle", color: "ocean" });
