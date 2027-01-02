@@ -46,7 +46,8 @@ for (const pinned of [true, false]) test(`saved egg before repair, pinned: ${pin
   const welcome = fixtureOffer({ action: "welcome", target: "dragon", choice: "spark", expected_cycle: null }, { site: "nest" });
   state.wish = pinned ? "dragon" : null;
   state.next_step = pinned ? welcome : null;
-  state.offers = [welcome];
+  state.offers = [welcome, fixtureOffer({ action: "welcome", target: "dragon", choice: "pip", expected_cycle: null },
+    { site: "nest" })];
   const id = (key: string) => page.getByTestId(key);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/kid?lang=en");
@@ -67,6 +68,7 @@ for (const pinned of [true, false]) test(`saved egg before repair, pinned: ${pin
   await id("valley-link-nest").click();
   await expect(id("kingdom-preview")).not.toContainText("Mend the nest");
   await expect(id("kingdom-confirm")).not.toBeVisible();
+  await id("valley-naming").locator("img.nest-egg").evaluate((image: HTMLImageElement) => image.decode());
   await page.screenshot({ path: info.outputPath("legacy-egg.png"), animations: "disabled" });
   await id("valley-name-spark").click();
   await id("valley-welcome").click();
@@ -83,6 +85,8 @@ for (const pinned of [true, false]) test(`saved egg before repair, pinned: ${pin
   await id("valley-link-nest").click();
   await expect(id("kingdom-preview")).not.toContainText("Mend the nest");
   await expect(id("valley-naming")).toHaveCount(0);
+  await id("valley-care-dragon").locator("img:visible").evaluateAll(images =>
+    Promise.all(images.map(image => (image as HTMLImageElement).decode())));
   await page.screenshot({ path: info.outputPath("legacy-return.png"), animations: "disabled" });
   expect(writes).toEqual(["welcome:dragon"]);
 });
